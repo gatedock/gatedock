@@ -91,4 +91,4 @@ Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked Ap
 
 ## License
 
-Apache-2.0 (to be confirmed for the org).
+Apache-2.0 — see [`LICENSE`](LICENSE).
