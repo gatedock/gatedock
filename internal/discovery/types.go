@@ -91,6 +91,7 @@ type MergedNavItem struct {
 	Order              int    `json:"order"`
 	Icon               string `json:"icon,omitempty"`
 	UIMode             string `json:"ui_mode"`
+	Entry              string `json:"entry,omitempty"`
 }
 
 // ParseDocument unmarshals and lightly validates discovery JSON.
@@ -140,6 +141,7 @@ func MergeNav(apps []AppSnapshot) []MergedNavItem {
 				Href: "/apps/" + app.ID + path,
 				RequiredPermission: n.RequiredPermission,
 				Order: n.Order, Icon: n.Icon, UIMode: app.Doc.UIMode,
+				Entry: app.Doc.Entry,
 			})
 		}
 	}

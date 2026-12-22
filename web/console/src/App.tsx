@@ -182,7 +182,7 @@ export function App() {
           onTogglePin={togglePin}
           onClose={() => setSidebarOpen(false)}
         />
-        <Viewport selected={selected} />
+        <Viewport selected={selected} me={me} />
       </div>
     </div>
   );

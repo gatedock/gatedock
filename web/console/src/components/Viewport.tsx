@@ -1,11 +1,13 @@
-import type { NavItem } from "../api";
+import type { Me, NavItem } from "../api";
 import { embeddedHref, navItemKey } from "../api";
+import { FederatedMount } from "./FederatedMount";
 
 type ViewportProps = {
   selected: NavItem | null;
+  me: Me;
 };
 
-export function Viewport({ selected }: ViewportProps) {
+export function Viewport({ selected, me }: ViewportProps) {
   if (!selected) {
     return (
       <main className="viewport" aria-label="Docked App viewport">
@@ -33,17 +35,7 @@ export function Viewport({ selected }: ViewportProps) {
   }
 
   if (selected.ui_mode === "federated") {
-    return (
-      <main className="viewport" aria-label="Docked App viewport">
-        <div className="viewport-placeholder">
-          <h2>{selected.label}</h2>
-          <p>Federated Docked App loads here</p>
-          <p style={{ fontSize: "0.8125rem" }}>
-            UI Mode: federated · {selected.category}
-          </p>
-        </div>
-      </main>
-    );
+    return <FederatedMount key={navItemKey(selected)} selected={selected} me={me} />;
   }
 
   return (

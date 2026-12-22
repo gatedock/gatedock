@@ -394,6 +394,14 @@ button {
   background: #0b1120;
 }
 
+.viewport-federated {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: #f8fafc;
+}
+
 .viewport-placeholder {
   flex: 1;
   display: flex;

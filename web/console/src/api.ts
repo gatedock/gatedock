@@ -16,6 +16,7 @@ export type NavItem = {
   order: number;
   icon?: string;
   ui_mode: "federated" | "server-rendered" | "api-only" | string;
+  entry?: string;
 };
 
 export type Pin = {

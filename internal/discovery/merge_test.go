@@ -3,36 +3,38 @@ package discovery
 import "testing"
 
 func TestMergeNav(t *testing.T) {
-	ipam := &Document{
-		UIMode: "server-rendered",
+	react := &Document{
+		UIMode: "federated",
+		Entry:  "/ui/calc-react.js",
 		Nav: []NavItem{
-			{Category: "Networking", Label: "IP Networks", Path: "/networks", Order: 10},
-			{Category: "Networking", Label: "MAC Registration Pools", Path: "/mac-pools", Order: 20},
+			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		},
 	}
-	f5 := &Document{
+	php := &Document{
 		UIMode: "server-rendered",
 		Nav: []NavItem{
-			{Category: "Networking", Label: "Load Balancers", Path: "/load-balancers", Order: 30},
+			{Category: "Calculators", Label: "PHP Calculator", Path: "/", Order: 20},
 		},
 	}
 	items := MergeNav([]AppSnapshot{
-		{ID: "ipam", Enabled: true, Doc: ipam},
-		{ID: "f5", Enabled: true, Doc: f5},
-		{ID: "ipam-east", Enabled: true, NavPrefix: "East", Doc: ipam},
+		{ID: "calc-react", Enabled: true, Doc: react},
+		{ID: "calc-php", Enabled: true, Doc: php},
+		{ID: "calc-react-east", Enabled: true, NavPrefix: "East", Doc: react},
 	})
-	if len(items) != 5 {
+	if len(items) != 3 {
 		t.Fatalf("got %d items: %+v", len(items), items)
 	}
-	// All under Networking
 	for _, it := range items {
-		if it.Category != "Networking" {
+		if it.Category != "Calculators" {
 			t.Errorf("category %q", it.Category)
 		}
 	}
 	found := false
 	for _, it := range items {
-		if it.AppID == "ipam-east" && it.Label == "East — IP Networks" {
+		if it.AppID == "calc-react" && it.Entry != "/ui/calc-react.js" {
+			t.Fatalf("expected entry on federated nav item, got %q", it.Entry)
+		}
+		if it.AppID == "calc-react-east" && it.Label == "East — React Calculator" {
 			found = true
 		}
 	}

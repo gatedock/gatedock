@@ -11,19 +11,30 @@ rm -rf cmd/gatedock/console
 mkdir -p cmd/gatedock/console
 cp -R web/console/dist/. cmd/gatedock/console/
 
-echo "Building binaries…"
+echo "Building GateDock + calculator Docked Apps…"
 mkdir -p bin
-go build -o gatedock ./cmd/gatedock
-go build -o bin/ipam ./examples/ipam
-go build -o bin/f5 ./examples/f5
 
-pkill -f './bin/ipam' 2>/dev/null || true
-pkill -f './bin/f5' 2>/dev/null || true
+if [[ ! -d examples/calc-react/node_modules ]]; then
+  (cd examples/calc-react && npm install)
+fi
+(cd examples/calc-react && npm run build)
+go build -o gatedock ./cmd/gatedock
+go build -o bin/calc-react ./examples/calc-react/server
+go build -o bin/calc-api ./examples/calc-api
+
+pkill -f './bin/calc-react' 2>/dev/null || true
+pkill -f './bin/calc-api' 2>/dev/null || true
+pkill -f 'php -S 0.0.0.0:8092' 2>/dev/null || true
 pkill -f './gatedock --dev' 2>/dev/null || true
 sleep 0.5
 
-./bin/ipam --listen :8091 --discovery-key dev-secret --gateway http://127.0.0.1:8080 &
-./bin/f5 --listen :8092 --discovery-key dev-secret &
+./bin/calc-react --listen :8091 --discovery-key dev-secret --static examples/calc-react/dist &
+./bin/calc-api --listen :8093 --discovery-key dev-secret &
+if command -v php >/dev/null 2>&1; then
+  (cd examples/calc-php && GATEDOCK_DISCOVERY_KEY=dev-secret php -S 127.0.0.1:8092 router.php) &
+else
+  echo "warning: php not found — start calc-php via docker compose or install php-cli"
+fi
 sleep 0.5
 
 rm -f gatedock-dev.db gatedock-dev.db-wal gatedock-dev.db-shm
@@ -31,30 +42,28 @@ rm -f gatedock-dev.db gatedock-dev.db-wal gatedock-dev.db-shm
 GD_PID=$!
 sleep 1
 
-echo "Registering demo Docked Apps…"
+echo "Registering calculator Docked Apps…"
 COOKIE_JAR=$(mktemp)
 curl -sf -c "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"admin"}' \
   http://127.0.0.1:8080/api/auth/login >/dev/null
 
 curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
-  -d '{"id":"ipam","base_url":"http://127.0.0.1:8091","discovery_key":"dev-secret"}' \
+  -d '{"id":"calc-react","base_url":"http://127.0.0.1:8091","discovery_key":"dev-secret"}' \
   http://127.0.0.1:8080/api/admin/apps >/dev/null || true
 curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
-  -d '{"id":"f5","base_url":"http://127.0.0.1:8092","discovery_key":"dev-secret"}' \
+  -d '{"id":"calc-php","base_url":"http://127.0.0.1:8092","discovery_key":"dev-secret"}' \
   http://127.0.0.1:8080/api/admin/apps >/dev/null || true
-
-# Optional second IPAM instance with nav_prefix
 curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
-  -d '{"id":"ipam-east","base_url":"http://127.0.0.1:8091","discovery_key":"dev-secret","nav_prefix":"East"}' \
+  -d '{"id":"calc-api","base_url":"http://127.0.0.1:8093","discovery_key":"dev-secret"}' \
   http://127.0.0.1:8080/api/admin/apps >/dev/null || true
 
-curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/ipam/refresh >/dev/null || true
-curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/f5/refresh >/dev/null || true
-curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/ipam-east/refresh >/dev/null || true
+curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-react/refresh >/dev/null || true
+curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-php/refresh >/dev/null || true
+curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-api/refresh >/dev/null || true
 
 echo ""
 echo "GateDock is up at http://127.0.0.1:8080"
 echo "Sign in: admin / admin"
-echo "PID $GD_PID — stop with: kill $GD_PID; pkill -f './bin/ipam'; pkill -f './bin/f5'"
+echo "PID $GD_PID — stop with: kill $GD_PID; pkill -f './bin/calc-react'; pkill -f './bin/calc-api'; pkill -f 'php -S 127.0.0.1:8092'"
 wait "$GD_PID"

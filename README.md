@@ -11,15 +11,17 @@ This repository contains the **v0.1 prototype** implementing the locked v0.2 arc
 cd web/console && npm install && npm run build
 cp -r dist/* ../../cmd/gatedock/console/
 
-# Build GateDock + demo Docked Apps
+# Build GateDock + calculator Docked Apps
 cd ../..
+(cd examples/calc-react && npm install && npm run build)
 go build -o gatedock ./cmd/gatedock
-go build -o bin/ipam ./examples/ipam
-go build -o bin/f5 ./examples/f5
+go build -o bin/calc-react ./examples/calc-react/server
+go build -o bin/calc-api ./examples/calc-api
 
 # Terminal 1 — demo apps
-./bin/ipam --listen :8091 --discovery-key dev-secret &
-./bin/f5 --listen :8092 --discovery-key dev-secret &
+./bin/calc-react --listen :8091 --discovery-key dev-secret --static examples/calc-react/dist &
+(cd examples/calc-php && GATEDOCK_DISCOVERY_KEY=dev-secret php -S 127.0.0.1:8092 router.php) &
+./bin/calc-api --listen :8093 --discovery-key dev-secret &
 
 # Terminal 2 — GateDock
 ./gatedock --dev --listen :8080 --db gatedock.db
@@ -31,10 +33,9 @@ In **App Inventory**, add:
 
 | Instance id | Base URL | Discovery key |
 |---|---|---|
-| `ipam` | `http://127.0.0.1:8091` | `dev-secret` |
-| `f5` | `http://127.0.0.1:8092` | `dev-secret` |
-
-Optional second IPAM instance with `nav_prefix` (e.g. `East`) to prove multi-instance docking.
+| `calc-react` | `http://127.0.0.1:8091` | `dev-secret` |
+| `calc-php` | `http://127.0.0.1:8092` | `dev-secret` |
+| `calc-api` | `http://127.0.0.1:8093` | `dev-secret` |
 
 Or use the helper:
 
@@ -48,8 +49,28 @@ Or use the helper:
 docker compose up --build
 ```
 
-Compose boots GateDock + IPAM + F5 demos and registers them automatically.  
+Compose boots GateDock plus three calculator Docked Apps and registers them automatically.  
 Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`**.
+
+## Example Docked Apps
+
+All three are real two-number addition calculators (not infrastructure stubs):
+
+| Instance | UI Mode | Stack | Notes |
+|---|---|---|---|
+| `calc-react` | `federated` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
+| `calc-php` | `server-rendered` | PHP 8.3 built-in server | Hides chrome when `X-GateDock-Embedded: 1`; same **Calculators** category as React |
+| `calc-api` | `api-only` | Go | No nav items; call via Gateway with a Bearer token |
+
+Call the headless API through the Gateway (create a PAT in **IAM Admin** first):
+
+```bash
+curl -sS -H "Authorization: Bearer gd_…" \
+  'http://localhost:8080/apps/calc-api/api/add?a=12&b=30'
+# {"a":12,"b":30,"sum":42,"user":"…","auth_type":"assertion"}
+```
+
+Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**).
 
 ## What v0.1 proves
 
@@ -58,7 +79,7 @@ Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admi
 - IAM API for fine-grained `(category, path)` checks
 - App Discovery (startup + 5m poll + manual Refresh) with federated `Category → Page` nav
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**
-- Demo **server-rendered** IPAM + F5 apps under **Networking**
+- Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator
 
 ## Configuration
 
