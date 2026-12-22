@@ -388,7 +388,7 @@ button:hover{filter:brightness(.95)}
 <body>
 <form class="card" id="f">
   <div class="brand">
-    <img src="/gatedock-mark-dark.svg" alt="GateDock"/>
+    <img src="/gatedock-mark-light.svg" alt="GateDock"/>
     <h1>GateDock</h1>
   </div>
   <label for="u">Username</label>
