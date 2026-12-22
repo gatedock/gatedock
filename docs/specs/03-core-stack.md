@@ -74,8 +74,8 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## 6. Customizable UI chrome (locked in)
 
-- **Level 1 (v0.1) — config-only branding:** logo, org title, header/accent colors, and an optional custom CSS override file. Temple gets its cherry-red bar and \`T\` logo with no React code.
-- **Level 2 — full chrome swap:** the binary embeds the default React Console and also accepts an optional \`--console-dir\` path. Point it at your own static build to replace the header, sidebar, or whole layout, talking to the same Console API (\`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`).
+- **Level 1 (v0.1) — config-only branding:** logo (\`logo_url\` / \`logo_file\`), org title, header/nav backgrounds (\`header_bg\`, \`nav_bg\`), accent color, optional font family, and optional custom CSS. The Docked App content pane stays light. Temple gets its cherry-red bar and \`T\` logo with no React code.
+- **Level 2 — full chrome swap:** the binary embeds the default React Console and also accepts an optional \`--console-dir\` path. Point it at your own static build to replace the header, sidebar, or whole layout, talking to the same Console API (\`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`, \`/api/me/preferences\`).
 
 Solid defaults for most users, clean escape hatches for the rest, almost no extra code.
 

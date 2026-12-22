@@ -1,5 +1,8 @@
+import { PanelLeft, PanelLeftClose, Star } from "lucide-react";
+import type { MouseEvent } from "react";
 import type { NavItem, Pin } from "../api";
 import { navItemKey } from "../api";
+import { NavIcon, categoryIconName } from "../icons";
 
 export type CategoryGroup = {
   category: string;
@@ -11,9 +14,11 @@ type SidebarProps = {
   selectedKey: string | null;
   pins: Pin[];
   open: boolean;
+  collapsed: boolean;
   onSelect: (item: NavItem) => void;
   onTogglePin: (item: NavItem) => void;
   onClose: () => void;
+  onToggleCollapsed: () => void;
 };
 
 function isPinned(item: NavItem, pins: Pin[]): boolean {
@@ -21,82 +26,102 @@ function isPinned(item: NavItem, pins: Pin[]): boolean {
   return pins.some((p) => navItemKey(p) === key);
 }
 
+function isModifiedClick(e: MouseEvent): boolean {
+  return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0;
+}
+
 export function Sidebar({
   groups,
   selectedKey,
   pins,
   open,
+  collapsed,
   onSelect,
   onTogglePin,
   onClose,
+  onToggleCollapsed,
 }: SidebarProps) {
   return (
-    <aside className={`sidebar${open ? " open" : ""}`} aria-label="Console navigation">
-      <nav className="sidebar-nav">
-        {groups.length === 0 ? (
-          <p style={{ padding: "12px 10px", color: "var(--gd-text-muted)", margin: 0 }}>
-            No Docked Apps in the sidebar yet.
-          </p>
-        ) : (
-          groups.map((group) => (
-            <div key={group.category} className="nav-category">
-              <div className="nav-category-label">{group.category}</div>
-              {group.items.map((item) => {
-                const key = navItemKey(item);
-                const pinned = isPinned(item, pins);
-                return (
-                  <div key={key} className="nav-page">
-                    <button
-                      type="button"
-                      className={`nav-page-link${selectedKey === key ? " active" : ""}`}
-                      onClick={() => {
-                        onSelect(item);
-                        onClose();
-                      }}
-                    >
-                      <span className="nav-page-label">{item.label}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`nav-pin-btn${pinned ? " pinned" : ""}`}
-                      title={pinned ? "Unpin shortcut" : "Pin shortcut"}
-                      aria-label={pinned ? "Unpin shortcut" : "Pin shortcut"}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onTogglePin(item);
-                      }}
-                    >
-                      <StarIcon filled={pinned} />
-                    </button>
+    <div className={`sidebar-slot${collapsed ? " collapsed" : ""}`}>
+      <aside
+        className={`sidebar${open ? " open" : ""}${collapsed ? " collapsed" : ""}`}
+        aria-label="Console navigation"
+      >
+        <nav className="sidebar-nav">
+          {groups.length === 0 ? (
+            <p className="sidebar-empty">No Docked Apps in the sidebar yet.</p>
+          ) : (
+            groups.map((group) => {
+              const iconName = categoryIconName(group.items);
+              return (
+                <div key={group.category} className="nav-category">
+                  <div className="nav-category-label" title={group.category}>
+                    <NavIcon name={iconName} className="nav-category-icon" size={18} />
+                    <span className="nav-category-text">{group.category}</span>
                   </div>
-                );
-              })}
-            </div>
-          ))
-        )}
-      </nav>
-    </aside>
+                  <div className="nav-category-pages">
+                    {group.items.map((item) => {
+                      const key = navItemKey(item);
+                      const pinned = isPinned(item, pins);
+                      return (
+                        <div key={key} className="nav-page">
+                          <a
+                            href={item.href}
+                            className={`nav-page-link${selectedKey === key ? " active" : ""}`}
+                            onClick={(e) => {
+                              if (isModifiedClick(e)) return;
+                              e.preventDefault();
+                              onSelect(item);
+                              onClose();
+                            }}
+                          >
+                            {item.icon ? (
+                              <NavIcon name={item.icon} className="nav-page-icon" size={16} />
+                            ) : null}
+                            <span className="nav-page-label">{item.label}</span>
+                          </a>
+                          <button
+                            type="button"
+                            className={`nav-pin-btn${pinned ? " pinned" : ""}`}
+                            title={pinned ? "Unpin shortcut" : "Pin shortcut"}
+                            aria-label={pinned ? "Unpin shortcut" : "Pin shortcut"}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onTogglePin(item);
+                            }}
+                          >
+                            <Star size={15} fill={pinned ? "currentColor" : "none"} aria-hidden />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </nav>
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            title={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-pressed={collapsed}
+            onClick={onToggleCollapsed}
+          >
+            {collapsed ? <PanelLeft size={18} aria-hidden /> : <PanelLeftClose size={18} aria-hidden />}
+            <span className="sidebar-collapse-label">{collapsed ? "Expand" : "Collapse"}</span>
+          </button>
+        </div>
+      </aside>
+    </div>
   );
 }
 
-function StarIcon({ filled }: { filled: boolean }) {
-  if (filled) {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-    </svg>
-  );
-}
-
-export function groupNavByCategory(items: NavItem[]): CategoryGroup[] {
+export function groupNavByCategory(items: NavItem[] | null | undefined): CategoryGroup[] {
   const byCat = new Map<string, NavItem[]>();
-  for (const item of items) {
+  for (const item of items ?? []) {
     const list = byCat.get(item.category) ?? [];
     list.push(item);
     byCat.set(item.category, list);

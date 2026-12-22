@@ -49,6 +49,10 @@ export function TopBar({
   const orgTitle = (branding.org_title || "").trim();
   // Hide subtitle when blank or it duplicates the GateDock wordmark.
   const showOrgTitle = orgTitle !== "" && orgTitle.toLowerCase() !== "gatedock";
+  const markSrc =
+    typeof document !== "undefined" && document.documentElement.dataset.gdChrome === "light"
+      ? "/gatedock-mark-light.svg"
+      : "/gatedock-mark-dark.svg";
 
   return (
     <header className="topbar">
@@ -57,7 +61,7 @@ export function TopBar({
       </button>
 
       <div className="topbar-brand">
-        <img className="mark" src="/gatedock-mark-dark.svg" alt="" width={36} height={36} />
+        <img className="mark" src={markSrc} alt="" width={36} height={36} />
         {branding.logo_url ? (
           <img className="org-logo" src={branding.logo_url} alt="" />
         ) : null}

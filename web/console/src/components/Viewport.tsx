@@ -12,7 +12,7 @@ export function Viewport({ selected, me }: ViewportProps) {
     return (
       <main className="viewport" aria-label="Docked App viewport">
         <div className="viewport-welcome">
-          <img className="mark-large" src="/gatedock-mark-dark.svg" alt="" />
+          <img className="mark-large" src="/gatedock-mark-light.svg" alt="" />
           <p>Select a page from the sidebar to open a Docked App.</p>
         </div>
       </main>

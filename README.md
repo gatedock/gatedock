@@ -92,6 +92,23 @@ See [`config.example.yaml`](config.example.yaml). Notable flags:
 | `--db` | SQLite path (pure Go `modernc.org/sqlite`, no CGO) |
 | `--config` | YAML config path |
 
+### Console branding
+
+Outer Console chrome (header + nav rail) is config-only. The Docked App content pane stays light.
+
+| Field | Meaning |
+|---|---|
+| `branding.org_title` | Optional subtitle next to the GateDock wordmark |
+| `branding.header_bg` | Top bar background (default GateDock Slate `#0F172A`) |
+| `branding.nav_bg` | Left nav panel background (default Slate) |
+| `branding.accent_color` | Accent / active highlight (default Sky `#0EA5E9`) |
+| `branding.font_family` | Optional CSS font stack for Console chrome |
+| `branding.logo_url` | External or relative logo URL |
+| `branding.logo_file` | Local/mounted image path GateDock serves at `/api/console/branding/logo` (takes precedence over `logo_url`) |
+| `branding.custom_css` | Optional CSS injected into the Console |
+
+`header_color` remains accepted as a legacy alias for `header_bg`.
+
 OIDC is config-ready; SAML 2.0 is documented as a `crewjam/saml` integration hook.
 
 ## Tests

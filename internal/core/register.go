@@ -49,7 +49,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 				DiscoveryVersion: "0.1", Name: "App Inventory", Version: "0.1.0",
 				UIMode: "server-rendered",
 				Nav: []discovery.NavItem{
-					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/inventory/*", Order: 20, Icon: "apps"},
+					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/inventory/*", Order: 20, Icon: "boxes"},
 				},
 				Routes: []discovery.Route{
 					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/inventory/*")},
@@ -68,7 +68,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 				DiscoveryVersion: "0.1", Name: "Audit Log Viewer", Version: "0.1.0",
 				UIMode: "server-rendered",
 				Nav: []discovery.NavItem{
-					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/audit/*", Order: 30, Icon: "scroll"},
+					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/audit/*", Order: 30, Icon: "scroll-text"},
 				},
 				Routes: []discovery.Route{
 					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/audit/*")},

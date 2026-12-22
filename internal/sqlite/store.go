@@ -759,6 +759,82 @@ func (s *DB) DeleteDockedApp(ctx context.Context, id string) error {
 	return err
 }
 
+// --- User preferences ---
+
+func (s *DB) ListUserPreferences(ctx context.Context, userID, namespace string) ([]store.UserPreference, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if namespace == "" {
+		rows, err = s.db.QueryContext(ctx, `
+SELECT namespace, key, value_json, updated_at FROM user_preferences
+WHERE user_id=? ORDER BY namespace, key`, userID)
+	} else {
+		rows, err = s.db.QueryContext(ctx, `
+SELECT namespace, key, value_json, updated_at FROM user_preferences
+WHERE user_id=? AND namespace=? ORDER BY key`, userID, namespace)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []store.UserPreference
+	for rows.Next() {
+		var (
+			p   store.UserPreference
+			raw string
+			ts  string
+		)
+		if err := rows.Scan(&p.Namespace, &p.Key, &raw, &ts); err != nil {
+			return nil, err
+		}
+		p.Value = json.RawMessage(raw)
+		p.UpdatedAt = parseTime(ts)
+		out = append(out, p)
+	}
+	if out == nil {
+		out = []store.UserPreference{}
+	}
+	return out, rows.Err()
+}
+
+func (s *DB) UpsertUserPreferences(ctx context.Context, userID, namespace string, values map[string]json.RawMessage) error {
+	if namespace == "" {
+		return fmt.Errorf("namespace required")
+	}
+	if len(values) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ts := fmtTime(now())
+	for key, raw := range values {
+		if key == "" {
+			return fmt.Errorf("preference key required")
+		}
+		if len(raw) == 0 {
+			raw = json.RawMessage("null")
+		}
+		if !json.Valid(raw) {
+			return fmt.Errorf("invalid JSON for key %q", key)
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO user_preferences (user_id, namespace, key, value_json, updated_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(user_id, namespace, key) DO UPDATE SET
+  value_json=excluded.value_json,
+  updated_at=excluded.updated_at`,
+			userID, namespace, key, string(raw), ts); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // --- Pins ---
 
 func (s *DB) ListPins(ctx context.Context, userID string) ([]store.Pin, error) {

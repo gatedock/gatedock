@@ -171,7 +171,7 @@ Example: a VM deployment Docked App that calls the IPAM API.
 | \`nav[].path\` | yes (per item) | Page path, relative to the Docked App |
 | \`nav[].requiredPermission\` | no | \`Routes\` grant the user needs to see this item. If omitted, the item is shown to anyone who can reach the Docked App |
 | \`nav[].order\` | no | Sort order within the category (lower first); ties fall back to label |
-| \`nav[].icon\` | no | Icon name for the sidebar |
+| \`nav[].icon\` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. \`network\`, \`calculator\`, \`shield\`, \`users\`, \`boxes\`, \`scroll-text\`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
 | \`routes\` | yes | Paths (relative to the Docked App) the Gateway will proxy, with optional \`methods\`, \`requires\` (\`Routes\` grant), and \`scripts\` flag for API routes |
 | \`health\` | no | Path the Gateway polls for up/down |
 | \`permissionsEndpoint\` | no | Where the permission catalog lives (RFC 01 §4) |
