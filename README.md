@@ -83,14 +83,22 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 
 ## Configuration
 
-See [`config.example.yaml`](config.example.yaml). Notable flags:
+See [`config.example.yaml`](config.example.yaml).
 
-| Flag | Meaning |
+**Precedence:** defaults → YAML (`--config` or `GATEDOCK_CONFIG`) → `GATEDOCK_*` env vars → CLI flags.
+
+| Flag / env | Meaning |
 |---|---|
-| `--dev` | Seed `admin`/`admin`, enable local auth |
-| `--console-dir` | Serve Console from a directory instead of the embed |
-| `--db` | SQLite path (pure Go `modernc.org/sqlite`, no CGO) |
-| `--config` | YAML config path |
+| `--dev` / `GATEDOCK_DEV` | Seed `admin`/`admin`, enable local auth |
+| `--console-dir` / `GATEDOCK_CONSOLE_DIR` | Serve Console from a directory instead of the embed |
+| `--db` / `GATEDOCK_DB` | SQLite path (pure Go `modernc.org/sqlite`, no CGO) |
+| `--listen` / `GATEDOCK_LISTEN` | Listen address |
+| `--public-url` / `GATEDOCK_PUBLIC_URL` | Public base URL |
+| `--config` / `GATEDOCK_CONFIG` | YAML config path |
+| `GATEDOCK_COOKIE_SECURE`, `GATEDOCK_LOCAL_AUTH`, `GATEDOCK_OIDC_*`, `GATEDOCK_SAML_*` | Other startup settings |
+| `GATEDOCK_OIDC_CLIENT_SECRET_FILE` | Read OIDC client secret from a mounted file |
+
+Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning.
 
 ### Console branding
 

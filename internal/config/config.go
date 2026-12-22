@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -12,20 +14,20 @@ import (
 
 // Config is startup-only configuration.
 type Config struct {
-	ListenAddr      string        `yaml:"listen"`
-	DBPath          string        `yaml:"db"`
-	PublicURL       string        `yaml:"public_url"`
-	ConsoleDir      string        `yaml:"console_dir"`
-	Dev             bool          `yaml:"dev"`
-	SessionIdle     time.Duration `yaml:"session_idle"`
-	SessionMax      time.Duration `yaml:"session_max"`
-	DiscoveryPoll   time.Duration `yaml:"discovery_poll"`
-	CookieSecure    bool          `yaml:"cookie_secure"`
-	CookieName      string        `yaml:"cookie_name"`
-	LocalAuth       bool          `yaml:"local_auth"`
-	OIDC            OIDCConfig    `yaml:"oidc"`
-	SAML            SAMLConfig    `yaml:"saml"`
-	Branding        Branding      `yaml:"branding"`
+	ListenAddr    string        `yaml:"listen"`
+	DBPath        string        `yaml:"db"`
+	PublicURL     string        `yaml:"public_url"`
+	ConsoleDir    string        `yaml:"console_dir"`
+	Dev           bool          `yaml:"dev"`
+	SessionIdle   time.Duration `yaml:"session_idle"`
+	SessionMax    time.Duration `yaml:"session_max"`
+	DiscoveryPoll time.Duration `yaml:"discovery_poll"`
+	CookieSecure  bool          `yaml:"cookie_secure"`
+	CookieName    string        `yaml:"cookie_name"`
+	LocalAuth     bool          `yaml:"local_auth"`
+	OIDC          OIDCConfig    `yaml:"oidc"`
+	SAML          SAMLConfig    `yaml:"saml"`
+	Branding      Branding      `yaml:"branding"`
 }
 
 // OIDCConfig wires an OpenID Connect provider.
@@ -95,7 +97,8 @@ func LoadFromFile(path string) (Config, error) {
 	return cfg, nil
 }
 
-// ParseFlags merges CLI flags over defaults / file.
+// ParseFlags merges config with precedence:
+// defaults → YAML (--config or GATEDOCK_CONFIG) → GATEDOCK_* env → CLI flags.
 func ParseFlags(args []string) (Config, error) {
 	cfg := Defaults()
 	fs := flag.NewFlagSet("gatedock", flag.ContinueOnError)
@@ -108,28 +111,217 @@ func ParseFlags(args []string) (Config, error) {
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
-	if *configPath != "" {
-		loaded, err := LoadFromFile(*configPath)
+
+	setFlags := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+
+	path := *configPath
+	if path == "" {
+		path = strings.TrimSpace(os.Getenv("GATEDOCK_CONFIG"))
+	}
+	if path != "" {
+		loaded, err := LoadFromFile(path)
 		if err != nil {
 			return cfg, fmt.Errorf("config: %w", err)
 		}
 		cfg = loaded
 	}
-	if *listen != "" {
+
+	if err := applyEnv(&cfg); err != nil {
+		return cfg, err
+	}
+
+	if setFlags["listen"] && *listen != "" {
 		cfg.ListenAddr = *listen
 	}
-	if *db != "" {
+	if setFlags["db"] && *db != "" {
 		cfg.DBPath = *db
 	}
-	if *publicURL != "" {
+	if setFlags["public-url"] && *publicURL != "" {
 		cfg.PublicURL = *publicURL
 	}
-	if *consoleDir != "" {
+	if setFlags["console-dir"] {
 		cfg.ConsoleDir = *consoleDir
 	}
-	if *dev {
+	if setFlags["dev"] && *dev {
 		cfg.Dev = true
 		cfg.LocalAuth = true
 	}
 	return cfg, nil
+}
+
+func applyEnv(cfg *Config) error {
+	if v, ok := lookupEnv("GATEDOCK_LISTEN"); ok {
+		cfg.ListenAddr = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_DB"); ok {
+		cfg.DBPath = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_PUBLIC_URL"); ok {
+		cfg.PublicURL = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_CONSOLE_DIR"); ok {
+		cfg.ConsoleDir = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_COOKIE_NAME"); ok {
+		cfg.CookieName = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_DEV"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_DEV: %w", err)
+		}
+		cfg.Dev = b
+		if b {
+			cfg.LocalAuth = true
+		}
+	}
+	if v, ok := lookupEnv("GATEDOCK_LOCAL_AUTH"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_LOCAL_AUTH: %w", err)
+		}
+		cfg.LocalAuth = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_COOKIE_SECURE"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_COOKIE_SECURE: %w", err)
+		}
+		cfg.CookieSecure = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_SESSION_IDLE"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_SESSION_IDLE: %w", err)
+		}
+		cfg.SessionIdle = d
+	}
+	if v, ok := lookupEnv("GATEDOCK_SESSION_MAX"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_SESSION_MAX: %w", err)
+		}
+		cfg.SessionMax = d
+	}
+	if v, ok := lookupEnv("GATEDOCK_DISCOVERY_POLL"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_DISCOVERY_POLL: %w", err)
+		}
+		cfg.DiscoveryPoll = d
+	}
+
+	if v, ok := lookupEnv("GATEDOCK_OIDC_ENABLED"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_OIDC_ENABLED: %w", err)
+		}
+		cfg.OIDC.Enabled = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_ISSUER"); ok {
+		cfg.OIDC.Issuer = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_CLIENT_ID"); ok {
+		cfg.OIDC.ClientID = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_REDIRECT_URL"); ok {
+		cfg.OIDC.RedirectURL = v
+	}
+	if err := applySecret(&cfg.OIDC.ClientSecret, "GATEDOCK_OIDC_CLIENT_SECRET", "GATEDOCK_OIDC_CLIENT_SECRET_FILE"); err != nil {
+		return err
+	}
+
+	if v, ok := lookupEnv("GATEDOCK_SAML_ENABLED"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_SAML_ENABLED: %w", err)
+		}
+		cfg.SAML.Enabled = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_METADATA_URL"); ok {
+		cfg.SAML.MetadataURL = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ENTITY_ID"); ok {
+		cfg.SAML.EntityID = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ACS_URL"); ok {
+		cfg.SAML.ACSURL = v
+	}
+	return nil
+}
+
+func applySecret(dst *string, envKey, fileKey string) error {
+	if v, ok := lookupEnv(fileKey); ok {
+		data, err := os.ReadFile(v)
+		if err != nil {
+			return fmt.Errorf("%s: %w", fileKey, err)
+		}
+		*dst = strings.TrimSpace(string(data))
+		return nil
+	}
+	if v, ok := lookupEnv(envKey); ok {
+		*dst = v
+	}
+	return nil
+}
+
+func lookupEnv(key string) (string, bool) {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return "", false
+	}
+	return v, true
+}
+
+func parseBool(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "t", "true", "yes", "y", "on":
+		return true, nil
+	case "0", "f", "false", "no", "n", "off":
+		return false, nil
+	default:
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return false, fmt.Errorf("invalid boolean %q", v)
+		}
+		return b, nil
+	}
+}
+
+// Validate checks startup settings and returns hard errors.
+// Warnings are returned separately for the caller to log.
+func (c Config) Validate() (warnings []string, err error) {
+	if c.OIDC.Enabled {
+		if strings.TrimSpace(c.OIDC.Issuer) == "" {
+			return nil, fmt.Errorf("config: oidc.enabled requires issuer (OIDC issuer URL)")
+		}
+		if strings.TrimSpace(c.OIDC.ClientID) == "" {
+			return nil, fmt.Errorf("config: oidc.enabled requires client_id")
+		}
+	}
+	if c.SAML.Enabled {
+		if strings.TrimSpace(c.SAML.MetadataURL) == "" {
+			return nil, fmt.Errorf("config: saml.enabled requires metadata_url")
+		}
+		if strings.TrimSpace(c.SAML.EntityID) == "" {
+			return nil, fmt.Errorf("config: saml.enabled requires entity_id")
+		}
+		if strings.TrimSpace(c.SAML.ACSURL) == "" {
+			return nil, fmt.Errorf("config: saml.enabled requires acs_url")
+		}
+	}
+	if !c.LocalAuth && !c.OIDC.Enabled && !c.SAML.Enabled {
+		return nil, fmt.Errorf("config: at least one authentication method must be enabled (local_auth, oidc, or saml)")
+	}
+	if strings.HasPrefix(strings.ToLower(c.PublicURL), "https://") && !c.CookieSecure {
+		warnings = append(warnings, "public_url uses https but cookie_secure is false; browsers may reject the session cookie")
+	}
+	if c.ListenAddr == "" {
+		return warnings, fmt.Errorf("config: listen address is required")
+	}
+	if c.DBPath == "" {
+		return warnings, fmt.Errorf("config: db path is required")
+	}
+	return warnings, nil
 }

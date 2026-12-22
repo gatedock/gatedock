@@ -21,7 +21,9 @@ WORKDIR /app
 COPY --from=build /out/gatedock /app/
 COPY config.example.yaml /app/config.example.yaml
 EXPOSE 8080
-ENV GATEDOCK_DB=/data/gatedock.db
+ENV GATEDOCK_LISTEN=:8080 \
+    GATEDOCK_DB=/data/gatedock.db \
+    GATEDOCK_PUBLIC_URL=http://localhost:8080 \
+    GATEDOCK_DEV=true
 VOLUME ["/data"]
 ENTRYPOINT ["/app/gatedock"]
-CMD ["--dev", "--listen", ":8080", "--db", "/data/gatedock.db", "--public-url", "http://localhost:8080"]

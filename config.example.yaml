@@ -1,3 +1,5 @@
+# Precedence: defaults → this YAML (--config or GATEDOCK_CONFIG) → GATEDOCK_* env → CLI flags.
+# Secrets may also come from *_FILE env vars (e.g. GATEDOCK_OIDC_CLIENT_SECRET_FILE).
 listen: ":8080"
 db: "gatedock.db"
 public_url: "http://localhost:8080"
@@ -14,7 +16,7 @@ oidc:
   enabled: false
   issuer: "https://login.example.com"
   client_id: ""
-  client_secret: ""
+  client_secret: "" # or mount via GATEDOCK_OIDC_CLIENT_SECRET_FILE
   redirect_url: "http://localhost:8080/api/auth/oidc/callback"
 
 # SAML 2.0 hook — integrate crewjam/saml with these settings
