@@ -1,0 +1,412 @@
+// Package gateway is the GateDock front door: auth, proxy, Console API, IAM API.
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gatedock/gatedock/internal/assertion"
+	"github.com/gatedock/gatedock/internal/audit"
+	"github.com/gatedock/gatedock/internal/auth"
+	"github.com/gatedock/gatedock/internal/config"
+	"github.com/gatedock/gatedock/internal/discovery"
+	"github.com/gatedock/gatedock/internal/iam"
+	"github.com/gatedock/gatedock/internal/store"
+)
+
+// Server is the GateDock HTTP server.
+type Server struct {
+	Cfg          config.Config
+	Store        store.Store
+	IAM          *iam.Service
+	Sessions     *auth.SessionManager
+	Local        *auth.LocalProvider
+	OIDC         *auth.OIDCProvider
+	SAML         *auth.SAMLProvider
+	Registry     *discovery.Registry
+	Signer       *assertion.Signer
+	Audit        *audit.Logger
+	CoreHandlers map[string]http.Handler
+	Console      fs.FS
+	Mux          *http.ServeMux
+}
+
+// New builds a Server.
+func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
+	iamSvc := &iam.Service{Store: st}
+	sessions := &auth.SessionManager{
+		Store: st, IAM: iamSvc, CookieName: cfg.CookieName,
+		Secure: cfg.CookieSecure, IdleTTL: cfg.SessionIdle, MaxTTL: cfg.SessionMax,
+		PublicURL: cfg.PublicURL,
+	}
+	if sessions.CookieName == "" {
+		sessions.CookieName = "gatedock_session"
+	}
+	if sessions.IdleTTL == 0 {
+		sessions.IdleTTL = 12 * time.Hour
+	}
+	if sessions.MaxTTL == 0 {
+		sessions.MaxTTL = 7 * 24 * time.Hour
+	}
+	signer, err := assertion.NewSigner(cfg.PublicURL)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		Cfg: cfg, Store: st, IAM: iamSvc, Sessions: sessions,
+		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
+		OIDC:  &auth.OIDCProvider{Cfg: cfg.OIDC, Sessions: sessions},
+		SAML:  &auth.SAMLProvider{Cfg: cfg.SAML},
+		Registry:     discovery.NewRegistry(st),
+		Signer:       signer,
+		Audit:        audit.New(st),
+		CoreHandlers: map[string]http.Handler{},
+		Console:      consoleFS,
+		Mux:          http.NewServeMux(),
+	}
+	s.routes()
+	return s, nil
+}
+
+func (s *Server) routes() {
+	s.Mux.HandleFunc("/.well-known/jwks.json", s.handleJWKS)
+	s.Mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]string{"status": "ok"})
+	})
+
+	s.Mux.HandleFunc("/login", s.handleLoginPage)
+	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
+	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
+	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
+
+	s.Mux.HandleFunc("/api/console/me", s.requireAuth(s.handleMe))
+	s.Mux.HandleFunc("/api/console/nav", s.requireAuth(s.handleNav))
+	s.Mux.HandleFunc("/api/console/pins", s.requireAuth(s.handlePins))
+	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
+
+	s.Mux.HandleFunc("/api/iam/check", s.requireAuth(s.handleIAMCheck))
+	s.Mux.HandleFunc("/api/iam/users/", s.requireAuth(s.handleIAMUsersAPI))
+
+	// Admin / core REST used by Core Docked Apps and Console
+	s.Mux.HandleFunc("/api/admin/users", s.requireAuth(s.handleAdminUsers))
+	s.Mux.HandleFunc("/api/admin/users/", s.requireAuth(s.handleAdminUser))
+	s.Mux.HandleFunc("/api/admin/groups", s.requireAuth(s.handleAdminGroups))
+	s.Mux.HandleFunc("/api/admin/groups/", s.requireAuth(s.handleAdminGroup))
+	s.Mux.HandleFunc("/api/admin/roles", s.requireAuth(s.handleAdminRoles))
+	s.Mux.HandleFunc("/api/admin/roles/", s.requireAuth(s.handleAdminRole))
+	s.Mux.HandleFunc("/api/admin/grants", s.requireAuth(s.handleAdminGrants))
+	s.Mux.HandleFunc("/api/admin/who", s.requireAuth(s.handleWhoHas))
+	s.Mux.HandleFunc("/api/admin/tokens", s.requireAuth(s.handleAdminTokens))
+	s.Mux.HandleFunc("/api/admin/tokens/", s.requireAuth(s.handleAdminToken))
+	s.Mux.HandleFunc("/api/admin/service-accounts", s.requireAuth(s.handleServiceAccounts))
+	s.Mux.HandleFunc("/api/admin/apps", s.requireAuth(s.handleAdminApps))
+	s.Mux.HandleFunc("/api/admin/apps/", s.requireAuth(s.handleAdminApp))
+	s.Mux.HandleFunc("/api/admin/audit", s.requireAuth(s.handleAdminAudit))
+	s.Mux.HandleFunc("/api/admin/permissions/", s.requireAuth(s.handlePermissionsCatalog))
+
+	s.Mux.HandleFunc("/apps/", s.requireAuth(s.handleApps))
+	s.Mux.Handle("/", s.consoleHandler())
+}
+
+// Handler returns the root handler with auth middleware for selective routes.
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.Mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := s.Sessions.Resolve(r)
+		if err != nil {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+				return
+			}
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
+	}
+}
+
+func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.Signer.JWKS())
+}
+
+func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
+	type p struct {
+		Name    string `json:"name"`
+		Enabled bool   `json:"enabled"`
+	}
+	writeJSON(w, []p{
+		{Name: "local", Enabled: s.Local.Enabled()},
+		{Name: "oidc", Enabled: s.OIDC.Enabled()},
+		{Name: "saml", Enabled: s.SAML.Enabled()},
+	})
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = io.WriteString(w, loginHTML)
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
+		return
+	}
+	if err := s.Local.LoginLocal(w, r, body.Username, body.Password); err != nil {
+		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	s.Sessions.DestroySession(w, r)
+	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	id := auth.FromContext(r.Context())
+	writeJSON(w, map[string]any{
+		"id": id.UserID, "username": id.Username, "email": id.Email,
+		"display_name": id.Name, "caller_type": id.CallerType,
+	})
+}
+
+func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
+	id := auth.FromContext(r.Context())
+	items := discovery.MergeNav(s.Registry.Snapshot())
+	var filtered []discovery.MergedNavItem
+	for _, it := range items {
+		if it.RequiredPermission == "" {
+			if hasAnyAppRoute(id.Grants, it.AppID) {
+				filtered = append(filtered, it)
+			}
+			continue
+		}
+		if iam.MatchAnyRoutes(id.Grants, it.AppID, it.RequiredPermission) ||
+			grantCovers(id.Grants, it.AppID, "Routes", it.RequiredPermission) {
+			filtered = append(filtered, it)
+		}
+	}
+	writeJSON(w, filtered)
+}
+
+func grantCovers(grants []iam.EffectiveGrant, app, cat, path string) bool {
+	for _, g := range grants {
+		if iam.MatchGrant(g.AppID, g.Category, g.Path, app, cat, path) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) handlePins(w http.ResponseWriter, r *http.Request) {
+	id := auth.FromContext(r.Context())
+	switch r.Method {
+	case http.MethodGet:
+		pins, err := s.Store.ListPins(r.Context(), id.UserID)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		if pins == nil {
+			pins = []store.Pin{}
+		}
+		writeJSON(w, pins)
+	case http.MethodPut:
+		var pins []store.Pin
+		if err := json.NewDecoder(r.Body).Decode(&pins); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		if err := s.Store.SetPins(r.Context(), id.UserID, pins); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, pins)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleBranding(w http.ResponseWriter, r *http.Request) {
+	b, err := s.Store.GetBranding(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, b)
+}
+
+func (s *Server) handleIAMCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var body struct {
+		UserID   string `json:"userId"`
+		App      string `json:"app"`
+		Category string `json:"category"`
+		Path     string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "bad request", 400)
+		return
+	}
+	id := auth.FromContext(r.Context())
+	userID := body.UserID
+	if userID == "" {
+		userID = id.UserID
+	}
+	ok, err := s.IAM.Check(r.Context(), store.PrincipalUser, userID, body.App, body.Category, body.Path)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, iam.CheckResult{Allowed: ok})
+}
+
+func (s *Server) handleIAMUsersAPI(w http.ResponseWriter, r *http.Request) {
+	// GET /api/iam/users/{userId}/grants?app=&category=
+	path := strings.TrimPrefix(r.URL.Path, "/api/iam/users/")
+	parts := strings.Split(path, "/")
+	if len(parts) < 2 || parts[1] != "grants" {
+		http.NotFound(w, r)
+		return
+	}
+	userID := parts[0]
+	if userID == "me" {
+		userID = auth.FromContext(r.Context()).UserID
+	}
+	grants, err := s.IAM.EffectiveGrants(r.Context(), userID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	app := r.URL.Query().Get("app")
+	cat := r.URL.Query().Get("category")
+	writeJSON(w, iam.FilterGrantsByCategory(grants, app, cat))
+}
+
+func (s *Server) consoleHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/apps/") {
+			http.NotFound(w, r)
+			return
+		}
+		if s.Console == nil {
+			http.Error(w, "console not embedded", 500)
+			return
+		}
+		// SPA fallback
+		path := strings.TrimPrefix(r.URL.Path, "/")
+		if path == "" {
+			path = "index.html"
+		}
+		f, err := s.Console.Open(path)
+		if err != nil {
+			f, err = s.Console.Open("index.html")
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		defer f.Close()
+		stat, _ := f.Stat()
+		http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
+	})
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+// Start boots poller and listens.
+func (s *Server) Start(ctx context.Context) error {
+	if err := s.Registry.LoadFromStore(ctx); err != nil {
+		return err
+	}
+	s.Registry.RefreshAll(ctx)
+	s.Registry.StartPoller(ctx, s.Cfg.DiscoveryPoll)
+	log.Printf("GateDock listening on %s", s.Cfg.ListenAddr)
+	srv := &http.Server{Addr: s.Cfg.ListenAddr, Handler: s.Handler()}
+	go func() {
+		<-ctx.Done()
+		_ = srv.Shutdown(context.Background())
+	}()
+	return srv.ListenAndServe()
+}
+
+const loginHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>GateDock Sign in</title>
+<link rel="icon" href="/favicon.svg"/>
+<style>
+:root{--slate:#0F172A;--sky:#0EA5E9;--bg:#F1F5F9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:ui-sans-serif,system-ui,sans-serif;
+background:radial-gradient(1200px 600px at 10% -10%,#bae6fd55,transparent),radial-gradient(900px 500px at 100% 0%,#e2e8f055,transparent),var(--bg);
+display:flex;align-items:center;justify-content:center;color:var(--slate)}
+.card{background:#fff;width:min(400px,92vw);padding:2rem;border-radius:12px;box-shadow:0 10px 40px #0f172a14}
+.brand{display:flex;align-items:center;gap:.75rem;margin-bottom:1.5rem}
+.brand img{width:40px;height:40px}
+.brand h1{font-size:1.35rem;margin:0;letter-spacing:-.02em}
+label{display:block;font-size:.8rem;font-weight:600;margin:.75rem 0 .35rem}
+input{width:100%;padding:.65rem .75rem;border:1px solid #cbd5e1;border-radius:8px;font-size:1rem}
+button{margin-top:1.25rem;width:100%;padding:.75rem;border:0;border-radius:8px;background:var(--sky);color:#fff;font-weight:600;font-size:1rem;cursor:pointer}
+button:hover{filter:brightness(.95)}
+.err{color:#b91c1c;font-size:.875rem;min-height:1.25rem;margin-top:.5rem}
+</style>
+</head>
+<body>
+<form class="card" id="f">
+  <div class="brand">
+    <img src="/gatedock-mark-dark.svg" alt="GateDock"/>
+    <h1>GateDock</h1>
+  </div>
+  <label for="u">Username</label>
+  <input id="u" name="username" autocomplete="username" required/>
+  <label for="p">Password</label>
+  <input id="p" name="password" type="password" autocomplete="current-password" required/>
+  <div class="err" id="e"></div>
+  <button type="submit">Sign in</button>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit',async(ev)=>{
+  ev.preventDefault();
+  const username=document.getElementById('u').value;
+  const password=document.getElementById('p').value;
+  const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+  if(!res.ok){document.getElementById('e').textContent='Invalid username or password';return}
+  location.href='/';
+});
+</script>
+</body>
+</html>`

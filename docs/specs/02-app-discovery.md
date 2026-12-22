@@ -1,0 +1,298 @@
+# GateDock RFC 02 — App Discovery Spec
+
+Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; no open questions remain.
+
+## Locked-in decisions in this RFC
+
+- **Federated many-to-many navigation (Dec 22):** each Docked App contributes any number of nav items, each with a category; several Docked Apps can contribute pages under the same category; GateDock merges them into one sidebar and filters per user. See §3.
+- **App-to-app dependencies (Dec 21):** Docked Apps may declare \`dependencies\`; the Console surfaces missing or unhealthy ones. See §5.
+- **Preset roles (Dec 21–22):** Docked Apps may advertise \`presetRoles\`. See §6.
+- **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's instance id. Optional \`nav_prefix\` and \`category_override\` on registration resolve menu collisions. See §1, §3.
+- **Flat 2-level sidebar (Dec 22):** \`Category → Page\`, like Bridge2. Docked Apps own their internal tabs, sub-views, and modals. See §3.
+- **User-pinned quick-access shortcuts (Dec 22):** in the Console top bar, stored per user. See §3.
+- **Full-bleed same-origin iframe for \`server-rendered\` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
+- **Same-origin \`/apps/<id>/\` mounting (Dec 22):** for every Docked App's UI and API. See §4.
+- **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus live fetch for dynamic permission categories. See §1.
+
+## Summary
+
+Every Docked App exposes a live HTTP endpoint that tells GateDock how to mount it: its UI Mode, navigation items, routes, health check, where to find its permission catalog, optional preset roles, and optional dependencies. There are no static manifest files. An admin adds the Docked App's base URL to the GateDock inventory, and GateDock reads App Discovery from there.
+
+## 1. Admin workflow, instances, and refresh
+
+1. The Docked App team deploys its App Discovery endpoint and gives the admin the base URL plus a trust credential (shared secret or mTLS client cert).
+2. In the Console, an admin opens **Docked Apps → Add**, enters:
+   - the base URL, an optional custom discovery path (default \`/.well-known/gatedock\`), and the credential;
+   - the **instance id** — a unique slug chosen at registration (e.g. \`rc-east\`);
+   - optional **\`nav_prefix\`** (e.g. \`"RC East"\` → \`Phones\` becomes \`RC East — Phones\`);
+   - optional **\`category_override\`** (e.g. force all its items under \`"RingCentral (East)"\`, or fix a \`"Network"\` vs. \`"Networking"\` mismatch).
+3. GateDock calls \`GET <base>/.well-known/gatedock\`, validates the response, shows a preview (name, UI Mode, nav items, routes, preset roles, dependencies), and the admin confirms.
+4. GateDock stores the last good response in the inventory and wires routes and nav under the instance id.
+5. If a refresh fails, GateDock keeps the last good response, marks the Docked App stale, and uses \`health\` for up/down status.
+
+Discovery is authenticated (shared secret header such as \`X-GateDock-Discovery-Key\`, or mTLS) so the endpoint isn't exposed to anyone who can reach the Docked App.
+
+### Multi-instance Docked Apps (locked in)
+
+The same Docked App can be docked more than once. Example: an app that manages one RingCentral account (its own account number and API token in its backend). To manage a second account without rewriting the app for multiple accounts, run a second backend and dock it again.
+
+- **GateDock owns the instance id.** The app's code never picks its public slug; the registration does. Two installs become \`rc-east\` and \`rc-west\`.
+- This automatically separates routes (\`/apps/rc-east/\`, \`/apps/rc-west/\`) and permission namespaces (\`/rc-east/…\`, \`/rc-west/…\`), so access to one account can be granted without the other.
+- **\`nav_prefix\` and \`category_override\`** are two optional text fields that resolve label/category collisions. Leave both blank for a single install and the app's own labels show as-is. No drag-and-drop nav editor and no general override system in v0.1 (admin category overrides are deferred as unnecessary complexity for now).
+- **Scripts and vendor secrets:** only the \`rc-east\` backend holds Account A's credentials. A script uses one GateDock token and points at \`/apps/rc-east/api/...\` or \`/apps/rc-west/api/...\`; GateDock enforces who may touch which account and logs every call centrally. The Docked App acts as an in-house facade that can normalize vendor APIs, add guardrails, and swap the vendor later without rewriting scripts.
+
+### App Discovery refresh (locked in)
+
+App Discovery is **cached in GateDock** and refreshed:
+
+- on startup,
+- by a periodic background poll (default every 5 minutes),
+- by a manual **Refresh** button in the admin UI,
+- plus a **live fetch** when an admin opens a dynamic permission category (e.g. \`Call Centers\`, \`Folders\`) in the IAM UI, so newly created items appear immediately.
+
+## 2. Response format (v0.2)
+
+The Docked App may report a suggested id, but the **instance id is assigned by GateDock at registration** and is what appears in URLs and permission namespaces.
+
+Example: an IPAM Docked App that contributes two pages under **Networking** and depends on nothing.
+
+\`\`\`json
+{
+  "discoveryVersion": "0.1",
+  "name": "IP Address Management",
+  "version": "1.2.0",
+  "uiMode": "federated",
+  "entry": "/ui/ipam.js",
+  "nav": [
+    {
+      "category": "Networking",
+      "label": "IP Networks",
+      "path": "/networks",
+      "requiredPermission": "/IPAM/Networks/*",
+      "order": 10,
+      "icon": "network"
+    },
+    {
+      "category": "Networking",
+      "label": "MAC Registration Pools",
+      "path": "/mac-pools",
+      "requiredPermission": "/IPAM/MACPools/*",
+      "order": 20
+    }
+  ],
+  "routes": [
+    { "path": "/networks*", "methods": ["GET"], "requires": "/IPAM/Networks/*" },
+    { "path": "/mac-pools*", "methods": ["GET"], "requires": "/IPAM/MACPools/*" },
+    { "path": "/api/*", "scripts": true }
+  ],
+  "health": { "path": "/healthz" },
+  "permissionsEndpoint": "/.well-known/gatedock/permissions",
+  "presetRoles": [
+    {
+      "name": "IPAM_Admin",
+      "label": "IPAM Administrator",
+      "permissions": ["/*"]
+    },
+    {
+      "name": "IPAM_Viewer",
+      "label": "IPAM Read-Only",
+      "permissions": ["/IPAM/Networks/*", "/IPAM/MACPools/*"]
+    }
+  ],
+  "dependencies": []
+}
+\`\`\`
+
+Example: an F5 Docked App that adds **Load Balancers** under the same **Networking** category.
+
+\`\`\`json
+{
+  "discoveryVersion": "0.1",
+  "name": "F5 Load Balancers",
+  "version": "0.9.0",
+  "uiMode": "server-rendered",
+  "nav": [
+    {
+      "category": "Networking",
+      "label": "Load Balancers",
+      "path": "/load-balancers",
+      "requiredPermission": "/F5/LoadBalancers/*",
+      "order": 30,
+      "icon": "scale"
+    }
+  ],
+  "routes": [
+    { "path": "/*", "methods": ["GET", "POST"], "requires": "/F5/*" }
+  ],
+  "health": { "path": "/healthz" },
+  "permissionsEndpoint": "/.well-known/gatedock/permissions"
+}
+\`\`\`
+
+Example: a VM deployment Docked App that calls the IPAM API.
+
+\`\`\`json
+{
+  "discoveryVersion": "0.1",
+  "name": "VM Deployment",
+  "version": "0.3.0",
+  "uiMode": "federated",
+  "entry": "/ui/vmdeploy.js",
+  "nav": [
+    {
+      "category": "Compute",
+      "label": "Virtual Machines",
+      "path": "/vms",
+      "requiredPermission": "/VMs/*"
+    }
+  ],
+  "routes": [
+    { "path": "/*", "requires": null },
+    { "path": "/api/*", "scripts": true }
+  ],
+  "health": { "path": "/healthz" },
+  "permissionsEndpoint": "/.well-known/gatedock/permissions",
+  "dependencies": [
+    { "app": "ipam", "optional": false, "reason": "Allocates an IP address for each new VM" }
+  ]
+}
+\`\`\`
+
+| Field | Required | Meaning |
+|---|---|---|
+| \`discoveryVersion\` | yes | Spec version the Docked App implements |
+| \`id\` | no | Suggested slug only; GateDock assigns the instance id at registration |
+| \`name\` | yes | Display name in the Console |
+| \`version\` | no | Docked App version, shown in admin |
+| \`uiMode\` | yes | \`federated\`, \`server-rendered\`, or \`api-only\` |
+| \`nav\` | no | Flat list of navigation items (see §3). Paths are relative to the Docked App. Omitted for \`api-only\`. Only human UI pages go here; API endpoints belong under routes/permissions |
+| \`nav[].category\` | yes (per item) | Sidebar heading the item appears under, e.g. \`Networking\`. Items from different Docked Apps with the same category are merged |
+| \`nav[].label\` | yes (per item) | Text shown in the sidebar |
+| \`nav[].path\` | yes (per item) | Page path, relative to the Docked App |
+| \`nav[].requiredPermission\` | no | \`Routes\` grant the user needs to see this item. If omitted, the item is shown to anyone who can reach the Docked App |
+| \`nav[].order\` | no | Sort order within the category (lower first); ties fall back to label |
+| \`nav[].icon\` | no | Icon name for the sidebar |
+| \`routes\` | yes | Paths (relative to the Docked App) the Gateway will proxy, with optional \`methods\`, \`requires\` (\`Routes\` grant), and \`scripts\` flag for API routes |
+| \`health\` | no | Path the Gateway polls for up/down |
+| \`permissionsEndpoint\` | no | Where the permission catalog lives (RFC 01 §4) |
+| \`presetRoles\` | no | Optional preset roles: \`name\`, optional \`label\`, and default \`permissions\` scoped to this Docked App instance (see §6) |
+| \`dependencies\` | no | Other Docked Apps this one calls: \`app\` (target instance id), optional \`optional\` (default false), optional \`reason\` (see §5) |
+| \`entry\` | \`federated\` only | URL of the React bundle to load into the Console |
+| \`openapi_url\` | reserved | v0.2/v0.3: optional OpenAPI spec for the API Docs explorer (see §11) |
+| \`mcp_url\` | reserved | v0.2/v0.3: optional MCP endpoint to aggregate under \`/mcp\` (see §11) |
+
+Registration-only fields (set by the admin in GateDock, not advertised by the app): \`instance id\`, \`nav_prefix\`, \`category_override\`.
+
+Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response. Reserved roadmap fields are ignored in v0.1.
+
+## 3. Navigation (locked in)
+
+Navigation is contributed by Docked Apps and is **many-to-many**, not one menu per Docked App. This mirrors the Bridge2/TCBridge sidebar, where categories (e.g. *Networking*) hold pages and the permission layer decides who sees what. The difference: in Bridge2 each menu entry is a PHP file in one app; in GateDock the entries can come from different Docked Apps.
+
+**Flat 2-level sidebar: \`Category → Page\`.** Bridge3's nested sub-menus are powerful but add complexity when designing pages; v0.1 follows Bridge2's simpler model, which fits the AWS-console idea. Docked Apps own their own internal tabs, sub-views, and dialogs, and browser tabs handle multi-tabbing. \`category\` is just a string, so a future \`"Networking / VoIP"\` convention would be backwards compatible.
+
+How the sidebar is built:
+
+1. Collect every \`nav\` item from every healthy Docked App instance in the inventory.
+2. Apply per-instance registration settings: prepend \`nav_prefix\` to labels if set; replace \`category\` with \`category_override\` if set.
+3. Group items by \`category\` name. IPAM's \`IP Networks\` and \`MAC Registration Pools\` land under **Networking** next to F5's \`Load Balancers\`.
+4. Sort items within a category by \`order\`, then label; categories alphabetically unless an admin order is set.
+5. Filter per user: drop each item whose \`requiredPermission\` the user lacks, then drop any category left with no visible items.
+6. Each item links to \`/apps/<id>/<path>\`.
+
+Result for a Networking admin (illustrative):
+
+\`\`\`
+Networking
+  IP Networks              (ipam)
+  MAC Registration Pools   (ipam)
+  Load Balancers           (f5)
+Compute
+  Virtual Machines         (vmdeploy)
+RC East
+  RC East — Phones         (rc-east)
+RC West
+  RC West — Phones         (rc-west)
+Admin
+  Docked Apps              (inventory)
+  Users & Permissions      (iam)
+  Audit Log                (audit)
+\`\`\`
+
+A user with only \`/F5/LoadBalancers/*\` sees **Networking** with just \`Load Balancers\`.
+
+**User-pinned quick-access shortcuts (locked in):** inspired by Bridge3's right-click "pin" feature and AWS Console favorites. A user can pin any nav item they can see; pins appear in the Console top bar and are stored per user in SQLite, so the feature works across every Docked App. Pins to items the user later loses access to are hidden.
+
+## 4. Routing (locked in)
+
+- Every Docked App is mounted under **\`/apps/<id>/\`** on the GateDock host, where \`<id>\` is the GateDock-owned instance id. Same origin for everything means one TLS cert, one session cookie, no CORS, predictable URLs for scripts and future OpenAPI docs, clean multi-instance isolation, and simple audit attribution.
+- \`/apps/<id>/…\` maps to the Docked App's own paths. Scripts and other Docked Apps use the same URLs with a bearer token.
+- Only paths listed in \`routes\` are proxied. Anything else returns 404 at the Gateway.
+- GateDock is also the **API gateway**: token auth, URL-level permissions, and central audit logging are all in the same front door; no separate gateway is needed.
+
+## 5. App-to-app dependencies (locked in)
+
+- A Docked App may list \`dependencies\` on other Docked App instance ids.
+- GateDock checks each dependency against the inventory and the target's health. The Console's Docked Apps admin view flags a Docked App whose required dependency is **not installed**, **stale**, or **unhealthy**.
+- Dependencies are informational for operators: they don't install anything automatically and don't grant permissions. The calling Docked App still needs its own scoped service token and grants on the target (RFC 01 §6).
+- A Docked App whose dependency is missing can still be added (shown as a warning), so Docked Apps can be added in any order.
+
+## 6. Preset roles (locked in)
+
+- \`presetRoles\` lets a Docked App ship ready-made roles, e.g. Bridge3's \`VoIP_Admin\` with its default permissions.
+- Presets are copied into GateDock's DB when the admin accepts them, namespaced by instance id. Admins assign them as-is, add permissions, or clone and customize them (RFC 01 §3).
+- Preset permissions are scoped to the advertising Docked App instance.
+
+## 7. "Lightly adapted, not rewritten" — the \`server-rendered\` contract
+
+A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data access. It changes only these things:
+
+1. **Add App Discovery.** One small endpoint returning the JSON above. In PHP this can be a single file. Its \`nav\` lists the app's pages with their categories, so a Bridge2-style sidebar can be reproduced from what the app advertises.
+2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read \`X-GateDock-User\` instead. Keep the old login working only for direct access during transition, or disable it.
+3. **Drop its own chrome when docked.** When \`X-GateDock-Embedded: 1\` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one \`if\` around the header/footer includes.
+
+   \`\`\`php
+   <?php $gd = ($_SERVER['HTTP_X_GATEDOCK_EMBEDDED'] ?? '') === '1'; ?>
+   <?php if (!$gd) include 'header.php'; ?>
+   <!-- existing page content unchanged -->
+   <?php if (!$gd) include 'footer.php'; ?>
+   \`\`\`
+
+4. **Make links and assets resolve under the mount prefix.** Pick one:
+   - Add \`<base href="/apps/<id>/">\` and use relative URLs (\`accounts.php\`, \`css/app.css\`).
+   - Or prefix root-relative URLs with the mount prefix from a config value.
+   - Avoid absolute URLs pointing at the Docked App's own hostname.
+5. **Redirects.** Use relative \`Location\` values, or let the Gateway rewrite upstream-host redirects to the mount prefix (Gateway does this by default).
+6. **Cookies.** If the app uses its own session cookie for wizard or UI state, set its path to \`/apps/<id>/\`. It is never used for authentication.
+7. **AJAX.** jQuery calls to relative URLs keep working because they stay on the GateDock origin and pass through the Gateway.
+8. **Fine-grained checks.** If the app needs more than URL-level \`Routes\` enforcement, point its permission checks at GateDock's IAM API (RFC 01 §8). Simple apps need no permission code at all. Grants are not forwarded in headers.
+9. **Optional: publish permissions.** Add \`permissionsEndpoint\` if the app has assignable permissions.
+10. **IP allowlist (recommended).** Only accept connections from GateDock.
+
+### Rendering in the Console (locked in)
+
+- \`server-rendered\` apps load in a **full-bleed same-origin iframe** inside the Console viewport. Only the legacy app's outer header/nav chrome is hidden when docked.
+- This covers Bridge2 (full page reloads, content included per page) and Bridge3 (jQuery/AJAX SPA with its own in-app tabs, loaded once and updated via AJAX). Both run untouched: PHP/HTML/CSS/jQuery work as-is with **zero style or JS collisions** with the Console's React.
+- Same origin means the iframe shares the GateDock session cookie.
+- An optional tiny JS snippet can sync the iframe's URL and page title back to the Console.
+
+## 8. \`federated\` contract (short)
+
+- \`entry\` points to a JavaScript bundle (ESM) that exports \`mount(element, context)\` and \`unmount(element)\`.
+- \`context\` gives the mount prefix, current user identity, and a \`navigate\` helper. It does **not** carry grant lists; a federated UI that needs permission details asks its backend or the IAM API.
+- The bundle is served through \`/apps/<id>/\` so it is same-origin and audited.
+- API calls go to \`/apps/<id>/api/...\` through the Gateway with the session cookie.
+- No shared runtime or build-time coupling with the Console beyond this small contract.
+
+## 9. \`api-only\`
+
+- No \`nav\`, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway.
+
+## 10. Core Docked Apps
+
+IAM Admin, App Inventory, and the Audit Log Viewer ship inside the \`gatedock\` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5).
+
+## 11. v0.2 / v0.3 roadmap (deferred past v0.1)
+
+- **OpenAPI Docs Orchestration:** optional \`openapi_url\` (e.g. \`/openapi.json\`) in App Discovery; the Console renders a unified, permission-filtered API Docs explorer next to where users mint API tokens.
+- **Unified MCP Front Door (\`/mcp\`):** remote MCP is HTTP (JSON-RPC over HTTP with bearer/OAuth headers). One central, RBAC-enforced, centrally audited MCP endpoint aggregates tools across Docked Apps, from an optional \`mcp_url\` or generated from \`openapi_url\`. An AI assistant connected with a user's token sees and calls only the tools that user may use, and every action is logged with who ran it.

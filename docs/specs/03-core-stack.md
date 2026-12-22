@@ -1,0 +1,115 @@
+# GateDock RFC 03 — Core Stack & Structure
+
+Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; no open questions remain.
+
+## Locked-in decisions in this RFC
+
+- **SQLite default behind a swappable SQL storage interface (Dec 21–22):** plain SQL, no heavy ORM; PostgreSQL or other SQL later.
+- **Go for the Gateway + embedded React Console (Dec 22):** one static binary.
+- **Same-origin \`/apps/<id>/\` mounting (Dec 22).**
+- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, and Audit Log Viewer bundled in the binary, swappable. See §5.
+- **Customizable UI chrome (Dec 22):** config-only branding in v0.1; optional \`--console-dir\` for a full Console swap. See §6.
+
+## Recommendation
+
+- **Gateway:** Go, one static binary, using the standard library \`net/http\` and \`net/http/httputil.ReverseProxy\`.
+- **Console:** React + TypeScript, built with Vite, compiled to static files and embedded in the Go binary (\`embed.FS\`).
+- **Storage (locked in):** SQLite by default (pure-Go driver, no CGO), behind a clean swappable Go storage interface that uses plain SQL, so PostgreSQL or another SQL backend can be added later without heavy ORMs.
+- **Ships as:** one binary, or one small container, plus one database file.
+
+Result: download, run, open the browser. No runtime, no separate frontend server, no database server required.
+
+## Gateway language comparison
+
+| | Go | TypeScript / Node | Rust |
+|---|---|---|---|
+| Proxy building blocks | \`ReverseProxy\` in stdlib, mature | http-proxy libraries, more glue | hyper / tower, powerful but more code |
+| Deploy artifact | Single static binary | Node runtime + dependencies | Single static binary |
+| Memory at idle | Tens of MB | Higher, plus runtime | Lowest |
+| Concurrency | Goroutines, simple | Event loop, fine for I/O | Excellent, async complexity |
+| Dev speed | Fast | Fastest, shares language with Console | Slowest |
+| Long-term maintenance | Very stable APIs | Dependency churn | Stable, smaller contributor pool |
+| Contributor pool for OSS | Large in infra/ops | Largest in web | Smaller |
+
+Why Go: GateDock's Gateway is infrastructure that operators self-host. A single binary with a proven standard-library proxy, low memory, and boring upgrades is the lowest-maintenance choice. The Console being TypeScript doesn't argue for a Node Gateway, because the two only meet over HTTP.
+
+## Console
+
+- React + TypeScript + Vite. Thin shell: top bar with user-pinned quick-access shortcuts, unified flat 2-level sidebar (\`Category → Page\`) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App.
+- **Federated navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
+- \`federated\` Docked Apps load as ESM bundles into the viewport.
+- \`server-rendered\` Docked Apps load in a full-bleed same-origin iframe (RFC 02 §7).
+- Talks to the Gateway's Console API: \`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`, plus inventory and dependency health warnings.
+
+## Gateway
+
+- GateDock **is the API gateway**: the same front door serves browsers, scripts, and app-to-app calls, with token auth, URL-level \`Routes\` permissions, and central audit logging built in.
+- Routes are mounted same-origin at \`/apps/<id>/\` for every Docked App's UI and API.
+- Strips inbound \`X-GateDock-*\` headers; injects plain identity headers plus the 60-second signed \`X-GateDock-Assertion\` (RFC 01 §7). Grant lists are not forwarded.
+- A Docked App calling another Docked App's API goes through \`/apps/<target>/api/...\` with its scoped service token and is audited like any other call, with an optional parent request id linking it to the originating user (RFC 01 §6).
+- Serves the IAM API that Docked Apps query for fine-grained checks (RFC 01 §8).
+
+## Storage (locked in)
+
+| Data | Default | Later (optional) |
+|---|---|---|
+| Docked App inventory (instance id, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
+| Users, groups, roles (custom + accepted presets), grants \`(app_id, category, path)\`, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
+| Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
+| User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |
+| Branding settings | SQLite | PostgreSQL or other SQL |
+| Audit log | SQLite (append-only table) + optional JSON lines to stdout for shipping | PostgreSQL, or export to syslog / SIEM / object storage |
+
+- **SQLite is the default** (WAL mode), which handles a university IT workload comfortably.
+- **Swappable storage interface:** all persistence goes through one small Go interface in \`internal/store/\`, implemented with plain SQL (\`database/sql\`). No heavy ORM. A PostgreSQL backend is a second implementation behind the same interface, added only when needed (e.g. multiple Gateway instances behind a load balancer).
+- The interface stays thin: keep queries as ordinary SQL and avoid dialect-specific features where practical.
+
+## 5. Core Docked Apps (locked in)
+
+**IAM Admin**, **App Inventory**, and the **Audit Log Viewer** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as Bridge3's core components (in the main repo) versus extended components (separate repos): both take the same shape, but core ones can't be removed casually.
+
+- They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
+- **Out of the box:** one binary, no extra services, everything works immediately.
+- **Swappable:** because they're registry entries talking to GateDock's core API, an org can disable a built-in Core Docked App and dock its own — e.g. a custom IAM UI wired into its own HR/provisioning system — or point \`/apps/iam/\` at it.
+
+## 6. Customizable UI chrome (locked in)
+
+- **Level 1 (v0.1) — config-only branding:** logo, org title, header/accent colors, and an optional custom CSS override file. Temple gets its cherry-red bar and \`T\` logo with no React code.
+- **Level 2 — full chrome swap:** the binary embeds the default React Console and also accepts an optional \`--console-dir\` path. Point it at your own static build to replace the header, sidebar, or whole layout, talking to the same Console API (\`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`).
+
+Solid defaults for most users, clean escape hatches for the rest, almost no extra code.
+
+## Other picks
+
+| Concern | Pick |
+|---|---|
+| OIDC client | \`coreos/go-oidc\` + \`golang.org/x/oauth2\` |
+| SAML 2.0 | \`crewjam/saml\` (SSO supports OIDC first + SAML 2.0 + optional local accounts) |
+| Assertion signing | Ed25519, public keys at \`/.well-known/jwks.json\` on the Gateway |
+| SQLite driver | \`modernc.org/sqlite\` (pure Go, keeps static builds) |
+| TLS | Terminate at the existing reverse proxy / load balancer, or built-in ACME later |
+| Config | One YAML or env-based file for startup only (listen address, DB, OIDC/SAML settings, \`--console-dir\`); everything else managed in the Console |
+
+## Repository layout
+
+\`\`\`
+gatedock/
+  cmd/gatedock/        main
+  internal/gateway/    proxy, sessions, tokens, identity headers, audit (browser, script, app-to-app)
+  internal/discovery/  App Discovery client + inventory + instances + nav merge + dependencies
+  internal/iam/        groups, roles, preset roles, grants, tokens, IAM API
+  internal/core/       Core Docked Apps: IAM Admin, App Inventory, Audit Log Viewer
+  internal/store/      storage interface; SQLite default, other SQL backends later
+  console/             React + TypeScript (Vite), embedded; replaceable via --console-dir
+  examples/            sample server-rendered PHP and federated React Docked Apps
+\`\`\`
+
+## v0.2 / v0.3 roadmap (deferred past v0.1)
+
+- OpenAPI docs aggregation (\`openapi_url\`) → unified, permission-filtered API Docs explorer.
+- Unified MCP front door (\`/mcp\`), RBAC-enforced and centrally audited.
+- Optional hardening: short-lived minted tokens (OAuth2 Client Credentials / on-behalf-of token exchange) and Gateway↔App mTLS.
+
+## Next step
+
+v0.1 prototype in \`gatedock/gatedock\`: Go Gateway + embedded React Console + Core IAM/Inventory/Audit Docked Apps + a tiny starter \`server-rendered\` demo app to prove the whole loop.

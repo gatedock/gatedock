@@ -1,0 +1,289 @@
+// Package store defines the plain-SQL persistence interface for GateDock.
+package store
+
+import (
+	"context"
+	"time"
+)
+
+// Store is the swappable persistence layer (SQLite default; Postgres-ready).
+type Store interface {
+	Close() error
+	Migrate(ctx context.Context) error
+
+	// Users
+	CreateUser(ctx context.Context, u *User) error
+	GetUser(ctx context.Context, id string) (*User, error)
+	GetUserByUsername(ctx context.Context, username string) (*User, error)
+	ListUsers(ctx context.Context) ([]User, error)
+	UpdateUser(ctx context.Context, u *User) error
+	SetUserPassword(ctx context.Context, userID, passwordHash string) error
+
+	// Groups
+	CreateGroup(ctx context.Context, g *Group) error
+	GetGroup(ctx context.Context, id string) (*Group, error)
+	ListGroups(ctx context.Context) ([]Group, error)
+	UpdateGroup(ctx context.Context, g *Group) error
+	DeleteGroup(ctx context.Context, id string) error
+	AddUserToGroup(ctx context.Context, userID, groupID string) error
+	RemoveUserFromGroup(ctx context.Context, userID, groupID string) error
+	ListUserGroups(ctx context.Context, userID string) ([]Group, error)
+	ListGroupMembers(ctx context.Context, groupID string) ([]User, error)
+
+	// Roles
+	CreateRole(ctx context.Context, r *Role) error
+	GetRole(ctx context.Context, id string) (*Role, error)
+	ListRoles(ctx context.Context) ([]Role, error)
+	UpdateRole(ctx context.Context, r *Role) error
+	DeleteRole(ctx context.Context, id string) error
+	AssignRole(ctx context.Context, principalType, principalID, roleID string) error
+	UnassignRole(ctx context.Context, principalType, principalID, roleID string) error
+	ListPrincipalRoles(ctx context.Context, principalType, principalID string) ([]Role, error)
+	ListRoleAssignees(ctx context.Context, roleID string) ([]RoleAssignment, error)
+	AddRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error
+
+	// Grants
+	CreateGrant(ctx context.Context, g *Grant) error
+	DeleteGrant(ctx context.Context, id string) error
+	ListGrants(ctx context.Context, filter GrantFilter) ([]Grant, error)
+	ListPrincipalGrants(ctx context.Context, principalType, principalID string) ([]Grant, error)
+
+	// Sessions
+	CreateSession(ctx context.Context, s *Session) error
+	GetSession(ctx context.Context, id string) (*Session, error)
+	TouchSession(ctx context.Context, id string, lastSeen time.Time) error
+	DeleteSession(ctx context.Context, id string) error
+	DeleteUserSessions(ctx context.Context, userID string) error
+
+	// Tokens
+	CreateToken(ctx context.Context, t *APIToken) error
+	GetTokenByHash(ctx context.Context, hash string) (*APIToken, error)
+	GetToken(ctx context.Context, id string) (*APIToken, error)
+	ListTokens(ctx context.Context, filter TokenFilter) ([]APIToken, error)
+	RevokeToken(ctx context.Context, id string) error
+	TouchToken(ctx context.Context, id string, lastUsed time.Time) error
+
+	// Docked Apps inventory
+	CreateDockedApp(ctx context.Context, a *DockedApp) error
+	GetDockedApp(ctx context.Context, id string) (*DockedApp, error)
+	ListDockedApps(ctx context.Context) ([]DockedApp, error)
+	UpdateDockedApp(ctx context.Context, a *DockedApp) error
+	DeleteDockedApp(ctx context.Context, id string) error
+
+	// Pins
+	ListPins(ctx context.Context, userID string) ([]Pin, error)
+	SetPins(ctx context.Context, userID string, pins []Pin) error
+
+	// Branding
+	GetBranding(ctx context.Context) (*Branding, error)
+	SetBranding(ctx context.Context, b *Branding) error
+
+	// Audit
+	InsertAudit(ctx context.Context, e *AuditEvent) error
+	ListAudit(ctx context.Context, filter AuditFilter) ([]AuditEvent, error)
+
+	// Service accounts
+	CreateServiceAccount(ctx context.Context, sa *ServiceAccount) error
+	GetServiceAccount(ctx context.Context, id string) (*ServiceAccount, error)
+	ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error)
+	UpdateServiceAccount(ctx context.Context, sa *ServiceAccount) error
+}
+
+// Principal types.
+const (
+	PrincipalUser    = "user"
+	PrincipalGroup   = "group"
+	PrincipalRole    = "role"
+	PrincipalService = "service"
+)
+
+// Caller types.
+const (
+	CallerUser    = "user"
+	CallerPAT     = "pat"
+	CallerService = "service"
+)
+
+// User is a GateDock account.
+type User struct {
+	ID           string    `json:"id"`
+	Username     string    `json:"username"`
+	Email        string    `json:"email"`
+	DisplayName  string    `json:"display_name"`
+	PasswordHash string    `json:"-"`
+	Disabled     bool      `json:"disabled"`
+	IsLocal      bool      `json:"is_local"`
+	OIDCSubject  string    `json:"oidc_subject,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// Group is a collection of users.
+type Group struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	IdPMapped   bool      `json:"idp_mapped"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Role is a named bundle of permissions.
+type Role struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Label       string    `json:"label"`
+	Description string    `json:"description"`
+	AppID       string    `json:"app_id"` // nonempty for preset/cloned-from-preset roles
+	IsPreset    bool      `json:"is_preset"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// RoleAssignment links a principal to a role.
+type RoleAssignment struct {
+	PrincipalType string
+	PrincipalID   string
+	RoleID        string
+}
+
+// Grant is an allow-only (app_id, category, path) permission.
+type Grant struct {
+	ID            string    `json:"id"`
+	PrincipalType string    `json:"principal_type"`
+	PrincipalID   string    `json:"principal_id"`
+	AppID         string    `json:"app_id"`
+	Category      string    `json:"category"`
+	Path          string    `json:"path"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// GrantFilter narrows grant queries.
+type GrantFilter struct {
+	AppID         string
+	Category      string
+	Path          string
+	PrincipalType string
+	PrincipalID   string
+}
+
+// Session is an opaque DB-backed browser session.
+type Session struct {
+	ID        string
+	UserID    string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	LastSeen  time.Time
+	IP        string
+	UserAgent string
+}
+
+// APIToken is a hashed PAT or service token.
+type APIToken struct {
+	ID            string
+	Name          string
+	TokenHash     string
+	Prefix        string
+	OwnerType     string // user | service
+	OwnerID       string
+	ScopesJSON    string // JSON array of {app_id, category, path}
+	ExpiresAt     *time.Time
+	RevokedAt     *time.Time
+	LastUsedAt    *time.Time
+	CreatedAt     time.Time
+	CreatedBy     string
+}
+
+// TokenFilter narrows token queries.
+type TokenFilter struct {
+	OwnerType string
+	OwnerID   string
+	IncludeRevoked bool
+}
+
+// TokenScope is one scoped permission on a token.
+type TokenScope struct {
+	AppID    string `json:"app_id"`
+	Category string `json:"category"`
+	Path     string `json:"path"`
+}
+
+// DockedApp is an inventory registration.
+type DockedApp struct {
+	ID               string     `json:"id"`
+	BaseURL          string     `json:"base_url"`
+	DiscoveryPath    string     `json:"discovery_path"`
+	DiscoveryKey     string     `json:"discovery_key"`
+	NavPrefix        string     `json:"nav_prefix"`
+	CategoryOverride string     `json:"category_override"`
+	Core             bool       `json:"core"`
+	Enabled          bool       `json:"enabled"`
+	DiscoveryJSON    string     `json:"discovery_json"`
+	PermissionsJSON  string     `json:"permissions_json"`
+	LastDiscoveryAt  *time.Time `json:"last_discovery_at,omitempty"`
+	Stale            bool       `json:"stale"`
+	Healthy          bool       `json:"healthy"`
+	HealthMessage    string     `json:"health_message"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+// Pin is a user-pinned nav shortcut.
+type Pin struct {
+	AppID    string `json:"app_id"`
+	Path     string `json:"path"`
+	Label    string `json:"label"`
+	Category string `json:"category"`
+	Order    int    `json:"order"`
+}
+
+// Branding holds Console chrome settings.
+type Branding struct {
+	OrgTitle    string `json:"org_title"`
+	LogoURL     string `json:"logo_url"`
+	HeaderColor string `json:"header_color"`
+	AccentColor string `json:"accent_color"`
+	CustomCSS   string `json:"custom_css"`
+}
+
+// AuditEvent is one SIEM-ready audit record.
+type AuditEvent struct {
+	ID              int64     `json:"id"`
+	Timestamp       time.Time `json:"timestamp"`
+	RequestID       string    `json:"request_id"`
+	ParentRequestID string    `json:"parent_request_id,omitempty"`
+	ActorUserID     string    `json:"actor_user_id"`
+	ActorUsername   string    `json:"actor_username"`
+	CallerType      string    `json:"caller_type"`
+	TokenID         string    `json:"token_id,omitempty"`
+	OnBehalfOf      string    `json:"on_behalf_of,omitempty"`
+	AppID           string    `json:"app_id"`
+	Method          string    `json:"method"`
+	Path            string    `json:"path"`
+	Status          int       `json:"status"`
+	Decision        string    `json:"decision"`
+	SourceIP        string    `json:"source_ip"`
+	LatencyMS       int64     `json:"latency_ms"`
+	AuditNote       string    `json:"audit_note,omitempty"`
+	EventType       string    `json:"event_type"` // request | iam
+	DetailJSON      string    `json:"detail_json,omitempty"`
+}
+
+// AuditFilter narrows audit queries.
+type AuditFilter struct {
+	UserID    string
+	AppID     string
+	Decision  string
+	Path      string
+	AuditNote string
+	Limit     int
+	Offset    int
+}
+
+// ServiceAccount is a non-human principal for automation / app-to-app.
+type ServiceAccount struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Disabled    bool      `json:"disabled"`
+	CreatedAt   time.Time `json:"created_at"`
+}

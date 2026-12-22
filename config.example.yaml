@@ -1,0 +1,32 @@
+listen: ":8080"
+db: "gatedock.db"
+public_url: "http://localhost:8080"
+dev: false
+local_auth: true
+cookie_secure: false
+cookie_name: gatedock_session
+session_idle: 12h
+session_max: 168h
+discovery_poll: 5m
+
+# OIDC (optional) — wire issuer + client credentials for SSO
+oidc:
+  enabled: false
+  issuer: "https://login.example.com"
+  client_id: ""
+  client_secret: ""
+  redirect_url: "http://localhost:8080/api/auth/oidc/callback"
+
+# SAML 2.0 hook — integrate crewjam/saml with these settings
+saml:
+  enabled: false
+  metadata_url: ""
+  entity_id: "http://localhost:8080/saml/metadata"
+  acs_url: "http://localhost:8080/saml/acs"
+
+branding:
+  org_title: "GateDock"
+  logo_url: ""
+  header_color: "#0F172A"
+  accent_color: "#0EA5E9"
+  custom_css: ""

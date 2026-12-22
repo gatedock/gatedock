@@ -1,0 +1,71 @@
+services:
+  gatedock:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - gd-data:/data
+    environment:
+      - GATEDOCK_PUBLIC_URL=http://localhost:8080
+    command:
+      - --dev
+      - --listen=:8080
+      - --db=/data/gatedock.db
+      - --public-url=http://localhost:8080
+    depends_on:
+      - ipam
+      - f5
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ipam:
+    build: .
+    entrypoint: ["/app/ipam"]
+    command:
+      - --listen=:8091
+      - --gateway=http://gatedock:8080
+      - --discovery-key=dev-secret
+    expose:
+      - "8091"
+
+  f5:
+    build: .
+    entrypoint: ["/app/f5"]
+    command:
+      - --listen=:8092
+      - --discovery-key=dev-secret
+    expose:
+      - "8092"
+
+  # Sidecar that registers demo Docked Apps once GateDock is healthy
+  bootstrap:
+    image: curlimages/curl:8.10.1
+    depends_on:
+      gatedock:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        echo "Bootstrapping demo Docked Apps…"
+        # Login
+        curl -sf -c /tmp/cj -H 'Content-Type: application/json' \
+          -d '{"username":"admin","password":"admin"}' \
+          http://gatedock:8080/api/auth/login >/dev/null
+        # Register IPAM + F5 if missing
+        curl -sf -b /tmp/cj -H 'Content-Type: application/json' \
+          -d '{"id":"ipam","base_url":"http://ipam:8091","discovery_key":"dev-secret"}' \
+          http://gatedock:8080/api/admin/apps || true
+        curl -sf -b /tmp/cj -H 'Content-Type: application/json' \
+          -d '{"id":"f5","base_url":"http://f5:8092","discovery_key":"dev-secret"}' \
+          http://gatedock:8080/api/admin/apps || true
+        curl -sf -b /tmp/cj -X POST http://gatedock:8080/api/admin/apps/ipam/refresh || true
+        curl -sf -b /tmp/cj -X POST http://gatedock:8080/api/admin/apps/f5/refresh || true
+        echo "Done. Open http://localhost:8080  (admin / admin)"
+
+volumes:
+  gd-data:

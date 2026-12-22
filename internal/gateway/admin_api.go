@@ -1,0 +1,614 @@
+package gateway
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gatedock/gatedock/internal/auth"
+	"github.com/gatedock/gatedock/internal/discovery"
+	"github.com/gatedock/gatedock/internal/iam"
+	"github.com/gatedock/gatedock/internal/store"
+)
+
+func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		users, err := s.Store.ListUsers(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		type u struct {
+			ID          string `json:"id"`
+			Username    string `json:"username"`
+			Email       string `json:"email"`
+			DisplayName string `json:"display_name"`
+			Disabled    bool   `json:"disabled"`
+			IsLocal     bool   `json:"is_local"`
+		}
+		out := make([]u, 0, len(users))
+		for _, x := range users {
+			out = append(out, u{x.ID, x.Username, x.Email, x.DisplayName, x.Disabled, x.IsLocal})
+		}
+		writeJSON(w, out)
+	case http.MethodPost:
+		var body struct {
+			Username    string `json:"username"`
+			Email       string `json:"email"`
+			DisplayName string `json:"display_name"`
+			Password    string `json:"password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		hash, err := iam.HashPassword(body.Password)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		user := &store.User{
+			ID: iam.NewID(), Username: body.Username, Email: body.Email,
+			DisplayName: body.DisplayName, PasswordHash: hash, IsLocal: true,
+		}
+		if err := s.Store.CreateUser(r.Context(), user); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "user.create", map[string]string{"user": user.Username})
+		writeJSON(w, user)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
+	idStr := strings.TrimPrefix(r.URL.Path, "/api/admin/users/")
+	parts := strings.Split(idStr, "/")
+	userID := parts[0]
+	if len(parts) > 1 {
+		switch parts[1] {
+		case "grants":
+			grants, err := s.IAM.EffectiveGrants(r.Context(), userID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			writeJSON(w, grants)
+			return
+		case "groups":
+			if r.Method == http.MethodPost {
+				var body struct {
+					GroupID string `json:"group_id"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				_ = s.Store.AddUserToGroup(r.Context(), userID, body.GroupID)
+				writeJSON(w, map[string]string{"status": "ok"})
+				return
+			}
+			groups, err := s.Store.ListUserGroups(r.Context(), userID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			writeJSON(w, groups)
+			return
+		case "roles":
+			if r.Method == http.MethodPost {
+				var body struct {
+					RoleID string `json:"role_id"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				_ = s.Store.AssignRole(r.Context(), store.PrincipalUser, userID, body.RoleID)
+				writeJSON(w, map[string]string{"status": "ok"})
+				return
+			}
+			roles, err := s.Store.ListPrincipalRoles(r.Context(), store.PrincipalUser, userID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			writeJSON(w, roles)
+			return
+		}
+	}
+	switch r.Method {
+	case http.MethodGet:
+		u, err := s.Store.GetUser(r.Context(), userID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		writeJSON(w, u)
+	case http.MethodPatch:
+		u, err := s.Store.GetUser(r.Context(), userID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		var body struct {
+			Email       *string `json:"email"`
+			DisplayName *string `json:"display_name"`
+			Disabled    *bool   `json:"disabled"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Email != nil {
+			u.Email = *body.Email
+		}
+		if body.DisplayName != nil {
+			u.DisplayName = *body.DisplayName
+		}
+		if body.Disabled != nil {
+			u.Disabled = *body.Disabled
+			if u.Disabled {
+				_ = s.Store.DeleteUserSessions(r.Context(), u.ID)
+			}
+		}
+		_ = s.Store.UpdateUser(r.Context(), u)
+		writeJSON(w, u)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		groups, err := s.Store.ListGroups(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, groups)
+	case http.MethodPost:
+		var body struct {
+			Name, Description string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		g := &store.Group{ID: iam.NewID(), Name: body.Name, Description: body.Description}
+		if err := s.Store.CreateGroup(r.Context(), g); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "group.create", map[string]string{"group": g.Name})
+		writeJSON(w, g)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/admin/groups/")
+	parts := strings.Split(path, "/")
+	gid := parts[0]
+	if len(parts) > 1 && parts[1] == "members" && r.Method == http.MethodGet {
+		members, err := s.Store.ListGroupMembers(r.Context(), gid)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, members)
+		return
+	}
+	if r.Method == http.MethodDelete {
+		_ = s.Store.DeleteGroup(r.Context(), gid)
+		writeJSON(w, map[string]string{"status": "ok"})
+		return
+	}
+	g, err := s.Store.GetGroup(r.Context(), gid)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	writeJSON(w, g)
+}
+
+func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		roles, err := s.Store.ListRoles(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, roles)
+	case http.MethodPost:
+		var body struct {
+			Name, Label, Description, AppID string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		role := &store.Role{ID: iam.NewID(), Name: body.Name, Label: body.Label, Description: body.Description, AppID: body.AppID}
+		if err := s.Store.CreateRole(r.Context(), role); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.create", map[string]string{"role": role.Name})
+		writeJSON(w, role)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/admin/roles/")
+	parts := strings.Split(path, "/")
+	rid := parts[0]
+	if len(parts) > 1 && parts[1] == "grants" {
+		grants, err := s.Store.ListPrincipalGrants(r.Context(), store.PrincipalRole, rid)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, grants)
+		return
+	}
+	if r.Method == http.MethodDelete {
+		_ = s.Store.DeleteRole(r.Context(), rid)
+		writeJSON(w, map[string]string{"status": "ok"})
+		return
+	}
+	role, err := s.Store.GetRole(r.Context(), rid)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	writeJSON(w, role)
+}
+
+func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		filter := store.GrantFilter{
+			AppID: r.URL.Query().Get("app_id"), Category: r.URL.Query().Get("category"),
+			PrincipalType: r.URL.Query().Get("principal_type"), PrincipalID: r.URL.Query().Get("principal_id"),
+		}
+		grants, err := s.Store.ListGrants(r.Context(), filter)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, grants)
+	case http.MethodPost:
+		var body struct {
+			PrincipalType string `json:"principal_type"`
+			PrincipalID   string `json:"principal_id"`
+			AppID         string `json:"app_id"`
+			Category      string `json:"category"`
+			Path          string `json:"path"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		g := &store.Grant{
+			ID: iam.NewID(), PrincipalType: body.PrincipalType, PrincipalID: body.PrincipalID,
+			AppID: body.AppID, Category: body.Category, Path: body.Path,
+		}
+		if err := s.Store.CreateGrant(r.Context(), g); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.create", g)
+		writeJSON(w, g)
+	case http.MethodDelete:
+		gid := r.URL.Query().Get("id")
+		_ = s.Store.DeleteGrant(r.Context(), gid)
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.delete", map[string]string{"id": gid})
+		writeJSON(w, map[string]string{"status": "ok"})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleWhoHas(w http.ResponseWriter, r *http.Request) {
+	app := r.URL.Query().Get("app")
+	cat := r.URL.Query().Get("category")
+	path := r.URL.Query().Get("path")
+	results, err := s.IAM.WhoHasPermission(r.Context(), app, cat, path)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if results == nil {
+		results = []map[string]any{}
+	}
+	writeJSON(w, results)
+}
+
+func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
+	id := auth.FromContext(r.Context())
+	switch r.Method {
+	case http.MethodGet:
+		ownerType := r.URL.Query().Get("owner_type")
+		ownerID := r.URL.Query().Get("owner_id")
+		if ownerID == "" && ownerType == "user" {
+			ownerID = id.UserID
+		}
+		tokens, err := s.Store.ListTokens(r.Context(), store.TokenFilter{OwnerType: ownerType, OwnerID: ownerID})
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		type t struct {
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			Prefix     string `json:"prefix"`
+			OwnerType  string `json:"owner_type"`
+			OwnerID    string `json:"owner_id"`
+			ExpiresAt  any    `json:"expires_at,omitempty"`
+			LastUsedAt any    `json:"last_used_at,omitempty"`
+			CreatedAt  any    `json:"created_at"`
+		}
+		out := []t{}
+		for _, x := range tokens {
+			out = append(out, t{x.ID, x.Name, x.Prefix, x.OwnerType, x.OwnerID, x.ExpiresAt, x.LastUsedAt, x.CreatedAt})
+		}
+		writeJSON(w, out)
+	case http.MethodPost:
+		var body struct {
+			Name      string             `json:"name"`
+			OwnerType string             `json:"owner_type"`
+			OwnerID   string             `json:"owner_id"`
+			Scopes    []store.TokenScope `json:"scopes"`
+			ExpiresIn int                `json:"expires_in_days"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		if body.OwnerType == "" {
+			body.OwnerType = "user"
+		}
+		if body.OwnerID == "" {
+			body.OwnerID = id.UserID
+		}
+		raw, hash, prefix, err := iam.MintToken()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		scopesJSON, _ := json.Marshal(body.Scopes)
+		tok := &store.APIToken{
+			ID: iam.NewID(), Name: body.Name, TokenHash: hash, Prefix: prefix,
+			OwnerType: body.OwnerType, OwnerID: body.OwnerID, ScopesJSON: string(scopesJSON),
+			CreatedAt: time.Now().UTC(), CreatedBy: id.UserID,
+		}
+		if body.ExpiresIn > 0 {
+			exp := time.Now().UTC().Add(time.Duration(body.ExpiresIn) * 24 * time.Hour)
+			tok.ExpiresAt = &exp
+		} else if body.OwnerType == "user" {
+			exp := time.Now().UTC().Add(90 * 24 * time.Hour)
+			tok.ExpiresAt = &exp
+		}
+		if err := s.Store.CreateToken(r.Context(), tok); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.create", map[string]string{"token_id": tok.ID, "name": tok.Name})
+		writeJSON(w, map[string]any{
+			"id": tok.ID, "name": tok.Name, "prefix": tok.Prefix, "token": raw,
+			"expires_at": tok.ExpiresAt, "warning": "Store this token now; it will not be shown again.",
+		})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
+	tid := strings.TrimPrefix(r.URL.Path, "/api/admin/tokens/")
+	if r.Method == http.MethodDelete {
+		id := auth.FromContext(r.Context())
+		if err := s.Store.RevokeToken(r.Context(), tid); err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.revoke", map[string]string{"token_id": tid})
+		writeJSON(w, map[string]string{"status": "revoked"})
+		return
+	}
+	http.Error(w, "method not allowed", 405)
+}
+
+func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		list, err := s.Store.ListServiceAccounts(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, list)
+	case http.MethodPost:
+		var body struct{ Name, Description string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		sa := &store.ServiceAccount{ID: iam.NewID(), Name: body.Name, Description: body.Description}
+		if err := s.Store.CreateServiceAccount(r.Context(), sa); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, sa)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		apps, err := s.Store.ListDockedApps(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, apps)
+	case http.MethodPost:
+		var body struct {
+			ID               string `json:"id"`
+			BaseURL          string `json:"base_url"`
+			DiscoveryPath    string `json:"discovery_path"`
+			DiscoveryKey     string `json:"discovery_key"`
+			NavPrefix        string `json:"nav_prefix"`
+			CategoryOverride string `json:"category_override"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" || body.BaseURL == "" {
+			http.Error(w, "id and base_url required", 400)
+			return
+		}
+		if body.DiscoveryPath == "" {
+			body.DiscoveryPath = "/.well-known/gatedock"
+		}
+		a := &store.DockedApp{
+			ID: body.ID, BaseURL: body.BaseURL, DiscoveryPath: body.DiscoveryPath,
+			DiscoveryKey: body.DiscoveryKey, NavPrefix: body.NavPrefix,
+			CategoryOverride: body.CategoryOverride, Enabled: true,
+		}
+		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		_ = s.Registry.RefreshOne(r.Context(), a.ID)
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "app.create", map[string]string{"app": a.ID})
+		a2, _ := s.Store.GetDockedApp(r.Context(), a.ID)
+		writeJSON(w, a2)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/admin/apps/")
+	parts := strings.Split(path, "/")
+	appID := parts[0]
+	if len(parts) > 1 && parts[1] == "refresh" {
+		if err := s.Registry.RefreshOne(r.Context(), appID); err != nil {
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		a, _ := s.Store.GetDockedApp(r.Context(), appID)
+		writeJSON(w, a)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		a, err := s.Store.GetDockedApp(r.Context(), appID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		writeJSON(w, a)
+	case http.MethodPatch:
+		a, err := s.Store.GetDockedApp(r.Context(), appID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		var body struct {
+			BaseURL          *string `json:"base_url"`
+			DiscoveryPath    *string `json:"discovery_path"`
+			DiscoveryKey     *string `json:"discovery_key"`
+			NavPrefix        *string `json:"nav_prefix"`
+			CategoryOverride *string `json:"category_override"`
+			Enabled          *bool   `json:"enabled"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.BaseURL != nil {
+			a.BaseURL = *body.BaseURL
+		}
+		if body.DiscoveryPath != nil {
+			a.DiscoveryPath = *body.DiscoveryPath
+		}
+		if body.DiscoveryKey != nil {
+			a.DiscoveryKey = *body.DiscoveryKey
+		}
+		if body.NavPrefix != nil {
+			a.NavPrefix = *body.NavPrefix
+		}
+		if body.CategoryOverride != nil {
+			a.CategoryOverride = *body.CategoryOverride
+		}
+		if body.Enabled != nil {
+			a.Enabled = *body.Enabled
+		}
+		_ = s.Store.UpdateDockedApp(r.Context(), a)
+		_ = s.Registry.RefreshOne(r.Context(), a.ID)
+		writeJSON(w, a)
+	case http.MethodDelete:
+		a, err := s.Store.GetDockedApp(r.Context(), appID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		if a.Core {
+			http.Error(w, "cannot delete core Docked App", 400)
+			return
+		}
+		_ = s.Store.DeleteDockedApp(r.Context(), appID)
+		writeJSON(w, map[string]string{"status": "ok"})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
+	filter := store.AuditFilter{
+		UserID: r.URL.Query().Get("user_id"), AppID: r.URL.Query().Get("app_id"),
+		Decision: r.URL.Query().Get("decision"), Path: r.URL.Query().Get("path"),
+		AuditNote: r.URL.Query().Get("audit_note"), Limit: 200,
+	}
+	events, err := s.Store.ListAudit(r.Context(), filter)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, events)
+}
+
+func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request) {
+	// /api/admin/permissions/{appID}[/{category}]
+	path := strings.TrimPrefix(r.URL.Path, "/api/admin/permissions/")
+	parts := strings.Split(path, "/")
+	appID := parts[0]
+	snap, ok := s.Registry.Get(appID)
+	if !ok {
+		a, err := s.Store.GetDockedApp(r.Context(), appID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		var cat discovery.PermissionsCatalog
+		if a.PermissionsJSON != "" {
+			_ = json.Unmarshal([]byte(a.PermissionsJSON), &cat)
+		}
+		writeJSON(w, cat)
+		return
+	}
+	if len(parts) > 1 && snap.Doc != nil && snap.Permissions != nil {
+		// Live fetch dynamic category
+		catName := parts[1]
+		for _, c := range snap.Permissions.Categories {
+			if c.Category == catName && c.ChildrenEndpoint != "" {
+				app, _ := s.Store.GetDockedApp(r.Context(), appID)
+				nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, c.ChildrenEndpoint, app.DiscoveryKey)
+				if err != nil {
+					http.Error(w, err.Error(), 502)
+					return
+				}
+				writeJSON(w, nodes)
+				return
+			}
+		}
+	}
+	if snap.Permissions == nil {
+		writeJSON(w, discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{}})
+		return
+	}
+	writeJSON(w, snap.Permissions)
+}
