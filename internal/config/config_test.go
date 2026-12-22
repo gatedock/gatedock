@@ -135,3 +135,96 @@ func TestValidateHTTPSCookieWarning(t *testing.T) {
 		t.Fatalf("warnings=%v", warnings)
 	}
 }
+
+func TestBrandingEnvOverridesYAML(t *testing.T) {
+	dir := t.TempDir()
+	logoPath := filepath.Join(dir, "logo.svg")
+	if err := os.WriteFile(logoPath, []byte("<svg/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	yamlPath := filepath.Join(dir, "gatedock.yaml")
+	if err := os.WriteFile(yamlPath, []byte(`
+local_auth: true
+branding:
+  org_title: "YAML Org"
+  logo_url: "https://yaml.example/logo.png"
+  header_bg: "#111111"
+  nav_bg: "#222222"
+  font_family: "YAML Font"
+  accent_color: "#333333"
+  custom_css: ".yaml{}"
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GATEDOCK_BRANDING_ORG_TITLE", "Env Org")
+	t.Setenv("GATEDOCK_BRANDING_LOGO_URL", "https://env.example/logo.png")
+	t.Setenv("GATEDOCK_BRANDING_LOGO_FILE", logoPath)
+	t.Setenv("GATEDOCK_BRANDING_HEADER_BG", "#0F172A")
+	t.Setenv("GATEDOCK_BRANDING_NAV_BG", "#1E293B")
+	t.Setenv("GATEDOCK_BRANDING_FONT_FAMILY", "Env Font, sans-serif")
+	t.Setenv("GATEDOCK_BRANDING_ACCENT_COLOR", "#0EA5E9")
+	t.Setenv("GATEDOCK_BRANDING_CUSTOM_CSS", ".env{}")
+	t.Setenv("GATEDOCK_BRANDING_HEADER_COLOR", "#legacy")
+
+	cfg, err := config.ParseFlags([]string{"--config", yamlPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := cfg.Branding
+	if b.OrgTitle != "Env Org" ||
+		b.LogoURL != "https://env.example/logo.png" ||
+		b.LogoFile != logoPath ||
+		b.HeaderBG != "#0F172A" ||
+		b.NavBG != "#1E293B" ||
+		b.FontFamily != "Env Font, sans-serif" ||
+		b.AccentColor != "#0EA5E9" ||
+		b.CustomCSS != ".env{}" ||
+		b.HeaderColor != "#legacy" {
+		t.Fatalf("branding env should override yaml: %+v", b)
+	}
+	if b.EffectiveHeaderBG() != "#0F172A" {
+		t.Fatalf("EffectiveHeaderBG=%q", b.EffectiveHeaderBG())
+	}
+
+	warnings, err := cfg.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "logo_file") {
+		t.Fatalf("expected logo_file precedence warning, got %v", warnings)
+	}
+}
+
+func TestValidateBrandingLogoFileMissing(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Branding.LogoFile = filepath.Join(t.TempDir(), "missing-logo.png")
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "logo_file") {
+		t.Fatalf("expected logo_file error, got %v", err)
+	}
+}
+
+func TestValidateBrandingLogoFileDirectory(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Branding.LogoFile = t.TempDir()
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "directory") {
+		t.Fatalf("expected directory error, got %v", err)
+	}
+}
+
+func TestValidateBrandingLogoFileOK(t *testing.T) {
+	dir := t.TempDir()
+	logoPath := filepath.Join(dir, "ok.png")
+	if err := os.WriteFile(logoPath, []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Defaults()
+	cfg.Branding.LogoFile = logoPath
+	warnings, err := cfg.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+}

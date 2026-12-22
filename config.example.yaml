@@ -27,18 +27,19 @@ saml:
   acs_url: "http://localhost:8080/saml/acs"
 
 # Outer Console chrome only. The Docked App content pane stays light.
+# Override any field with GATEDOCK_BRANDING_* (e.g. GATEDOCK_BRANDING_HEADER_BG).
 branding:
-  org_title: "GateDock"
+  org_title: "GateDock" # GATEDOCK_BRANDING_ORG_TITLE
   # Prefer logo_file (mounted path GateDock serves) or logo_url (external/relative).
   # logo_file takes precedence and is exposed as /api/console/branding/logo.
-  logo_url: ""
-  logo_file: ""
+  logo_url: "" # GATEDOCK_BRANDING_LOGO_URL
+  logo_file: "" # GATEDOCK_BRANDING_LOGO_FILE
   # header_bg / nav_bg default to GateDock Slate when empty.
-  header_bg: "#0F172A"
-  nav_bg: "#0F172A"
-  # legacy alias still accepted: header_color
+  header_bg: "#0F172A" # GATEDOCK_BRANDING_HEADER_BG
+  nav_bg: "#0F172A" # GATEDOCK_BRANDING_NAV_BG
+  # legacy alias still accepted: header_color / GATEDOCK_BRANDING_HEADER_COLOR
   # header_color: "#0F172A"
-  accent_color: "#0EA5E9"
+  accent_color: "#0EA5E9" # GATEDOCK_BRANDING_ACCENT_COLOR
   # Optional CSS font stack for Console chrome (must be available to the browser).
-  font_family: ""
-  custom_css: ""
+  font_family: "" # GATEDOCK_BRANDING_FONT_FAMILY
+  custom_css: "" # GATEDOCK_BRANDING_CUSTOM_CSS
