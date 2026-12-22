@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -332,5 +333,125 @@ func TestDiscoveryMergeInRegistry(t *testing.T) {
 	}
 	if items[0].Entry == "" && items[0].AppID == "calc-react" {
 		t.Fatal("expected federated entry on nav item")
+	}
+}
+
+func TestUserPreferencesRoundTrip(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/me/preferences", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 401 {
+		t.Fatalf("expected 401, got %d", rr.Code)
+	}
+
+	c := login(t, h)
+	req = httptest.NewRequest(http.MethodGet, "/api/me/preferences?namespace=console", nil)
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("get prefs: %d %s", rr.Code, rr.Body.String())
+	}
+	var empty struct {
+		Preferences []store.UserPreference `json:"preferences"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &empty); err != nil {
+		t.Fatal(err)
+	}
+	if len(empty.Preferences) != 0 {
+		t.Fatalf("expected empty prefs, got %+v", empty.Preferences)
+	}
+
+	patch := bytes.NewBufferString(`{"namespace":"console","preferences":{"sidebar_collapsed":true}}`)
+	req = httptest.NewRequest(http.MethodPatch, "/api/me/preferences", patch)
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("patch prefs: %d %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/me/preferences?namespace=console", nil)
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("get prefs after patch: %d %s", rr.Code, rr.Body.String())
+	}
+	var got struct {
+		Preferences []store.UserPreference `json:"preferences"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Preferences) != 1 || got.Preferences[0].Key != "sidebar_collapsed" {
+		t.Fatalf("unexpected prefs: %+v", got.Preferences)
+	}
+	var collapsed bool
+	if err := json.Unmarshal(got.Preferences[0].Value, &collapsed); err != nil || !collapsed {
+		t.Fatalf("value=%s err=%v", string(got.Preferences[0].Value), err)
+	}
+}
+
+func TestBrandingLogoFile(t *testing.T) {
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	cfg := config.Defaults()
+	cfg.Dev = true
+	cfg.LocalAuth = true
+
+	dir := t.TempDir()
+	logoPath := dir + "/mark.svg"
+	if err := os.WriteFile(logoPath, []byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Branding.LogoFile = logoPath
+	cfg.Branding.HeaderBG = "#111827"
+	cfg.Branding.NavBG = "#1e293b"
+	cfg.Branding.FontFamily = `"IBM Plex Sans", sans-serif`
+
+	svc := &iam.Service{Store: st}
+	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	console := &mapFS{files: map[string]string{"index.html": "<html>console</html>"}}
+	srv, err := gateway.New(cfg, st, console)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/console/branding", nil))
+	if rr.Code != 200 {
+		t.Fatalf("branding: %d %s", rr.Code, rr.Body.String())
+	}
+	var brand store.Branding
+	if err := json.Unmarshal(rr.Body.Bytes(), &brand); err != nil {
+		t.Fatal(err)
+	}
+	if brand.LogoURL != "/api/console/branding/logo" {
+		t.Fatalf("logo_url=%q", brand.LogoURL)
+	}
+	if brand.HeaderBG != "#111827" || brand.NavBG != "#1e293b" || brand.FontFamily == "" {
+		t.Fatalf("branding fields: %+v", brand)
+	}
+
+	rr = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/console/branding/logo", nil))
+	if rr.Code != 200 {
+		t.Fatalf("logo: %d %s", rr.Code, rr.Body.String())
+	}
+	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "image/svg+xml") {
+		t.Fatalf("content-type=%q", ct)
+	}
+	if !strings.Contains(rr.Body.String(), "<svg") {
+		t.Fatalf("body=%q", rr.Body.String())
 	}
 }

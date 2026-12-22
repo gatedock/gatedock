@@ -4,7 +4,9 @@ import {
   getMe,
   getNav,
   getPins,
+  getPreferences,
   putPins,
+  patchPreferences,
   logout,
   navItemKey,
   type Me,
@@ -18,7 +20,62 @@ import { TopBar } from "./components/TopBar";
 import { Viewport } from "./components/Viewport";
 
 const DEFAULT_HEADER = "#0F172A";
+const DEFAULT_NAV = "#0F172A";
 const DEFAULT_ACCENT = "#0EA5E9";
+const PREF_NAMESPACE = "console";
+const PREF_SIDEBAR_COLLAPSED = "sidebar_collapsed";
+const LS_SIDEBAR_COLLAPSED = "gatedock.console.sidebar_collapsed";
+
+function readCollapsedMirror(): boolean {
+  try {
+    return localStorage.getItem(LS_SIDEBAR_COLLAPSED) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeCollapsedMirror(collapsed: boolean) {
+  try {
+    localStorage.setItem(LS_SIDEBAR_COLLAPSED, collapsed ? "1" : "0");
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+/** Relative luminance for sRGB hex colors; returns null if unparsable. */
+function luminance(hex: string): number | null {
+  const raw = hex.trim().replace(/^#/, "");
+  const full =
+    raw.length === 3
+      ? raw
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : raw;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  const n = parseInt(full, 16);
+  const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function chromeContrast(bg: string): { text: string; muted: string; border: string } {
+  const lum = luminance(bg);
+  if (lum === null || lum < 0.45) {
+    return {
+      text: "#f1f5f9",
+      muted: "#94a3b8",
+      border: "rgba(148, 163, 184, 0.14)",
+    };
+  }
+  return {
+    text: "#0f172a",
+    muted: "#475569",
+    border: "rgba(15, 23, 42, 0.12)",
+  };
+}
 
 export function App() {
   const [loading, setLoading] = useState(true);
@@ -30,19 +87,43 @@ export function App() {
     org_title: "",
     logo_url: "",
     header_color: "",
+    header_bg: "",
+    nav_bg: "",
+    font_family: "",
     accent_color: "",
     custom_css: "",
   });
   const [selected, setSelected] = useState<NavItem | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsedMirror);
 
   const applyBranding = useCallback((b: Branding) => {
     const root = document.documentElement;
-    const header = b.header_color || DEFAULT_HEADER;
+    const header = b.header_bg || b.header_color || DEFAULT_HEADER;
+    const navBg = b.nav_bg || DEFAULT_NAV;
     const accent = b.accent_color || DEFAULT_ACCENT;
+    const headerTone = chromeContrast(header);
+    const navTone = chromeContrast(navBg);
+
     root.style.setProperty("--gd-header", header);
+    root.style.setProperty("--gd-nav-bg", navBg);
     root.style.setProperty("--gd-accent", accent);
     root.style.setProperty("--gd-slate", header);
+    root.style.setProperty("--gd-chrome-text", headerTone.text);
+    root.style.setProperty("--gd-chrome-muted", headerTone.muted);
+    root.style.setProperty("--gd-chrome-border", headerTone.border);
+    root.style.setProperty("--gd-nav-text", navTone.text);
+    root.style.setProperty("--gd-nav-muted", navTone.muted);
+    root.style.setProperty("--gd-nav-border", navTone.border);
+    root.dataset.gdChrome = luminance(header) !== null && luminance(header)! >= 0.45 ? "light" : "dark";
+
+    if (b.font_family) {
+      root.style.setProperty("--gd-font-display", b.font_family);
+      root.style.setProperty("--gd-font-body", b.font_family);
+    } else {
+      root.style.removeProperty("--gd-font-display");
+      root.style.removeProperty("--gd-font-body");
+    }
 
     let el = document.getElementById("gatedock-branding-css");
     if (b.custom_css) {
@@ -61,11 +142,12 @@ export function App() {
     let cancelled = false;
     (async () => {
       try {
-        const [meRes, navRes, pinsRes, brandRes] = await Promise.all([
+        const [meRes, navRes, pinsRes, brandRes, prefsRes] = await Promise.all([
           getMe(),
           getNav(),
           getPins(),
           getBranding(),
+          getPreferences(PREF_NAMESPACE).catch(() => []),
         ]);
         if (cancelled) return;
         setMe(meRes);
@@ -73,6 +155,12 @@ export function App() {
         setPins(pinsRes);
         setBranding(brandRes);
         applyBranding(brandRes);
+
+        const collapsedPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_COLLAPSED);
+        if (collapsedPref && typeof collapsedPref.value === "boolean") {
+          setSidebarCollapsed(collapsedPref.value);
+          writeCollapsedMirror(collapsedPref.value);
+        }
       } catch (e) {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) return;
@@ -128,6 +216,18 @@ export function App() {
     [pins, persistPins],
   );
 
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      writeCollapsedMirror(next);
+      void patchPreferences(PREF_NAMESPACE, { [PREF_SIDEBAR_COLLAPSED]: next }).catch((e) => {
+        if (e instanceof ApiError && e.status === 401) return;
+        setError(e instanceof Error ? e.message : "Failed to save preferences");
+      });
+      return next;
+    });
+  }, []);
+
   const handleLogout = useCallback(() => {
     void logout();
   }, []);
@@ -178,9 +278,11 @@ export function App() {
           selectedKey={selectedKey}
           pins={pins}
           open={sidebarOpen}
+          collapsed={sidebarCollapsed}
           onSelect={setSelected}
           onTogglePin={togglePin}
           onClose={() => setSidebarOpen(false)}
+          onToggleCollapsed={toggleSidebarCollapsed}
         />
         <Viewport selected={selected} me={me} />
       </div>

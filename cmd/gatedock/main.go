@@ -95,8 +95,8 @@ func applyBranding(ctx context.Context, st store.Store, cfg config.Config) error
 		b.LogoURL = cfg.Branding.LogoURL
 		changed = true
 	}
-	if cfg.Branding.HeaderColor != "" {
-		b.HeaderColor = cfg.Branding.HeaderColor
+	if header := cfg.Branding.EffectiveHeaderBG(); header != "" {
+		b.HeaderColor = header
 		changed = true
 	}
 	if cfg.Branding.AccentColor != "" {

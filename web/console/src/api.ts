@@ -27,6 +27,13 @@ export type Pin = {
   order: number;
 };
 
+export type UserPreference = {
+  namespace: string;
+  key: string;
+  value: unknown;
+  updated_at: string;
+};
+
 export type BrandingRaw = {
   OrgTitle?: string;
   org_title?: string;
@@ -34,6 +41,12 @@ export type BrandingRaw = {
   logo_url?: string;
   HeaderColor?: string;
   header_color?: string;
+  HeaderBG?: string;
+  header_bg?: string;
+  NavBG?: string;
+  nav_bg?: string;
+  FontFamily?: string;
+  font_family?: string;
   AccentColor?: string;
   accent_color?: string;
   CustomCSS?: string;
@@ -44,6 +57,9 @@ export type Branding = {
   org_title: string;
   logo_url: string;
   header_color: string;
+  header_bg: string;
+  nav_bg: string;
+  font_family: string;
   accent_color: string;
   custom_css: string;
 };
@@ -80,10 +96,14 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function normalizeBranding(raw: BrandingRaw): Branding {
+  const header = raw.header_bg ?? raw.HeaderBG ?? raw.header_color ?? raw.HeaderColor ?? "";
   return {
     org_title: raw.org_title ?? raw.OrgTitle ?? "",
     logo_url: raw.logo_url ?? raw.LogoURL ?? "",
-    header_color: raw.header_color ?? raw.HeaderColor ?? "",
+    header_color: header,
+    header_bg: header,
+    nav_bg: raw.nav_bg ?? raw.NavBG ?? "",
+    font_family: raw.font_family ?? raw.FontFamily ?? "",
     accent_color: raw.accent_color ?? raw.AccentColor ?? "",
     custom_css: raw.custom_css ?? raw.CustomCSS ?? "",
   };
@@ -94,11 +114,11 @@ export function getMe(): Promise<Me> {
 }
 
 export function getNav(): Promise<NavItem[]> {
-  return request<NavItem[]>("/api/console/nav");
+  return request<NavItem[]>("/api/console/nav").then((items) => items ?? []);
 }
 
 export function getPins(): Promise<Pin[]> {
-  return request<Pin[]>("/api/console/pins");
+  return request<Pin[]>("/api/console/pins").then((pins) => pins ?? []);
 }
 
 export function putPins(pins: Pin[]): Promise<Pin[]> {
@@ -110,6 +130,23 @@ export function putPins(pins: Pin[]): Promise<Pin[]> {
 
 export function getBranding(): Promise<Branding> {
   return request<BrandingRaw>("/api/console/branding").then(normalizeBranding);
+}
+
+export function getPreferences(namespace?: string): Promise<UserPreference[]> {
+  const q = namespace ? `?namespace=${encodeURIComponent(namespace)}` : "";
+  return request<{ preferences: UserPreference[] }>(`/api/me/preferences${q}`).then(
+    (res) => res.preferences ?? [],
+  );
+}
+
+export function patchPreferences(
+  namespace: string,
+  preferences: Record<string, unknown>,
+): Promise<UserPreference[]> {
+  return request<{ preferences: UserPreference[] }>("/api/me/preferences", {
+    method: "PATCH",
+    body: JSON.stringify({ namespace, preferences }),
+  }).then((res) => res.preferences ?? []);
 }
 
 export async function logout(): Promise<void> {

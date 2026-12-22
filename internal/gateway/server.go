@@ -7,7 +7,10 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -89,6 +92,8 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/console/nav", s.requireAuth(s.handleNav))
 	s.Mux.HandleFunc("/api/console/pins", s.requireAuth(s.handlePins))
 	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
+	s.Mux.HandleFunc("/api/console/branding/logo", s.handleBrandingLogo)
+	s.Mux.HandleFunc("/api/me/preferences", s.requireAuth(s.handlePreferences))
 
 	s.Mux.HandleFunc("/api/iam/check", s.requireAuth(s.handleIAMCheck))
 	s.Mux.HandleFunc("/api/iam/users/", s.requireAuth(s.handleIAMUsersAPI))
@@ -197,7 +202,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
 	items := discovery.MergeNav(s.Registry.Snapshot())
-	var filtered []discovery.MergedNavItem
+	filtered := make([]discovery.MergedNavItem, 0, len(items))
 	for _, it := range items {
 		if it.RequiredPermission == "" {
 			if hasAnyAppRoute(id.Grants, it.AppID) {
@@ -257,7 +262,121 @@ func (s *Server) handleBranding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	writeJSON(w, b)
+	writeJSON(w, s.consoleBranding(b))
+}
+
+func (s *Server) consoleBranding(b *store.Branding) store.Branding {
+	out := *b
+	cfg := s.Cfg.Branding
+	if header := cfg.EffectiveHeaderBG(); header != "" {
+		out.HeaderColor = header
+		out.HeaderBG = header
+	} else if out.HeaderColor != "" {
+		out.HeaderBG = out.HeaderColor
+	}
+	if cfg.NavBG != "" {
+		out.NavBG = cfg.NavBG
+	}
+	if cfg.FontFamily != "" {
+		out.FontFamily = cfg.FontFamily
+	}
+	if cfg.AccentColor != "" {
+		out.AccentColor = cfg.AccentColor
+	}
+	if cfg.OrgTitle != "" {
+		out.OrgTitle = cfg.OrgTitle
+	}
+	if cfg.CustomCSS != "" {
+		out.CustomCSS = cfg.CustomCSS
+	}
+	// logo_file takes precedence and is served by GateDock.
+	if cfg.LogoFile != "" {
+		out.LogoURL = "/api/console/branding/logo"
+	} else if cfg.LogoURL != "" {
+		out.LogoURL = cfg.LogoURL
+	}
+	return out
+}
+
+func (s *Server) handleBrandingLogo(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	path := strings.TrimSpace(s.Cfg.Branding.LogoFile)
+	if path == "" {
+		http.NotFound(w, r)
+		return
+	}
+	cleaned := filepath.Clean(path)
+	if cleaned == "." || cleaned == "/" || strings.Contains(cleaned, "..") {
+		http.Error(w, "invalid logo_file", http.StatusBadRequest)
+		return
+	}
+	f, err := os.Open(cleaned)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	ctype := mime.TypeByExtension(filepath.Ext(cleaned))
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.EqualFold(ctype, "image/svg+xml") {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	}
+	http.ServeContent(w, r, filepath.Base(cleaned), st.ModTime(), f)
+}
+
+func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
+	id := auth.FromContext(r.Context())
+	if id.CallerType == store.CallerService {
+		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		namespace := r.URL.Query().Get("namespace")
+		prefs, err := s.Store.ListUserPreferences(r.Context(), id.UserID, namespace)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"preferences": prefs})
+	case http.MethodPatch:
+		var body struct {
+			Namespace   string                     `json:"namespace"`
+			Preferences map[string]json.RawMessage `json:"preferences"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
+			return
+		}
+		if body.Namespace == "" || len(body.Preferences) == 0 {
+			http.Error(w, `{"error":"namespace and preferences required"}`, http.StatusBadRequest)
+			return
+		}
+		if err := s.Store.UpsertUserPreferences(r.Context(), id.UserID, body.Namespace, body.Preferences); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		prefs, err := s.Store.ListUserPreferences(r.Context(), id.UserID, body.Namespace)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"preferences": prefs})
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 func (s *Server) handleIAMCheck(w http.ResponseWriter, r *http.Request) {

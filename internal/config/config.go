@@ -47,12 +47,25 @@ type SAMLConfig struct {
 }
 
 // Branding overrides defaults from config file.
+// Outer Console chrome only — the Docked App content pane stays light.
 type Branding struct {
 	OrgTitle    string `yaml:"org_title"`
 	LogoURL     string `yaml:"logo_url"`
-	HeaderColor string `yaml:"header_color"`
+	LogoFile    string `yaml:"logo_file"` // local/mounted image path; served by GateDock
+	HeaderBG    string `yaml:"header_bg"`
+	HeaderColor string `yaml:"header_color"` // legacy alias for header_bg
+	NavBG       string `yaml:"nav_bg"`
+	FontFamily  string `yaml:"font_family"`
 	AccentColor string `yaml:"accent_color"`
 	CustomCSS   string `yaml:"custom_css"`
+}
+
+// EffectiveHeaderBG returns header_bg, falling back to legacy header_color.
+func (b Branding) EffectiveHeaderBG() string {
+	if b.HeaderBG != "" {
+		return b.HeaderBG
+	}
+	return b.HeaderColor
 }
 
 // Defaults returns a sensible config.

@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -73,6 +74,10 @@ type Store interface {
 	// Pins
 	ListPins(ctx context.Context, userID string) ([]Pin, error)
 	SetPins(ctx context.Context, userID string, pins []Pin) error
+
+	// User preferences (namespaced key/value JSON per user)
+	ListUserPreferences(ctx context.Context, userID, namespace string) ([]UserPreference, error)
+	UpsertUserPreferences(ctx context.Context, userID, namespace string, values map[string]json.RawMessage) error
 
 	// Branding
 	GetBranding(ctx context.Context) (*Branding, error)
@@ -236,11 +241,22 @@ type Pin struct {
 	Order    int    `json:"order"`
 }
 
+// UserPreference is one namespaced key/value preference for a user.
+type UserPreference struct {
+	Namespace string          `json:"namespace"`
+	Key       string          `json:"key"`
+	Value     json.RawMessage `json:"value"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
 // Branding holds Console chrome settings.
 type Branding struct {
 	OrgTitle    string `json:"org_title"`
 	LogoURL     string `json:"logo_url"`
 	HeaderColor string `json:"header_color"`
+	HeaderBG    string `json:"header_bg,omitempty"`
+	NavBG       string `json:"nav_bg,omitempty"`
+	FontFamily  string `json:"font_family,omitempty"`
 	AccentColor string `json:"accent_color"`
 	CustomCSS   string `json:"custom_css"`
 }
