@@ -9,6 +9,7 @@ RUN npm run build
 
 FROM golang:1.22-alpine AS build
 WORKDIR /src
+COPY go.mod ./
 COPY server/main.go ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/calc-react .
 

@@ -8,9 +8,26 @@ type AddResponse = {
 };
 
 type AppProps = {
-  /** Gateway mount prefix, e.g. /apps/calc-react */
+  /** Gateway mount prefix, e.g. /apps/calc-react (supports multi-instance /apps/<id>) */
   mountPrefix?: string;
 };
+
+/** Resolve /apps/<id>/api/add for federated Console mounts; relative for standalone. */
+function resolveApiURL(mountPrefix?: string): string {
+  if (mountPrefix) {
+    return `${mountPrefix.replace(/\/$/, "")}/api/add`;
+  }
+  // Prefer resolving against the ESM entry URL so a federated load at Console `/`
+  // still hits /apps/<id>/api/add even if mountPrefix were omitted.
+  try {
+    if (typeof import.meta !== "undefined" && import.meta.url) {
+      return new URL(/* @vite-ignore */ "../api/add", import.meta.url).pathname;
+    }
+  } catch {
+    /* ignore */
+  }
+  return "api/add";
+}
 
 export function App({ mountPrefix = "" }: AppProps) {
   const [a, setA] = useState("2");
@@ -19,9 +36,7 @@ export function App({ mountPrefix = "" }: AppProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const apiURL = mountPrefix
-    ? `${mountPrefix.replace(/\/$/, "")}/api/add`
-    : "api/add";
+  const apiURL = resolveApiURL(mountPrefix);
 
   async function onSubmit(ev: FormEvent) {
     ev.preventDefault();
