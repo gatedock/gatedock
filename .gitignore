@@ -12,6 +12,8 @@
 # Node
 web/console/node_modules/
 web/console/dist/
+examples/calc-react/node_modules/
+examples/calc-react/dist/
 
 # IDE / OS
 .idea/

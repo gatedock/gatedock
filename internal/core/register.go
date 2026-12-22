@@ -270,7 +270,7 @@ async function renderIAM(root){
     },
     async(p)=>{
       const toolbar=el('div',{className:'toolbar'});
-      const app=el('input',{placeholder:'app id',value:'ipam'});
+      const app=el('input',{placeholder:'app id',value:'calc-api'});
       const cat=el('input',{placeholder:'category',value:'Routes'});
       const path=el('input',{placeholder:'path',value:'/*'});
       const btn=el('button',{className:'primary',onClick:async()=>{
@@ -289,7 +289,7 @@ async function renderIAM(root){
       const create=el('button',{className:'primary',onClick:async()=>{
         const name=prompt('Token name','demo-pat');
         if(!name)return;
-        const scopes=[{app_id:'ipam',category:'Routes',path:'/api/*'}];
+        const scopes=[{app_id:'calc-api',category:'Routes',path:'/api/*'}];
         const res=await api('/api/admin/tokens',{method:'POST',body:JSON.stringify({name,owner_type:'user',scopes,expires_in_days:90})});
         alert('Token (shown once):\\n'+res.token);
         location.reload();
@@ -311,9 +311,9 @@ async function renderInventory(root){
     location.reload();
   }},['Refresh Discovery']);
   const add=el('button',{className:'secondary',onClick:async()=>{
-    const id=prompt('Instance id (slug)','ipam-east');
+    const id=prompt('Instance id (slug)','calc-react');
     const base=prompt('Base URL','http://localhost:8091');
-    const nav=prompt('Optional nav_prefix','East');
+    const nav=prompt('Optional nav_prefix','');
     if(!id||!base)return;
     await api('/api/admin/apps',{method:'POST',body:JSON.stringify({id,base_url:base,nav_prefix:nav||''})});
     location.reload();

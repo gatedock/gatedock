@@ -14,13 +14,11 @@ RUN go mod download
 COPY . .
 COPY --from=console /src/web/console/dist/ ./cmd/gatedock/console/
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/gatedock ./cmd/gatedock
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/ipam ./examples/ipam
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/f5 ./examples/f5
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates wget
 WORKDIR /app
-COPY --from=build /out/gatedock /out/ipam /out/f5 /app/
+COPY --from=build /out/gatedock /app/
 COPY config.example.yaml /app/config.example.yaml
 EXPOSE 8080
 ENV GATEDOCK_DB=/data/gatedock.db

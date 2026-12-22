@@ -320,14 +320,17 @@ func TestRBACInheritance(t *testing.T) {
 
 func TestDiscoveryMergeInRegistry(t *testing.T) {
 	items := discovery.MergeNav([]discovery.AppSnapshot{
-		{ID: "ipam", Enabled: true, Doc: &discovery.Document{UIMode: "server-rendered", Nav: []discovery.NavItem{
-			{Category: "Networking", Label: "IP Networks", Path: "/networks", Order: 10},
+		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{UIMode: "federated", Entry: "/ui/calc-react.js", Nav: []discovery.NavItem{
+			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		}}},
-		{ID: "f5", Enabled: true, Doc: &discovery.Document{UIMode: "server-rendered", Nav: []discovery.NavItem{
-			{Category: "Networking", Label: "Load Balancers", Path: "/load-balancers", Order: 30},
+		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{UIMode: "server-rendered", Nav: []discovery.NavItem{
+			{Category: "Calculators", Label: "PHP Calculator", Path: "/", Order: 20},
 		}}},
 	})
 	if len(items) != 2 {
 		t.Fatal(len(items))
+	}
+	if items[0].Entry == "" && items[0].AppID == "calc-react" {
+		t.Fatal("expected federated entry on nav item")
 	}
 }
