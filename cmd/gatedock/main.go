@@ -28,6 +28,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	warnings, err := cfg.Validate()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, w := range warnings {
+		log.Printf("config warning: %s", w)
+	}
 
 	st, err := sqlite.Open(cfg.DBPath)
 	if err != nil {

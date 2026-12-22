@@ -6,12 +6,10 @@ services:
     volumes:
       - gd-data:/data
     environment:
+      - GATEDOCK_LISTEN=:8080
+      - GATEDOCK_DB=/data/gatedock.db
       - GATEDOCK_PUBLIC_URL=http://localhost:8080
-    command:
-      - --dev
-      - --listen=:8080
-      - --db=/data/gatedock.db
-      - --public-url=http://localhost:8080
+      - GATEDOCK_DEV=true
     depends_on:
       - calc-react
       - calc-php
