@@ -1,0 +1,24 @@
+# Binaries
+/gatedock
+/bin/
+*.exe
+
+# Data
+*.db
+*.db-shm
+*.db-wal
+/data/
+
+# Node
+web/console/node_modules/
+web/console/dist/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Local config secrets
+config.local.yaml
+.env

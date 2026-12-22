@@ -1,0 +1,223 @@
+package gateway
+
+import (
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/gatedock/gatedock/internal/assertion"
+	"github.com/gatedock/gatedock/internal/auth"
+	"github.com/gatedock/gatedock/internal/discovery"
+	"github.com/gatedock/gatedock/internal/iam"
+	"github.com/gatedock/gatedock/internal/store"
+)
+
+// stripGateDockHeaders removes any inbound X-GateDock-* headers.
+func stripGateDockHeaders(h http.Header) {
+	for k := range h {
+		if strings.HasPrefix(strings.ToLower(k), "x-gatedock-") {
+			h.Del(k)
+		}
+	}
+}
+
+// injectIdentity sets trusted identity headers and assertion.
+func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, requestID string, embedded bool) {
+	stripGateDockHeaders(req.Header)
+	req.Header.Del("Authorization")
+	req.Header.Del("Cookie")
+
+	req.Header.Set("X-GateDock-User", id.Username)
+	req.Header.Set("X-GateDock-User-ID", id.UserID)
+	req.Header.Set("X-GateDock-Email", id.Email)
+	req.Header.Set("X-GateDock-Name", id.Name)
+	req.Header.Set("X-GateDock-Caller-Type", id.CallerType)
+	req.Header.Set("X-GateDock-Request-ID", requestID)
+	if embedded {
+		req.Header.Set("X-GateDock-Embedded", "1")
+	}
+	token, err := s.Signer.Sign(appID, assertion.Claims{
+		UserID: id.UserID, Username: id.Username, Email: id.Email,
+		Name: id.Name, CallerType: id.CallerType, RequestID: requestID,
+	})
+	if err == nil {
+		req.Header.Set("X-GateDock-Assertion", token)
+	}
+}
+
+type statusCapture struct {
+	http.ResponseWriter
+	status int
+	note   string
+}
+
+func (c *statusCapture) WriteHeader(code int) {
+	c.status = code
+	c.note = c.Header().Get("X-GateDock-Audit-Note")
+	c.ResponseWriter.WriteHeader(code)
+}
+
+func (c *statusCapture) Write(b []byte) (int, error) {
+	if c.status == 0 {
+		c.status = 200
+		c.note = c.Header().Get("X-GateDock-Audit-Note")
+	}
+	return c.ResponseWriter.Write(b)
+}
+
+// handleApps proxies /apps/<id>/… with Routes enforcement.
+func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	requestID := iam.NewID()
+	parentID := r.Header.Get("X-GateDock-Request-ID") // for app-to-app correlation if caller forwarded it before strip
+
+	path := strings.TrimPrefix(r.URL.Path, "/apps/")
+	parts := strings.SplitN(path, "/", 2)
+	if parts[0] == "" {
+		http.NotFound(w, r)
+		return
+	}
+	appID := parts[0]
+	rest := "/"
+	if len(parts) > 1 {
+		rest = "/" + parts[1]
+	}
+
+	id := auth.FromContext(r.Context())
+	if id == nil {
+		s.auditRequest(r, requestID, parentID, nil, appID, 401, "deny", "", start)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Core Docked Apps are served in-process.
+	if handler, ok := s.CoreHandlers[appID]; ok {
+		if !s.allowRoute(id, appID, rest, r.Method) {
+			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", "", start)
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		// Inject identity into request for core handlers.
+		rr := r.Clone(r.Context())
+		s.injectIdentity(rr, id, appID, requestID, isEmbedded(r))
+		cap := &statusCapture{ResponseWriter: w, status: 200}
+		handler.ServeHTTP(cap, rr)
+		s.auditRequest(r, requestID, parentID, id, appID, cap.status, "allow", cap.note, start)
+		return
+	}
+
+	snap, ok := s.Registry.Get(appID)
+	if !ok || snap.Doc == nil || !snap.Enabled {
+		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", start)
+		http.NotFound(w, r)
+		return
+	}
+
+	rt := discovery.FindRoute(snap.Doc, rest, r.Method)
+	if rt == nil {
+		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", start)
+		http.NotFound(w, r)
+		return
+	}
+	if rt.Requires != nil && *rt.Requires != "" {
+		if !iam.MatchAnyRoutes(id.Grants, appID, *rt.Requires) {
+			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", "", start)
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+	} else if !s.allowRoute(id, appID, rest, r.Method) {
+		// Default: require some Routes grant covering the path if no explicit requires.
+		// When requires is null, allow any authenticated caller with any Routes grant to the app, or /*
+		if !hasAnyAppRoute(id.Grants, appID) {
+			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", "", start)
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+	}
+
+	app, err := s.Store.GetDockedApp(r.Context(), appID)
+	if err != nil {
+		http.Error(w, "app unavailable", http.StatusBadGateway)
+		return
+	}
+	target, err := url.Parse(strings.TrimRight(app.BaseURL, "/"))
+	if err != nil {
+		http.Error(w, "bad upstream", http.StatusBadGateway)
+		return
+	}
+
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	originalDirector := proxy.Director
+	embedded := isEmbedded(r)
+	proxy.Director = func(req *http.Request) {
+		originalDirector(req)
+		req.URL.Path = rest
+		req.URL.RawPath = rest
+		req.Host = target.Host
+		s.injectIdentity(req, id, appID, requestID, embedded)
+	}
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		// Rewrite Location headers pointing at upstream host.
+		if loc := resp.Header.Get("Location"); loc != "" {
+			if u, err := url.Parse(loc); err == nil {
+				if u.Host == target.Host || u.Host == "" {
+					u.Scheme = ""
+					u.Host = ""
+					path := u.Path
+					if !strings.HasPrefix(path, "/apps/"+appID) {
+						if !strings.HasPrefix(path, "/") {
+							path = "/" + path
+						}
+						u.Path = "/apps/" + appID + path
+					}
+					resp.Header.Set("Location", u.String())
+				}
+			}
+		}
+		return nil
+	}
+
+	cap := &statusCapture{ResponseWriter: w}
+	proxy.ServeHTTP(cap, r)
+	status := cap.status
+	if status == 0 {
+		status = 200
+	}
+	s.auditRequest(r, requestID, parentID, id, appID, status, "allow", cap.note, start)
+}
+
+func isEmbedded(r *http.Request) bool {
+	return r.URL.Query().Get("embedded") == "1" || r.Header.Get("Sec-Fetch-Dest") == "iframe"
+}
+
+func (s *Server) allowRoute(id *auth.Identity, appID, path, method string) bool {
+	_ = method
+	return iam.MatchAnyRoutes(id.Grants, appID, path)
+}
+
+func hasAnyAppRoute(grants []iam.EffectiveGrant, appID string) bool {
+	for _, g := range grants {
+		if (g.Category == "Routes" || g.Category == "*") && (g.AppID == appID || g.AppID == "*") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *auth.Identity, appID string, status int, decision, note string, start time.Time) {
+	e := &store.AuditEvent{
+		RequestID: requestID, ParentRequestID: parentID,
+		AppID: appID, Method: r.Method, Path: r.URL.Path,
+		Status: status, Decision: decision, SourceIP: r.RemoteAddr,
+		LatencyMS: time.Since(start).Milliseconds(), AuditNote: note, EventType: "request",
+	}
+	if id != nil {
+		e.ActorUserID = id.UserID
+		e.ActorUsername = id.Username
+		e.CallerType = id.CallerType
+		e.TokenID = id.TokenID
+	}
+	s.Audit.Record(r.Context(), e)
+}

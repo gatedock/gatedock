@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from "react";
+import type { Me, NavItem, Pin, Branding } from "../api";
+import { navItemKey } from "../api";
+
+type TopBarProps = {
+  me: Me;
+  branding: Branding;
+  pins: Pin[];
+  navByKey: Map<string, NavItem>;
+  selectedKey: string | null;
+  onOpenSidebar: () => void;
+  onSelectPin: (item: NavItem) => void;
+  onLogout: () => void;
+};
+
+export function TopBar({
+  me,
+  branding,
+  pins,
+  navByKey,
+  selectedKey,
+  onOpenSidebar,
+  onSelectPin,
+  onLogout,
+}: TopBarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
+  const displayName = me.display_name || me.username;
+  const initials = displayName
+    .split(/\s+/)
+    .map((s) => s[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const sortedPins = [...pins].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+  const orgTitle = branding.org_title;
+
+  return (
+    <header className="topbar">
+      <button type="button" className="topbar-menu-btn" aria-label="Open navigation" onClick={onOpenSidebar}>
+        <MenuIcon />
+      </button>
+
+      <div className="topbar-brand">
+        <img className="mark" src="/gatedock-mark-light.svg" alt="" width={36} height={36} />
+        {branding.logo_url ? (
+          <img className="org-logo" src={branding.logo_url} alt="" />
+        ) : null}
+        <div className="topbar-brand-text">
+          <span className="topbar-wordmark">GateDock</span>
+          {orgTitle ? <span className="topbar-org-title">{orgTitle}</span> : null}
+        </div>
+      </div>
+
+      <nav className="topbar-pins" aria-label="Pinned shortcuts">
+        {sortedPins.map((pin) => {
+          const navItem = navByKey.get(navItemKey(pin));
+          const key = navItemKey(pin);
+          const active = selectedKey === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`pin-chip${active ? " active" : ""}`}
+              onClick={() => {
+                if (navItem) onSelectPin(navItem);
+              }}
+              title={pin.category ? `${pin.category} · ${pin.label}` : pin.label}
+            >
+              {pin.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="topbar-user" ref={menuRef}>
+        <button
+          type="button"
+          className="user-menu-trigger"
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          <span className="user-avatar" aria-hidden>
+            {initials}
+          </span>
+          <span>{displayName}</span>
+        </button>
+        {menuOpen ? (
+          <div className="user-menu-dropdown" role="menu">
+            <div className="user-menu-meta">
+              <div className="user-menu-name">{displayName}</div>
+              {me.email ? <div className="user-menu-email">{me.email}</div> : null}
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onLogout();
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  );
+}
