@@ -1,5 +1,5 @@
 import { PanelLeft, PanelLeftClose, Star } from "lucide-react";
-import type { MouseEvent } from "react";
+import { useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
 import type { NavItem, Pin } from "../api";
 import { navItemKey } from "../api";
 import { NavIcon, categoryIconName } from "../icons";
@@ -41,11 +41,32 @@ export function Sidebar({
   onClose,
   onToggleCollapsed,
 }: SidebarProps) {
+  // JS-driven flyout avoids :focus-within sticking open after mouse clicks.
+  const [flyout, setFlyout] = useState(false);
+
+  useEffect(() => {
+    if (!collapsed) setFlyout(false);
+  }, [collapsed]);
+
+  const onSidebarBlur = useCallback((e: FocusEvent<HTMLElement>) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
+    setFlyout(false);
+  }, []);
+
   return (
     <div className={`sidebar-slot${collapsed ? " collapsed" : ""}`}>
       <aside
-        className={`sidebar${open ? " open" : ""}${collapsed ? " collapsed" : ""}`}
+        className={`sidebar${open ? " open" : ""}${collapsed ? " collapsed" : ""}${collapsed && flyout ? " flyout" : ""}`}
         aria-label="Console navigation"
+        onMouseEnter={() => {
+          if (collapsed) setFlyout(true);
+        }}
+        onMouseLeave={() => setFlyout(false)}
+        onFocus={() => {
+          if (collapsed) setFlyout(true);
+        }}
+        onBlur={onSidebarBlur}
       >
         <nav className="sidebar-nav">
           {groups.length === 0 ? (
@@ -73,6 +94,8 @@ export function Sidebar({
                               e.preventDefault();
                               onSelect(item);
                               onClose();
+                              setFlyout(false);
+                              (e.currentTarget as HTMLElement).blur();
                             }}
                           >
                             {item.icon ? (
@@ -108,7 +131,11 @@ export function Sidebar({
             title={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-pressed={collapsed}
-            onClick={onToggleCollapsed}
+            onClick={(e) => {
+              onToggleCollapsed();
+              setFlyout(false);
+              (e.currentTarget as HTMLElement).blur();
+            }}
           >
             {collapsed ? <PanelLeft size={18} aria-hidden /> : <PanelLeftClose size={18} aria-hidden />}
             <span className="sidebar-collapse-label">{collapsed ? "Expand" : "Collapse"}</span>

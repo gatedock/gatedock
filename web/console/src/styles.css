@@ -314,8 +314,7 @@ a.nav-page-link {
   width: var(--gd-sidebar-rail-width);
 }
 
-.sidebar-slot.collapsed .sidebar:hover,
-.sidebar-slot.collapsed .sidebar:focus-within {
+.sidebar-slot.collapsed .sidebar.flyout {
   width: var(--gd-sidebar-width);
   box-shadow: 12px 0 36px rgba(15, 23, 42, 0.28);
 }
@@ -465,28 +464,28 @@ a.nav-page-link {
   white-space: nowrap;
 }
 
-/* Collapsed rail: icons only until hover flyout. */
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-text,
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-pages,
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-collapse-label,
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-empty {
+/* Collapsed rail: icons only until hover/focus flyout. */
+.sidebar-slot.collapsed .sidebar:not(.flyout) .nav-category-text,
+.sidebar-slot.collapsed .sidebar:not(.flyout) .nav-category-pages,
+.sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-collapse-label,
+.sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-empty {
   display: none;
 }
 
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-nav {
+.sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-nav {
   padding: 10px 8px;
 }
 
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-label {
+.sidebar-slot.collapsed .sidebar:not(.flyout) .nav-category-label {
   justify-content: center;
   padding: 10px 0;
 }
 
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-footer {
+.sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-footer {
   padding: 8px;
 }
 
-.sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-collapse-btn {
+.sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-collapse-btn {
   justify-content: center;
   padding: 8px;
 }
@@ -626,20 +625,11 @@ a.nav-page-link {
     width: min(var(--gd-sidebar-width), 86vw);
   }
 
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-text,
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-pages,
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-collapse-label,
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-empty {
-    display: initial;
-  }
-
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-pages {
-    display: block;
-  }
-
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .nav-category-text,
-  .sidebar-slot.collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-collapse-label {
-    display: inline;
+  .sidebar-slot.collapsed .sidebar:not(.flyout) .nav-category-text,
+  .sidebar-slot.collapsed .sidebar:not(.flyout) .nav-category-pages,
+  .sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-collapse-label,
+  .sidebar-slot.collapsed .sidebar:not(.flyout) .sidebar-empty {
+    display: revert;
   }
 
   .nav-pin-btn {
