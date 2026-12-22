@@ -162,8 +162,11 @@ th{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .listbox{border:1px solid var(--line);border-radius:6px;min-height:180px;max-height:280px;overflow:auto}
 .listbox div{padding:.4rem .6rem;cursor:pointer;border-bottom:1px solid #f1f5f9}
 .listbox div:hover,.listbox div.sel{background:#e0f2fe}
-input,select,button.primary{padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px}
-button.primary{background:var(--sky);color:#fff;border:0;font-weight:600;cursor:pointer}
+input,select{padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;font:inherit}
+button{font:inherit;font-size:.875rem;font-weight:600;padding:.45rem .75rem;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--slate);cursor:pointer}
+button:hover{background:#f1f5f9;border-color:#cbd5e1}
+button.primary{background:var(--sky);color:#fff;border-color:var(--sky)}
+button.primary:hover{background:#0284c7;border-color:#0284c7;filter:none}
 .toolbar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem;align-items:center}
 .badge{display:inline-block;padding:.1rem .4rem;border-radius:4px;background:#e2e8f0;font-size:.75rem}
 .ok{background:#dcfce7}.bad{background:#fee2e2}.warn{background:#fef9c3}
@@ -307,7 +310,7 @@ async function renderInventory(root){
     for(const a of apps){try{await api('/api/admin/apps/'+(a.ID||a.id)+'/refresh',{method:'POST'})}catch(e){}}
     location.reload();
   }},['Refresh Discovery']);
-  const add=el('button',{onClick:async()=>{
+  const add=el('button',{className:'secondary',onClick:async()=>{
     const id=prompt('Instance id (slug)','ipam-east');
     const base=prompt('Base URL','http://localhost:8091');
     const nav=prompt('Optional nav_prefix','East');

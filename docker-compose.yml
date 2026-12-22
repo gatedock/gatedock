@@ -51,6 +51,9 @@ services:
     command:
       - |
         set -e
+        # nerdctl compose ignores depends_on condition: service_healthy — wait explicitly
+        echo "Waiting for GateDock health…"
+        until curl -sf http://gatedock:8080/healthz >/dev/null; do sleep 1; done
         echo "Bootstrapping demo Docked Apps…"
         # Login
         curl -sf -c /tmp/cj -H 'Content-Type: application/json' \

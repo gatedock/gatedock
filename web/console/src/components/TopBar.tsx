@@ -46,7 +46,9 @@ export function TopBar({
     .toUpperCase();
 
   const sortedPins = [...pins].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
-  const orgTitle = branding.org_title;
+  const orgTitle = (branding.org_title || "").trim();
+  // Hide subtitle when blank or it duplicates the GateDock wordmark.
+  const showOrgTitle = orgTitle !== "" && orgTitle.toLowerCase() !== "gatedock";
 
   return (
     <header className="topbar">
@@ -55,13 +57,13 @@ export function TopBar({
       </button>
 
       <div className="topbar-brand">
-        <img className="mark" src="/gatedock-mark-light.svg" alt="" width={36} height={36} />
+        <img className="mark" src="/gatedock-mark-dark.svg" alt="" width={36} height={36} />
         {branding.logo_url ? (
           <img className="org-logo" src={branding.logo_url} alt="" />
         ) : null}
         <div className="topbar-brand-text">
           <span className="topbar-wordmark">GateDock</span>
-          {orgTitle ? <span className="topbar-org-title">{orgTitle}</span> : null}
+          {showOrgTitle ? <span className="topbar-org-title">{orgTitle}</span> : null}
         </div>
       </div>
 
