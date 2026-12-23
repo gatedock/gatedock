@@ -35,6 +35,7 @@ saml:
   allow_idp_initiated: false
   # Attribute names match SAML Attribute/@Name or @FriendlyName (Shibboleth defaults).
   attributes:
+    user_id: eduPersonPrincipalName      # stable account link; OID urn:oid:1.3.6.1.4.1.5923.1.1.1.6 also matched
     username: eduPersonPrincipalName
     email: mail
     display_name: displayName

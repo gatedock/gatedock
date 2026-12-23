@@ -69,6 +69,7 @@ type SAMLConfig struct {
 
 // SAMLAttributeMapping selects SAML assertion attributes (Name or FriendlyName).
 type SAMLAttributeMapping struct {
+	UserID      string `yaml:"user_id"`      // stable account link; default: eduPersonPrincipalName
 	Username    string `yaml:"username"`     // default: eduPersonPrincipalName
 	Email       string `yaml:"email"`        // default: mail
 	DisplayName string `yaml:"display_name"` // default: displayName
@@ -79,6 +80,9 @@ type SAMLAttributeMapping struct {
 // Effective returns attribute names with Shibboleth-oriented defaults.
 func (m SAMLAttributeMapping) Effective() SAMLAttributeMapping {
 	out := m
+	if strings.TrimSpace(out.UserID) == "" {
+		out.UserID = "eduPersonPrincipalName"
+	}
 	if strings.TrimSpace(out.Username) == "" {
 		out.Username = "eduPersonPrincipalName"
 	}
@@ -323,6 +327,9 @@ func applyEnv(cfg *Config) error {
 			return fmt.Errorf("GATEDOCK_SAML_ALLOW_IDP_INITIATED: %w", err)
 		}
 		cfg.SAML.AllowIDPInitiated = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_USER_ID"); ok {
+		cfg.SAML.Attributes.UserID = v
 	}
 	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_USERNAME"); ok {
 		cfg.SAML.Attributes.Username = v

@@ -13,7 +13,7 @@ import (
 // SSOClaims are normalized identity claims from an IdP (OIDC or SAML).
 type SSOClaims struct {
 	// SubjectKey is the stable lookup key stored in users.oidc_subject
-	// (e.g. "saml:<NameID>" or an OIDC sub).
+	// (e.g. "saml:<user_id>" or an OIDC sub).
 	SubjectKey  string
 	Username    string
 	Email       string
