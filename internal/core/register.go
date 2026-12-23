@@ -18,6 +18,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 		"iam":       http.HandlerFunc(serveIAM),
 		"inventory": http.HandlerFunc(serveInventory),
 		"audit":     http.HandlerFunc(serveAudit),
+		"apidocs":   http.HandlerFunc(serveAPIDocs),
 	}
 	defs := []struct {
 		id   string
@@ -81,6 +82,25 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 				}},
 			}},
 		},
+		{
+			id: "apidocs",
+			doc: discovery.Document{
+				DiscoveryVersion: "0.1", Name: "API Docs", Version: "0.1.0",
+				UIMode: "server-rendered",
+				Nav: []discovery.NavItem{
+					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
+				},
+				Routes: []discovery.Route{
+					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/apidocs/*")},
+				},
+				Health: &discovery.Health{Path: "/healthz"},
+			},
+			perm: discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{
+				{Category: "Routes", Path: "/apidocs", Label: "API Docs", Children: []discovery.PermissionNode{
+					{Path: "/apidocs/*", Label: "View API Docs"},
+				}},
+			}},
+		},
 	}
 
 	for _, d := range defs {
@@ -140,6 +160,14 @@ func serveAudit(w http.ResponseWriter, r *http.Request) {
 	writeCorePage(w, "Audit Log", "audit")
 }
 
+func serveAPIDocs(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, "/healthz") {
+		w.Write([]byte("ok"))
+		return
+	}
+	writeCorePage(w, "API Docs", "apidocs")
+}
+
 func writeCorePage(w http.ResponseWriter, title, app string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	embedded := true
@@ -171,6 +199,12 @@ button.primary:hover{background:#0284c7;border-color:#0284c7;filter:none}
 .badge{display:inline-block;padding:.1rem .4rem;border-radius:4px;background:#e2e8f0;font-size:.75rem}
 .ok{background:#dcfce7}.bad{background:#fee2e2}.warn{background:#fef9c3}
 .tooltip{border-bottom:1px dotted var(--muted);cursor:help}
+.method{font-family:ui-monospace,monospace;font-size:.75rem;font-weight:700;padding:.15rem .4rem;border-radius:4px;background:#e2e8f0}
+.method.get{background:#dbeafe;color:#1e40af}.method.post{background:#dcfce7;color:#166534}
+.method.put,.method.patch{background:#fef9c3;color:#854d0e}.method.delete{background:#fee2e2;color:#991b1b}
+pre.try{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;overflow:auto;font-size:.8rem;max-height:220px}
+.op-row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin:.35rem 0}
+.op-path{font-family:ui-monospace,monospace;font-size:.875rem}
 </style></head><body>
 <div class="wrap" id="app" data-app="` + app + `"></div>
 <script>
@@ -376,10 +410,59 @@ async function renderAudit(root){
   await run();
 }
 
+async function renderAPIDocs(root){
+  root.append(el('h1',null,['API Docs']));
+  root.append(el('p',{className:'muted'},['Docked App APIs you can call through the Gateway. Specs are filtered to routes your Routes grants allow. Mint a PAT under Users & Permissions → API Tokens to call them from scripts.']));
+  const panel=el('div',{className:'panel'});
+  root.append(panel);
+  let catalog;
+  try{catalog=await api('/api/openapi')}catch(e){panel.append(el('p',{className:'muted'},['Failed to load catalog: '+e.message]));return}
+  const apps=catalog&&catalog.apps||[];
+  if(!apps.length){panel.append(el('p',{className:'muted'},['No OpenAPI docs available for your permissions. Docked Apps advertise openapi_url via App Discovery.']));return}
+  for(const app of apps){
+    const block=el('div',{style:'margin-bottom:1.5rem'});
+    block.append(el('h2',{style:'font-size:1.05rem;margin:0 0 .35rem'},[app.name||app.id]));
+    const meta=el('div',{className:'toolbar'});
+    meta.append(el('span',{className:'badge'},[app.id]));
+    if(app.version)meta.append(el('span',{className:'muted'},['v'+app.version]));
+    meta.append(el('a',{href:app.spec_url,target:'_blank',rel:'noopener'},['Raw OpenAPI']));
+    block.append(meta);
+    for(const op of (app.operations||[])){
+      const row=el('div',{className:'op-row'});
+      row.append(el('span',{className:'method '+(op.method||'').toLowerCase()},[op.method||'?']));
+      row.append(el('span',{className:'op-path'},[op.gateway_path||op.path]));
+      if(op.summary)row.append(el('span',{className:'muted'},[op.summary]));
+      const tryBtn=el('button',{onClick:async()=>{
+        const out=row.querySelector('pre.try')||el('pre',{className:'try',style:'flex-basis:100%'});
+        if(!row.contains(out))row.append(out);
+        out.textContent='…';
+        try{
+          const method=(op.method||'GET').toUpperCase();
+          const init={method,credentials:'same-origin',headers:{Accept:'application/json'}};
+          let url=op.gateway_path;
+          const isAdd=(op.gateway_path||'').endsWith('/api/add');
+          if(method==='GET'&&isAdd)url+='?a=1&b=2';
+          if(method==='POST'||method==='PUT'||method==='PATCH'){
+            init.headers['Content-Type']='application/json';
+            init.body=isAdd?JSON.stringify({a:1,b:2}):'{}';
+          }
+          const res=await fetch(url,{...init});
+          const text=await res.text();
+          out.textContent=res.status+' '+res.statusText+'\\n'+text;
+        }catch(err){out.textContent=String(err)}
+      }},['Try it']);
+      row.append(tryBtn);
+      block.append(row);
+    }
+    panel.append(block);
+  }
+}
+
 (async()=>{
   const root=document.getElementById('app');
   if(APP==='iam')await renderIAM(root);
   else if(APP==='inventory')await renderInventory(root);
+  else if(APP==='apidocs')await renderAPIDocs(root);
   else await renderAudit(root);
 })();
 </script></body></html>`

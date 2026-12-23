@@ -97,7 +97,12 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 
 	// Core Docked Apps are served in-process.
 	if handler, ok := s.CoreHandlers[appID]; ok {
-		if !s.allowRoute(id, appID, rest, r.Method) {
+		allowed := s.allowRoute(id, appID, rest, r.Method)
+		if !allowed && appID == "apidocs" {
+			// Page itself is visible when the user has any OpenAPI operations; content is filtered by /api/openapi.
+			allowed = userSeesOpenAPIDocs(id.Grants, s.Registry.Snapshot()) || hasAnyAppRoute(id.Grants, "apidocs")
+		}
+		if !allowed {
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return

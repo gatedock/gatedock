@@ -120,6 +120,9 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/admin/audit", s.requireAuth(s.handleAdminAudit))
 	s.Mux.HandleFunc("/api/admin/permissions/", s.requireAuth(s.handlePermissionsCatalog))
 
+	s.Mux.HandleFunc("/api/openapi", s.requireAuth(s.handleOpenAPI))
+	s.Mux.HandleFunc("/api/openapi/", s.requireAuth(s.handleOpenAPI))
+
 	// Auth is resolved inside handleApps so deny reasons (incl. token_revoked) are audited.
 	s.Mux.HandleFunc("/apps/", s.handleApps)
 	s.Mux.Handle("/", s.consoleHandler())
@@ -257,9 +260,17 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
-	items := discovery.MergeNav(s.Registry.Snapshot())
+	snaps := s.Registry.Snapshot()
+	items := discovery.MergeNav(snaps)
 	filtered := make([]discovery.MergedNavItem, 0, len(items))
 	for _, it := range items {
+		if it.AppID == "apidocs" {
+			// API Docs is visible when the user can see at least one filtered OpenAPI operation.
+			if userSeesOpenAPIDocs(id.Grants, snaps) || hasAnyAppRoute(id.Grants, "apidocs") {
+				filtered = append(filtered, it)
+			}
+			continue
+		}
 		if it.RequiredPermission == "" {
 			if hasAnyAppRoute(id.Grants, it.AppID) {
 				filtered = append(filtered, it)

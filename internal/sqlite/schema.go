@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   enabled INTEGER NOT NULL DEFAULT 1,
   discovery_json TEXT NOT NULL DEFAULT '',
   permissions_json TEXT NOT NULL DEFAULT '',
+  openapi_json TEXT NOT NULL DEFAULT '',
   last_discovery_at TEXT,
   stale INTEGER NOT NULL DEFAULT 0,
   healthy INTEGER NOT NULL DEFAULT 0,
