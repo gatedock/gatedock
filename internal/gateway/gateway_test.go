@@ -1016,6 +1016,88 @@ func TestDisabledSSORoutesReturn404NotSPA(t *testing.T) {
 	}
 }
 
+func TestUnauthenticatedConsoleRedirectsToLogin(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rr.Code != http.StatusFound {
+		t.Fatalf("GET / unauthenticated: want 302, got %d body=%q", rr.Code, rr.Body.String())
+	}
+	if loc := rr.Header().Get("Location"); loc != "/login" {
+		t.Fatalf("Location=%q", loc)
+	}
+
+	c := login(t, h)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("GET / authenticated: %d %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "console") {
+		t.Fatalf("expected Console document, got %q", rr.Body.String())
+	}
+
+	logout := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	logout.AddCookie(c)
+	lr := httptest.NewRecorder()
+	h.ServeHTTP(lr, logout)
+	if lr.Code != 200 {
+		t.Fatalf("logout: %d", lr.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/login" {
+		t.Fatalf("GET / after logout: %d loc=%q", rr.Code, rr.Header().Get("Location"))
+	}
+
+	// Console bootstrap APIs still 401 without a session (SPA must not be served to probe them).
+	for _, path := range []string{"/api/console/me", "/api/console/nav", "/api/console/pins", "/api/me/preferences?namespace=console"} {
+		rr = httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: want 401, got %d", path, rr.Code)
+		}
+	}
+}
+
+func TestAPIDocsTryItBuildsInputsFromOpenAPI(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+	req := httptest.NewRequest(http.MethodGet, "/apps/apidocs/", nil)
+	req.AddCookie(c)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("apidocs: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	for _, want := range []string{
+		"findSpecOp",
+		"opParameters",
+		"jsonBodySchema",
+		"primitiveObjectProps",
+		"textarea",
+		"JSON body",
+		"app.spec_url",
+		"data-field",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("API Docs Try it missing %q", want)
+		}
+	}
+	if strings.Contains(body, "?a=1&b=2") || strings.Contains(body, "JSON.stringify({a:1,b:2})") {
+		t.Fatal("Try it still hardcodes calc-api a=1,b=2")
+	}
+}
+
 func TestAPIDocsTryItUsesRealNewline(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()

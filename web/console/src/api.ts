@@ -77,25 +77,59 @@ export class ApiError extends Error {
   }
 }
 
+let sessionClosed = false;
+let redirectingToLogin = false;
+const inflight = new Set<AbortController>();
+
+function redirectToLogin() {
+  if (redirectingToLogin) return;
+  redirectingToLogin = true;
+  window.location.replace("/login");
+}
+
+function abortInflight() {
+  for (const ac of inflight) {
+    ac.abort();
+  }
+  inflight.clear();
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: "same-origin",
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers,
-    },
-  });
-  if (res.status === 401) {
-    window.location.assign("/login");
+  if (sessionClosed) {
     throw new ApiError(401, "unauthenticated");
   }
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new ApiError(res.status, text || res.statusText);
+  const ac = new AbortController();
+  inflight.add(ac);
+  try {
+    const res = await fetch(url, {
+      credentials: "same-origin",
+      ...init,
+      signal: ac.signal,
+      headers: {
+        Accept: "application/json",
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...init?.headers,
+      },
+    });
+    if (res.status === 401) {
+      sessionClosed = true;
+      abortInflight();
+      redirectToLogin();
+      throw new ApiError(401, "unauthenticated");
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new ApiError(res.status, text || res.statusText);
+    }
+    return res.json() as Promise<T>;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") {
+      throw new ApiError(401, "unauthenticated");
+    }
+    throw e;
+  } finally {
+    inflight.delete(ac);
   }
-  return res.json() as Promise<T>;
 }
 
 export function normalizeBranding(raw: BrandingRaw): Branding {
@@ -154,8 +188,18 @@ export function patchPreferences(
 }
 
 export async function logout(): Promise<void> {
-  await request<{ status: string }>("/api/auth/logout", { method: "POST" });
-  window.location.assign("/login");
+  sessionClosed = true;
+  abortInflight();
+  try {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+  } catch {
+    /* still leave the Console */
+  }
+  redirectToLogin();
 }
 
 export function navItemKey(item: Pick<NavItem, "app_id" | "path">): string {

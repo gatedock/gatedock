@@ -202,9 +202,13 @@ button.primary:hover{background:#0284c7;border-color:#0284c7;filter:none}
 .method{font-family:ui-monospace,monospace;font-size:.75rem;font-weight:700;padding:.15rem .4rem;border-radius:4px;background:#e2e8f0}
 .method.get{background:#dbeafe;color:#1e40af}.method.post{background:#dcfce7;color:#166534}
 .method.put,.method.patch{background:#fef9c3;color:#854d0e}.method.delete{background:#fee2e2;color:#991b1b}
-pre.try{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;overflow:auto;font-size:.8rem;max-height:220px}
+pre.try{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;overflow:auto;font-size:.8rem;max-height:220px;flex-basis:100%}
 .op-row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin:.35rem 0}
 .op-path{font-family:ui-monospace,monospace;font-size:.875rem}
+.try-form{flex-basis:100%;display:grid;gap:.5rem;padding:.75rem;border:1px solid var(--line);border-radius:6px;background:#f8fafc}
+.try-form label{display:grid;gap:.2rem;font-size:.8rem;font-weight:600}
+.try-form textarea{width:100%;min-height:4.5rem;font-family:ui-monospace,monospace;font-size:.8rem;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px}
+.try-form .try-actions{display:flex;gap:.5rem}
 </style></head><body>
 <div class="wrap" id="app" data-app="` + app + `"></div>
 <script>
@@ -410,6 +414,44 @@ async function renderAudit(root){
   await run();
 }
 
+function schemaType(schema){return (schema&&schema.type)||'string'}
+function isPrimitiveSchema(schema){const t=schemaType(schema);return t==='string'||t==='number'||t==='integer'||t==='boolean'}
+function jsonBodySchema(op){
+  const rb=op&&op.requestBody; if(!rb||!rb.content)return null;
+  const c=rb.content['application/json']||rb.content['application/*+json'];
+  return (c&&c.schema)||null;
+}
+function primitiveObjectProps(schema){
+  if(!schema||schemaType(schema)!=='object'||!schema.properties)return null;
+  const keys=Object.keys(schema.properties);
+  if(!keys.length)return null;
+  for(const k of keys){if(!isPrimitiveSchema(schema.properties[k]))return null}
+  return keys;
+}
+function opParameters(pathItem,op){
+  return [].concat((pathItem&&pathItem.parameters)||[],(op&&op.parameters)||[]);
+}
+function findSpecOp(spec,path,method){
+  const item=spec&&spec.paths&&spec.paths[path];
+  if(!item)return {pathItem:null,op:null};
+  return {pathItem:item,op:item[String(method||'GET').toLowerCase()]||null};
+}
+function fieldValue(input,schema){
+  if(schemaType(schema)==='boolean')return !!input.checked;
+  const raw=input.value;
+  if(raw===''||raw==null)return undefined;
+  if(schemaType(schema)==='number'||schemaType(schema)==='integer'){const n=Number(raw);return Number.isFinite(n)?n:raw}
+  return raw;
+}
+function makeField(name,schema,required){
+  const t=schemaType(schema);
+  const input=t==='boolean'?el('input',{type:'checkbox'}):el('input',{type:(t==='number'||t==='integer')?'number':'text',step:t==='integer'?'1':'any'});
+  input.dataset.field=name;
+  if(schema&&schema.default!=null){if(t==='boolean')input.checked=!!schema.default;else input.value=String(schema.default)}
+  const label=el('label',null,[name+(required?' *':'')+' ('+t+')',input]);
+  return label;
+}
+
 async function renderAPIDocs(root){
   root.append(el('h1',null,['API Docs']));
   root.append(el('p',{className:'muted'},['Docked App APIs you can call through the Gateway. Specs are filtered to routes your Routes grants allow. Mint a PAT under Users & Permissions → API Tokens to call them from scripts.']));
@@ -427,29 +469,68 @@ async function renderAPIDocs(root){
     if(app.version)meta.append(el('span',{className:'muted'},['v'+app.version]));
     meta.append(el('a',{href:app.spec_url,target:'_blank',rel:'noopener'},['Raw OpenAPI']));
     block.append(meta);
+    let spec=null;
+    try{spec=await api(app.spec_url)}catch(e){spec=null}
     for(const op of (app.operations||[])){
       const row=el('div',{className:'op-row'});
       row.append(el('span',{className:'method '+(op.method||'').toLowerCase()},[op.method||'?']));
       row.append(el('span',{className:'op-path'},[op.gateway_path||op.path]));
       if(op.summary)row.append(el('span',{className:'muted'},[op.summary]));
-      const tryBtn=el('button',{onClick:async()=>{
-        const out=row.querySelector('pre.try')||el('pre',{className:'try',style:'flex-basis:100%'});
-        if(!row.contains(out))row.append(out);
-        out.textContent='…';
-        try{
-          const method=(op.method||'GET').toUpperCase();
-          const init={method,credentials:'same-origin',headers:{Accept:'application/json'}};
-          let url=op.gateway_path;
-          const isAdd=(op.gateway_path||'').endsWith('/api/add');
-          if(method==='GET'&&isAdd)url+='?a=1&b=2';
-          if(method==='POST'||method==='PUT'||method==='PATCH'){
-            init.headers['Content-Type']='application/json';
-            init.body=isAdd?JSON.stringify({a:1,b:2}):'{}';
-          }
-          const res=await fetch(url,{...init});
-          const text=await res.text();
-          out.textContent=res.status+' '+res.statusText+'\n'+text;
-        }catch(err){out.textContent=String(err)}
+      const found=findSpecOp(spec,op.path,op.method);
+      const tryBtn=el('button',{onClick:()=>{
+        let form=row.querySelector('.try-form');
+        if(form){form.remove();return}
+        form=el('div',{className:'try-form'});
+        const params=opParameters(found.pathItem,found.op).filter(p=>p&&(p.in==='query'||p.in==='path')&&isPrimitiveSchema(p.schema||{type:'string'}));
+        params.forEach(p=>form.append(makeField(p.name,p.schema||{type:'string'},!!p.required)));
+        const bodySchema=jsonBodySchema(found.op);
+        const bodyKeys=primitiveObjectProps(bodySchema);
+        let bodyArea=null;
+        if(bodyKeys){
+          bodyKeys.forEach(k=>form.append(makeField(k,bodySchema.properties[k],(bodySchema.required||[]).indexOf(k)>=0)));
+        }else if(bodySchema||((op.method||'').toUpperCase()!=='GET'&&(op.method||'').toUpperCase()!=='HEAD'&&(op.method||'').toUpperCase()!=='DELETE')){
+          bodyArea=el('textarea',{placeholder:'JSON body'});
+          bodyArea.value=bodySchema&&schemaType(bodySchema)==='object'?'{}':'';
+          form.append(el('label',null,['JSON body',bodyArea]));
+        }
+        const out=row.querySelector('pre.try')||el('pre',{className:'try'});
+        const send=el('button',{className:'primary',onClick:async()=>{
+          if(!row.contains(out))row.append(out);
+          out.textContent='…';
+          try{
+            const method=(op.method||'GET').toUpperCase();
+            const init={method,credentials:'same-origin',headers:{Accept:'application/json'}};
+            let url=op.gateway_path||op.path;
+            const q=new URLSearchParams();
+            params.forEach(p=>{
+              const input=form.querySelector('[data-field="'+p.name+'"]');
+              if(!input)return;
+              const val=fieldValue(input,p.schema||{type:'string'});
+              if(val===undefined)return;
+              if(p.in==='path')url=url.replace('{'+p.name+'}',encodeURIComponent(String(val)));
+              else q.set(p.name,String(val));
+            });
+            const qs=q.toString(); if(qs)url+=(url.indexOf('?')>=0?'&':'?')+qs;
+            if(bodyKeys){
+              const obj={};
+              bodyKeys.forEach(k=>{
+                const input=form.querySelector('[data-field="'+k+'"]');
+                const val=fieldValue(input,bodySchema.properties[k]);
+                if(val!==undefined)obj[k]=val;
+              });
+              init.headers['Content-Type']='application/json';
+              init.body=JSON.stringify(obj);
+            }else if(bodyArea){
+              init.headers['Content-Type']='application/json';
+              init.body=bodyArea.value||'{}';
+            }
+            const res=await fetch(url,init);
+            const text=await res.text();
+            out.textContent=res.status+' '+res.statusText+'\n'+text;
+          }catch(err){out.textContent=String(err)}
+        }},['Send']);
+        form.append(el('div',{className:'try-actions'},[send]));
+        row.append(form);
       }},['Try it']);
       row.append(tryBtn);
       block.append(row);

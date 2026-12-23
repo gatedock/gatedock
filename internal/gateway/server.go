@@ -614,8 +614,11 @@ func (s *Server) consoleHandler() http.Handler {
 		if path == "" {
 			path = "index.html"
 		}
+		serveIndex := path == "index.html"
 		f, err := s.Console.Open(path)
 		if err != nil {
+			serveIndex = true
+			path = "index.html"
 			f, err = s.Console.Open("index.html")
 			if err != nil {
 				http.NotFound(w, r)
@@ -623,7 +626,22 @@ func (s *Server) consoleHandler() http.Handler {
 			}
 		}
 		defer f.Close()
-		stat, _ := f.Stat()
+		stat, err := f.Stat()
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if stat.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		// Unauthenticated document requests must not boot the SPA (which would 401-probe /api/console/*).
+		if serveIndex {
+			if _, err := s.Sessions.Resolve(r); err != nil {
+				http.Redirect(w, r, "/login", http.StatusFound)
+				return
+			}
+		}
 		http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
 	})
 }
