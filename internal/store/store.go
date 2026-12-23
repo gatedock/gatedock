@@ -220,6 +220,7 @@ type DockedApp struct {
 	Enabled          bool       `json:"enabled"`
 	DiscoveryJSON    string     `json:"discovery_json"`
 	PermissionsJSON  string     `json:"permissions_json"`
+	OpenAPIJSON      string     `json:"openapi_json,omitempty"`
 	LastDiscoveryAt  *time.Time `json:"last_discovery_at,omitempty"`
 	Stale            bool       `json:"stale"`
 	Healthy          bool       `json:"healthy"`

@@ -19,6 +19,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/gatedock", app.requireKey(app.discovery))
 	mux.HandleFunc("/.well-known/gatedock/permissions", app.requireKey(app.permissions))
+	mux.HandleFunc("/openapi.json", app.openapi)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -53,9 +54,11 @@ func (a *API) discovery(w http.ResponseWriter, r *http.Request) {
 		"routes": []map[string]any{
 			{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},
 			{"path": "/healthz", "methods": []string{"GET"}, "requires": "/Calc/*"},
+			{"path": "/openapi.json", "methods": []string{"GET"}, "requires": "/Calc/*"},
 		},
 		"health":              map[string]string{"path": "/healthz"},
 		"permissionsEndpoint": "/.well-known/gatedock/permissions",
+		"openapi_url":         "/openapi.json",
 		"presetRoles": []map[string]any{
 			{"name": "Calc_API_User", "label": "Calculator API User", "permissions": []string{"/Calc/*"}},
 		},
@@ -70,6 +73,83 @@ func (a *API) permissions(w http.ResponseWriter, r *http.Request) {
 				"category": "Routes", "path": "/Calc", "label": "Calculator Routes",
 				"children": []map[string]string{
 					{"path": "/Calc/*", "label": "All calculator routes"},
+				},
+			},
+		},
+	})
+}
+
+func (a *API) openapi(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{
+		"openapi": "3.0.3",
+		"info": map[string]any{
+			"title":   "API Calculator",
+			"version": "0.1.0",
+			"description": "Headless calculator Docked App. Call through GateDock at /apps/<instance>/api/add " +
+				"with a session cookie or Bearer PAT.",
+		},
+		"servers": []map[string]any{
+			{"url": "/", "description": "Docked App origin (GateDock rewrites to /apps/<id>)"},
+		},
+		"paths": map[string]any{
+			"/api/add": map[string]any{
+				"get": map[string]any{
+					"operationId": "addGet",
+					"summary":     "Add two numbers (query)",
+					"parameters": []map[string]any{
+						{"name": "a", "in": "query", "required": true, "schema": map[string]any{"type": "number"}},
+						{"name": "b", "in": "query", "required": true, "schema": map[string]any{"type": "number"}},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "Sum",
+							"content": map[string]any{
+								"application/json": map[string]any{
+									"schema": map[string]any{
+										"type": "object",
+										"properties": map[string]any{
+											"a": map[string]any{"type": "number"}, "b": map[string]any{"type": "number"}, "sum": map[string]any{"type": "number"},
+											"user": map[string]any{"type": "string"}, "auth_type": map[string]any{"type": "string"},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+				"post": map[string]any{
+					"operationId": "addPost",
+					"summary":     "Add two numbers (JSON body)",
+					"requestBody": map[string]any{
+						"required": true,
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema": map[string]any{
+									"type":     "object",
+									"required": []string{"a", "b"},
+									"properties": map[string]any{
+										"a": map[string]any{"type": "number"},
+										"b": map[string]any{"type": "number"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "Sum",
+							"content": map[string]any{
+								"application/json": map[string]any{
+									"schema": map[string]any{
+										"type": "object",
+										"properties": map[string]any{
+											"a": map[string]any{"type": "number"}, "b": map[string]any{"type": "number"}, "sum": map[string]any{"type": "number"},
+										},
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},

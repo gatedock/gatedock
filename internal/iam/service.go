@@ -367,7 +367,7 @@ func (s *Service) SeedAdmin(ctx context.Context, username, password string) (*st
 	if err := s.Store.AssignRole(ctx, store.PrincipalUser, u.ID, role.ID); err != nil {
 		return nil, err
 	}
-	for _, appID := range []string{"iam", "inventory", "audit", "*"} {
+	for _, appID := range []string{"iam", "inventory", "audit", "apidocs", "*"} {
 		g := &store.Grant{
 			ID: NewID(), PrincipalType: store.PrincipalRole, PrincipalID: role.ID,
 			AppID: appID, Category: "Routes", Path: "/*",
