@@ -24,3 +24,8 @@ examples/calc-react/dist/
 # Local config secrets
 config.local.yaml
 .env
+
+# Air (optional Go auto-reload)
+/tmp/
+air_errors.log
+build-errors.log
