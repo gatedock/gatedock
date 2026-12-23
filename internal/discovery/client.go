@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -155,6 +156,72 @@ func (c *Client) FetchOpenAPI(ctx context.Context, baseURL, openapiURL, key stri
 		return nil, fmt.Errorf("openapi %s: not JSON", url)
 	}
 	return body, nil
+}
+
+// FetchMCPTools POSTs tools/list to the Docked App's mcp_url (absolute or relative to baseURL).
+// The discovery key is sent when the URL is on the Docked App's base host.
+func (c *Client) FetchMCPTools(ctx context.Context, baseURL, mcpURL, key string) ([]MCPTool, error) {
+	if mcpURL == "" {
+		return nil, fmt.Errorf("empty mcp_url")
+	}
+	url := mcpURL
+	if !strings.HasPrefix(mcpURL, "http://") && !strings.HasPrefix(mcpURL, "https://") {
+		if !strings.HasPrefix(mcpURL, "/") {
+			mcpURL = "/" + mcpURL
+		}
+		url = strings.TrimRight(baseURL, "/") + mcpURL
+	}
+	payload := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("MCP-Protocol-Version", "2025-11-25")
+	if key != "" && strings.HasPrefix(url, strings.TrimRight(baseURL, "/")) {
+		req.Header.Set("X-GateDock-Discovery-Key", key)
+	}
+	resp, err := c.http().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("mcp tools/list %s: %s", url, resp.Status)
+	}
+	var rpc struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &rpc); err != nil {
+		return nil, fmt.Errorf("mcp tools/list %s: not JSON-RPC: %w", url, err)
+	}
+	if rpc.Error != nil {
+		return nil, fmt.Errorf("mcp tools/list %s: %s (%d)", url, rpc.Error.Message, rpc.Error.Code)
+	}
+	return ParseMCPToolsList(rpc.Result)
+}
+
+// ResolveURL joins a relative path with baseURL, or returns absolute URLs unchanged.
+func ResolveURL(baseURL, ref string) string {
+	if ref == "" {
+		return ""
+	}
+	if strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
+		return ref
+	}
+	if !strings.HasPrefix(ref, "/") {
+		ref = "/" + ref
+	}
+	return strings.TrimRight(baseURL, "/") + ref
 }
 
 // CheckHealth probes the Docked App health endpoint.

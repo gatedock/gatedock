@@ -718,3 +718,276 @@ func mustHash(t *testing.T, pw string) string {
 	}
 	return h
 }
+
+func mintPAT(t *testing.T, h http.Handler, cookie *http.Cookie, scopesJSON string) (token, id string) {
+	t.Helper()
+	body := bytes.NewBufferString(`{"name":"mcp-test","owner_type":"user","scopes":` + scopesJSON + `}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/tokens", body)
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("create token: %d %s", rr.Code, rr.Body.String())
+	}
+	var created struct {
+		Token string `json:"token"`
+		ID    string `json:"id"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &created)
+	if !strings.HasPrefix(created.Token, "gd_") {
+		t.Fatalf("token %q", created.Token)
+	}
+	return created.Token, created.ID
+}
+
+func postMCP(t *testing.T, h http.Handler, bearer string, cookie *http.Cookie, payload string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	adminCookie := login(t, h)
+
+	var seenCall http.Header
+	var seenCallBody []byte
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/.well-known/gatedock":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"discoveryVersion": "0.1", "name": "API Calculator", "uiMode": "api-only",
+				"mcp_url": "/mcp",
+				"routes": []map[string]any{
+					{"path": "/api/add", "methods": []string{"POST"}, "requires": "/Calc/*", "scripts": true},
+					{"path": "/api/admin", "methods": []string{"POST"}, "requires": "/Admin/*"},
+				},
+				"health": map[string]string{"path": "/healthz"},
+			})
+		case r.URL.Path == "/healthz":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte("ok"))
+		case r.URL.Path == "/mcp" && r.Method == http.MethodPost:
+			body, _ := io.ReadAll(r.Body)
+			var msg map[string]any
+			_ = json.Unmarshal(body, &msg)
+			method, _ := msg["method"].(string)
+			switch method {
+			case "tools/list":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"jsonrpc": "2.0", "id": 1,
+					"result": map[string]any{
+						"tools": []map[string]any{
+							{
+								"name": "add", "description": "Add two numbers",
+								"inputSchema": map[string]any{"type": "object"},
+								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Calc/*"}},
+							},
+							{
+								"name": "admin_reset", "description": "Admin only",
+								"inputSchema": map[string]any{"type": "object"},
+								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Admin/*"}},
+							},
+						},
+					},
+				})
+			case "tools/call":
+				seenCall = r.Header.Clone()
+				seenCallBody = body
+				w.Header().Set("X-GateDock-Audit-Note", "mcp-add-ok")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"jsonrpc": "2.0", "id": msg["id"],
+					"result": map[string]any{
+						"content": []any{map[string]any{"type": "text", "text": "42"}},
+					},
+				})
+			default:
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"jsonrpc": "2.0", "id": msg["id"],
+					"error": map[string]any{"code": -32601, "message": "method not found"},
+				})
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	a := &store.DockedApp{
+		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
+		DiscoveryPath: "/.well-known/gatedock",
+	}
+	if err := st.CreateDockedApp(context.Background(), a); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Registry.RefreshOne(context.Background(), "calc-api"); err != nil {
+		t.Fatal(err)
+	}
+	snap, ok := srv.Registry.Get("calc-api")
+	if !ok || len(snap.MCPTools) != 2 {
+		t.Fatalf("expected 2 cached MCP tools, got %+v", snap.MCPTools)
+	}
+
+	// Session cookie alone must not work on /mcp.
+	rr := postMCP(t, h, "", adminCookie, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	if rr.Code != 401 {
+		t.Fatalf("cookie-only: want 401 got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Restricted user + PAT scoped to /Calc/* only.
+	ctx := context.Background()
+	u := &store.User{ID: iam.NewID(), Username: "mcpuser", Email: "m@x", DisplayName: "MCP", IsLocal: true, PasswordHash: mustHash(t, "mcp")}
+	_ = st.CreateUser(ctx, u)
+	_ = st.CreateGrant(ctx, &store.Grant{
+		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
+		AppID: "calc-api", Category: "Routes", Path: "/Calc/*",
+	})
+	// Mint PAT as admin on behalf of... tokens are owner_type user for the logged-in user.
+	// Create token while logged in as mcpuser.
+	body := bytes.NewBufferString(`{"username":"mcpuser","password":"mcp"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
+	req.Header.Set("Content-Type", "application/json")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("mcpuser login: %d %s", rr.Code, rr.Body.String())
+	}
+	var mcpCookie *http.Cookie
+	for _, ck := range rr.Result().Cookies() {
+		if ck.Name == "gatedock_session" {
+			mcpCookie = ck
+		}
+	}
+	if mcpCookie == nil {
+		t.Fatal("no mcpuser session")
+	}
+	// mcpuser cannot create admin tokens; mint via store directly.
+	raw := "gd_test_mcp_token_value_001"
+	tok := &store.APIToken{
+		ID: iam.NewID(), Name: "mcp-pat", TokenHash: iam.HashToken(raw), Prefix: "gd_tes",
+		OwnerType: "user", OwnerID: u.ID,
+		ScopesJSON: `[{"app_id":"calc-api","category":"Routes","path":"/Calc/*"}]`,
+		CreatedAt:  time.Now().UTC(),
+	}
+	if err := st.CreateToken(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+
+	rr = postMCP(t, h, raw, nil, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	if rr.Code != 200 {
+		t.Fatalf("initialize: %d %s", rr.Code, rr.Body.String())
+	}
+	var initResp map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &initResp)
+	result, _ := initResp["result"].(map[string]any)
+	if result["protocolVersion"] != "2025-11-25" {
+		t.Fatalf("protocolVersion: %v", result["protocolVersion"])
+	}
+
+	rr = postMCP(t, h, raw, nil, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`)
+	if rr.Code != 200 {
+		t.Fatalf("tools/list: %d %s", rr.Code, rr.Body.String())
+	}
+	var listResp struct {
+		Result struct {
+			Tools []map[string]any `json:"tools"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &listResp)
+	if len(listResp.Result.Tools) != 1 {
+		t.Fatalf("expected only add tool, got %+v", listResp.Result.Tools)
+	}
+	if listResp.Result.Tools[0]["name"] != "calc-api__add" {
+		t.Fatalf("tool name: %v", listResp.Result.Tools[0]["name"])
+	}
+
+	// Denied tools/call for admin_reset.
+	rr = postMCP(t, h, raw, nil, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calc-api__admin_reset","arguments":{}}}`)
+	if rr.Code != 200 {
+		t.Fatalf("denied call http: %d %s", rr.Code, rr.Body.String())
+	}
+	var denyResp map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &denyResp)
+	if denyResp["error"] == nil {
+		t.Fatalf("expected JSON-RPC error, got %s", rr.Body.String())
+	}
+	events, err := st.ListAudit(ctx, store.AuditFilter{AppID: "calc-api", Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundDeny := false
+	for _, e := range events {
+		if e.Method == "tools/call" && e.Path == "calc-api__admin_reset" && e.Decision == "deny" {
+			foundDeny = true
+			if e.DenyReason != store.DenyMissingPermission {
+				t.Fatalf("deny_reason: %q", e.DenyReason)
+			}
+			if e.TokenID != tok.ID {
+				t.Fatalf("token_id: %q want %q", e.TokenID, tok.ID)
+			}
+			if e.RequestID == "" {
+				t.Fatal("missing request_id on deny")
+			}
+		}
+	}
+	if !foundDeny {
+		t.Fatalf("missing deny audit: %+v", events)
+	}
+
+	// Allowed tools/call — identity injected, local name forwarded.
+	rr = postMCP(t, h, raw, nil, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"calc-api__add","arguments":{"a":12,"b":30}}}`)
+	if rr.Code != 200 {
+		t.Fatalf("allow call: %d %s", rr.Code, rr.Body.String())
+	}
+	if seenCall.Get("X-GateDock-User") != "mcpuser" {
+		t.Fatalf("upstream user: %q headers=%v", seenCall.Get("X-GateDock-User"), seenCall)
+	}
+	if seenCall.Get("X-GateDock-Assertion") == "" || seenCall.Get("X-GateDock-Request-ID") == "" {
+		t.Fatalf("missing identity headers: %v", seenCall)
+	}
+	if seenCall.Get("Authorization") != "" {
+		t.Fatal("bearer must be stripped before upstream MCP")
+	}
+	var callMsg map[string]any
+	_ = json.Unmarshal(seenCallBody, &callMsg)
+	params, _ := callMsg["params"].(map[string]any)
+	if params["name"] != "add" {
+		t.Fatalf("upstream tool name should be local, got %v", params["name"])
+	}
+	events, err = st.ListAudit(ctx, store.AuditFilter{AppID: "calc-api", Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundAllow := false
+	for _, e := range events {
+		if e.Method == "tools/call" && e.Path == "calc-api__add" && e.Decision == "allow" && e.AuditNote == "mcp-add-ok" {
+			foundAllow = true
+			if e.TokenID != tok.ID || e.ActorUsername != "mcpuser" {
+				t.Fatalf("allow audit actor: %+v", e)
+			}
+		}
+	}
+	if !foundAllow {
+		t.Fatalf("missing allow audit: %+v", events)
+	}
+
+	// Admin PAT with /* sees both tools.
+	adminTok, _ := mintPAT(t, h, adminCookie, `[{"app_id":"*","category":"Routes","path":"/*"}]`)
+	rr = postMCP(t, h, adminTok, nil, `{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`)
+	_ = json.Unmarshal(rr.Body.Bytes(), &listResp)
+	if len(listResp.Result.Tools) != 2 {
+		t.Fatalf("admin should see 2 tools, got %+v", listResp.Result.Tools)
+	}
+}
