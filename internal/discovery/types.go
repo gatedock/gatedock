@@ -20,6 +20,7 @@ type Document struct {
 	PermissionsEndpoint string       `json:"permissionsEndpoint,omitempty"`
 	PresetRoles         []PresetRole `json:"presetRoles,omitempty"`
 	Dependencies        []Dependency `json:"dependencies,omitempty"`
+	OpenAPIURL          string       `json:"openapi_url,omitempty"`
 }
 
 // NavItem is one sidebar entry.
@@ -174,6 +175,8 @@ type AppSnapshot struct {
 	CategoryOverride string
 	Doc              *Document
 	Permissions      *PermissionsCatalog
-	Healthy          bool
-	Stale            bool
+	// OpenAPI is the Gateway-rewritten (unfiltered) OpenAPI 3 document JSON, if advertised.
+	OpenAPI []byte
+	Healthy bool
+	Stale   bool
 }

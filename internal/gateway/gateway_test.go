@@ -497,3 +497,158 @@ func TestLoginPageUsesBranding(t *testing.T) {
 		t.Fatalf("login page should replace GateDock title: %s", body)
 	}
 }
+
+func TestOpenAPIOrchestration(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/.well-known/gatedock":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"discoveryVersion": "0.1", "name": "API Calculator", "version": "0.1.0",
+				"uiMode": "api-only",
+				"openapi_url": "/openapi.json",
+				"routes": []map[string]any{
+					{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},
+					{"path": "/api/admin", "methods": []string{"GET"}, "requires": "/Admin/*"},
+				},
+			})
+		case "/openapi.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"openapi": "3.0.3",
+				"info":    map[string]any{"title": "API Calculator", "version": "0.1.0"},
+				"servers": []map[string]any{{"url": "http://upstream"}},
+				"paths": map[string]any{
+					"/api/add": map[string]any{
+						"get":  map[string]any{"summary": "Add"},
+						"post": map[string]any{"summary": "Add POST"},
+					},
+					"/api/admin": map[string]any{
+						"get": map[string]any{"summary": "Admin only"},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	a := &store.DockedApp{
+		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
+		DiscoveryPath: "/.well-known/gatedock",
+	}
+	if err := st.CreateDockedApp(context.Background(), a); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Registry.RefreshOne(context.Background(), "calc-api"); err != nil {
+		t.Fatal(err)
+	}
+	snap, ok := srv.Registry.Get("calc-api")
+	if !ok || len(snap.OpenAPI) == 0 {
+		t.Fatal("expected cached OpenAPI")
+	}
+	var cached map[string]any
+	_ = json.Unmarshal(snap.OpenAPI, &cached)
+	servers, _ := cached["servers"].([]any)
+	s0, _ := servers[0].(map[string]any)
+	if s0["url"] != "/apps/calc-api" {
+		t.Fatalf("rewritten server: %v", s0)
+	}
+
+	// Admin has /* grants — sees Calc and Admin ops.
+	req := httptest.NewRequest(http.MethodGet, "/api/openapi", nil)
+	req.AddCookie(c)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("catalog: %d %s", rr.Code, rr.Body.String())
+	}
+	var catalog struct {
+		Apps []map[string]any `json:"apps"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &catalog)
+	if len(catalog.Apps) != 1 {
+		t.Fatalf("apps: %+v", catalog.Apps)
+	}
+	ops, _ := catalog.Apps[0]["operations"].([]any)
+	if len(ops) != 3 {
+		t.Fatalf("admin ops want 3 got %d: %+v", len(ops), ops)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/openapi/calc-api.json", nil)
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("spec: %d %s", rr.Code, rr.Body.String())
+	}
+	var spec map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &spec)
+	paths, _ := spec["paths"].(map[string]any)
+	if _, ok := paths["/api/add"]; !ok {
+		t.Fatal("missing /api/add in filtered spec")
+	}
+
+	// Restricted user: only /Calc/* on calc-api.
+	ctx := context.Background()
+	u := &store.User{ID: iam.NewID(), Username: "calcuser", Email: "c@x", DisplayName: "Calc", IsLocal: true, PasswordHash: mustHash(t, "calc")}
+	_ = st.CreateUser(ctx, u)
+	_ = st.CreateGrant(ctx, &store.Grant{
+		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
+		AppID: "calc-api", Category: "Routes", Path: "/Calc/*",
+	})
+	body := bytes.NewBufferString(`{"username":"calcuser","password":"calc"}`)
+	req = httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
+	req.Header.Set("Content-Type", "application/json")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("calcuser login: %d %s", rr.Code, rr.Body.String())
+	}
+	var calcCookie *http.Cookie
+	for _, ck := range rr.Result().Cookies() {
+		if ck.Name == "gatedock_session" {
+			calcCookie = ck
+		}
+	}
+	if calcCookie == nil {
+		t.Fatal("no calcuser session")
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/openapi", nil)
+	req.AddCookie(calcCookie)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("calcuser catalog: %d %s", rr.Code, rr.Body.String())
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &catalog)
+	if len(catalog.Apps) != 1 {
+		t.Fatalf("calcuser apps: %+v", catalog.Apps)
+	}
+	ops, _ = catalog.Apps[0]["operations"].([]any)
+	if len(ops) != 2 {
+		t.Fatalf("calcuser should see only GET+POST /api/add, got %d: %+v", len(ops), ops)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/openapi/calc-api.json", nil)
+	req.AddCookie(calcCookie)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	_ = json.Unmarshal(rr.Body.Bytes(), &spec)
+	paths, _ = spec["paths"].(map[string]any)
+	if _, ok := paths["/api/admin"]; ok {
+		t.Fatal("calcuser must not see /api/admin")
+	}
+}
+
+func mustHash(t *testing.T, pw string) string {
+	t.Helper()
+	h, err := iam.HashPassword(pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}

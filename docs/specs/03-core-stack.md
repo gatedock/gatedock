@@ -7,7 +7,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **SQLite default behind a swappable SQL storage interface (Dec 21–22):** plain SQL, no heavy ORM; PostgreSQL or other SQL later.
 - **Go for the Gateway + embedded React Console (Dec 22):** one static binary.
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22).**
-- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, and Audit Log Viewer bundled in the binary, swappable. See §5.
+- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, Audit Log Viewer, and API Docs bundled in the binary, swappable. See §5.
 - **Customizable UI chrome (Dec 22):** config-only branding in v0.1; optional \`--console-dir\` for a full Console swap. See §6.
 
 ## Recommendation
@@ -66,7 +66,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## 5. Core Docked Apps (locked in)
 
-**IAM Admin**, **App Inventory**, and the **Audit Log Viewer** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as Bridge3's core components (in the main repo) versus extended components (separate repos): both take the same shape, but core ones can't be removed casually.
+**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as Bridge3's core components (in the main repo) versus extended components (separate repos): both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, Routes-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
 
 - They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
 - **Out of the box:** one binary, no extra services, everything works immediately.
@@ -98,7 +98,7 @@ gatedock/
   internal/gateway/    proxy, sessions, tokens, identity headers, audit (browser, script, app-to-app)
   internal/discovery/  App Discovery client + inventory + instances + nav merge + dependencies
   internal/iam/        groups, roles, preset roles, grants, tokens, IAM API
-  internal/core/       Core Docked Apps: IAM Admin, App Inventory, Audit Log Viewer
+  internal/core/       Core Docked Apps: IAM Admin, App Inventory, Audit Log Viewer, API Docs
   internal/store/      storage interface; SQLite default, other SQL backends later
   console/             React + TypeScript (Vite), embedded; replaceable via --console-dir
   examples/            sample server-rendered PHP and federated React Docked Apps
@@ -106,7 +106,6 @@ gatedock/
 
 ## v0.2 / v0.3 roadmap (deferred past v0.1)
 
-- OpenAPI docs aggregation (\`openapi_url\`) → unified, permission-filtered API Docs explorer.
 - Unified MCP front door (\`/mcp\`), RBAC-enforced and centrally audited.
 - Optional hardening: short-lived minted tokens (OAuth2 Client Credentials / on-behalf-of token exchange) and Gateway↔App mTLS.
 
