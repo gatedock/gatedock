@@ -155,6 +155,9 @@ See [`config.example.yaml`](config.example.yaml).
 | `GATEDOCK_COOKIE_SECURE`, `GATEDOCK_LOCAL_AUTH`, `GATEDOCK_OIDC_*`, `GATEDOCK_SAML_*` | Other startup settings |
 | `GATEDOCK_OIDC_CLIENT_SECRET_FILE` | Read OIDC client secret from a mounted file |
 | `GATEDOCK_BRANDING_*` | Console chrome branding (see below) |
+| `GATEDOCK_AUDIT_FILE` | Optional JSONL audit file sink (off by default) |
+| `GATEDOCK_AUDIT_STDOUT` | Optional JSONL audit lines on stdout (off by default) |
+| `GATEDOCK_AUDIT_RETENTION_DAYS` | Prune SQLite audit rows older than N days (`0` = keep) |
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
@@ -188,11 +191,16 @@ go test ./...
 
 Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked App**, **App Discovery**, **UI Mode** (`federated`, `server-rendered`, `api-only`).
 
+## Audit sinks
+
+SQLite audit logging is always on. Optional Alloy/SIEM JSONL sinks and retention are documented in [docs/audit-sinks.md](docs/audit-sinks.md).
+
 ## Specs
 
 - [RFC 01 — Auth & IAM](docs/specs/01-auth-iam.md)
 - [RFC 02 — App Discovery](docs/specs/02-app-discovery.md)
 - [RFC 03 — Core Stack](docs/specs/03-core-stack.md)
+- [Audit sinks (Alloy / SIEM)](docs/audit-sinks.md)
 
 ## License
 

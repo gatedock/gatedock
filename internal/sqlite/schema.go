@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
   path TEXT NOT NULL DEFAULT '',
   status INTEGER NOT NULL DEFAULT 0,
   decision TEXT NOT NULL DEFAULT '',
+  deny_reason TEXT NOT NULL DEFAULT '',
   source_ip TEXT NOT NULL DEFAULT '',
   latency_ms INTEGER NOT NULL DEFAULT 0,
   audit_note TEXT NOT NULL DEFAULT '',
