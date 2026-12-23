@@ -325,7 +325,7 @@ async function renderIAM(root){
         if(!name)return;
         const scopes=[{app_id:'calc-api',category:'Routes',path:'/api/*'}];
         const res=await api('/api/admin/tokens',{method:'POST',body:JSON.stringify({name,owner_type:'user',scopes,expires_in_days:90})});
-        alert('Token (shown once):\\n'+res.token);
+        alert('Token (shown once):\n'+res.token);
         location.reload();
       }},['Create PAT']);
       p.append(create,el('table',{style:'margin-top:1rem'},[el('thead',null,[el('tr',null,['Name','Prefix','Created','Actions'].map(h=>el('th',null,[h])))]),
@@ -448,7 +448,7 @@ async function renderAPIDocs(root){
           }
           const res=await fetch(url,{...init});
           const text=await res.text();
-          out.textContent=res.status+' '+res.statusText+'\\n'+text;
+          out.textContent=res.status+' '+res.statusText+'\n'+text;
         }catch(err){out.textContent=String(err)}
       }},['Try it']);
       row.append(tryBtn);

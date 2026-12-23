@@ -35,6 +35,29 @@ func TestRecordSQLiteOnlyQuietDefault(t *testing.T) {
 	}
 }
 
+func TestRecordSurvivesCanceledContext(t *testing.T) {
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	l := audit.New(audit.Options{Store: st})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l.Record(ctx, &store.AuditEvent{
+		RequestID: "canceled-client", AppID: "demo", Method: "GET", Path: "/apps/demo/big.js",
+		Status: 200, Decision: "allow", EventType: "request",
+	})
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].RequestID != "canceled-client" {
+		t.Fatalf("expected SQLite insert despite canceled request context, got %+v", events)
+	}
+}
+
 func TestFileSinkJSONLFields(t *testing.T) {
 	st, err := sqlite.Open(":memory:")
 	if err != nil {

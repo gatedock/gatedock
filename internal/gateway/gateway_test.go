@@ -991,3 +991,51 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 		t.Fatalf("admin should see 2 tools, got %+v", listResp.Result.Tools)
 	}
 }
+
+func TestDisabledSSORoutesReturn404NotSPA(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	for _, path := range []string{
+		"/auth/saml/login",
+		"/auth/saml/metadata",
+		"/auth/saml/acs",
+		"/auth/oidc/login",
+		"/auth/oidc/callback",
+		"/api/auth/saml/login",
+		"/api/auth/oidc/login",
+	} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("%s: want 404, got %d body=%q", path, rr.Code, rr.Body.String())
+		}
+		body := rr.Body.String()
+		if strings.Contains(strings.ToLower(body), "<!doctype html>") || strings.Contains(body, "<html") {
+			t.Fatalf("%s: must not fall through to Console SPA: %q", path, body)
+		}
+	}
+}
+
+func TestAPIDocsTryItUsesRealNewline(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+	req := httptest.NewRequest(http.MethodGet, "/apps/apidocs/", nil)
+	req.AddCookie(c)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("apidocs: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	// Go raw-string source uses '\n' so the served JS has a real newline escape.
+	want := "statusText+'" + `\n` + "'+text"
+	if !strings.Contains(body, want) {
+		t.Fatalf("Try it missing JS newline escape %q", want)
+	}
+	// Double-escaped \\n in the Go template would render a literal backslash-n in the UI.
+	bad := "statusText+'" + `\\n` + "'+text"
+	if strings.Contains(body, bad) {
+		t.Fatal("Try it still has double-escaped \\n (renders as literal \\n in the UI)")
+	}
+}
