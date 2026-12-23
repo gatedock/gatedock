@@ -1,0 +1,33 @@
+# Optional Go auto-reload for local development.
+# Never required — use only when you want the Gateway to rebuild on .go changes:
+#   make dev AIR=1
+#   ./scripts/dev.sh --air
+#
+# Install: go install github.com/air-verse/air@latest
+# Or:      go run github.com/air-verse/air@latest
+
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  bin = "./tmp/gatedock"
+  cmd = "go build -o ./tmp/gatedock ./cmd/gatedock"
+  delay = 800
+  exclude_dir = ["tmp", "vendor", "web", "examples", "node_modules", "bin", "cmd/gatedock/console", "docs", ".git"]
+  exclude_file = []
+  exclude_regex = ["_test\\.go"]
+  exclude_unchanged = true
+  follow_symlink = false
+  full_bin = "./tmp/gatedock --dev --listen :8080 --db gatedock-dev.db --public-url http://localhost:8080"
+  include_dir = []
+  include_ext = ["go", "yaml", "yml"]
+  kill_delay = "2s"
+  log = "build-errors.log"
+  send_interrupt = true
+  stop_on_error = true
+
+[log]
+  time = false
+
+[misc]
+  clean_on_exit = true

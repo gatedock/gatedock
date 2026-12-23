@@ -19,8 +19,9 @@ if [[ ! -d examples/calc-react/node_modules ]]; then
 fi
 (cd examples/calc-react && npm run build)
 go build -o gatedock ./cmd/gatedock
-go build -o bin/calc-react ./examples/calc-react/server
-go build -o bin/calc-api ./examples/calc-api
+# Each example is its own Go module (not part of the root module).
+(cd examples/calc-react && go build -o ../../bin/calc-react ./server)
+(cd examples/calc-api && go build -o ../../bin/calc-api .)
 
 pkill -f './bin/calc-react' 2>/dev/null || true
 pkill -f './bin/calc-api' 2>/dev/null || true

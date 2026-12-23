@@ -15,8 +15,8 @@ cp -r dist/* ../../cmd/gatedock/console/
 cd ../..
 (cd examples/calc-react && npm install && npm run build)
 go build -o gatedock ./cmd/gatedock
-go build -o bin/calc-react ./examples/calc-react/server
-go build -o bin/calc-api ./examples/calc-api
+(cd examples/calc-react && go build -o ../../bin/calc-react ./server)
+(cd examples/calc-api && go build -o ../../bin/calc-api .)
 
 # Terminal 1 — demo apps
 ./bin/calc-react --listen :8091 --discovery-key dev-secret --static examples/calc-react/dist &
@@ -37,20 +37,37 @@ In **App Inventory**, add:
 | `calc-php` | `http://127.0.0.1:8092` | `dev-secret` |
 | `calc-api` | `http://127.0.0.1:8093` | `dev-secret` |
 
-Or use the helper:
+Or use the helper (embedded Console, no Vite HMR):
 
 ```bash
 ./scripts/dev-up.sh
 ```
 
+## Dev mode (Vite HMR)
+
+For Console live reload while developing on a Mac (Rancher Desktop / nerdctl compose or plain local Go):
+
+```bash
+make dev                 # Gateway + calculators + Console Vite + calc-react HMR
+make dev AIR=1           # optional Go auto-reload via Air (never required)
+make dev-compose         # backend in Compose; Console Vite on the host
+```
+
+Open **[http://localhost:5173](http://localhost:5173)** (`admin` / `admin`). Prefer `localhost` over `127.0.0.1` so the session cookie stays on one host.
+
+Full commands, nerdctl `depends_on` / `service_healthy` notes, and calc-react federated HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
+
 ## Quickstart (Docker Compose)
 
 ```bash
 docker compose up --build
+# or: nerdctl compose up --build
 ```
 
 Compose boots GateDock plus three calculator Docked Apps and registers them automatically.  
 Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`**.
+
+`nerdctl compose` ignores `depends_on: condition: service_healthy`; the bootstrap service waits on `/healthz` explicitly for that reason. For Console HMR against a Compose backend, use `make dev-compose` (see [docs/dev-mode.md](docs/dev-mode.md)).
 
 ## Example Docked Apps
 
@@ -133,6 +150,7 @@ Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked Ap
 
 ## Specs
 
+- [Dev mode (Vite HMR)](docs/dev-mode.md)
 - [RFC 01 — Auth & IAM](docs/specs/01-auth-iam.md)
 - [RFC 02 — App Discovery](docs/specs/02-app-discovery.md)
 - [RFC 03 — Core Stack](docs/specs/03-core-stack.md)
