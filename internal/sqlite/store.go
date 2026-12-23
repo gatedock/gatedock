@@ -45,12 +45,6 @@ func (s *DB) Close() error { return s.db.Close() }
 
 func (s *DB) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, schemaSQL)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `
-INSERT OR IGNORE INTO branding (id, org_title, logo_url, header_color, accent_color, custom_css)
-VALUES (1, 'GateDock', '', '#0F172A', '#0EA5E9', '')`)
 	return err
 }
 
@@ -874,25 +868,6 @@ func (s *DB) SetPins(ctx context.Context, userID string, pins []store.Pin) error
 		}
 	}
 	return tx.Commit()
-}
-
-// --- Branding ---
-
-func (s *DB) GetBranding(ctx context.Context) (*store.Branding, error) {
-	var b store.Branding
-	err := s.db.QueryRowContext(ctx, `SELECT org_title, logo_url, header_color, accent_color, custom_css FROM branding WHERE id=1`).
-		Scan(&b.OrgTitle, &b.LogoURL, &b.HeaderColor, &b.AccentColor, &b.CustomCSS)
-	if err != nil {
-		return nil, err
-	}
-	return &b, nil
-}
-
-func (s *DB) SetBranding(ctx context.Context, b *store.Branding) error {
-	_, err := s.db.ExecContext(ctx, `
-UPDATE branding SET org_title=?, logo_url=?, header_color=?, accent_color=?, custom_css=? WHERE id=1`,
-		b.OrgTitle, b.LogoURL, b.HeaderColor, b.AccentColor, b.CustomCSS)
-	return err
 }
 
 // --- Audit ---

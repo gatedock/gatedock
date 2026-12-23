@@ -57,7 +57,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 | Users, groups, roles (custom + accepted presets), grants \`(app_id, category, path)\`, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
 | Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
 | User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |
-| Branding settings | SQLite | PostgreSQL or other SQL |
+| Branding (Console chrome) | Startup config (YAML / env). Not stored | — |
 | Audit log | SQLite (append-only table) + optional JSON lines to stdout for shipping | PostgreSQL, or export to syslog / SIEM / object storage |
 
 - **SQLite is the default** (WAL mode), which handles a university IT workload comfortably.
@@ -74,7 +74,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## 6. Customizable UI chrome (locked in)
 
-- **Level 1 (v0.1) — config-only branding:** logo (\`logo_url\` / \`logo_file\`), org title, header/nav backgrounds (\`header_bg\`, \`nav_bg\`), accent color, optional font family, and optional custom CSS. The Docked App content pane stays light. Temple gets its cherry-red bar and \`T\` logo with no React code.
+- **Level 1 (v0.1) — config-only branding:** logo (\`logo_url\` / \`logo_file\`) replaces the GateDock mark, org title replaces the GateDock wordmark, optional subtitle under the title, header/nav backgrounds (\`header_bg\`, \`nav_bg\`), accent color, optional font family, and optional custom CSS. The Docked App content pane stays light. Temple gets its cherry-red bar and \`T\` logo with no React code.
 - **Level 2 — full chrome swap:** the binary embeds the default React Console and also accepts an optional \`--console-dir\` path. Point it at your own static build to replace the header, sidebar, or whole layout, talking to the same Console API (\`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`, \`/api/me/preferences\`).
 
 Solid defaults for most users, clean escape hatches for the rest, almost no extra code.

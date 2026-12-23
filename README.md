@@ -103,16 +103,17 @@ Startup validation fails fast if OIDC/SAML is enabled without required fields, o
 
 ### Console branding
 
-Outer Console chrome (header + nav rail) is config-only. The Docked App content pane stays light.
+Outer Console chrome (header + nav rail) comes from startup config and is not written to SQLite. The Docked App content pane stays light.
 
 | Field / env | Meaning |
 |---|---|
-| `branding.org_title` / `GATEDOCK_BRANDING_ORG_TITLE` | Optional subtitle next to the GateDock wordmark |
+| `branding.org_title` / `GATEDOCK_BRANDING_ORG_TITLE` | Wordmark title (default `GateDock`) |
+| `branding.subtitle` / `GATEDOCK_BRANDING_SUBTITLE` | Optional line under the title (blank by default) |
 | `branding.header_bg` / `GATEDOCK_BRANDING_HEADER_BG` | Top bar background (default GateDock Slate `#0F172A`) |
 | `branding.nav_bg` / `GATEDOCK_BRANDING_NAV_BG` | Left nav panel background (default Slate) |
 | `branding.accent_color` / `GATEDOCK_BRANDING_ACCENT_COLOR` | Accent / active highlight (default Sky `#0EA5E9`) |
 | `branding.font_family` / `GATEDOCK_BRANDING_FONT_FAMILY` | Optional CSS font stack for Console chrome |
-| `branding.logo_url` / `GATEDOCK_BRANDING_LOGO_URL` | External or relative logo URL |
+| `branding.logo_url` / `GATEDOCK_BRANDING_LOGO_URL` | External or relative logo URL; replaces the default GateDock mark |
 | `branding.logo_file` / `GATEDOCK_BRANDING_LOGO_FILE` | Local/mounted image path GateDock serves at `/api/console/branding/logo` (takes precedence over `logo_url`) |
 | `branding.custom_css` / `GATEDOCK_BRANDING_CUSTOM_CSS` | Optional CSS injected into the Console |
 

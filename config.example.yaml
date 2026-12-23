@@ -29,9 +29,10 @@ saml:
 # Outer Console chrome only. The Docked App content pane stays light.
 # Override any field with GATEDOCK_BRANDING_* (e.g. GATEDOCK_BRANDING_HEADER_BG).
 branding:
-  org_title: "GateDock" # GATEDOCK_BRANDING_ORG_TITLE
+  org_title: "GateDock" # GATEDOCK_BRANDING_ORG_TITLE — replaces the GateDock wordmark
+  subtitle: "" # GATEDOCK_BRANDING_SUBTITLE — optional line under the title
   # Prefer logo_file (mounted path GateDock serves) or logo_url (external/relative).
-  # logo_file takes precedence and is exposed as /api/console/branding/logo.
+  # Either replaces the default GateDock mark. logo_file takes precedence and is exposed as /api/console/branding/logo.
   logo_url: "" # GATEDOCK_BRANDING_LOGO_URL
   logo_file: "" # GATEDOCK_BRANDING_LOGO_FILE
   # header_bg / nav_bg default to GateDock Slate when empty.

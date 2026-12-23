@@ -147,6 +147,7 @@ func TestBrandingEnvOverridesYAML(t *testing.T) {
 local_auth: true
 branding:
   org_title: "YAML Org"
+  subtitle: "YAML Subtitle"
   logo_url: "https://yaml.example/logo.png"
   header_bg: "#111111"
   nav_bg: "#222222"
@@ -158,6 +159,7 @@ branding:
 	}
 
 	t.Setenv("GATEDOCK_BRANDING_ORG_TITLE", "Env Org")
+	t.Setenv("GATEDOCK_BRANDING_SUBTITLE", "Env Subtitle")
 	t.Setenv("GATEDOCK_BRANDING_LOGO_URL", "https://env.example/logo.png")
 	t.Setenv("GATEDOCK_BRANDING_LOGO_FILE", logoPath)
 	t.Setenv("GATEDOCK_BRANDING_HEADER_BG", "#0F172A")
@@ -173,6 +175,7 @@ branding:
 	}
 	b := cfg.Branding
 	if b.OrgTitle != "Env Org" ||
+		b.Subtitle != "Env Subtitle" ||
 		b.LogoURL != "https://env.example/logo.png" ||
 		b.LogoFile != logoPath ||
 		b.HeaderBG != "#0F172A" ||

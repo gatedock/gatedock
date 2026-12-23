@@ -17,7 +17,6 @@ import (
 	"github.com/gatedock/gatedock/internal/gateway"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/sqlite"
-	"github.com/gatedock/gatedock/internal/store"
 )
 
 //go:embed all:console
@@ -61,10 +60,6 @@ func main() {
 		}
 	}
 
-	if err := applyBranding(ctx, st, cfg); err != nil {
-		log.Fatalf("branding: %v", err)
-	}
-
 	handlers, err := core.Register(ctx, st)
 	if err != nil {
 		log.Fatalf("core apps: %v", err)
@@ -86,38 +81,6 @@ func main() {
 	if err := srv.Start(ctx); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
-}
-
-func applyBranding(ctx context.Context, st store.Store, cfg config.Config) error {
-	b, err := st.GetBranding(ctx)
-	if err != nil {
-		return err
-	}
-	changed := false
-	if cfg.Branding.OrgTitle != "" {
-		b.OrgTitle = cfg.Branding.OrgTitle
-		changed = true
-	}
-	if cfg.Branding.LogoURL != "" {
-		b.LogoURL = cfg.Branding.LogoURL
-		changed = true
-	}
-	if header := cfg.Branding.EffectiveHeaderBG(); header != "" {
-		b.HeaderColor = header
-		changed = true
-	}
-	if cfg.Branding.AccentColor != "" {
-		b.AccentColor = cfg.Branding.AccentColor
-		changed = true
-	}
-	if cfg.Branding.CustomCSS != "" {
-		b.CustomCSS = cfg.Branding.CustomCSS
-		changed = true
-	}
-	if changed {
-		return st.SetBranding(ctx, b)
-	}
-	return nil
 }
 
 func loadConsole(override string) (fs.FS, error) {

@@ -53,6 +53,7 @@ type SAMLConfig struct {
 // Outer Console chrome only — the Docked App content pane stays light.
 type Branding struct {
 	OrgTitle    string `yaml:"org_title"`
+	Subtitle    string `yaml:"subtitle"`
 	LogoURL     string `yaml:"logo_url"`
 	LogoFile    string `yaml:"logo_file"` // local/mounted image path; served by GateDock
 	HeaderBG    string `yaml:"header_bg"`
@@ -252,6 +253,9 @@ func applyEnv(cfg *Config) error {
 
 	if v, ok := lookupEnv("GATEDOCK_BRANDING_ORG_TITLE"); ok {
 		cfg.Branding.OrgTitle = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_SUBTITLE"); ok {
+		cfg.Branding.Subtitle = v
 	}
 	if v, ok := lookupEnv("GATEDOCK_BRANDING_LOGO_URL"); ok {
 		cfg.Branding.LogoURL = v

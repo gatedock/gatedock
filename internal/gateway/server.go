@@ -4,6 +4,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"html/template"
 	"io"
 	"io/fs"
 	"log"
@@ -162,9 +163,46 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	brand := s.consoleBranding()
+	header := brand.HeaderBG
+	if header == "" {
+		header = brand.HeaderColor
+	}
+	if header == "" {
+		header = "#0F172A"
+	}
+	accent := brand.AccentColor
+	if accent == "" {
+		accent = "#0EA5E9"
+	}
+	logo := strings.TrimSpace(brand.LogoURL)
+	if logo == "" {
+		logo = "/gatedock-mark-light.svg"
+	}
+	orgTitle := strings.TrimSpace(brand.OrgTitle)
+	if orgTitle == "" {
+		orgTitle = "GateDock"
+	}
+	subtitle := strings.TrimSpace(brand.Subtitle)
+	font := strings.TrimSpace(brand.FontFamily)
+	if font == "" {
+		font = "ui-sans-serif,system-ui,sans-serif"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, loginHTML)
+	if err := loginTmpl.Execute(w, loginPageData{
+		Title:      orgTitle + " Sign in",
+		OrgTitle:   orgTitle,
+		Subtitle:   subtitle,
+		LogoURL:    logo,
+		HeaderBG:   header,
+		Accent:     accent,
+		FontFamily: font,
+		CustomCSS:  template.CSS(brand.CustomCSS),
+	}); err != nil {
+		log.Printf("login page: %v", err)
+	}
 }
+
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -257,45 +295,46 @@ func (s *Server) handlePins(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBranding(w http.ResponseWriter, r *http.Request) {
-	b, err := s.Store.GetBranding(r.Context())
-	if err != nil {
-		http.Error(w, err.Error(), 500)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	writeJSON(w, s.consoleBranding(b))
+	writeJSON(w, s.consoleBranding())
 }
 
-func (s *Server) consoleBranding(b *store.Branding) store.Branding {
-	out := *b
+func (s *Server) consoleBranding() store.Branding {
 	cfg := s.Cfg.Branding
-	if header := cfg.EffectiveHeaderBG(); header != "" {
-		out.HeaderColor = header
-		out.HeaderBG = header
-	} else if out.HeaderColor != "" {
-		out.HeaderBG = out.HeaderColor
+	header := strings.TrimSpace(cfg.EffectiveHeaderBG())
+	if header == "" {
+		header = "#0F172A"
 	}
-	if cfg.NavBG != "" {
-		out.NavBG = cfg.NavBG
+	nav := strings.TrimSpace(cfg.NavBG)
+	if nav == "" {
+		nav = "#0F172A"
 	}
-	if cfg.FontFamily != "" {
-		out.FontFamily = cfg.FontFamily
+	accent := strings.TrimSpace(cfg.AccentColor)
+	if accent == "" {
+		accent = "#0EA5E9"
 	}
-	if cfg.AccentColor != "" {
-		out.AccentColor = cfg.AccentColor
+	title := strings.TrimSpace(cfg.OrgTitle)
+	if title == "" {
+		title = "GateDock"
 	}
-	if cfg.OrgTitle != "" {
-		out.OrgTitle = cfg.OrgTitle
+	logo := strings.TrimSpace(cfg.LogoURL)
+	if strings.TrimSpace(cfg.LogoFile) != "" {
+		logo = "/api/console/branding/logo"
 	}
-	if cfg.CustomCSS != "" {
-		out.CustomCSS = cfg.CustomCSS
+	return store.Branding{
+		OrgTitle:    title,
+		Subtitle:    strings.TrimSpace(cfg.Subtitle),
+		LogoURL:     logo,
+		HeaderColor: header,
+		HeaderBG:    header,
+		NavBG:       nav,
+		FontFamily:  strings.TrimSpace(cfg.FontFamily),
+		AccentColor: accent,
+		CustomCSS:   cfg.CustomCSS,
 	}
-	// logo_file takes precedence and is served by GateDock.
-	if cfg.LogoFile != "" {
-		out.LogoURL = "/api/console/branding/logo"
-	} else if cfg.LogoURL != "" {
-		out.LogoURL = cfg.LogoURL
-	}
-	return out
 }
 
 func (s *Server) handleBrandingLogo(w http.ResponseWriter, r *http.Request) {
@@ -481,34 +520,51 @@ func (s *Server) Start(ctx context.Context) error {
 	return srv.ListenAndServe()
 }
 
-const loginHTML = `<!DOCTYPE html>
+type loginPageData struct {
+	Title      string
+	OrgTitle   string
+	Subtitle   string
+	LogoURL    string
+	HeaderBG   string
+	Accent     string
+	FontFamily string
+	CustomCSS  template.CSS
+}
+
+var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>GateDock Sign in</title>
+<title>{{.Title}}</title>
 <link rel="icon" href="/favicon.svg"/>
 <style>
-:root{--slate:#0F172A;--sky:#0EA5E9;--bg:#F1F5F9}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:ui-sans-serif,system-ui,sans-serif;
-background:radial-gradient(1200px 600px at 10% -10%,#bae6fd55,transparent),radial-gradient(900px 500px at 100% 0%,#e2e8f055,transparent),var(--bg);
+:root{--slate:{{.HeaderBG}};--sky:{{.Accent}};--bg:#F1F5F9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:{{.FontFamily}};
+background:radial-gradient(1200px 600px at 10% -10%,{{.Accent}}33,transparent),radial-gradient(900px 500px at 100% 0%,#e2e8f055,transparent),var(--bg);
 display:flex;align-items:center;justify-content:center;color:var(--slate)}
 .card{background:#fff;width:min(400px,92vw);padding:2rem;border-radius:12px;box-shadow:0 10px 40px #0f172a14}
 .brand{display:flex;align-items:center;gap:.75rem;margin-bottom:1.5rem}
-.brand img{width:40px;height:40px}
+.brand img{height:40px;width:auto;max-width:120px;object-fit:contain}
+.brand-text{display:flex;flex-direction:column;min-width:0}
 .brand h1{font-size:1.35rem;margin:0;letter-spacing:-.02em}
+.brand .subtitle{font-size:.8rem;color:#64748b;margin-top:.15rem}
 label{display:block;font-size:.8rem;font-weight:600;margin:.75rem 0 .35rem}
 input{width:100%;padding:.65rem .75rem;border:1px solid #cbd5e1;border-radius:8px;font-size:1rem}
 button{margin-top:1.25rem;width:100%;padding:.75rem;border:0;border-radius:8px;background:var(--sky);color:#fff;font-weight:600;font-size:1rem;cursor:pointer}
 button:hover{filter:brightness(.95)}
 .err{color:#b91c1c;font-size:.875rem;min-height:1.25rem;margin-top:.5rem}
+{{.CustomCSS}}
 </style>
 </head>
 <body>
 <form class="card" id="f">
   <div class="brand">
-    <img src="/gatedock-mark-light.svg" alt="GateDock"/>
-    <h1>GateDock</h1>
+    <img src="{{.LogoURL}}" alt=""/>
+    <div class="brand-text">
+      <h1>{{.OrgTitle}}</h1>
+      {{if .Subtitle}}<div class="subtitle">{{.Subtitle}}</div>{{end}}
+    </div>
   </div>
   <label for="u">Username</label>
   <input id="u" name="username" autocomplete="username" required/>
@@ -528,4 +584,4 @@ document.getElementById('f').addEventListener('submit',async(ev)=>{
 });
 </script>
 </body>
-</html>`
+</html>`))
