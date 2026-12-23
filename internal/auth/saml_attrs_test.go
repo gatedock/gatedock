@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/crewjam/saml"
@@ -70,7 +71,50 @@ func TestClaimsFromAssertionMapping(t *testing.T) {
 	}
 }
 
-func TestClaimsFromAssertionFallsBackToNameID(t *testing.T) {
+func TestClaimsFromAssertionLinksOnUserIDDespiteTransientNameID(t *testing.T) {
+	assertion := &saml.Assertion{
+		Subject: &saml.Subject{
+			NameID: &saml.NameID{
+				Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:transient",
+				Value:  "_transient-session-abc",
+			},
+		},
+		AttributeStatements: []saml.AttributeStatement{{
+			Attributes: []saml.Attribute{{
+				Name:   auth.EPPNOID,
+				Values: []saml.AttributeValue{{Value: "tux12345@temple.edu"}},
+			}},
+		}},
+	}
+	claims, err := auth.ClaimsFromAssertion(assertion, config.SAMLAttributeMapping{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.SubjectKey != "saml:tux12345@temple.edu" {
+		t.Fatalf("subject=%q", claims.SubjectKey)
+	}
+	if claims.Username != "tux12345@temple.edu" {
+		t.Fatalf("username=%q", claims.Username)
+	}
+}
+
+func TestClaimsFromAssertionFallsBackToPersistentNameID(t *testing.T) {
+	assertion := &saml.Assertion{
+		Subject: &saml.Subject{NameID: &saml.NameID{
+			Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+			Value:  "uid=bob",
+		}},
+	}
+	claims, err := auth.ClaimsFromAssertion(assertion, config.SAMLAttributeMapping{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.Username != "uid=bob" || claims.SubjectKey != "saml:uid=bob" {
+		t.Fatalf("%+v", claims)
+	}
+}
+
+func TestClaimsFromAssertionFallsBackToUnspecifiedNameID(t *testing.T) {
 	assertion := &saml.Assertion{
 		Subject: &saml.Subject{NameID: &saml.NameID{Value: "uid=bob"}},
 	}
@@ -83,9 +127,31 @@ func TestClaimsFromAssertionFallsBackToNameID(t *testing.T) {
 	}
 }
 
+func TestClaimsFromAssertionRejectsTransientNameIDWithoutUserID(t *testing.T) {
+	assertion := &saml.Assertion{
+		Subject: &saml.Subject{NameID: &saml.NameID{
+			Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:transient",
+			Value:  "_transient-session-xyz",
+		}},
+	}
+	_, err := auth.ClaimsFromAssertion(assertion, config.SAMLAttributeMapping{}, nil)
+	if err == nil {
+		t.Fatal("expected missing user_id error")
+	}
+	if auth.DenyReasonOf(err) != auth.DenyReasonMissingUserID {
+		t.Fatalf("deny_reason=%q err=%v", auth.DenyReasonOf(err), err)
+	}
+	if !strings.Contains(err.Error(), "transient") || !strings.Contains(err.Error(), "eduPersonPrincipalName") {
+		t.Fatalf("unclear error: %v", err)
+	}
+}
+
 func TestClaimsFromAssertionRequiresNameID(t *testing.T) {
 	_, err := auth.ClaimsFromAssertion(&saml.Assertion{}, config.SAMLAttributeMapping{}, nil)
 	if err == nil {
 		t.Fatal("expected error")
+	}
+	if auth.DenyReasonOf(err) != auth.DenyReasonMissingUserID {
+		t.Fatalf("deny_reason=%q err=%v", auth.DenyReasonOf(err), err)
 	}
 }

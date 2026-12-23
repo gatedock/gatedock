@@ -154,7 +154,7 @@ func TestValidateSAMLRequiresMetadataAndCerts(t *testing.T) {
 
 func TestSAMLAttributeDefaults(t *testing.T) {
 	eff := config.SAMLAttributeMapping{}.Effective()
-	if eff.Username != "eduPersonPrincipalName" || eff.Groups != "isMemberOf" || eff.Affiliation != "eduPersonAffiliation" {
+	if eff.UserID != "eduPersonPrincipalName" || eff.Username != "eduPersonPrincipalName" || eff.Groups != "isMemberOf" || eff.Affiliation != "eduPersonAffiliation" {
 		t.Fatalf("%+v", eff)
 	}
 }
@@ -175,6 +175,7 @@ func TestSAMLEnvOverrides(t *testing.T) {
 	t.Setenv("GATEDOCK_SAML_ACS_URL", "https://sp.example/acs")
 	t.Setenv("GATEDOCK_SAML_CERT_FILE", certPath)
 	t.Setenv("GATEDOCK_SAML_KEY_FILE", keyPath)
+	t.Setenv("GATEDOCK_SAML_ATTR_USER_ID", "employeeNumber")
 	t.Setenv("GATEDOCK_SAML_ATTR_USERNAME", "uid")
 	t.Setenv("GATEDOCK_SAML_SIGN_REQUESTS", "true")
 
@@ -182,7 +183,7 @@ func TestSAMLEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.SAML.Enabled || cfg.SAML.MetadataFile != metaPath || cfg.SAML.Attributes.Username != "uid" || !cfg.SAML.SignRequests {
+	if !cfg.SAML.Enabled || cfg.SAML.MetadataFile != metaPath || cfg.SAML.Attributes.Username != "uid" || cfg.SAML.Attributes.UserID != "employeeNumber" || !cfg.SAML.SignRequests {
 		t.Fatalf("%+v", cfg.SAML)
 	}
 	if _, err := cfg.Validate(); err != nil {

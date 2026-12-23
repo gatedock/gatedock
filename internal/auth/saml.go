@@ -119,10 +119,14 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 	mw.OnError = func(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("SAML error: %v", err)
 		if p.Audit != nil {
-			p.Audit.Auth(r.Context(), "", "", "login.failed", ClientIP(r), map[string]string{
+			detail := map[string]string{
 				"method": "saml",
 				"error":  err.Error(),
-			})
+			}
+			if reason := DenyReasonOf(err); reason != "" {
+				detail["deny_reason"] = reason
+			}
+			p.Audit.Auth(r.Context(), "", "", "login.failed", ClientIP(r), detail)
 		}
 		http.Error(w, "SAML authentication failed", http.StatusForbidden)
 	}

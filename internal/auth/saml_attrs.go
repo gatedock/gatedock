@@ -1,11 +1,25 @@
 package auth
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/crewjam/saml"
 	"github.com/gatedock/gatedock/internal/config"
 )
+
+const (
+	// EPPNOID is the eduPersonPrincipalName SAML attribute OID.
+	EPPNOID = "urn:oid:1.3.6.1.4.1.5923.1.1.1.6"
+
+	samlNameIDTransient   = "urn:oasis:names:tc:SAML:2.0:nameid-format:transient"
+	samlNameIDPersistent  = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
+	samlNameIDUnspecified = "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified"
+)
+
+// DenyReasonMissingUserID is recorded on auth.login.failed when a SAML login
+// cannot be linked to a stable user identifier.
+const DenyReasonMissingUserID = "missing_user_id"
 
 // AssertionAttributes indexes SAML assertion attributes by Name and FriendlyName.
 type AssertionAttributes map[string][]string
@@ -57,17 +71,84 @@ func (a AssertionAttributes) GetAll(key string) []string {
 	return out
 }
 
+// LookupUserID returns the stable user_id attribute value, matching FriendlyName,
+// configured Name, or (when user_id is ePPN) the eduPersonPrincipalName OID.
+func (a AssertionAttributes) LookupUserID(userIDAttr string) string {
+	userIDAttr = strings.TrimSpace(userIDAttr)
+	if userIDAttr == "" {
+		userIDAttr = "eduPersonPrincipalName"
+	}
+	if v := a.Get(userIDAttr); v != "" {
+		return v
+	}
+	if userIDAttr == "eduPersonPrincipalName" || userIDAttr == EPPNOID {
+		if v := a.Get(EPPNOID); v != "" {
+			return v
+		}
+		if v := a.Get("eduPersonPrincipalName"); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// SAMLLoginError is a SAML login failure that should be audited with a deny reason.
+type SAMLLoginError struct {
+	Message    string
+	DenyReason string
+}
+
+func (e *SAMLLoginError) Error() string { return e.Message }
+
+// DenyReasonOf returns a SAML deny reason when err carries one.
+func DenyReasonOf(err error) string {
+	var e *SAMLLoginError
+	if errors.As(err, &e) {
+		return e.DenyReason
+	}
+	return ""
+}
+
+func nameIDUsableForLinking(format, value string) bool {
+	if strings.TrimSpace(value) == "" {
+		return false
+	}
+	f := strings.TrimSpace(format)
+	if f == "" || f == samlNameIDUnspecified || f == samlNameIDPersistent {
+		return true
+	}
+	// Other non-transient formats (email, X.509, ...) are treated as stable identifiers.
+	return f != samlNameIDTransient
+}
+
 // ClaimsFromAssertion maps a verified SAML assertion into SSOClaims using attr mapping and group mapping.
 func ClaimsFromAssertion(assertion *saml.Assertion, attrs config.SAMLAttributeMapping, groupMapping map[string]string) (SSOClaims, error) {
 	attrs = attrs.Effective()
 	a := AttributesFromAssertion(assertion)
 
-	var nameID string
+	var nameID, nameIDFormat string
 	if assertion != nil && assertion.Subject != nil && assertion.Subject.NameID != nil {
 		nameID = strings.TrimSpace(assertion.Subject.NameID.Value)
+		nameIDFormat = strings.TrimSpace(assertion.Subject.NameID.Format)
+	}
+
+	userID := a.LookupUserID(attrs.UserID)
+	subjectID := userID
+	if subjectID == "" {
+		if nameIDUsableForLinking(nameIDFormat, nameID) {
+			subjectID = nameID
+		} else {
+			return SSOClaims{}, &SAMLLoginError{
+				Message:    "SAML login failed: missing stable user_id attribute " + attrs.UserID + " and NameID is transient or empty; configure the IdP to release " + attrs.UserID + " (or a persistent NameID)",
+				DenyReason: DenyReasonMissingUserID,
+			}
+		}
 	}
 
 	username := a.Get(attrs.Username)
+	if username == "" {
+		username = userID
+	}
 	if username == "" {
 		username = nameID
 	}
@@ -78,14 +159,11 @@ func ClaimsFromAssertion(assertion *saml.Assertion, attrs config.SAMLAttributeMa
 	rawGroups = append(rawGroups, a.GetAll(attrs.Affiliation)...)
 
 	claims := SSOClaims{
-		SubjectKey:  "saml:" + nameID,
+		SubjectKey:  "saml:" + subjectID,
 		Username:    username,
 		Email:       email,
 		DisplayName: displayName,
 		Groups:      MapIdPGroups(rawGroups, groupMapping),
-	}
-	if nameID == "" {
-		return claims, errMissingNameID
 	}
 	if claims.Username == "" {
 		return claims, errMissingUsername
@@ -93,10 +171,7 @@ func ClaimsFromAssertion(assertion *saml.Assertion, attrs config.SAMLAttributeMa
 	return claims, nil
 }
 
-var (
-	errMissingNameID   = errSSO("SAML assertion missing NameID")
-	errMissingUsername = errSSO("SAML assertion missing username attribute and NameID")
-)
+var errMissingUsername = errSSO("SAML assertion missing username attribute, user_id, and NameID")
 
 type ssoError string
 
