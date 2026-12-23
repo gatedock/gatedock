@@ -1,6 +1,6 @@
 # GateDock RFC 04 — Unified MCP Front Door (`/mcp`)
 
-Status: **Draft** · December 23, 2026 · Roadmap design for [#11](https://github.com/gatedock/gatedock/issues/11). No runtime code in this RFC; decisions below are proposed until locked.
+Status: **Accepted (phase 1)** · December 23, 2026 · Implements [#11](https://github.com/gatedock/gatedock/issues/11). Phase 1 runtime lives in `internal/gateway` (`POST /mcp`) and App Discovery `mcp_url`.
 
 ## Proposed decisions in this RFC
 
@@ -219,13 +219,13 @@ Skip phases that have no customer. Phase 1 alone closes the spirit of #11.
 - Replacing `/apps/<id>/api/…` script access — tokens keep working on normal HTTP routes.
 - Closing #10 inside this RFC.
 
-## 10. Open questions
+## 10. Open questions → decisions (phase 1)
 
-1. **Session cookie on `/mcp`?** v1 says no. Revisit if a browser-based MCP client becomes first-class and CSRF can stay boring.
-2. **Exact `_meta.gatedock.requires` schema** for native MCP tools — ship as a tiny convention doc beside App Discovery, or require OpenAPI/`routes` mapping only?
-3. **Which OpenAPI operations become tools** — all `operationId`s, only those tagged `mcp`, or only those with a matching App Discovery route? Recommendation: matching `routes` only (least surprise, least over-exposure).
-4. **Protocol version pin** — support 2025-11-25 and 2026-07-28 in parallel, or declare one supported version in `initialize` until clients catch up?
-5. **Upstream auth to `mcp_url`** — discovery shared secret vs. Gateway-injected `X-GateDock-Assertion` only? Recommendation: same strip/inject path as `handleApps` so Docked Apps see one identity model.
+1. **Session cookie on `/mcp`?** **No in v1.** Only Bearer PAT/service tokens (`Authorization: Bearer gd_…`). Revisit if a browser-based MCP client becomes first-class and CSRF can stay boring.
+2. **Exact `_meta.gatedock.requires` schema** for native MCP tools: **ship the tiny convention.** Prefer `_meta.gatedock.requires` (a `Routes` path). If omitted, GateDock may use `_meta.gatedock.path` to look up a matching App Discovery `routes[].requires`; if still unset, require any `Routes` grant on the instance (same spirit as `requires: null`).
+3. **Which OpenAPI operations become tools** — **matching App Discovery `routes` only** (least surprise, least over-exposure). OpenAPI synthesis remains phase 2; phase 1 is `mcp_url` only.
+4. **Protocol version pin** — **declare one:** `initialize` returns `protocolVersion: "2025-11-25"` (widest client support). Transport is stateless single-POST JSON (2026-07-28 Streamable HTTP style: no protocol-level sessions, no GET SSE stream in v1).
+5. **Upstream auth to `mcp_url`** — **same strip/inject path as `handleApps`:** discovery shared secret for catalog fetch during App Discovery refresh; `tools/call` forwarding uses Gateway-injected `X-GateDock-*` identity headers and signed `X-GateDock-Assertion` (Bearer/Cookie stripped).
 
 ## 11. Fit to the current codebase
 
@@ -242,4 +242,4 @@ Repository layout in RFC 03 stays valid; no new top-level package is required fo
 
 ## Next step
 
-Lock §Proposed decisions (especially auth v1 = PATs and tool naming), then implement phase 1 behind the existing Gateway binary with a single example `mcp_url` Docked App and tests beside `internal/gateway/gateway_test.go`.
+Phase 1 is implemented. Remaining roadmap items are phase 2+ in §8 (OpenAPI tool synthesis, MCP OAuth façade, list-changed polish).

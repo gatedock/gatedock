@@ -132,7 +132,7 @@ All three are real two-number addition calculators (not infrastructure stubs):
 |---|---|---|---|
 | `calc-react` | `federated` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
 | `calc-php` | `server-rendered` | PHP 8.3 built-in server | Hides chrome when `X-GateDock-Embedded: 1`; same **Calculators** category as React |
-| `calc-api` | `api-only` | Go | No nav items; advertises `openapi_url`; call via Gateway with a Bearer token |
+| `calc-api` | `api-only` | Go | No nav items; advertises `openapi_url` + `mcp_url`; call via Gateway HTTP or `POST /mcp` |
 
 Call the headless API through the Gateway (create a PAT in **IAM Admin** first):
 
@@ -144,6 +144,14 @@ curl -sS -H "Authorization: Bearer gd_…" \
 
 Or open **API Docs** in the Console for a Routes-filtered catalog and `/api/openapi/calc-api.json`.
 
+MCP agents use the unified front door (`POST /mcp`, Bearer PAT/service token only):
+
+```bash
+curl -sS -H "Authorization: Bearer gd_…" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"calc-api__add","arguments":{"a":12,"b":30}}}' \
+  http://localhost:8080/mcp
+```
+
 Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**).
 
 ## What v0.1 proves
@@ -153,8 +161,9 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - IAM API for fine-grained `(category, path)` checks
 - App Discovery (startup + 5m poll + manual Refresh) with federated `Category → Page` nav
 - OpenAPI orchestration: optional `openapi_url`, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
+- Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with Routes RBAC + audit
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs**
-- Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator
+- Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`
 
 ## Configuration
 

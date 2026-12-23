@@ -173,13 +173,21 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		a.OpenAPIJSON = ""
 	}
 
-	r.mu.Lock()
-	r.cache[id] = AppSnapshot{
-		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
-		CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: perms,
-		OpenAPI: openAPI, Healthy: true,
+	var mcpTools []MCPTool
+	r.mu.RLock()
+	prev, hadPrev := r.cache[id]
+	r.mu.RUnlock()
+	if doc.MCPURL != "" {
+		if tools, err := r.Client.FetchMCPTools(ctx, a.BaseURL, doc.MCPURL, a.DiscoveryKey); err == nil {
+			mcpTools = tools
+		} else {
+			log.Printf("discovery: fetch mcp tools %s: %v", a.ID, err)
+			// Keep last good MCP catalog on transient fetch failure.
+			if hadPrev {
+				mcpTools = prev.MCPTools
+			}
+		}
 	}
-	r.mu.Unlock()
 
 	healthPath := ""
 	if doc.Health != nil {
@@ -188,6 +196,15 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	ok, msg := r.Client.CheckHealth(ctx, a.BaseURL, healthPath)
 	a.Healthy = ok
 	a.HealthMessage = msg
+
+	r.mu.Lock()
+	r.cache[id] = AppSnapshot{
+		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
+		CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: perms,
+		OpenAPI: openAPI, MCPTools: mcpTools, Healthy: ok, Stale: false,
+	}
+	r.mu.Unlock()
+
 	return r.Store.UpdateDockedApp(ctx, a)
 }
 

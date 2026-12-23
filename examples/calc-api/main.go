@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 func main() {
@@ -20,6 +21,7 @@ func main() {
 	mux.HandleFunc("/.well-known/gatedock", app.requireKey(app.discovery))
 	mux.HandleFunc("/.well-known/gatedock/permissions", app.requireKey(app.permissions))
 	mux.HandleFunc("/openapi.json", app.openapi)
+	mux.HandleFunc("/mcp", app.mcp)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -53,12 +55,14 @@ func (a *API) discovery(w http.ResponseWriter, r *http.Request) {
 		"uiMode":           "api-only",
 		"routes": []map[string]any{
 			{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},
+			{"path": "/mcp", "methods": []string{"POST"}, "requires": "/Calc/*", "scripts": true},
 			{"path": "/healthz", "methods": []string{"GET"}, "requires": "/Calc/*"},
 			{"path": "/openapi.json", "methods": []string{"GET"}, "requires": "/Calc/*"},
 		},
 		"health":              map[string]string{"path": "/healthz"},
 		"permissionsEndpoint": "/.well-known/gatedock/permissions",
 		"openapi_url":         "/openapi.json",
+		"mcp_url":             "/mcp",
 		"presetRoles": []map[string]any{
 			{"name": "Calc_API_User", "label": "Calculator API User", "permissions": []string{"/Calc/*"}},
 		},
@@ -154,6 +158,113 @@ func (a *API) openapi(w http.ResponseWriter, r *http.Request) {
 			},
 		},
 	})
+}
+
+// mcp is a minimal Streamable HTTP MCP endpoint exposing the add tool.
+func (a *API) mcp(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var msg struct {
+		JSONRPC string          `json:"jsonrpc"`
+		ID      json.RawMessage `json:"id"`
+		Method  string          `json:"method"`
+		Params  json.RawMessage `json:"params"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&msg); err != nil || msg.Method == "" {
+		writeMCPError(w, nil, -32700, "parse error")
+		return
+	}
+	if msg.ID == nil && strings.HasPrefix(msg.Method, "notifications/") {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	switch msg.Method {
+	case "initialize":
+		writeMCPResult(w, msg.ID, map[string]any{
+			"protocolVersion": "2025-11-25",
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "calc-api", "version": "0.1.0"},
+		})
+	case "ping":
+		writeMCPResult(w, msg.ID, map[string]any{})
+	case "tools/list":
+		writeMCPResult(w, msg.ID, map[string]any{
+			"tools": []map[string]any{
+				{
+					"name":        "add",
+					"description": "Add two numbers",
+					"inputSchema": map[string]any{
+						"type":     "object",
+						"required": []string{"a", "b"},
+						"properties": map[string]any{
+							"a": map[string]any{"type": "number"},
+							"b": map[string]any{"type": "number"},
+						},
+					},
+					"_meta": map[string]any{
+						"gatedock": map[string]any{"requires": "/Calc/*", "path": "/api/add"},
+					},
+				},
+			},
+		})
+	case "tools/call":
+		var params struct {
+			Name      string `json:"name"`
+			Arguments struct {
+				A *float64 `json:"a"`
+				B *float64 `json:"b"`
+			} `json:"arguments"`
+		}
+		if err := json.Unmarshal(msg.Params, &params); err != nil || params.Name != "add" {
+			writeMCPError(w, msg.ID, -32602, "invalid params")
+			return
+		}
+		if params.Arguments.A == nil || params.Arguments.B == nil {
+			writeMCPError(w, msg.ID, -32602, "a and b required")
+			return
+		}
+		av, bv := *params.Arguments.A, *params.Arguments.B
+		sum := av + bv
+		user := r.Header.Get("X-GateDock-User")
+		w.Header().Set("X-GateDock-Audit-Note", fmt.Sprintf("mcp add %g + %g = %g", av, bv, sum))
+		writeMCPResult(w, msg.ID, map[string]any{
+			"content": []any{
+				map[string]any{"type": "text", "text": fmt.Sprintf("%g", sum)},
+			},
+			"structuredContent": map[string]any{
+				"a": av, "b": bv, "sum": sum, "user": user,
+			},
+		})
+	default:
+		writeMCPError(w, msg.ID, -32601, "method not found")
+	}
+}
+
+func writeMCPResult(w http.ResponseWriter, id json.RawMessage, result any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      rawOrNull(id),
+		"result":  result,
+	})
+}
+
+func writeMCPError(w http.ResponseWriter, id json.RawMessage, code int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      rawOrNull(id),
+		"error":   map[string]any{"code": code, "message": message},
+	})
+}
+
+func rawOrNull(id json.RawMessage) any {
+	if len(id) == 0 {
+		return nil
+	}
+	return json.RawMessage(id)
 }
 
 func (a *API) add(w http.ResponseWriter, r *http.Request) {
