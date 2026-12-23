@@ -140,15 +140,6 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS branding (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  org_title TEXT NOT NULL DEFAULT 'GateDock',
-  logo_url TEXT NOT NULL DEFAULT '',
-  header_color TEXT NOT NULL DEFAULT '#0F172A',
-  accent_color TEXT NOT NULL DEFAULT '#0EA5E9',
-  custom_css TEXT NOT NULL DEFAULT ''
-);
-
 CREATE TABLE IF NOT EXISTS audit_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   timestamp TEXT NOT NULL,

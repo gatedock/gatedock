@@ -416,6 +416,7 @@ func TestBrandingLogoFile(t *testing.T) {
 	cfg.Branding.HeaderBG = "#111827"
 	cfg.Branding.NavBG = "#1e293b"
 	cfg.Branding.FontFamily = `"IBM Plex Sans", sans-serif`
+	cfg.Branding.Subtitle = "Lab"
 
 	svc := &iam.Service{Store: st}
 	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
@@ -439,7 +440,7 @@ func TestBrandingLogoFile(t *testing.T) {
 	if brand.LogoURL != "/api/console/branding/logo" {
 		t.Fatalf("logo_url=%q", brand.LogoURL)
 	}
-	if brand.HeaderBG != "#111827" || brand.NavBG != "#1e293b" || brand.FontFamily == "" {
+	if brand.HeaderBG != "#111827" || brand.NavBG != "#1e293b" || brand.FontFamily == "" || brand.Subtitle != "Lab" {
 		t.Fatalf("branding fields: %+v", brand)
 	}
 
@@ -453,5 +454,46 @@ func TestBrandingLogoFile(t *testing.T) {
 	}
 	if !strings.Contains(rr.Body.String(), "<svg") {
 		t.Fatalf("body=%q", rr.Body.String())
+	}
+}
+
+func TestLoginPageUsesBranding(t *testing.T) {
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	cfg := config.Defaults()
+	cfg.Dev = true
+	cfg.LocalAuth = true
+	cfg.Branding.OrgTitle = "Temple"
+	cfg.Branding.Subtitle = "ITS - Self Serv"
+	cfg.Branding.HeaderBG = "#9D2235"
+	cfg.Branding.AccentColor = "#9D2235"
+	cfg.Branding.LogoURL = "https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg"
+
+	svc := &iam.Service{Store: st}
+	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	console := &mapFS{files: map[string]string{"index.html": "<html>console</html>"}}
+	srv, err := gateway.New(cfg, st, console)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if rr.Code != 200 {
+		t.Fatalf("login: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	for _, want := range []string{"Temple", "ITS - Self Serv", "#9D2235", "https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("login page missing %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "<h1>GateDock</h1>") {
+		t.Fatalf("login page should replace GateDock title: %s", body)
 	}
 }

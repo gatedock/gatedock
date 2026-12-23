@@ -37,6 +37,8 @@ export type UserPreference = {
 export type BrandingRaw = {
   OrgTitle?: string;
   org_title?: string;
+  Subtitle?: string;
+  subtitle?: string;
   LogoURL?: string;
   logo_url?: string;
   HeaderColor?: string;
@@ -55,6 +57,7 @@ export type BrandingRaw = {
 
 export type Branding = {
   org_title: string;
+  subtitle: string;
   logo_url: string;
   header_color: string;
   header_bg: string;
@@ -99,6 +102,7 @@ export function normalizeBranding(raw: BrandingRaw): Branding {
   const header = raw.header_bg ?? raw.HeaderBG ?? raw.header_color ?? raw.HeaderColor ?? "";
   return {
     org_title: raw.org_title ?? raw.OrgTitle ?? "",
+    subtitle: raw.subtitle ?? raw.Subtitle ?? "",
     logo_url: raw.logo_url ?? raw.LogoURL ?? "",
     header_color: header,
     header_bg: header,

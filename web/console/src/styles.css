@@ -126,15 +126,11 @@ a.nav-page-link {
 }
 
 .topbar-brand img.mark {
-  width: 36px;
   height: 36px;
-  flex-shrink: 0;
-}
-
-.topbar-brand img.org-logo {
-  height: 28px;
+  width: auto;
   max-width: 120px;
   object-fit: contain;
+  flex-shrink: 0;
 }
 
 .topbar-brand-text {
@@ -152,7 +148,7 @@ a.nav-page-link {
   line-height: 1.2;
 }
 
-.topbar-org-title {
+.topbar-subtitle {
   font-size: 0.75rem;
   color: var(--gd-chrome-muted);
   white-space: nowrap;
@@ -598,7 +594,7 @@ a.nav-page-link {
     display: flex;
   }
 
-  .topbar-org-title {
+  .topbar-subtitle {
     max-width: 140px;
   }
 

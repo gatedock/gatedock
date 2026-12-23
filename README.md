@@ -97,25 +97,27 @@ See [`config.example.yaml`](config.example.yaml).
 | `--config` / `GATEDOCK_CONFIG` | YAML config path |
 | `GATEDOCK_COOKIE_SECURE`, `GATEDOCK_LOCAL_AUTH`, `GATEDOCK_OIDC_*`, `GATEDOCK_SAML_*` | Other startup settings |
 | `GATEDOCK_OIDC_CLIENT_SECRET_FILE` | Read OIDC client secret from a mounted file |
+| `GATEDOCK_BRANDING_*` | Console chrome branding (see below) |
 
-Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning.
+Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
 ### Console branding
 
-Outer Console chrome (header + nav rail) is config-only. The Docked App content pane stays light.
+Outer Console chrome (header + nav rail) comes from startup config and is not written to SQLite. The Docked App content pane stays light.
 
-| Field | Meaning |
+| Field / env | Meaning |
 |---|---|
-| `branding.org_title` | Optional subtitle next to the GateDock wordmark |
-| `branding.header_bg` | Top bar background (default GateDock Slate `#0F172A`) |
-| `branding.nav_bg` | Left nav panel background (default Slate) |
-| `branding.accent_color` | Accent / active highlight (default Sky `#0EA5E9`) |
-| `branding.font_family` | Optional CSS font stack for Console chrome |
-| `branding.logo_url` | External or relative logo URL |
-| `branding.logo_file` | Local/mounted image path GateDock serves at `/api/console/branding/logo` (takes precedence over `logo_url`) |
-| `branding.custom_css` | Optional CSS injected into the Console |
+| `branding.org_title` / `GATEDOCK_BRANDING_ORG_TITLE` | Wordmark title (default `GateDock`) |
+| `branding.subtitle` / `GATEDOCK_BRANDING_SUBTITLE` | Optional line under the title (blank by default) |
+| `branding.header_bg` / `GATEDOCK_BRANDING_HEADER_BG` | Top bar background (default GateDock Slate `#0F172A`) |
+| `branding.nav_bg` / `GATEDOCK_BRANDING_NAV_BG` | Left nav panel background (default Slate) |
+| `branding.accent_color` / `GATEDOCK_BRANDING_ACCENT_COLOR` | Accent / active highlight (default Sky `#0EA5E9`) |
+| `branding.font_family` / `GATEDOCK_BRANDING_FONT_FAMILY` | Optional CSS font stack for Console chrome |
+| `branding.logo_url` / `GATEDOCK_BRANDING_LOGO_URL` | External or relative logo URL; replaces the default GateDock mark |
+| `branding.logo_file` / `GATEDOCK_BRANDING_LOGO_FILE` | Local/mounted image path GateDock serves at `/api/console/branding/logo` (takes precedence over `logo_url`) |
+| `branding.custom_css` / `GATEDOCK_BRANDING_CUSTOM_CSS` | Optional CSS injected into the Console |
 
-`header_color` remains accepted as a legacy alias for `header_bg`.
+`header_color` / `GATEDOCK_BRANDING_HEADER_COLOR` remains accepted as a legacy alias for `header_bg`.
 
 OIDC is config-ready; SAML 2.0 is documented as a `crewjam/saml` integration hook.
 

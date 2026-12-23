@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,7 @@ type SAMLConfig struct {
 // Outer Console chrome only — the Docked App content pane stays light.
 type Branding struct {
 	OrgTitle    string `yaml:"org_title"`
+	Subtitle    string `yaml:"subtitle"`
 	LogoURL     string `yaml:"logo_url"`
 	LogoFile    string `yaml:"logo_file"` // local/mounted image path; served by GateDock
 	HeaderBG    string `yaml:"header_bg"`
@@ -248,6 +250,37 @@ func applyEnv(cfg *Config) error {
 	if v, ok := lookupEnv("GATEDOCK_SAML_ACS_URL"); ok {
 		cfg.SAML.ACSURL = v
 	}
+
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_ORG_TITLE"); ok {
+		cfg.Branding.OrgTitle = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_SUBTITLE"); ok {
+		cfg.Branding.Subtitle = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_LOGO_URL"); ok {
+		cfg.Branding.LogoURL = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_LOGO_FILE"); ok {
+		cfg.Branding.LogoFile = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_HEADER_BG"); ok {
+		cfg.Branding.HeaderBG = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_HEADER_COLOR"); ok {
+		cfg.Branding.HeaderColor = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_NAV_BG"); ok {
+		cfg.Branding.NavBG = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_FONT_FAMILY"); ok {
+		cfg.Branding.FontFamily = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_ACCENT_COLOR"); ok {
+		cfg.Branding.AccentColor = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_BRANDING_CUSTOM_CSS"); ok {
+		cfg.Branding.CustomCSS = v
+	}
 	return nil
 }
 
@@ -322,6 +355,25 @@ func (c Config) Validate() (warnings []string, err error) {
 	}
 	if c.DBPath == "" {
 		return warnings, fmt.Errorf("config: db path is required")
+	}
+
+	logoFile := strings.TrimSpace(c.Branding.LogoFile)
+	logoURL := strings.TrimSpace(c.Branding.LogoURL)
+	if logoFile != "" && logoURL != "" {
+		warnings = append(warnings, "branding.logo_file and branding.logo_url are both set; logo_file takes precedence")
+	}
+	if logoFile != "" {
+		cleaned := filepath.Clean(logoFile)
+		if cleaned == "." || cleaned == "/" || strings.Contains(cleaned, "..") {
+			return warnings, fmt.Errorf("config: branding.logo_file is invalid")
+		}
+		st, err := os.Stat(cleaned)
+		if err != nil {
+			return warnings, fmt.Errorf("config: branding.logo_file: %w", err)
+		}
+		if st.IsDir() {
+			return warnings, fmt.Errorf("config: branding.logo_file must be a file, not a directory")
+		}
 	}
 	return warnings, nil
 }

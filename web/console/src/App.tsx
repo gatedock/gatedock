@@ -85,6 +85,7 @@ export function App() {
   const [pins, setPins] = useState<Pin[]>([]);
   const [branding, setBranding] = useState<Branding>({
     org_title: "",
+    subtitle: "",
     logo_url: "",
     header_color: "",
     header_bg: "",
@@ -136,6 +137,9 @@ export function App() {
     } else if (el) {
       el.remove();
     }
+
+    const title = (b.org_title || "").trim() || "GateDock";
+    document.title = `${title} Console`;
   }, []);
 
   useEffect(() => {

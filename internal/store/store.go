@@ -79,10 +79,6 @@ type Store interface {
 	ListUserPreferences(ctx context.Context, userID, namespace string) ([]UserPreference, error)
 	UpsertUserPreferences(ctx context.Context, userID, namespace string, values map[string]json.RawMessage) error
 
-	// Branding
-	GetBranding(ctx context.Context) (*Branding, error)
-	SetBranding(ctx context.Context, b *Branding) error
-
 	// Audit
 	InsertAudit(ctx context.Context, e *AuditEvent) error
 	ListAudit(ctx context.Context, filter AuditFilter) ([]AuditEvent, error)
@@ -249,9 +245,10 @@ type UserPreference struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
-// Branding holds Console chrome settings.
+// Branding is the Console chrome document. It comes from startup config, not the database.
 type Branding struct {
 	OrgTitle    string `json:"org_title"`
+	Subtitle    string `json:"subtitle,omitempty"`
 	LogoURL     string `json:"logo_url"`
 	HeaderColor string `json:"header_color"`
 	HeaderBG    string `json:"header_bg,omitempty"`
