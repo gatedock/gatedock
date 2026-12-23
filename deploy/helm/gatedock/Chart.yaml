@@ -1,0 +1,17 @@
+apiVersion: v2
+name: gatedock
+description: GateDock portal Gateway — SSO, IAM, App Discovery, embedded Console
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - gatedock
+  - gateway
+  - sso
+  - iam
+home: https://github.com/gatedock/gatedock
+sources:
+  - https://github.com/gatedock/gatedock
+maintainers:
+  - name: GateDock
+    url: https://github.com/gatedock

@@ -1,0 +1,24 @@
+GateDock has been installed.
+
+1. Get the application URL:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "gatedock.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+  kubectl get --namespace {{ .Release.Namespace }} svc {{ include "gatedock.fullname" . }} -w
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "gatedock.fullname" . }} 8080:{{ .Values.service.port }}
+  Open http://127.0.0.1:8080
+{{- end }}
+
+2. Health check:
+  curl -sf http://127.0.0.1:8080/healthz
+
+SQLite data lives on the PVC at {{ .Values.config.db }} (single replica, Recreate strategy).
+Set public_url and cookie_secure appropriately for production; mount OIDC secrets via values.secretFiles.

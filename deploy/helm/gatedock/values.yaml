@@ -1,0 +1,153 @@
+# Default values for GateDock.
+# GateDock uses SQLite by default — keep replicas at 1 with strategy Recreate.
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/gatedock/gatedock
+  # Defaults to Chart.appVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# Pod-level security (fsGroup so the PVC is writable by the non-root UID).
+podSecurityContext:
+  fsGroup: 65532
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: gatedock.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: gatedock-tls
+  #    hosts:
+  #      - gatedock.local
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Persistent volume for SQLite (mounted at /data).
+persistence:
+  enabled: true
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+  annotations: {}
+  # existingClaim: ""
+
+# YAML written into a ConfigMap and mounted as GATEDOCK_CONFIG.
+# Override fields here or via --set-file / extraEnv.
+config:
+  listen: ":8080"
+  db: "/data/gatedock.db"
+  public_url: "http://localhost:8080"
+  dev: false
+  local_auth: true
+  cookie_secure: false
+  cookie_name: gatedock_session
+  session_idle: 12h
+  session_max: 168h
+  discovery_poll: 5m
+  oidc:
+    enabled: false
+    issuer: ""
+    client_id: ""
+    client_secret: ""
+    redirect_url: ""
+  saml:
+    enabled: false
+    metadata_url: ""
+    entity_id: ""
+    acs_url: ""
+  branding:
+    org_title: "GateDock"
+    subtitle: ""
+    logo_url: ""
+    logo_file: ""
+    header_bg: "#0F172A"
+    nav_bg: "#0F172A"
+    accent_color: "#0EA5E9"
+    font_family: ""
+    custom_css: ""
+
+# Extra environment variables (plain values). Prefer secretFiles for secrets.
+extraEnv: []
+#  - name: GATEDOCK_PUBLIC_URL
+#    value: https://gatedock.example.com
+
+# Mount keys from existing Secrets as files and point *_FILE env vars at them.
+# Example for OIDC client secret:
+# secretFiles:
+#   - name: oidc-client-secret
+#     secretName: gatedock-oidc
+#     secretKey: client_secret
+#     mountPath: /var/run/secrets/gatedock/oidc-client-secret
+#     env: GATEDOCK_OIDC_CLIENT_SECRET_FILE
+secretFiles: []
+
+# Extra volume mounts (advanced).
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 3
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3

@@ -43,6 +43,22 @@ Or use the helper:
 ./scripts/dev-up.sh
 ```
 
+## Quickstart (Docker)
+
+Published multi-arch images (`linux/amd64`, `linux/arm64`) are on GHCR as `ghcr.io/gatedock/gatedock`.
+
+```bash
+docker run --rm -p 8080:8080 \
+  -v gatedock-data:/data \
+  -e GATEDOCK_PUBLIC_URL=http://localhost:8080 \
+  -e GATEDOCK_DEV=true \
+  ghcr.io/gatedock/gatedock:edge
+```
+
+Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`** when `GATEDOCK_DEV=true`. SQLite lives at `/data/gatedock.db` inside the volume. The image runs as UID `65532` (non-root).
+
+Tags: `edge` and short SHA on `main`; semver (`1.2.3`, `1.2`, `1`) plus `latest` on `v*` releases.
+
 ## Quickstart (Docker Compose)
 
 ```bash
@@ -51,6 +67,44 @@ docker compose up --build
 
 Compose boots GateDock plus three calculator Docked Apps and registers them automatically.  
 Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`**.
+
+## Quickstart (Helm)
+
+Kubernetes is optional. For clusters that want it, a chart lives at [`deploy/helm/gatedock`](deploy/helm/gatedock):
+
+```bash
+helm upgrade --install gatedock deploy/helm/gatedock \
+  --namespace gatedock --create-namespace \
+  --set config.public_url=https://gatedock.example.com \
+  --set config.cookie_secure=true \
+  --set config.dev=false \
+  --set ingress.enabled=true \
+  --set ingress.hosts[0].host=gatedock.example.com \
+  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].pathType=Prefix
+```
+
+The chart ships a single replica with a `Recreate` strategy (SQLite), a PVC at `/data`, a ConfigMap for YAML config, `/healthz` probes, and optional Ingress. Mount existing Secret keys as files for `*_FILE` settings (for example OIDC):
+
+```bash
+kubectl -n gatedock create secret generic gatedock-oidc \
+  --from-literal=client_secret='…'
+
+helm upgrade --install gatedock deploy/helm/gatedock \
+  --namespace gatedock \
+  --set config.oidc.enabled=true \
+  --set config.oidc.issuer=https://login.example.com \
+  --set config.oidc.client_id=gatedock \
+  --set config.oidc.redirect_url=https://gatedock.example.com/api/auth/oidc/callback \
+  --set-json 'secretFiles=[{"name":"oidc-client-secret","secretName":"gatedock-oidc","secretKey":"client_secret","mountPath":"/var/run/secrets/gatedock/oidc-client-secret","env":"GATEDOCK_OIDC_CLIENT_SECRET_FILE"}]'
+```
+
+Port-forward for a quick check:
+
+```bash
+kubectl -n gatedock port-forward svc/gatedock 8080:8080
+curl -sf http://127.0.0.1:8080/healthz
+```
 
 ## Example Docked Apps
 

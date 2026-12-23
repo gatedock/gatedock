@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gatedock.fullname" . }}
+  labels:
+    {{- include "gatedock.labels" . | nindent 4 }}
+data:
+  gatedock.yaml: |
+    {{- toYaml .Values.config | nindent 4 }}
