@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,7 +75,7 @@ func (m *SessionManager) CreateSession(w http.ResponseWriter, r *http.Request, u
 	sess := &store.Session{
 		ID: sid, UserID: userID, CreatedAt: now,
 		ExpiresAt: now.Add(m.MaxTTL), LastSeen: now,
-		IP: clientIP(r), UserAgent: r.UserAgent(),
+		IP: ClientIP(r), UserAgent: r.UserAgent(),
 	}
 	if err := m.Store.CreateSession(r.Context(), sess); err != nil {
 		return nil, err
@@ -151,7 +153,7 @@ func (m *SessionManager) resolveToken(r *http.Request, raw string) (*Identity, e
 		return nil, err
 	}
 	if tok.RevokedAt != nil {
-		return nil, store.ErrNotFound
+		return nil, store.ErrTokenRevoked
 	}
 	if tok.ExpiresAt != nil && time.Now().UTC().After(*tok.ExpiresAt) {
 		return nil, store.ErrNotFound
@@ -197,9 +199,15 @@ func (m *SessionManager) resolveToken(r *http.Request, raw string) (*Identity, e
 	}
 }
 
-func clientIP(r *http.Request) string {
+// ClientIP returns the best-effort client address (X-Forwarded-For or RemoteAddr).
+func ClientIP(r *http.Request) string {
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		return xff
+		parts := strings.Split(xff, ",")
+		return strings.TrimSpace(parts[0])
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && host != "" {
+		return host
 	}
 	return r.RemoteAddr
 }

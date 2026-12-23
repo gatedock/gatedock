@@ -82,6 +82,7 @@ type Store interface {
 	// Audit
 	InsertAudit(ctx context.Context, e *AuditEvent) error
 	ListAudit(ctx context.Context, filter AuditFilter) ([]AuditEvent, error)
+	DeleteAuditBefore(ctx context.Context, before time.Time) (int64, error)
 
 	// Service accounts
 	CreateServiceAccount(ctx context.Context, sa *ServiceAccount) error
@@ -258,6 +259,13 @@ type Branding struct {
 	CustomCSS   string `json:"custom_css"`
 }
 
+// Deny reasons for request audit events (decision=deny).
+const (
+	DenyUnauthenticated    = "unauthenticated"
+	DenyMissingPermission  = "missing_permission"
+	DenyTokenRevoked       = "token_revoked"
+)
+
 // AuditEvent is one SIEM-ready audit record.
 type AuditEvent struct {
 	ID              int64     `json:"id"`
@@ -274,10 +282,11 @@ type AuditEvent struct {
 	Path            string    `json:"path"`
 	Status          int       `json:"status"`
 	Decision        string    `json:"decision"`
+	DenyReason      string    `json:"deny_reason,omitempty"`
 	SourceIP        string    `json:"source_ip"`
 	LatencyMS       int64     `json:"latency_ms"`
 	AuditNote       string    `json:"audit_note,omitempty"`
-	EventType       string    `json:"event_type"` // request | iam
+	EventType       string    `json:"event_type"` // request | iam | auth
 	DetailJSON      string    `json:"detail_json,omitempty"`
 }
 

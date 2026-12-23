@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -35,6 +36,7 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 	req.Header.Set("X-GateDock-Name", id.Name)
 	req.Header.Set("X-GateDock-Caller-Type", id.CallerType)
 	req.Header.Set("X-GateDock-Request-ID", requestID)
+	req.Header.Set("X-Request-Id", requestID)
 	if embedded {
 		req.Header.Set("X-GateDock-Embedded", "1")
 	}
@@ -85,17 +87,18 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		rest = "/" + parts[1]
 	}
 
-	id := auth.FromContext(r.Context())
+	id, denyReason := s.resolveAppCaller(r)
 	if id == nil {
-		s.auditRequest(r, requestID, parentID, nil, appID, 401, "deny", "", start)
+		s.auditRequest(r, requestID, parentID, nil, appID, 401, "deny", denyReason, "", start)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	r = r.WithContext(auth.WithIdentity(r.Context(), id))
 
 	// Core Docked Apps are served in-process.
 	if handler, ok := s.CoreHandlers[appID]; ok {
 		if !s.allowRoute(id, appID, rest, r.Method) {
-			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", "", start)
+			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -104,26 +107,26 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		s.injectIdentity(rr, id, appID, requestID, isEmbedded(r))
 		cap := &statusCapture{ResponseWriter: w, status: 200}
 		handler.ServeHTTP(cap, rr)
-		s.auditRequest(r, requestID, parentID, id, appID, cap.status, "allow", cap.note, start)
+		s.auditRequest(r, requestID, parentID, id, appID, cap.status, "allow", "", cap.note, start)
 		return
 	}
 
 	snap, ok := s.Registry.Get(appID)
 	if !ok || snap.Doc == nil || !snap.Enabled {
-		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", start)
+		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
 		http.NotFound(w, r)
 		return
 	}
 
 	rt := discovery.FindRoute(snap.Doc, rest, r.Method)
 	if rt == nil {
-		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", start)
+		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
 		http.NotFound(w, r)
 		return
 	}
 	if rt.Requires != nil && *rt.Requires != "" {
 		if !iam.MatchAnyRoutes(id.Grants, appID, *rt.Requires) {
-			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", "", start)
+			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -131,7 +134,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		// Default: require some Routes grant covering the path if no explicit requires.
 		// When requires is null, allow any authenticated caller with any Routes grant to the app, or /*
 		if !hasAnyAppRoute(id.Grants, appID) {
-			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", "", start)
+			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -185,7 +188,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	if status == 0 {
 		status = 200
 	}
-	s.auditRequest(r, requestID, parentID, id, appID, status, "allow", cap.note, start)
+	s.auditRequest(r, requestID, parentID, id, appID, status, "allow", "", cap.note, start)
 }
 
 func isEmbedded(r *http.Request) bool {
@@ -206,11 +209,24 @@ func hasAnyAppRoute(grants []iam.EffectiveGrant, appID string) bool {
 	return false
 }
 
-func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *auth.Identity, appID string, status int, decision, note string, start time.Time) {
+// resolveAppCaller authenticates /apps/ callers without the shared requireAuth redirect.
+func (s *Server) resolveAppCaller(r *http.Request) (*auth.Identity, string) {
+	id, err := s.Sessions.Resolve(r)
+	if err == nil {
+		return id, ""
+	}
+	if errors.Is(err, store.ErrTokenRevoked) {
+		return nil, store.DenyTokenRevoked
+	}
+	return nil, store.DenyUnauthenticated
+}
+
+func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *auth.Identity, appID string, status int, decision, denyReason, note string, start time.Time) {
 	e := &store.AuditEvent{
 		RequestID: requestID, ParentRequestID: parentID,
 		AppID: appID, Method: r.Method, Path: r.URL.Path,
-		Status: status, Decision: decision, SourceIP: r.RemoteAddr,
+		Status: status, Decision: decision, DenyReason: denyReason,
+		SourceIP:  auth.ClientIP(r),
 		LatencyMS: time.Since(start).Milliseconds(), AuditNote: note, EventType: "request",
 	}
 	if id != nil {

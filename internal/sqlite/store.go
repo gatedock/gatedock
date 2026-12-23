@@ -44,8 +44,40 @@ func Open(path string) (*DB, error) {
 func (s *DB) Close() error { return s.db.Close() }
 
 func (s *DB) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schemaSQL)
-	return err
+	if _, err := s.db.ExecContext(ctx, schemaSQL); err != nil {
+		return err
+	}
+	return s.ensureAuditColumns(ctx)
+}
+
+func (s *DB) ensureAuditColumns(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(audit_events)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	hasDeny := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == "deny_reason" {
+			hasDeny = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !hasDeny {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE audit_events ADD COLUMN deny_reason TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func now() time.Time { return time.Now().UTC() }
@@ -878,10 +910,10 @@ func (s *DB) InsertAudit(ctx context.Context, e *store.AuditEvent) error {
 	}
 	res, err := s.db.ExecContext(ctx, `
 INSERT INTO audit_events (timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, decision, source_ip, latency_ms, audit_note, event_type, detail_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  on_behalf_of, app_id, method, path, status, decision, deny_reason, source_ip, latency_ms, audit_note, event_type, detail_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		fmtTime(e.Timestamp), e.RequestID, e.ParentRequestID, e.ActorUserID, e.ActorUsername, e.CallerType, e.TokenID,
-		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Decision, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON)
+		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Decision, e.DenyReason, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON)
 	if err != nil {
 		return err
 	}
@@ -892,7 +924,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 func (s *DB) ListAudit(ctx context.Context, filter store.AuditFilter) ([]store.AuditEvent, error) {
 	q := `SELECT id, timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, decision, source_ip, latency_ms, audit_note, event_type, detail_json
+  on_behalf_of, app_id, method, path, status, decision, deny_reason, source_ip, latency_ms, audit_note, event_type, detail_json
 FROM audit_events WHERE 1=1`
 	var args []any
 	if filter.UserID != "" {
@@ -934,13 +966,21 @@ FROM audit_events WHERE 1=1`
 		var e store.AuditEvent
 		var ts string
 		if err := rows.Scan(&e.ID, &ts, &e.RequestID, &e.ParentRequestID, &e.ActorUserID, &e.ActorUsername, &e.CallerType, &e.TokenID,
-			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Decision, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON); err != nil {
+			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Decision, &e.DenyReason, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON); err != nil {
 			return nil, err
 		}
 		e.Timestamp = parseTime(ts)
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+func (s *DB) DeleteAuditBefore(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM audit_events WHERE timestamp < ?`, fmtTime(before))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // --- Service accounts ---

@@ -354,16 +354,18 @@ async function renderAudit(root){
     if(decision.value)q.set('decision',decision.value);if(path.value)q.set('path',path.value);if(note.value)q.set('audit_note',note.value);
     const events=await api('/api/admin/audit?'+q.toString());
     out.innerHTML='';
-    const t=el('table',null,[el('thead',null,[el('tr',null,['Time','User','App','Method','Path','Status','Decision','Note'].map(h=>el('th',null,[h])))]),el('tbody')]);
+    const t=el('table',null,[el('thead',null,[el('tr',null,['Time','Type','User','App','Method','Path','Status','Decision','Deny','Note'].map(h=>el('th',null,[h])))]),el('tbody')]);
     (events||[]).forEach(e=>{
       t.querySelector('tbody').append(el('tr',null,[
         el('td',null,[String(e.Timestamp||e.timestamp||'')]),
+        el('td',null,[e.EventType||e.event_type||'']),
         el('td',null,[e.ActorUsername||e.actor_username||'']),
         el('td',null,[e.AppID||e.app_id||'']),
         el('td',null,[e.Method||e.method||'']),
         el('td',null,[e.Path||e.path||'']),
         el('td',null,[String(e.Status||e.status||'')]),
         el('td',null,[e.Decision||e.decision||'']),
+        el('td',null,[e.DenyReason||e.deny_reason||'']),
         el('td',null,[e.AuditNote||e.audit_note||'']),
       ]));
     });

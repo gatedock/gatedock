@@ -266,6 +266,9 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 	if seen.Get("X-GateDock-Assertion") == "" {
 		t.Fatal("missing assertion")
 	}
+	if seen.Get("X-Request-Id") == "" || seen.Get("X-Request-Id") != seen.Get("X-GateDock-Request-ID") {
+		t.Fatalf("X-Request-Id=%q GateDock=%q", seen.Get("X-Request-Id"), seen.Get("X-GateDock-Request-ID"))
+	}
 	if seen.Get("Authorization") != "" {
 		t.Fatal("bearer should be stripped before upstream")
 	}
@@ -278,10 +281,73 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 	for _, e := range events {
 		if e.AuditNote == "unit-test-note" {
 			found = true
+			if e.RequestID == "" || e.RequestID != seen.Get("X-Request-Id") {
+				t.Fatalf("request_id mismatch event=%q header=%q", e.RequestID, seen.Get("X-Request-Id"))
+			}
 		}
 	}
 	if !found {
 		t.Fatalf("audit note not recorded: %+v", events)
+	}
+}
+
+func TestAuditDenyUnauthenticatedAndAuthEvents(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/apps/iam/", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("code=%d", rr.Code)
+	}
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "iam", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundDeny := false
+	for _, e := range events {
+		if e.Decision == "deny" && e.DenyReason == store.DenyUnauthenticated {
+			foundDeny = true
+		}
+	}
+	if !foundDeny {
+		t.Fatalf("expected unauthenticated deny: %+v", events)
+	}
+
+	bad := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"username":"nope","password":"x"}`))
+	bad.Header.Set("Content-Type", "application/json")
+	br := httptest.NewRecorder()
+	h.ServeHTTP(br, bad)
+	if br.Code != http.StatusUnauthorized {
+		t.Fatalf("login code=%d", br.Code)
+	}
+	c := login(t, h)
+	logout := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	logout.AddCookie(c)
+	lr := httptest.NewRecorder()
+	h.ServeHTTP(lr, logout)
+
+	all, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawFailed, sawLogin, sawLogout := false, false, false
+	for _, e := range all {
+		if e.EventType != "auth" {
+			continue
+		}
+		switch e.Path {
+		case "login.failed":
+			sawFailed = true
+		case "login":
+			sawLogin = true
+		case "logout":
+			sawLogout = true
+		}
+	}
+	if !sawFailed || !sawLogin || !sawLogout {
+		t.Fatalf("auth events failed=%v login=%v logout=%v all=%+v", sawFailed, sawLogin, sawLogout, all)
 	}
 }
 

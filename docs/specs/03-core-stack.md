@@ -58,7 +58,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 | Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
 | User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |
 | Branding (Console chrome) | Startup config (YAML / env). Not stored | — |
-| Audit log | SQLite (append-only table) + optional JSON lines to stdout for shipping | PostgreSQL, or export to syslog / SIEM / object storage |
+| Audit log | SQLite (append-only table; optional retention prune) + optional JSONL file/stdout sinks for Alloy/SIEM | PostgreSQL, or export to syslog / SIEM / object storage |
 
 - **SQLite is the default** (WAL mode), which handles a university IT workload comfortably.
 - **Swappable storage interface:** all persistence goes through one small Go interface in \`internal/store/\`, implemented with plain SQL (\`database/sql\`). No heavy ORM. A PostgreSQL backend is a second implementation behind the same interface, added only when needed (e.g. multiple Gateway instances behind a load balancer).
