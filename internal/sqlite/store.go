@@ -136,6 +136,13 @@ func (s *DB) GetUserByUsername(ctx context.Context, username string) (*store.Use
 	return s.scanUser(s.db.QueryRowContext(ctx, `SELECT id, username, email, display_name, password_hash, disabled, is_local, oidc_subject, created_at, updated_at FROM users WHERE username = ?`, username))
 }
 
+func (s *DB) GetUserByOIDCSubject(ctx context.Context, subject string) (*store.User, error) {
+	if subject == "" {
+		return nil, store.ErrNotFound
+	}
+	return s.scanUser(s.db.QueryRowContext(ctx, `SELECT id, username, email, display_name, password_hash, disabled, is_local, oidc_subject, created_at, updated_at FROM users WHERE oidc_subject = ?`, subject))
+}
+
 func (s *DB) scanUser(row *sql.Row) (*store.User, error) {
 	var u store.User
 	var disabled, isLocal int
@@ -216,11 +223,18 @@ func (s *DB) CreateGroup(ctx context.Context, g *store.Group) error {
 }
 
 func (s *DB) GetGroup(ctx context.Context, id string) (*store.Group, error) {
+	return s.scanGroup(s.db.QueryRowContext(ctx, `SELECT id, name, description, idp_mapped, created_at FROM groups WHERE id=?`, id))
+}
+
+func (s *DB) GetGroupByName(ctx context.Context, name string) (*store.Group, error) {
+	return s.scanGroup(s.db.QueryRowContext(ctx, `SELECT id, name, description, idp_mapped, created_at FROM groups WHERE name=?`, name))
+}
+
+func (s *DB) scanGroup(row *sql.Row) (*store.Group, error) {
 	var g store.Group
 	var idp int
 	var created string
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, description, idp_mapped, created_at FROM groups WHERE id=?`, id).
-		Scan(&g.ID, &g.Name, &g.Description, &idp, &created)
+	err := row.Scan(&g.ID, &g.Name, &g.Description, &idp, &created)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
@@ -254,7 +268,8 @@ func (s *DB) ListGroups(ctx context.Context) ([]store.Group, error) {
 }
 
 func (s *DB) UpdateGroup(ctx context.Context, g *store.Group) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE groups SET name=?, description=? WHERE id=?`, g.Name, g.Description, g.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE groups SET name=?, description=?, idp_mapped=? WHERE id=?`,
+		g.Name, g.Description, boolInt(g.IdPMapped), g.ID)
 	if err != nil {
 		return err
 	}

@@ -154,12 +154,16 @@ See [`config.example.yaml`](config.example.yaml).
 | `--config` / `GATEDOCK_CONFIG` | YAML config path |
 | `GATEDOCK_COOKIE_SECURE`, `GATEDOCK_LOCAL_AUTH`, `GATEDOCK_OIDC_*`, `GATEDOCK_SAML_*` | Other startup settings |
 | `GATEDOCK_OIDC_CLIENT_SECRET_FILE` | Read OIDC client secret from a mounted file |
+| `GATEDOCK_SAML_CERT_FILE`, `GATEDOCK_SAML_KEY_FILE` | SP certificate and private key PEM paths |
+| `GATEDOCK_SAML_METADATA_FILE` / `GATEDOCK_SAML_METADATA_URL` | IdP metadata (file preferred when both set) |
 | `GATEDOCK_BRANDING_*` | Console chrome branding (see below) |
 | `GATEDOCK_AUDIT_FILE` | Optional JSONL audit file sink (off by default) |
 | `GATEDOCK_AUDIT_STDOUT` | Optional JSONL audit lines on stdout (off by default) |
 | `GATEDOCK_AUDIT_RETENTION_DAYS` | Prune SQLite audit rows older than N days (`0` = keep) |
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
+
+SAML 2.0 SP wiring (login, ACS, metadata, zero-touch provisioning) is documented in [`docs/saml.md`](docs/saml.md).
 
 ### Console branding
 
@@ -179,7 +183,7 @@ Outer Console chrome (header + nav rail) comes from startup config and is not wr
 
 `header_color` / `GATEDOCK_BRANDING_HEADER_COLOR` remains accepted as a legacy alias for `header_bg`.
 
-OIDC is config-ready; SAML 2.0 is documented as a `crewjam/saml` integration hook.
+OIDC is config-ready; SAML 2.0 is a full Service Provider via `crewjam/saml` (see [`docs/saml.md`](docs/saml.md)).
 
 ## Tests
 
