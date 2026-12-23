@@ -108,8 +108,36 @@ func TestValidateOIDCRequiresIssuer(t *testing.T) {
 		t.Fatalf("expected client_id error, got %v", err)
 	}
 	cfg.OIDC.ClientID = "gatedock"
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "redirect_url") {
+		t.Fatalf("expected redirect_url error, got %v", err)
+	}
+	cfg.OIDC.RedirectURL = "https://gatedock.example/auth/oidc/callback"
 	if _, err := cfg.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOIDCClaimDefaults(t *testing.T) {
+	eff := config.OIDCClaimMapping{}.Effective()
+	if eff.UserID != "sub" || eff.Email != "email" || eff.Name != "name" || eff.Groups != "groups" || eff.Affiliation != "affiliation" {
+		t.Fatalf("%+v", eff)
+	}
+}
+
+func TestOIDCClaimEnvOverrides(t *testing.T) {
+	t.Setenv("GATEDOCK_OIDC_CLAIM_USER_ID", "employeeNumber")
+	t.Setenv("GATEDOCK_OIDC_CLAIM_EMAIL", "mail")
+	t.Setenv("GATEDOCK_OIDC_CLAIM_NAME", "displayName")
+	t.Setenv("GATEDOCK_OIDC_CLAIM_GROUPS", "isMemberOf")
+	t.Setenv("GATEDOCK_OIDC_CLAIM_AFFILIATION", "eduPersonAffiliation")
+	cfg, err := config.ParseFlags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OIDC.Claims.UserID != "employeeNumber" || cfg.OIDC.Claims.Email != "mail" ||
+		cfg.OIDC.Claims.Name != "displayName" || cfg.OIDC.Claims.Groups != "isMemberOf" ||
+		cfg.OIDC.Claims.Affiliation != "eduPersonAffiliation" {
+		t.Fatalf("%+v", cfg.OIDC.Claims)
 	}
 }
 

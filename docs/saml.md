@@ -65,4 +65,4 @@ Temple uses a transient NameID by default. Linking on `eduPersonPrincipalName` (
 
 ## Coexistence
 
-Local auth, OIDC, and SAML can be enabled together. The login page shows SSO buttons when SAML/OIDC are enabled, and the local form only when `local_auth` is true.
+Local auth, OIDC, and SAML can be enabled together. The login page shows SSO buttons when SAML/OIDC are enabled, and the local form only when `local_auth` is true. OIDC setup is documented in [`docs/oidc.md`](oidc.md).

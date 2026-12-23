@@ -4,17 +4,13 @@ package auth
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/gatedock/gatedock/internal/config"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
@@ -259,41 +255,5 @@ func (p *LocalProvider) LoginLocal(w http.ResponseWriter, r *http.Request, usern
 	}
 	_, err = p.Sessions.CreateSession(w, r, u.ID)
 	return err
-}
-
-// OIDCProvider is a config-ready OIDC hook.
-// Full authorization-code flow uses coreos/go-oidc when enabled in config.
-type OIDCProvider struct {
-	Cfg      config.OIDCConfig
-	Sessions *SessionManager
-	states   sync.Map
-}
-
-func (p *OIDCProvider) Name() string  { return "oidc" }
-func (p *OIDCProvider) Enabled() bool { return p.Cfg.Enabled && p.Cfg.Issuer != "" && p.Cfg.ClientID != "" }
-
-func (p *OIDCProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error {
-	if !p.Enabled() {
-		return fmt.Errorf("OIDC not configured")
-	}
-	// Placeholder redirect: real installs wire golang.org/x/oauth2 + go-oidc.
-	// State is stored so the callback can be completed once credentials are set.
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	state := base64.RawURLEncoding.EncodeToString(b)
-	p.states.Store(state, time.Now().Add(10*time.Minute))
-	u, err := url.Parse(p.Cfg.Issuer)
-	if err != nil {
-		return err
-	}
-	// Direct browsers to a documented setup page when OIDC isn't fully wired.
-	q := u.Query()
-	q.Set("client_id", p.Cfg.ClientID)
-	q.Set("response_type", "code")
-	q.Set("scope", "openid profile email")
-	q.Set("redirect_uri", p.Cfg.RedirectURL)
-	q.Set("state", state)
-	http.Redirect(w, r, p.Cfg.Issuer+"/authorize?"+q.Encode(), http.StatusFound)
-	return nil
 }
 

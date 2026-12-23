@@ -95,6 +95,12 @@ config:
     client_id: ""
     client_secret: ""
     redirect_url: ""
+    claims:
+      user_id: sub
+      email: email
+      name: name
+      groups: groups
+      affiliation: affiliation
   saml:
     enabled: false
     metadata_url: ""
