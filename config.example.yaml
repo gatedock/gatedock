@@ -46,6 +46,13 @@ saml:
     staff: Staff
     # "cn=ITS-Telecom,ou=groups,dc=temple,dc=edu": ITS-Telecom
 
+# Central audit log: SQLite is always on (quiet default). Optional JSONL sinks for SIEM/Alloy.
+# See docs/audit-sinks.md for Grafana Alloy examples and logrotate notes.
+audit:
+  file: "" # GATEDOCK_AUDIT_FILE — append JSON lines (safe to tail); SIGHUP reopens after rotate
+  stdout: false # GATEDOCK_AUDIT_STDOUT — JSON lines to stdout for container log collectors
+  retention_days: 0 # GATEDOCK_AUDIT_RETENTION_DAYS — prune SQLite rows older than N days (0 = keep forever)
+
 # Outer Console chrome only. The Docked App content pane stays light.
 # Override any field with GATEDOCK_BRANDING_* (e.g. GATEDOCK_BRANDING_HEADER_BG).
 branding:

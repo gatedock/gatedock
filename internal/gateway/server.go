@@ -63,6 +63,11 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		return nil, err
 	}
 	provisioner := &auth.Provisioner{Store: st}
+	auditLog := audit.New(audit.Options{
+		Store:  st,
+		File:   strings.TrimSpace(cfg.Audit.File),
+		Stdout: cfg.Audit.Stdout,
+	})
 	s := &Server{
 		Cfg: cfg, Store: st, IAM: iamSvc, Sessions: sessions,
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
@@ -70,10 +75,11 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		SAML: &auth.SAMLProvider{
 			Cfg: cfg.SAML, PublicURL: cfg.PublicURL,
 			Sessions: sessions, Provisioner: provisioner,
+			Audit: auditLog,
 		},
 		Registry:     discovery.NewRegistry(st),
 		Signer:       signer,
-		Audit:        audit.New(st),
+		Audit:        auditLog,
 		CoreHandlers: map[string]http.Handler{},
 		Console:      consoleFS,
 		Mux:          http.NewServeMux(),
@@ -140,7 +146,8 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/openapi", s.requireAuth(s.handleOpenAPI))
 	s.Mux.HandleFunc("/api/openapi/", s.requireAuth(s.handleOpenAPI))
 
-	s.Mux.HandleFunc("/apps/", s.requireAuth(s.handleApps))
+	// Auth is resolved inside handleApps so deny reasons (incl. token_revoked) are audited.
+	s.Mux.HandleFunc("/apps/", s.handleApps)
 	s.Mux.Handle("/", s.consoleHandler())
 }
 
@@ -248,10 +255,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
 		return
 	}
+	ip := auth.ClientIP(r)
 	if err := s.Local.LoginLocal(w, r, body.Username, body.Password); err != nil {
+		s.Audit.Auth(r.Context(), "", body.Username, "login.failed", ip, map[string]string{"method": "local"})
 		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
 		return
 	}
+	userID := ""
+	if u, err := s.Store.GetUserByUsername(r.Context(), body.Username); err == nil {
+		userID = u.ID
+	}
+	s.Audit.Auth(r.Context(), userID, body.Username, "login", ip, map[string]string{"method": "local"})
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
@@ -290,7 +304,13 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	ip := auth.ClientIP(r)
+	userID, username := "", ""
+	if id, err := s.Sessions.Resolve(r); err == nil && id != nil {
+		userID, username = id.UserID, id.Username
+	}
 	s.Sessions.DestroySession(w, r)
+	s.Audit.Auth(r.Context(), userID, username, "logout", ip, nil)
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
@@ -577,20 +597,59 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = enc.Encode(v)
 }
 
-// Start boots poller and listens.
+// Start boots poller, audit sinks/retention, and listens.
 func (s *Server) Start(ctx context.Context) error {
 	if err := s.Registry.LoadFromStore(ctx); err != nil {
 		return err
 	}
 	s.Registry.RefreshAll(ctx)
 	s.Registry.StartPoller(ctx, s.Cfg.DiscoveryPoll)
+	s.Audit.Start(ctx)
+	s.startAuditRetention(ctx)
 	log.Printf("GateDock listening on %s", s.Cfg.ListenAddr)
 	srv := &http.Server{Addr: s.Cfg.ListenAddr, Handler: s.Handler()}
 	go func() {
 		<-ctx.Done()
 		_ = srv.Shutdown(context.Background())
+		s.Audit.Close()
 	}()
 	return srv.ListenAndServe()
+}
+
+func (s *Server) startAuditRetention(ctx context.Context) {
+	days := s.Cfg.Audit.RetentionDays
+	if days <= 0 {
+		return
+	}
+	run := func() {
+		before := time.Now().UTC().AddDate(0, 0, -days)
+		n, err := s.Store.DeleteAuditBefore(context.Background(), before)
+		if err != nil {
+			log.Printf("audit retention prune: %v", err)
+			return
+		}
+		if n > 0 {
+			log.Printf("audit retention: pruned %d event(s) older than %d day(s)", n, days)
+		}
+	}
+	run()
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				run()
+			}
+		}
+	}()
+}
+
+// ReopenAuditFile reopens the optional audit file sink (SIGHUP / logrotate).
+func (s *Server) ReopenAuditFile() {
+	s.Audit.ReopenFile()
 }
 
 type loginPageData struct {

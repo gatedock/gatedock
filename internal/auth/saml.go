@@ -21,12 +21,19 @@ import (
 	"github.com/gatedock/gatedock/internal/config"
 )
 
+// LoginAuditor records control-plane auth events (login / login.failed).
+// Implemented by *audit.Logger; kept as an interface to avoid an auth→audit import cycle.
+type LoginAuditor interface {
+	Auth(ctx context.Context, actorUserID, actorUsername, action, clientIP string, detail any)
+}
+
 // SAMLProvider is a SAML 2.0 Service Provider using crewjam/saml.
 type SAMLProvider struct {
 	Cfg         config.SAMLConfig
 	PublicURL   string
 	Sessions    *SessionManager
 	Provisioner *Provisioner
+	Audit       LoginAuditor
 
 	mu   sync.Mutex
 	mw   *samlsp.Middleware
@@ -107,9 +114,16 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 		Provisioner:  p.Provisioner,
 		Attributes:   p.Cfg.Attributes,
 		GroupMapping: p.Cfg.GroupMapping,
+		Audit:        p.Audit,
 	}
 	mw.OnError = func(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("SAML error: %v", err)
+		if p.Audit != nil {
+			p.Audit.Auth(r.Context(), "", "", "login.failed", ClientIP(r), map[string]string{
+				"method": "saml",
+				"error":  err.Error(),
+			})
+		}
 		http.Error(w, "SAML authentication failed", http.StatusForbidden)
 	}
 
@@ -168,6 +182,7 @@ type gateDockSAMLSession struct {
 	Provisioner  *Provisioner
 	Attributes   config.SAMLAttributeMapping
 	GroupMapping map[string]string
+	Audit        LoginAuditor
 }
 
 func (s *gateDockSAMLSession) CreateSession(w http.ResponseWriter, r *http.Request, assertion *saml.Assertion) error {
@@ -182,8 +197,13 @@ func (s *gateDockSAMLSession) CreateSession(w http.ResponseWriter, r *http.Reque
 	if user.Disabled {
 		return fmt.Errorf("user disabled")
 	}
-	_, err = s.Sessions.CreateSession(w, r, user.ID)
-	return err
+	if _, err = s.Sessions.CreateSession(w, r, user.ID); err != nil {
+		return err
+	}
+	if s.Audit != nil {
+		s.Audit.Auth(r.Context(), user.ID, user.Username, "login", ClientIP(r), map[string]string{"method": "saml"})
+	}
+	return nil
 }
 
 func (s *gateDockSAMLSession) DeleteSession(w http.ResponseWriter, r *http.Request) error {

@@ -98,9 +98,6 @@ export function Sidebar({
                               (e.currentTarget as HTMLElement).blur();
                             }}
                           >
-                            {item.icon ? (
-                              <NavIcon name={item.icon} className="nav-page-icon" size={16} />
-                            ) : null}
                             <span className="nav-page-label">{item.label}</span>
                           </a>
                           <button

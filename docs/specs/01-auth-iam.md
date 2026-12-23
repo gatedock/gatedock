@@ -227,10 +227,13 @@ Every web and API call through the Gateway writes one structured JSON audit even
 | \`source_ip\` | Client IP |
 | \`latency_ms\` | Duration |
 | \`audit_note\` | Optional text from the Docked App's \`X-GateDock-Audit-Note\` response header, e.g. \`"Allocated 10.192.64.55 to web-04"\` |
+| \`deny_reason\` | On denials: \`unauthenticated\`, \`missing_permission\`, or \`token_revoked\` |
+| \`client_ip\` | Client address (also \`source_ip\`); \`auth_type\` mirrors \`caller_type\` |
 
 - **Metadata only — no raw request/response bodies**, which can hold passwords or PII. The optional \`X-GateDock-Audit-Note\` gives rich context without that risk.
-- **IAM changes are logged in the same stream:** every role/permission grant, token creation, and revocation.
-- Stored in an append-only table, with optional JSON lines to stdout for shipping (RFC 03).
+- **IAM and auth control-plane events** share the same stream (\`event_type=iam\` / \`event_type=auth\` for login, failed login, logout, grants, tokens, Docked App registration).
+- Stored in SQLite (quiet default), with optional JSON lines to a file (\`GATEDOCK_AUDIT_FILE\`) and/or stdout (\`GATEDOCK_AUDIT_STDOUT\`) for Alloy/SIEM shipping. See \`docs/audit-sinks.md\`.
+- \`request_id\` is forwarded to Docked Apps as \`X-GateDock-Request-ID\` and \`X-Request-Id\`.
 
 ## 10. v0.2 / v0.3 roadmap (deferred past v0.1)
 

@@ -298,3 +298,44 @@ func TestValidateBrandingLogoFileOK(t *testing.T) {
 		t.Fatalf("unexpected warnings: %v", warnings)
 	}
 }
+
+func TestAuditEnvAndValidate(t *testing.T) {
+	dir := t.TempDir()
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	yamlPath := filepath.Join(dir, "gatedock.yaml")
+	if err := os.WriteFile(yamlPath, []byte(`
+local_auth: true
+audit:
+  file: ""
+  stdout: false
+  retention_days: 30
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GATEDOCK_AUDIT_FILE", auditPath)
+	t.Setenv("GATEDOCK_AUDIT_STDOUT", "true")
+	t.Setenv("GATEDOCK_AUDIT_RETENTION_DAYS", "90")
+
+	cfg, err := config.ParseFlags([]string{"--config", yamlPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Audit.File != auditPath || !cfg.Audit.Stdout || cfg.Audit.RetentionDays != 90 {
+		t.Fatalf("audit env: %+v", cfg.Audit)
+	}
+	if _, err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.Audit.RetentionDays = -1
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "retention_days") {
+		t.Fatalf("expected retention error, got %v", err)
+	}
+
+	cfg = config.Defaults()
+	cfg.Audit.File = dir // directory, not a file path
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "audit.file") {
+		t.Fatalf("expected audit.file directory error, got %v", err)
+	}
+}
