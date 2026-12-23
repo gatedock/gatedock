@@ -40,8 +40,9 @@ Requires [Air](https://github.com/air-verse/air) on `PATH`, or the script falls 
 
 `web/console/vite.config.ts` proxies these paths to the Gateway (default `http://localhost:8080`):
 
-- `/api` — Console, auth, IAM, admin REST
+- `/api` — Console, auth, IAM, admin REST, OpenAPI
 - `/apps` — Docked App UI + API (iframes + federated entry fetch when relative)
+- `/auth` — SAML SP login / metadata / ACS when SAML is enabled
 - `/login` — server-rendered sign-in page
 - `/healthz`
 - `/.well-known` — JWKS (and any other well-known routes)

@@ -15,6 +15,7 @@ function backendTarget(): string {
 const PROXY_PATHS = [
   "/api",
   "/apps",
+  "/auth", // SAML SP login / metadata / ACS (and aliases)
   "/login",
   "/healthz",
   "/.well-known",
