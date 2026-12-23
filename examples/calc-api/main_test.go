@@ -85,6 +85,50 @@ func TestDiscoveryRequiresKey(t *testing.T) {
 	if doc["openapi_url"] != "/openapi.json" {
 		t.Fatalf("openapi_url: %v", doc["openapi_url"])
 	}
+	if doc["mcp_url"] != "/mcp" {
+		t.Fatalf("mcp_url: %v", doc["mcp_url"])
+	}
+}
+
+func TestMCPAddTool(t *testing.T) {
+	app := &API{}
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`,
+	))
+	req.Header.Set("Content-Type", "application/json")
+	app.mcp(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("list status %d %s", rr.Code, rr.Body.String())
+	}
+	var list map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &list)
+	result, _ := list["result"].(map[string]any)
+	tools, _ := result["tools"].([]any)
+	if len(tools) != 1 {
+		t.Fatalf("tools: %+v", tools)
+	}
+
+	rr = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","arguments":{"a":12,"b":30}}}`,
+	))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-GateDock-User", "admin")
+	app.mcp(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("call status %d %s", rr.Code, rr.Body.String())
+	}
+	if note := rr.Header().Get("X-GateDock-Audit-Note"); !strings.Contains(note, "42") {
+		t.Fatalf("audit note: %q", note)
+	}
+	var call map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &call)
+	cres, _ := call["result"].(map[string]any)
+	sc, _ := cres["structuredContent"].(map[string]any)
+	if sc["sum"].(float64) != 42 {
+		t.Fatalf("sum: %+v", sc)
+	}
 }
 
 func TestOpenAPI(t *testing.T) {

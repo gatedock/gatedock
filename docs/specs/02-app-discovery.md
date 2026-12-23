@@ -180,11 +180,11 @@ Example: a VM deployment Docked App that calls the IPAM API.
 | \`dependencies\` | no | Other Docked Apps this one calls: \`app\` (target instance id), optional \`optional\` (default false), optional \`reason\` (see §5) |
 | \`entry\` | \`federated\` only | URL of the React bundle to load into the Console |
 | \`openapi_url\` | no | Optional OpenAPI 3 JSON document URL (absolute or relative to the Docked App base). GateDock fetches it with App Discovery, rewrites \`servers\` to \`/apps/<id>\`, caches it, and serves permission-filtered specs (see §11) |
-| \`mcp_url\` | reserved | v0.2/v0.3: optional MCP endpoint to aggregate under \`/mcp\` (see §11) |
+| \`mcp_url\` | no | Optional Streamable HTTP MCP endpoint (absolute or relative). GateDock fetches \`tools/list\` during discovery refresh, caches tools, and aggregates them under Gateway \`POST /mcp\` with instance-prefixed names and Routes RBAC (see RFC 04) |
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): \`instance id\`, \`nav_prefix\`, \`category_override\`.
 
-Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response. Reserved roadmap fields (\`mcp_url\`) are ignored until implemented.
+Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response.
 
 ## 3. Navigation (locked in)
 
@@ -309,4 +309,4 @@ YAML OpenAPI and OpenAPI 2 are out of scope for this version.
 
 ## 12. v0.2 / v0.3 roadmap (deferred)
 
-- **Unified MCP Front Door (\`/mcp\`):** remote MCP is HTTP (JSON-RPC over HTTP with bearer/OAuth headers). One central, RBAC-enforced, centrally audited MCP endpoint aggregates tools across Docked Apps, from an optional \`mcp_url\` or generated from \`openapi_url\`. An AI assistant connected with a user's token sees and calls only the tools that user may use, and every action is logged with who ran it.
+- **Unified MCP Front Door (\`/mcp\`):** phase 1 shipped — \`POST /mcp\` aggregates native \`mcp_url\` tools with Bearer PAT/service auth, Routes filter/enforce, and central audit (RFC 04). Still deferred: OpenAPI→tools fallback, MCP OAuth façade, live list-changed.

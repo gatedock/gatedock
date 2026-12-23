@@ -160,8 +160,9 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/openapi", s.requireAuth(s.handleOpenAPI))
 	s.Mux.HandleFunc("/api/openapi/", s.requireAuth(s.handleOpenAPI))
 
-	// Auth is resolved inside handleApps so deny reasons (incl. token_revoked) are audited.
+	// Auth is resolved inside handleApps / handleMCP so deny reasons (incl. token_revoked) are audited.
 	s.Mux.HandleFunc("/apps/", s.handleApps)
+	s.Mux.HandleFunc("/mcp", s.handleMCP)
 	s.Mux.Handle("/", s.consoleHandler())
 }
 
@@ -599,7 +600,7 @@ func (s *Server) handleIAMUsersAPI(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) consoleHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/apps/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/apps/") || r.URL.Path == "/mcp" {
 			http.NotFound(w, r)
 			return
 		}

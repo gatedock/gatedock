@@ -21,6 +21,7 @@ type Document struct {
 	PresetRoles         []PresetRole `json:"presetRoles,omitempty"`
 	Dependencies        []Dependency `json:"dependencies,omitempty"`
 	OpenAPIURL          string       `json:"openapi_url,omitempty"`
+	MCPURL              string       `json:"mcp_url,omitempty"`
 }
 
 // NavItem is one sidebar entry.
@@ -177,6 +178,8 @@ type AppSnapshot struct {
 	Permissions      *PermissionsCatalog
 	// OpenAPI is the Gateway-rewritten (unfiltered) OpenAPI 3 document JSON, if advertised.
 	OpenAPI []byte
-	Healthy bool
-	Stale   bool
+	// MCPTools is the cached tools/list payload from mcp_url (local names, unprefixed).
+	MCPTools []MCPTool
+	Healthy  bool
+	Stale    bool
 }
