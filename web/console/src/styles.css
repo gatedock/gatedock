@@ -358,6 +358,16 @@ a.nav-page-link {
   white-space: nowrap;
 }
 
+/* Tree guide: thin vertical connector under the category icon (AWS/Linear-style). */
+.nav-category-pages {
+  position: relative;
+  margin: 0 0 10px;
+  /* Category icon is 18px at label padding-left 10px → center ~19px. */
+  margin-left: 19px;
+  padding-left: 16px;
+  border-left: 1px solid color-mix(in srgb, var(--gd-nav-muted) 42%, transparent);
+}
+
 .nav-page {
   display: flex;
   align-items: center;
@@ -389,11 +399,6 @@ a.nav-page-link {
   background: color-mix(in srgb, var(--gd-accent) 18%, transparent);
   color: var(--gd-nav-text);
   box-shadow: inset 3px 0 0 var(--gd-accent);
-}
-
-.nav-page-icon {
-  flex-shrink: 0;
-  opacity: 0.85;
 }
 
 .nav-page-label {
