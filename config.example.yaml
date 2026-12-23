@@ -19,12 +19,32 @@ oidc:
   client_secret: "" # or mount via GATEDOCK_OIDC_CLIENT_SECRET_FILE
   redirect_url: "http://localhost:8080/api/auth/oidc/callback"
 
-# SAML 2.0 hook — integrate crewjam/saml with these settings
+# SAML 2.0 Service Provider (crewjam/saml). SP cert/key are file paths only —
+# never paste PEM into env; use GATEDOCK_SAML_CERT_FILE / GATEDOCK_SAML_KEY_FILE.
 saml:
   enabled: false
-  metadata_url: ""
-  entity_id: "http://localhost:8080/saml/metadata"
-  acs_url: "http://localhost:8080/saml/acs"
+  # IdP metadata: set metadata_file (preferred for air-gapped) or metadata_url.
+  metadata_url: "https://idp.example.edu/idp/shibboleth"
+  metadata_file: "" # e.g. /run/secrets/idp-metadata.xml
+  entity_id: "http://localhost:8080/auth/saml/metadata"
+  acs_url: "http://localhost:8080/auth/saml/acs"
+  sp_metadata_url: "http://localhost:8080/auth/saml/metadata"
+  cert_file: "" # GATEDOCK_SAML_CERT_FILE
+  key_file: ""  # GATEDOCK_SAML_KEY_FILE
+  sign_requests: true
+  allow_idp_initiated: false
+  # Attribute names match SAML Attribute/@Name or @FriendlyName (Shibboleth defaults).
+  attributes:
+    username: eduPersonPrincipalName
+    email: mail
+    display_name: displayName
+    groups: isMemberOf
+    affiliation: eduPersonAffiliation
+  # Map IdP group/affiliation values → GateDock group names (unmapped values used as-is).
+  group_mapping:
+    employee: Employee
+    staff: Staff
+    # "cn=ITS-Telecom,ou=groups,dc=temple,dc=edu": ITS-Telecom
 
 # Central audit log: SQLite is always on (quiet default). Optional JSONL sinks for SIEM/Alloy.
 # See docs/audit-sinks.md for Grafana Alloy examples and logrotate notes.

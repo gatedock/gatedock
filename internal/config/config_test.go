@@ -123,6 +123,73 @@ func TestValidateRequiresAuthMethod(t *testing.T) {
 	}
 }
 
+func TestValidateSAMLRequiresMetadataAndCerts(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.SAML.Enabled = true
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "metadata") {
+		t.Fatalf("expected metadata error, got %v", err)
+	}
+	cfg.SAML.MetadataURL = "https://idp.example/metadata"
+	cfg.SAML.EntityID = "https://sp.example/metadata"
+	cfg.SAML.ACSURL = "https://sp.example/acs"
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "cert_file") {
+		t.Fatalf("expected cert_file error, got %v", err)
+	}
+
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "sp.crt")
+	keyPath := filepath.Join(dir, "sp.key")
+	if err := os.WriteFile(certPath, []byte("cert"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.SAML.CertFile = certPath
+	cfg.SAML.KeyFile = keyPath
+	if _, err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSAMLAttributeDefaults(t *testing.T) {
+	eff := config.SAMLAttributeMapping{}.Effective()
+	if eff.Username != "eduPersonPrincipalName" || eff.Groups != "isMemberOf" || eff.Affiliation != "eduPersonAffiliation" {
+		t.Fatalf("%+v", eff)
+	}
+}
+
+func TestSAMLEnvOverrides(t *testing.T) {
+	dir := t.TempDir()
+	metaPath := filepath.Join(dir, "idp.xml")
+	certPath := filepath.Join(dir, "sp.crt")
+	keyPath := filepath.Join(dir, "sp.key")
+	for _, p := range []string{metaPath, certPath, keyPath} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GATEDOCK_SAML_ENABLED", "true")
+	t.Setenv("GATEDOCK_SAML_METADATA_FILE", metaPath)
+	t.Setenv("GATEDOCK_SAML_ENTITY_ID", "https://sp.example/meta")
+	t.Setenv("GATEDOCK_SAML_ACS_URL", "https://sp.example/acs")
+	t.Setenv("GATEDOCK_SAML_CERT_FILE", certPath)
+	t.Setenv("GATEDOCK_SAML_KEY_FILE", keyPath)
+	t.Setenv("GATEDOCK_SAML_ATTR_USERNAME", "uid")
+	t.Setenv("GATEDOCK_SAML_SIGN_REQUESTS", "true")
+
+	cfg, err := config.ParseFlags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SAML.Enabled || cfg.SAML.MetadataFile != metaPath || cfg.SAML.Attributes.Username != "uid" || !cfg.SAML.SignRequests {
+		t.Fatalf("%+v", cfg.SAML)
+	}
+	if _, err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestValidateHTTPSCookieWarning(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.PublicURL = "https://gatedock.example"
