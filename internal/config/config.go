@@ -40,13 +40,47 @@ type AuditConfig struct {
 	RetentionDays int    `yaml:"retention_days"` // 0 = keep forever; prune older SQLite rows when > 0
 }
 
-// OIDCConfig wires an OpenID Connect provider.
+// OIDCConfig wires an OpenID Connect provider (authorization code + PKCE).
 type OIDCConfig struct {
-	Enabled      bool   `yaml:"enabled"`
-	Issuer       string `yaml:"issuer"`
-	ClientID     string `yaml:"client_id"`
-	ClientSecret string `yaml:"client_secret"`
-	RedirectURL  string `yaml:"redirect_url"`
+	Enabled      bool              `yaml:"enabled"`
+	Issuer       string            `yaml:"issuer"`
+	ClientID     string            `yaml:"client_id"`
+	ClientSecret string            `yaml:"client_secret"`
+	RedirectURL  string            `yaml:"redirect_url"`
+	Claims       OIDCClaimMapping  `yaml:"claims"`
+	// GroupMapping maps IdP group/affiliation values to GateDock group names.
+	// Unmapped values are used as GateDock group names as-is.
+	GroupMapping map[string]string `yaml:"group_mapping"`
+}
+
+// OIDCClaimMapping selects ID token / UserInfo claim names.
+type OIDCClaimMapping struct {
+	UserID      string `yaml:"user_id"`      // stable account link; default: sub
+	Email       string `yaml:"email"`        // default: email
+	Name        string `yaml:"name"`         // display name; default: name
+	Groups      string `yaml:"groups"`       // default: groups
+	Affiliation string `yaml:"affiliation"`  // default: affiliation
+}
+
+// Effective returns claim names with OIDC defaults.
+func (m OIDCClaimMapping) Effective() OIDCClaimMapping {
+	out := m
+	if strings.TrimSpace(out.UserID) == "" {
+		out.UserID = "sub"
+	}
+	if strings.TrimSpace(out.Email) == "" {
+		out.Email = "email"
+	}
+	if strings.TrimSpace(out.Name) == "" {
+		out.Name = "name"
+	}
+	if strings.TrimSpace(out.Groups) == "" {
+		out.Groups = "groups"
+	}
+	if strings.TrimSpace(out.Affiliation) == "" {
+		out.Affiliation = "affiliation"
+	}
+	return out
 }
 
 // SAMLConfig wires a SAML 2.0 Service Provider (crewjam/saml).
@@ -285,6 +319,21 @@ func applyEnv(cfg *Config) error {
 	if err := applySecret(&cfg.OIDC.ClientSecret, "GATEDOCK_OIDC_CLIENT_SECRET", "GATEDOCK_OIDC_CLIENT_SECRET_FILE"); err != nil {
 		return err
 	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_CLAIM_USER_ID"); ok {
+		cfg.OIDC.Claims.UserID = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_CLAIM_EMAIL"); ok {
+		cfg.OIDC.Claims.Email = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_CLAIM_NAME"); ok {
+		cfg.OIDC.Claims.Name = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_CLAIM_GROUPS"); ok {
+		cfg.OIDC.Claims.Groups = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_OIDC_CLAIM_AFFILIATION"); ok {
+		cfg.OIDC.Claims.Affiliation = v
+	}
 
 	if v, ok := lookupEnv("GATEDOCK_SAML_ENABLED"); ok {
 		b, err := parseBool(v)
@@ -445,6 +494,9 @@ func (c Config) Validate() (warnings []string, err error) {
 		}
 		if strings.TrimSpace(c.OIDC.ClientID) == "" {
 			return nil, fmt.Errorf("config: oidc.enabled requires client_id")
+		}
+		if strings.TrimSpace(c.OIDC.RedirectURL) == "" {
+			return nil, fmt.Errorf("config: oidc.enabled requires redirect_url")
 		}
 	}
 	if c.SAML.Enabled {

@@ -71,7 +71,10 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 	s := &Server{
 		Cfg: cfg, Store: st, IAM: iamSvc, Sessions: sessions,
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
-		OIDC:  &auth.OIDCProvider{Cfg: cfg.OIDC, Sessions: sessions},
+		OIDC: &auth.OIDCProvider{
+			Cfg: cfg.OIDC, Sessions: sessions, Provisioner: provisioner,
+			Audit: auditLog,
+		},
 		SAML: &auth.SAMLProvider{
 			Cfg: cfg.SAML, PublicURL: cfg.PublicURL,
 			Sessions: sessions, Provisioner: provisioner,
@@ -83,6 +86,11 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		CoreHandlers: map[string]http.Handler{},
 		Console:      consoleFS,
 		Mux:          http.NewServeMux(),
+	}
+	if s.OIDC.Enabled() {
+		if err := s.OIDC.Init(context.Background()); err != nil {
+			return nil, err
+		}
 	}
 	if s.SAML.Enabled() {
 		if err := s.SAML.Init(context.Background()); err != nil {
@@ -103,6 +111,12 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
 	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
+	if s.OIDC.Enabled() {
+		s.Mux.HandleFunc("/auth/oidc/login", s.handleOIDCLogin)
+		s.Mux.HandleFunc("/api/auth/oidc/login", s.handleOIDCLogin)
+		s.Mux.HandleFunc("/auth/oidc/callback", s.handleOIDCCallback)
+		s.Mux.HandleFunc("/api/auth/oidc/callback", s.handleOIDCCallback)
+	}
 	if s.SAML.Enabled() {
 		s.Mux.HandleFunc("/api/auth/saml/login", s.handleSAMLLogin)
 		s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
@@ -268,6 +282,28 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Audit.Auth(r.Context(), userID, body.Username, "login", ip, map[string]string{"method": "local"})
 	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.OIDC.Enabled() {
+		http.Error(w, "OIDC is not enabled", http.StatusNotFound)
+		return
+	}
+	if err := s.OIDC.BeginLogin(w, r); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
+	if !s.OIDC.Enabled() {
+		http.Error(w, "OIDC is not enabled", http.StatusNotFound)
+		return
+	}
+	s.OIDC.HandleCallback(w, r)
 }
 
 func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
@@ -709,7 +745,7 @@ button:hover{filter:brightness(.95)}
   {{if or .SAMLEnabled .OIDCEnabled}}
   <div class="sso">
     {{if .SAMLEnabled}}<a href="/auth/saml/login">Sign in with SAML</a>{{end}}
-    {{if .OIDCEnabled}}<a href="/api/auth/oidc/login">Sign in with OIDC</a>{{end}}
+    {{if .OIDCEnabled}}<a href="/auth/oidc/login">Sign in with OIDC</a>{{end}}
   </div>
   {{end}}
   {{if .LocalEnabled}}

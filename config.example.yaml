@@ -11,13 +11,24 @@ session_idle: 12h
 session_max: 168h
 discovery_poll: 5m
 
-# OIDC (optional) — wire issuer + client credentials for SSO
+# OIDC (optional) — authorization code + PKCE; see docs/oidc.md
 oidc:
   enabled: false
-  issuer: "https://login.example.com"
+  issuer: "https://login.example.com" # discovery at {issuer}/.well-known/openid-configuration
   client_id: ""
   client_secret: "" # or mount via GATEDOCK_OIDC_CLIENT_SECRET_FILE
-  redirect_url: "http://localhost:8080/api/auth/oidc/callback"
+  redirect_url: "http://localhost:8080/auth/oidc/callback"
+  # Claim names on the ID token / UserInfo (defaults shown).
+  claims:
+    user_id: sub                 # stable account link → users.oidc_subject as oidc:<issuer-host>:<value>
+    email: email
+    name: name                   # display name
+    groups: groups
+    affiliation: affiliation     # also fed into group mapping
+  # Map IdP group/affiliation values → GateDock group names (unmapped values used as-is).
+  group_mapping:
+    employee: Employee
+    staff: Staff
 
 # SAML 2.0 Service Provider (crewjam/saml). SP cert/key are file paths only —
 # never paste PEM into env; use GATEDOCK_SAML_CERT_FILE / GATEDOCK_SAML_KEY_FILE.

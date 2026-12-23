@@ -112,7 +112,7 @@ helm upgrade --install gatedock deploy/helm/gatedock \
   --set config.oidc.enabled=true \
   --set config.oidc.issuer=https://login.example.com \
   --set config.oidc.client_id=gatedock \
-  --set config.oidc.redirect_url=https://gatedock.example.com/api/auth/oidc/callback \
+  --set config.oidc.redirect_url=https://gatedock.example.com/auth/oidc/callback \
   --set-json 'secretFiles=[{"name":"oidc-client-secret","secretName":"gatedock-oidc","secretKey":"client_secret","mountPath":"/var/run/secrets/gatedock/oidc-client-secret","env":"GATEDOCK_OIDC_CLIENT_SECRET_FILE"}]'
 ```
 
@@ -190,7 +190,7 @@ See [`config.example.yaml`](config.example.yaml).
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
-SAML 2.0 SP wiring (login, ACS, metadata, zero-touch provisioning) is documented in [`docs/saml.md`](docs/saml.md).
+OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md).
 
 ### Console branding
 
@@ -210,7 +210,7 @@ Outer Console chrome (header + nav rail) comes from startup config and is not wr
 
 `header_color` / `GATEDOCK_BRANDING_HEADER_COLOR` remains accepted as a legacy alias for `header_bg`.
 
-OIDC is config-ready; SAML 2.0 is a full Service Provider via `crewjam/saml` (see [`docs/saml.md`](docs/saml.md)).
+OIDC and SAML 2.0 are first-class SSO at the Gateway (see [`docs/oidc.md`](docs/oidc.md) and [`docs/saml.md`](docs/saml.md)).
 
 ## Tests
 

@@ -17,7 +17,7 @@ const (
 	samlNameIDUnspecified = "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified"
 )
 
-// DenyReasonMissingUserID is recorded on auth.login.failed when a SAML login
+// DenyReasonMissingUserID is recorded on auth.login.failed when an SSO login
 // cannot be linked to a stable user identifier.
 const DenyReasonMissingUserID = "missing_user_id"
 
@@ -92,17 +92,20 @@ func (a AssertionAttributes) LookupUserID(userIDAttr string) string {
 	return ""
 }
 
-// SAMLLoginError is a SAML login failure that should be audited with a deny reason.
-type SAMLLoginError struct {
+// LoginError is an SSO login failure that should be audited with a deny reason.
+type LoginError struct {
 	Message    string
 	DenyReason string
 }
 
-func (e *SAMLLoginError) Error() string { return e.Message }
+func (e *LoginError) Error() string { return e.Message }
 
-// DenyReasonOf returns a SAML deny reason when err carries one.
+// SAMLLoginError is an alias retained for SAML call sites.
+type SAMLLoginError = LoginError
+
+// DenyReasonOf returns an SSO deny reason when err carries one.
 func DenyReasonOf(err error) string {
-	var e *SAMLLoginError
+	var e *LoginError
 	if errors.As(err, &e) {
 		return e.DenyReason
 	}
@@ -138,7 +141,7 @@ func ClaimsFromAssertion(assertion *saml.Assertion, attrs config.SAMLAttributeMa
 		if nameIDUsableForLinking(nameIDFormat, nameID) {
 			subjectID = nameID
 		} else {
-			return SSOClaims{}, &SAMLLoginError{
+			return SSOClaims{}, &LoginError{
 				Message:    "SAML login failed: missing stable user_id attribute " + attrs.UserID + " and NameID is transient or empty; configure the IdP to release " + attrs.UserID + " (or a persistent NameID)",
 				DenyReason: DenyReasonMissingUserID,
 			}

@@ -1,0 +1,86 @@
+# OpenID Connect (OIDC)
+
+GateDock terminates OIDC at the Gateway (`coreos/go-oidc` + `golang.org/x/oauth2`). Docked Apps never see IdP tokens; after the callback, GateDock creates the same opaque DB-backed session cookie used by local and SAML login.
+
+## Endpoints
+
+| Path | Purpose |
+|---|---|
+| `GET /auth/oidc/login` | Start authorization-code login (PKCE + `state` + `nonce`) |
+| `GET /auth/oidc/callback` | OAuth redirect URI (code exchange, ID token verify, session) |
+
+Aliases under `/api/auth/oidc/*` are registered for the same handlers. Prefer `/auth/oidc/callback` as `redirect_url`.
+
+## Flow
+
+1. Browser hits `/auth/oidc/login`.
+2. GateDock discovers the OP from `oidc.issuer`, generates PKCE (`S256`), `state`, and `nonce`, and redirects to the authorization endpoint.
+3. After consent, the OP redirects to `oidc.redirect_url` with `code` + `state`.
+4. GateDock verifies `state`, exchanges the code (with PKCE verifier), verifies the ID token (issuer, audience, signature, `nonce`), maps claims, provisions/syncs the user, and sets the session cookie.
+5. Browser is redirected to `/`.
+
+## Configuration
+
+See [`config.example.yaml`](../config.example.yaml). Required when `oidc.enabled: true`:
+
+- `issuer` — OP issuer URL (OIDC Discovery)
+- `client_id`
+- `redirect_url` — must match the URI registered at the OP (default path `/auth/oidc/callback`)
+- `client_secret` — optional for public clients; prefer `GATEDOCK_OIDC_CLIENT_SECRET_FILE` in production
+
+Claim mapping defaults:
+
+| Claim | Default |
+|---|---|
+| user id (account link) | `sub` |
+| email | `email` |
+| display name | `name` |
+| groups | `groups` |
+| affiliation | `affiliation` (also fed into group mapping) |
+
+Account linking uses `oidc:<issuer-host>:<user_id>`. If the configured `user_id` claim is missing, login fails (`deny_reason=missing_user_id`) and does not create a throwaway user.
+
+Username is taken from `email`, then `preferred_username`, then the `user_id` value. `group_mapping` remaps IdP values to GateDock group names. Unmapped values become group names as-is. On each login GateDock syncs membership in **IdP-mapped** groups only; direct admin grants stay.
+
+First login auto-provisions the user (`is_local=false`) via the same provisioner as SAML. Existing local usernames are never taken over by SSO.
+
+Env overrides: `GATEDOCK_OIDC_ENABLED`, `GATEDOCK_OIDC_ISSUER`, `GATEDOCK_OIDC_CLIENT_ID`, `GATEDOCK_OIDC_REDIRECT_URL`, `GATEDOCK_OIDC_CLIENT_SECRET` / `_FILE`, `GATEDOCK_OIDC_CLAIM_USER_ID`, `GATEDOCK_OIDC_CLAIM_EMAIL`, `GATEDOCK_OIDC_CLAIM_NAME`, `GATEDOCK_OIDC_CLAIM_GROUPS`, `GATEDOCK_OIDC_CLAIM_AFFILIATION`.
+
+## Shibboleth OIDC (OP plugin) / Temple
+
+Campus Shibboleth IdPs can expose OIDC via the [Shibboleth IdP OIDC OP plugin](https://shibboleth.atlassian.net/wiki/spaces/IDPPLUGINS/pages/2911698960/OIDCOp). Register GateDock as a confidential client:
+
+1. Set `oidc.issuer` to the OP issuer (often the IdP base URL or a dedicated OIDC issuer published by the plugin).
+2. Register redirect URI `https://<gatedock-host>/auth/oidc/callback`.
+3. Prefer linking on a stable claim (`sub` when the OP issues a pairwise/persistent subject, or map `claims.user_id` to ePPN / `eduPersonPrincipalName` if that is what Temple releases over OIDC).
+4. Request scopes / claims for email, display name, groups (`isMemberOf` or campus equivalent), and affiliation (`computedAffiliation` at Temple when using SAML; confirm the OIDC claim names with IdM).
+
+Example sketch (claim names depend on the OP configuration):
+
+```yaml
+oidc:
+  enabled: true
+  issuer: "https://oidc.example.edu"
+  client_id: gatedock
+  redirect_url: "https://gatedock.example.edu/auth/oidc/callback"
+  claims:
+    user_id: sub   # or eduPersonPrincipalName if that is the stable claim
+    email: email
+    name: name
+    groups: groups
+    affiliation: affiliation
+```
+
+For Temple-specific SAML attribute names (`computedAffiliation`, ePPN, `isMemberOf`), see [`docs/saml.md`](saml.md). Confirm the OIDC claim equivalents with Temple IdM before going live.
+
+## Local development notes
+
+For manual testing against a real OP, run [Dex](https://dexidp.io/) or Keycloak locally and point `oidc.issuer` / `client_id` / `client_secret` / `redirect_url` at it. Do **not** add those services to the default `docker-compose.yml`; keep the default stack light. Unit tests use an in-process fake OP (`httptest`) with signed JWTs / JWKS.
+
+## Coexistence
+
+Local auth, OIDC, and SAML can be enabled together. The login page shows SSO buttons when SAML/OIDC are enabled, and the local form only when `local_auth` is true.
+
+## Audit
+
+Successful logins emit `auth.login` with `method=oidc`. Failures emit `auth.login.failed` with `method=oidc` and a `deny_reason` when applicable (`missing_user_id`, `invalid_state`, `invalid_nonce`, `token_exchange`, …).
