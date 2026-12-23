@@ -145,6 +145,8 @@ func (l *Logger) Dropped() uint64 {
 
 // Record inserts one audit event into SQLite and enqueues JSONL for optional sinks.
 // SQLite and sink failures are logged; they never return to the caller.
+// The request context may already be canceled (client disconnect); SQLite insert
+// uses WithoutCancel so audit rows are not dropped after a successful response.
 func (l *Logger) Record(ctx context.Context, e *store.AuditEvent) {
 	if e.Timestamp.IsZero() {
 		e.Timestamp = time.Now().UTC()
@@ -153,7 +155,7 @@ func (l *Logger) Record(ctx context.Context, e *store.AuditEvent) {
 		e.EventType = "request"
 	}
 	if l.store != nil {
-		if err := l.store.InsertAudit(ctx, e); err != nil {
+		if err := l.store.InsertAudit(context.WithoutCancel(ctx), e); err != nil {
 			log.Printf("audit insert: %v", err)
 		}
 	}

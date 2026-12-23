@@ -111,24 +111,25 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
 	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
-	if s.OIDC.Enabled() {
-		s.Mux.HandleFunc("/auth/oidc/login", s.handleOIDCLogin)
-		s.Mux.HandleFunc("/api/auth/oidc/login", s.handleOIDCLogin)
-		s.Mux.HandleFunc("/auth/oidc/callback", s.handleOIDCCallback)
-		s.Mux.HandleFunc("/api/auth/oidc/callback", s.handleOIDCCallback)
-	}
-	if s.SAML.Enabled() {
-		s.Mux.HandleFunc("/api/auth/saml/login", s.handleSAMLLogin)
-		s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
-		if mw := s.SAML.Middleware(); mw != nil {
-			if p := mw.ServiceProvider.MetadataURL.Path; p != "" {
-				s.Mux.HandleFunc(p, s.handleSAMLMetadata)
-			}
-			if p := mw.ServiceProvider.AcsURL.Path; p != "" {
-				s.Mux.HandleFunc(p, s.handleSAMLACS)
-			}
+	// Always register SSO routes so disabled providers return 404 instead of the Console SPA.
+	s.Mux.HandleFunc("/auth/oidc/login", s.handleOIDCLogin)
+	s.Mux.HandleFunc("/api/auth/oidc/login", s.handleOIDCLogin)
+	s.Mux.HandleFunc("/auth/oidc/callback", s.handleOIDCCallback)
+	s.Mux.HandleFunc("/api/auth/oidc/callback", s.handleOIDCCallback)
+	s.Mux.HandleFunc("/api/auth/saml/login", s.handleSAMLLogin)
+	s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
+	samlMetaPath := "/auth/saml/metadata"
+	samlACSPath := "/auth/saml/acs"
+	if mw := s.SAML.Middleware(); mw != nil {
+		if p := mw.ServiceProvider.MetadataURL.Path; p != "" {
+			samlMetaPath = p
+		}
+		if p := mw.ServiceProvider.AcsURL.Path; p != "" {
+			samlACSPath = p
 		}
 	}
+	s.Mux.HandleFunc(samlMetaPath, s.handleSAMLMetadata)
+	s.Mux.HandleFunc(samlACSPath, s.handleSAMLACS)
 
 	s.Mux.HandleFunc("/api/console/me", s.requireAuth(s.handleMe))
 	s.Mux.HandleFunc("/api/console/nav", s.requireAuth(s.handleNav))
