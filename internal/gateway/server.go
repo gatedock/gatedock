@@ -62,17 +62,26 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	provisioner := &auth.Provisioner{Store: st}
 	s := &Server{
 		Cfg: cfg, Store: st, IAM: iamSvc, Sessions: sessions,
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
 		OIDC:  &auth.OIDCProvider{Cfg: cfg.OIDC, Sessions: sessions},
-		SAML:  &auth.SAMLProvider{Cfg: cfg.SAML},
+		SAML: &auth.SAMLProvider{
+			Cfg: cfg.SAML, PublicURL: cfg.PublicURL,
+			Sessions: sessions, Provisioner: provisioner,
+		},
 		Registry:     discovery.NewRegistry(st),
 		Signer:       signer,
 		Audit:        audit.New(st),
 		CoreHandlers: map[string]http.Handler{},
 		Console:      consoleFS,
 		Mux:          http.NewServeMux(),
+	}
+	if s.SAML.Enabled() {
+		if err := s.SAML.Init(context.Background()); err != nil {
+			return nil, err
+		}
 	}
 	s.routes()
 	return s, nil
@@ -88,6 +97,18 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
 	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
+	if s.SAML.Enabled() {
+		s.Mux.HandleFunc("/api/auth/saml/login", s.handleSAMLLogin)
+		s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
+		if mw := s.SAML.Middleware(); mw != nil {
+			if p := mw.ServiceProvider.MetadataURL.Path; p != "" {
+				s.Mux.HandleFunc(p, s.handleSAMLMetadata)
+			}
+			if p := mw.ServiceProvider.AcsURL.Path; p != "" {
+				s.Mux.HandleFunc(p, s.handleSAMLACS)
+			}
+		}
+	}
 
 	s.Mux.HandleFunc("/api/console/me", s.requireAuth(s.handleMe))
 	s.Mux.HandleFunc("/api/console/nav", s.requireAuth(s.handleNav))
@@ -193,14 +214,17 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := loginTmpl.Execute(w, loginPageData{
-		Title:      orgTitle + " Sign in",
-		OrgTitle:   orgTitle,
-		Subtitle:   subtitle,
-		LogoURL:    logo,
-		HeaderBG:   header,
-		Accent:     accent,
-		FontFamily: font,
-		CustomCSS:  template.CSS(brand.CustomCSS),
+		Title:        orgTitle + " Sign in",
+		OrgTitle:     orgTitle,
+		Subtitle:     subtitle,
+		LogoURL:      logo,
+		HeaderBG:     header,
+		Accent:       accent,
+		FontFamily:   font,
+		CustomCSS:    template.CSS(brand.CustomCSS),
+		LocalEnabled: s.Local.Enabled(),
+		SAMLEnabled:  s.SAML.Enabled(),
+		OIDCEnabled:  s.OIDC.Enabled(),
 	}); err != nil {
 		log.Printf("login page: %v", err)
 	}
@@ -210,6 +234,10 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.Local.Enabled() {
+		http.Error(w, `{"error":"local authentication is disabled"}`, http.StatusForbidden)
 		return
 	}
 	var body struct {
@@ -225,6 +253,40 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.SAML.Enabled() {
+		http.Error(w, "SAML is not enabled", http.StatusNotFound)
+		return
+	}
+	if err := s.SAML.BeginLogin(w, r); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.SAML.Enabled() {
+		http.Error(w, "SAML is not enabled", http.StatusNotFound)
+		return
+	}
+	s.SAML.ServeMetadata(w, r)
+}
+
+func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
+	if !s.SAML.Enabled() {
+		http.Error(w, "SAML is not enabled", http.StatusNotFound)
+		return
+	}
+	s.SAML.ServeACS(w, r)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -532,14 +594,17 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 type loginPageData struct {
-	Title      string
-	OrgTitle   string
-	Subtitle   string
-	LogoURL    string
-	HeaderBG   string
-	Accent     string
-	FontFamily string
-	CustomCSS  template.CSS
+	Title        string
+	OrgTitle     string
+	Subtitle     string
+	LogoURL      string
+	HeaderBG     string
+	Accent       string
+	FontFamily   string
+	CustomCSS    template.CSS
+	LocalEnabled bool
+	SAMLEnabled  bool
+	OIDCEnabled  bool
 }
 
 var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
@@ -564,12 +629,16 @@ label{display:block;font-size:.8rem;font-weight:600;margin:.75rem 0 .35rem}
 input{width:100%;padding:.65rem .75rem;border:1px solid #cbd5e1;border-radius:8px;font-size:1rem}
 button{margin-top:1.25rem;width:100%;padding:.75rem;border:0;border-radius:8px;background:var(--sky);color:#fff;font-weight:600;font-size:1rem;cursor:pointer}
 button:hover{filter:brightness(.95)}
+.sso{margin-top:1rem;display:flex;flex-direction:column;gap:.5rem}
+.sso a{display:block;text-align:center;padding:.7rem;border:1px solid #cbd5e1;border-radius:8px;color:var(--slate);text-decoration:none;font-weight:600}
+.sso a:hover{border-color:var(--sky);color:var(--sky)}
+.divider{margin:1.25rem 0 .25rem;text-align:center;color:#94a3b8;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
 .err{color:#b91c1c;font-size:.875rem;min-height:1.25rem;margin-top:.5rem}
 {{.CustomCSS}}
 </style>
 </head>
 <body>
-<form class="card" id="f">
+<div class="card">
   <div class="brand">
     <img src="{{.LogoURL}}" alt=""/>
     <div class="brand-text">
@@ -577,22 +646,35 @@ button:hover{filter:brightness(.95)}
       {{if .Subtitle}}<div class="subtitle">{{.Subtitle}}</div>{{end}}
     </div>
   </div>
-  <label for="u">Username</label>
-  <input id="u" name="username" autocomplete="username" required/>
-  <label for="p">Password</label>
-  <input id="p" name="password" type="password" autocomplete="current-password" required/>
-  <div class="err" id="e"></div>
-  <button type="submit">Sign in</button>
-</form>
-<script>
-document.getElementById('f').addEventListener('submit',async(ev)=>{
-  ev.preventDefault();
-  const username=document.getElementById('u').value;
-  const password=document.getElementById('p').value;
-  const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
-  if(!res.ok){document.getElementById('e').textContent='Invalid username or password';return}
-  location.href='/';
-});
-</script>
+  {{if or .SAMLEnabled .OIDCEnabled}}
+  <div class="sso">
+    {{if .SAMLEnabled}}<a href="/auth/saml/login">Sign in with SAML</a>{{end}}
+    {{if .OIDCEnabled}}<a href="/api/auth/oidc/login">Sign in with OIDC</a>{{end}}
+  </div>
+  {{end}}
+  {{if .LocalEnabled}}
+  {{if or .SAMLEnabled .OIDCEnabled}}<div class="divider">or local account</div>{{end}}
+  <form id="f">
+    <label for="u">Username</label>
+    <input id="u" name="username" autocomplete="username" required/>
+    <label for="p">Password</label>
+    <input id="p" name="password" type="password" autocomplete="current-password" required/>
+    <div class="err" id="e"></div>
+    <button type="submit">Sign in</button>
+  </form>
+  <script>
+  document.getElementById('f').addEventListener('submit',async(ev)=>{
+    ev.preventDefault();
+    const username=document.getElementById('u').value;
+    const password=document.getElementById('p').value;
+    const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+    if(!res.ok){document.getElementById('e').textContent='Invalid username or password';return}
+    location.href='/';
+  });
+  </script>
+  {{else}}
+    {{if not (or .SAMLEnabled .OIDCEnabled)}}<div class="err">No authentication methods are enabled.</div>{{end}}
+  {{end}}
+</div>
 </body>
 </html>`))

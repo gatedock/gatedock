@@ -39,7 +39,7 @@ Rules:
 | Option | Status |
 |---|---|
 | OIDC | First-class, the default for new installs |
-| SAML 2.0 | Supported (most Temple enterprise apps use SAML today) |
+| SAML 2.0 | Supported (most Temple enterprise apps use SAML today); SP wiring: [`docs/saml.md`](../saml.md) |
 | Local accounts | Optional, for small shops without an IdP |
 
 - **Auto-provisioning:** the first time a user signs in through SSO, GateDock creates their account from the IdP claims (subject, username, email, groups).

@@ -239,6 +239,9 @@ func (p *LocalProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error
 
 // LoginLocal authenticates a local user.
 func (p *LocalProvider) LoginLocal(w http.ResponseWriter, r *http.Request, username, password string) error {
+	if !p.Enabled() {
+		return fmt.Errorf("local authentication is disabled")
+	}
 	u, err := p.Sessions.Store.GetUserByUsername(r.Context(), username)
 	if err != nil {
 		return fmt.Errorf("invalid credentials")
@@ -286,15 +289,3 @@ func (p *OIDCProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-// SAMLProvider documents the SAML 2.0 integration hook (crewjam/saml).
-type SAMLProvider struct {
-	Cfg config.SAMLConfig
-}
-
-func (p *SAMLProvider) Name() string  { return "saml" }
-func (p *SAMLProvider) Enabled() bool { return p.Cfg.Enabled }
-
-func (p *SAMLProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error {
-	return fmt.Errorf("SAML 2.0 provider is configured as a hook; wire crewjam/saml SP with metadata_url=%s entity_id=%s acs=%s",
-		p.Cfg.MetadataURL, p.Cfg.EntityID, p.Cfg.ACSURL)
-}

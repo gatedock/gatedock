@@ -40,13 +40,52 @@ type OIDCConfig struct {
 	RedirectURL  string `yaml:"redirect_url"`
 }
 
-// SAMLConfig is a hook for SAML 2.0 (crewjam/saml integration point).
-// Full SP wiring is deferred; the interface is ready for config.
+// SAMLConfig wires a SAML 2.0 Service Provider (crewjam/saml).
 type SAMLConfig struct {
-	Enabled     bool   `yaml:"enabled"`
-	MetadataURL string `yaml:"metadata_url"`
-	EntityID    string `yaml:"entity_id"`
-	ACSURL      string `yaml:"acs_url"`
+	Enabled           bool                 `yaml:"enabled"`
+	MetadataURL       string               `yaml:"metadata_url"`  // IdP metadata URL
+	MetadataFile      string               `yaml:"metadata_file"` // IdP metadata file (alternative to URL)
+	EntityID          string               `yaml:"entity_id"`
+	ACSURL            string               `yaml:"acs_url"`
+	SPMetadataURL     string               `yaml:"sp_metadata_url"` // SP metadata endpoint; default PublicURL + /auth/saml/metadata
+	CertFile          string               `yaml:"cert_file"`
+	KeyFile           string               `yaml:"key_file"`
+	SignRequests      bool                 `yaml:"sign_requests"`
+	AllowIDPInitiated bool                 `yaml:"allow_idp_initiated"`
+	Attributes        SAMLAttributeMapping `yaml:"attributes"`
+	// GroupMapping maps IdP group/affiliation values to GateDock group names.
+	// Unmapped values are used as GateDock group names as-is.
+	GroupMapping map[string]string `yaml:"group_mapping"`
+}
+
+// SAMLAttributeMapping selects SAML assertion attributes (Name or FriendlyName).
+type SAMLAttributeMapping struct {
+	Username    string `yaml:"username"`     // default: eduPersonPrincipalName
+	Email       string `yaml:"email"`        // default: mail
+	DisplayName string `yaml:"display_name"` // default: displayName
+	Groups      string `yaml:"groups"`       // default: isMemberOf
+	Affiliation string `yaml:"affiliation"`  // default: eduPersonAffiliation
+}
+
+// Effective returns attribute names with Shibboleth-oriented defaults.
+func (m SAMLAttributeMapping) Effective() SAMLAttributeMapping {
+	out := m
+	if strings.TrimSpace(out.Username) == "" {
+		out.Username = "eduPersonPrincipalName"
+	}
+	if strings.TrimSpace(out.Email) == "" {
+		out.Email = "mail"
+	}
+	if strings.TrimSpace(out.DisplayName) == "" {
+		out.DisplayName = "displayName"
+	}
+	if strings.TrimSpace(out.Groups) == "" {
+		out.Groups = "isMemberOf"
+	}
+	if strings.TrimSpace(out.Affiliation) == "" {
+		out.Affiliation = "eduPersonAffiliation"
+	}
+	return out
 }
 
 // Branding overrides defaults from config file.
@@ -244,11 +283,52 @@ func applyEnv(cfg *Config) error {
 	if v, ok := lookupEnv("GATEDOCK_SAML_METADATA_URL"); ok {
 		cfg.SAML.MetadataURL = v
 	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_METADATA_FILE"); ok {
+		cfg.SAML.MetadataFile = v
+	}
 	if v, ok := lookupEnv("GATEDOCK_SAML_ENTITY_ID"); ok {
 		cfg.SAML.EntityID = v
 	}
 	if v, ok := lookupEnv("GATEDOCK_SAML_ACS_URL"); ok {
 		cfg.SAML.ACSURL = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_SP_METADATA_URL"); ok {
+		cfg.SAML.SPMetadataURL = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_CERT_FILE"); ok {
+		cfg.SAML.CertFile = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_KEY_FILE"); ok {
+		cfg.SAML.KeyFile = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_SIGN_REQUESTS"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_SAML_SIGN_REQUESTS: %w", err)
+		}
+		cfg.SAML.SignRequests = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ALLOW_IDP_INITIATED"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_SAML_ALLOW_IDP_INITIATED: %w", err)
+		}
+		cfg.SAML.AllowIDPInitiated = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_USERNAME"); ok {
+		cfg.SAML.Attributes.Username = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_EMAIL"); ok {
+		cfg.SAML.Attributes.Email = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_DISPLAY_NAME"); ok {
+		cfg.SAML.Attributes.DisplayName = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_GROUPS"); ok {
+		cfg.SAML.Attributes.Groups = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_SAML_ATTR_AFFILIATION"); ok {
+		cfg.SAML.Attributes.Affiliation = v
 	}
 
 	if v, ok := lookupEnv("GATEDOCK_BRANDING_ORG_TITLE"); ok {
@@ -334,14 +414,44 @@ func (c Config) Validate() (warnings []string, err error) {
 		}
 	}
 	if c.SAML.Enabled {
-		if strings.TrimSpace(c.SAML.MetadataURL) == "" {
-			return nil, fmt.Errorf("config: saml.enabled requires metadata_url")
+		hasMetadata := strings.TrimSpace(c.SAML.MetadataURL) != "" || strings.TrimSpace(c.SAML.MetadataFile) != ""
+		if !hasMetadata {
+			return nil, fmt.Errorf("config: saml.enabled requires metadata_url or metadata_file")
+		}
+		if strings.TrimSpace(c.SAML.MetadataURL) != "" && strings.TrimSpace(c.SAML.MetadataFile) != "" {
+			warnings = append(warnings, "saml.metadata_url and saml.metadata_file are both set; metadata_file takes precedence")
 		}
 		if strings.TrimSpace(c.SAML.EntityID) == "" {
-			return nil, fmt.Errorf("config: saml.enabled requires entity_id")
+			return warnings, fmt.Errorf("config: saml.enabled requires entity_id")
 		}
 		if strings.TrimSpace(c.SAML.ACSURL) == "" {
-			return nil, fmt.Errorf("config: saml.enabled requires acs_url")
+			return warnings, fmt.Errorf("config: saml.enabled requires acs_url")
+		}
+		if strings.TrimSpace(c.SAML.CertFile) == "" {
+			return warnings, fmt.Errorf("config: saml.enabled requires cert_file (or GATEDOCK_SAML_CERT_FILE)")
+		}
+		if strings.TrimSpace(c.SAML.KeyFile) == "" {
+			return warnings, fmt.Errorf("config: saml.enabled requires key_file (or GATEDOCK_SAML_KEY_FILE)")
+		}
+		for _, path := range []struct {
+			label string
+			value string
+		}{
+			{"saml.cert_file", c.SAML.CertFile},
+			{"saml.key_file", c.SAML.KeyFile},
+			{"saml.metadata_file", c.SAML.MetadataFile},
+		} {
+			if strings.TrimSpace(path.value) == "" {
+				continue
+			}
+			cleaned := filepath.Clean(path.value)
+			st, err := os.Stat(cleaned)
+			if err != nil {
+				return warnings, fmt.Errorf("config: %s: %w", path.label, err)
+			}
+			if st.IsDir() {
+				return warnings, fmt.Errorf("config: %s must be a file, not a directory", path.label)
+			}
 		}
 	}
 	if !c.LocalAuth && !c.OIDC.Enabled && !c.SAML.Enabled {
