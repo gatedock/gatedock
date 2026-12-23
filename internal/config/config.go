@@ -29,6 +29,15 @@ type Config struct {
 	OIDC          OIDCConfig    `yaml:"oidc"`
 	SAML          SAMLConfig    `yaml:"saml"`
 	Branding      Branding      `yaml:"branding"`
+	Audit         AuditConfig   `yaml:"audit"`
+}
+
+// AuditConfig controls optional SIEM sinks and SQLite retention.
+// The SQLite audit table is always written; file/stdout sinks are off by default.
+type AuditConfig struct {
+	File          string `yaml:"file"`           // append JSON lines (Alloy/Promtail tail)
+	Stdout        bool   `yaml:"stdout"`         // JSON lines to stdout (container log collectors)
+	RetentionDays int    `yaml:"retention_days"` // 0 = keep forever; prune older SQLite rows when > 0
 }
 
 // OIDCConfig wires an OpenID Connect provider.
@@ -281,6 +290,24 @@ func applyEnv(cfg *Config) error {
 	if v, ok := lookupEnv("GATEDOCK_BRANDING_CUSTOM_CSS"); ok {
 		cfg.Branding.CustomCSS = v
 	}
+
+	if v, ok := lookupEnv("GATEDOCK_AUDIT_FILE"); ok {
+		cfg.Audit.File = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_AUDIT_STDOUT"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_AUDIT_STDOUT: %w", err)
+		}
+		cfg.Audit.Stdout = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_AUDIT_RETENTION_DAYS"); ok {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_AUDIT_RETENTION_DAYS: %w", err)
+		}
+		cfg.Audit.RetentionDays = n
+	}
 	return nil
 }
 
@@ -373,6 +400,26 @@ func (c Config) Validate() (warnings []string, err error) {
 		}
 		if st.IsDir() {
 			return warnings, fmt.Errorf("config: branding.logo_file must be a file, not a directory")
+		}
+	}
+
+	if c.Audit.RetentionDays < 0 {
+		return warnings, fmt.Errorf("config: audit.retention_days must be >= 0")
+	}
+	auditFile := strings.TrimSpace(c.Audit.File)
+	if auditFile != "" {
+		cleaned := filepath.Clean(auditFile)
+		if cleaned == "." || cleaned == "/" {
+			return warnings, fmt.Errorf("config: audit.file is invalid")
+		}
+		if st, err := os.Stat(cleaned); err == nil && st.IsDir() {
+			return warnings, fmt.Errorf("config: audit.file must be a file path, not a directory")
+		}
+		dir := filepath.Dir(cleaned)
+		if st, err := os.Stat(dir); err != nil {
+			return warnings, fmt.Errorf("config: audit.file directory: %w", err)
+		} else if !st.IsDir() {
+			return warnings, fmt.Errorf("config: audit.file parent path is not a directory")
 		}
 	}
 	return warnings, nil

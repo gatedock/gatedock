@@ -44,6 +44,11 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
+	// SIGHUP reopens GATEDOCK_AUDIT_FILE after logrotate rename (or use copytruncate).
+	sighup := make(chan os.Signal, 1)
+	signal.Notify(sighup, syscall.SIGHUP)
+	defer signal.Stop(sighup)
+
 	iamSvc := &iam.Service{Store: st}
 	if cfg.Dev {
 		if _, err := iamSvc.SeedAdmin(ctx, "admin", "admin"); err != nil {
@@ -77,6 +82,18 @@ func main() {
 	for id, h := range handlers {
 		srv.CoreHandlers[id] = h
 	}
+
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-sighup:
+				log.Printf("SIGHUP: reopening audit file sink")
+				srv.ReopenAuditFile()
+			}
+		}
+	}()
 
 	if err := srv.Start(ctx); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
