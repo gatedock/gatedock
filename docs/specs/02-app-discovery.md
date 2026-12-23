@@ -13,6 +13,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **Full-bleed same-origin iframe for \`server-rendered\` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22):** for every Docked App's UI and API. See §4.
 - **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus live fetch for dynamic permission categories. See §1.
+- **OpenAPI Docs Orchestration:** optional \`openapi_url\` in App Discovery; GateDock caches rewritten specs and serves Routes-filtered \`/api/openapi\` (see §11).
 
 ## Summary
 
@@ -178,12 +179,12 @@ Example: a VM deployment Docked App that calls the IPAM API.
 | \`presetRoles\` | no | Optional preset roles: \`name\`, optional \`label\`, and default \`permissions\` scoped to this Docked App instance (see §6) |
 | \`dependencies\` | no | Other Docked Apps this one calls: \`app\` (target instance id), optional \`optional\` (default false), optional \`reason\` (see §5) |
 | \`entry\` | \`federated\` only | URL of the React bundle to load into the Console |
-| \`openapi_url\` | reserved | v0.2/v0.3: optional OpenAPI spec for the API Docs explorer (see §11) |
+| \`openapi_url\` | no | Optional OpenAPI 3 JSON document URL (absolute or relative to the Docked App base). GateDock fetches it with App Discovery, rewrites \`servers\` to \`/apps/<id>\`, caches it, and serves permission-filtered specs (see §11) |
 | \`mcp_url\` | reserved | v0.2/v0.3: optional MCP endpoint to aggregate under \`/mcp\` (see §11) |
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): \`instance id\`, \`nav_prefix\`, \`category_override\`.
 
-Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response. Reserved roadmap fields are ignored in v0.1.
+Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response. Reserved roadmap fields (\`mcp_url\`) are ignored until implemented.
 
 ## 3. Navigation (locked in)
 
@@ -292,7 +293,20 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 
 IAM Admin, App Inventory, and the Audit Log Viewer ship inside the \`gatedock\` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5).
 
-## 11. v0.2 / v0.3 roadmap (deferred past v0.1)
+## 11. OpenAPI Docs Orchestration
 
-- **OpenAPI Docs Orchestration:** optional \`openapi_url\` (e.g. \`/openapi.json\`) in App Discovery; the Console renders a unified, permission-filtered API Docs explorer next to where users mint API tokens.
+Docked Apps may advertise \`openapi_url\` (e.g. \`/openapi.json\`) pointing at an **OpenAPI 3 JSON** document. GateDock:
+
+1. Fetches the document during App Discovery refresh (startup, periodic poll, manual Refresh), using the same discovery credential when the URL is on the Docked App host.
+2. Rewrites \`servers\` to the Gateway mount \`[{"url":"/apps/<instance-id>"}]\` so paths stay relative to that base. The rewritten document is cached with discovery (last-good kept if a later OpenAPI fetch fails).
+3. Serves:
+   - \`GET /api/openapi\` — catalog of Docked Apps and operations the signed-in caller may use
+   - \`GET /api/openapi/<id>.json\` — the rewritten spec with paths/methods filtered to that caller
+4. Filters with the same **Routes** rules as the Gateway proxy: allow-only, default deny. An operation is shown only when a matching discovery \`routes\` entry exists and the caller's Routes grants cover \`requires\` (or the caller has any Routes grant on the app when \`requires\` is null). Apps with no remaining operations are omitted from the catalog and return 403 for the per-app spec.
+5. The Core Docked App **API Docs** lists allowed operations, links to the raw filtered spec, and offers a minimal same-origin "Try it" against \`/apps/<id>/…\` (session cookie). No heavy Swagger UI bundle is embedded.
+
+YAML OpenAPI and OpenAPI 2 are out of scope for this version.
+
+## 12. v0.2 / v0.3 roadmap (deferred)
+
 - **Unified MCP Front Door (\`/mcp\`):** remote MCP is HTTP (JSON-RPC over HTTP with bearer/OAuth headers). One central, RBAC-enforced, centrally audited MCP endpoint aggregates tools across Docked Apps, from an optional \`mcp_url\` or generated from \`openapi_url\`. An AI assistant connected with a user's token sees and calls only the tools that user may use, and every action is logged with who ran it.

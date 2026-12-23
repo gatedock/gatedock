@@ -60,7 +60,7 @@ All three are real two-number addition calculators (not infrastructure stubs):
 |---|---|---|---|
 | `calc-react` | `federated` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
 | `calc-php` | `server-rendered` | PHP 8.3 built-in server | Hides chrome when `X-GateDock-Embedded: 1`; same **Calculators** category as React |
-| `calc-api` | `api-only` | Go | No nav items; call via Gateway with a Bearer token |
+| `calc-api` | `api-only` | Go | No nav items; advertises `openapi_url`; call via Gateway with a Bearer token |
 
 Call the headless API through the Gateway (create a PAT in **IAM Admin** first):
 
@@ -70,6 +70,8 @@ curl -sS -H "Authorization: Bearer gd_…" \
 # {"a":12,"b":30,"sum":42,"user":"…","auth_type":"assertion"}
 ```
 
+Or open **API Docs** in the Console for a Routes-filtered catalog and `/api/openapi/calc-api.json`.
+
 Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**).
 
 ## What v0.1 proves
@@ -78,7 +80,8 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - URL-level `Routes` enforcement on `/apps/<id>/` with header strip/inject + Ed25519 `X-GateDock-Assertion` + `/.well-known/jwks.json`
 - IAM API for fine-grained `(category, path)` checks
 - App Discovery (startup + 5m poll + manual Refresh) with federated `Category → Page` nav
-- Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**
+- OpenAPI orchestration: optional `openapi_url`, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
+- Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs**
 - Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator
 
 ## Configuration

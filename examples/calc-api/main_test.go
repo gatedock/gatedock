@@ -82,4 +82,27 @@ func TestDiscoveryRequiresKey(t *testing.T) {
 	if doc["uiMode"] != "api-only" {
 		t.Fatalf("uiMode: %v", doc["uiMode"])
 	}
+	if doc["openapi_url"] != "/openapi.json" {
+		t.Fatalf("openapi_url: %v", doc["openapi_url"])
+	}
+}
+
+func TestOpenAPI(t *testing.T) {
+	app := &API{}
+	rr := httptest.NewRecorder()
+	app.openapi(rr, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
+	if rr.Code != 200 {
+		t.Fatalf("status %d", rr.Code)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["openapi"] != "3.0.3" {
+		t.Fatalf("openapi: %v", doc["openapi"])
+	}
+	paths, _ := doc["paths"].(map[string]any)
+	if _, ok := paths["/api/add"]; !ok {
+		t.Fatalf("missing /api/add path: %+v", paths)
+	}
 }

@@ -71,6 +71,9 @@ func (r *Registry) LoadFromStore(ctx context.Context) error {
 				snap.Permissions = &cat
 			}
 		}
+		if a.OpenAPIJSON != "" {
+			snap.OpenAPI = []byte(a.OpenAPIJSON)
+		}
 		r.cache[a.ID] = snap
 	}
 	return nil
@@ -117,6 +120,9 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 				snap.Permissions = &cat
 			}
 		}
+		if a.OpenAPIJSON != "" {
+			snap.OpenAPI = []byte(a.OpenAPIJSON)
+		}
 		r.cache[id] = snap
 		r.mu.Unlock()
 		a.Healthy = true
@@ -139,25 +145,41 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 	a.LastDiscoveryAt = &now
 
+	var perms *PermissionsCatalog
 	if doc.PermissionsEndpoint != "" {
 		if cat, praw, err := r.Client.FetchPermissions(ctx, a.BaseURL, doc.PermissionsEndpoint, a.DiscoveryKey); err == nil {
 			a.PermissionsJSON = string(praw)
-			r.mu.Lock()
-			snap := AppSnapshot{
-				ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
-				CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: cat, Healthy: true,
+			perms = cat
+		}
+	}
+
+	var openAPI []byte
+	if doc.OpenAPIURL != "" {
+		if body, err := r.Client.FetchOpenAPI(ctx, a.BaseURL, doc.OpenAPIURL, a.DiscoveryKey); err == nil {
+			if rewritten, err := RewriteOpenAPIForGateway(body, a.ID); err == nil {
+				a.OpenAPIJSON = string(rewritten)
+				openAPI = rewritten
+			} else {
+				log.Printf("discovery: rewrite openapi %s: %v", a.ID, err)
 			}
-			r.cache[id] = snap
-			r.mu.Unlock()
+		} else {
+			log.Printf("discovery: fetch openapi %s: %v", a.ID, err)
+			// Keep last good OpenAPI on transient fetch failure.
+			if a.OpenAPIJSON != "" {
+				openAPI = []byte(a.OpenAPIJSON)
+			}
 		}
 	} else {
-		r.mu.Lock()
-		r.cache[id] = AppSnapshot{
-			ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
-			CategoryOverride: a.CategoryOverride, Doc: doc, Healthy: true,
-		}
-		r.mu.Unlock()
+		a.OpenAPIJSON = ""
 	}
+
+	r.mu.Lock()
+	r.cache[id] = AppSnapshot{
+		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
+		CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: perms,
+		OpenAPI: openAPI, Healthy: true,
+	}
+	r.mu.Unlock()
 
 	healthPath := ""
 	if doc.Health != nil {
