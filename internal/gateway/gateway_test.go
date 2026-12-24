@@ -564,6 +564,86 @@ func TestLoginPageUsesBranding(t *testing.T) {
 	}
 }
 
+func TestLoggedOutPage(t *testing.T) {
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	cfg := config.Defaults()
+	cfg.Dev = true
+	cfg.LocalAuth = true
+	cfg.Branding.OrgTitle = "Temple"
+	cfg.Branding.Subtitle = "ITS - Self Serv"
+	cfg.Branding.HeaderBG = "#9D2235"
+	cfg.Branding.AccentColor = "#9D2235"
+	cfg.Branding.LogoURL = "https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg"
+
+	svc := &iam.Service{Store: st}
+	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	console := &mapFS{files: map[string]string{"index.html": "<html>console</html>"}}
+	srv, err := gateway.New(cfg, st, console)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/logged-out", nil))
+	if rr.Code != 200 {
+		t.Fatalf("logged-out: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	for _, want := range []string{
+		"Temple",
+		"ITS - Self Serv",
+		"#9D2235",
+		"https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg",
+		"You're signed out of GateDock",
+		"organization's login",
+		`href="/login"`,
+		"Back to sign in",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("logged-out page missing %q: %s", want, body)
+		}
+	}
+	// Must not auto-start SSO — only a link back to the normal login screen.
+	for _, forbid := range []string{"/auth/oidc/login", "/auth/saml/login", "meta http-equiv=\"refresh\""} {
+		if strings.Contains(body, forbid) {
+			t.Fatalf("logged-out page must not include %q: %s", forbid, body)
+		}
+	}
+
+	c := login(t, h)
+	logout := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	logout.AddCookie(c)
+	lr := httptest.NewRecorder()
+	h.ServeHTTP(lr, logout)
+	if lr.Code != 200 {
+		t.Fatalf("logout: %d %s", lr.Code, lr.Body.String())
+	}
+	var out map[string]string
+	if err := json.Unmarshal(lr.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out["redirect"] != "/logged-out" {
+		t.Fatalf("logout redirect=%q want /logged-out body=%s", out["redirect"], lr.Body.String())
+	}
+	if out["status"] != "ok" {
+		t.Fatalf("logout status=%q", out["status"])
+	}
+
+	get := httptest.NewRequest(http.MethodGet, "/api/auth/logout", nil)
+	gr := httptest.NewRecorder()
+	h.ServeHTTP(gr, get)
+	if gr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET logout: want 405, got %d", gr.Code)
+	}
+}
+
 func TestOpenAPIOrchestration(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()

@@ -108,6 +108,7 @@ func (s *Server) routes() {
 	})
 
 	s.Mux.HandleFunc("/login", s.handleLoginPage)
+	s.Mux.HandleFunc("/logged-out", s.handleLoggedOutPage)
 	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
 	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
@@ -205,11 +206,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
+func (s *Server) authPageChrome() loginPageData {
 	brand := s.consoleBranding()
 	header := brand.HeaderBG
 	if header == "" {
@@ -230,26 +227,47 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	if orgTitle == "" {
 		orgTitle = "GateDock"
 	}
-	subtitle := strings.TrimSpace(brand.Subtitle)
 	font := strings.TrimSpace(brand.FontFamily)
 	if font == "" {
 		font = "ui-sans-serif,system-ui,sans-serif"
 	}
+	return loginPageData{
+		OrgTitle:   orgTitle,
+		Subtitle:   strings.TrimSpace(brand.Subtitle),
+		LogoURL:    logo,
+		HeaderBG:   header,
+		Accent:     accent,
+		FontFamily: font,
+		CustomCSS:  template.CSS(brand.CustomCSS),
+	}
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	data := s.authPageChrome()
+	data.Title = data.OrgTitle + " Sign in"
+	data.LocalEnabled = s.Local.Enabled()
+	data.SAMLEnabled = s.SAML.Enabled()
+	data.OIDCEnabled = s.OIDC.Enabled()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := loginTmpl.Execute(w, loginPageData{
-		Title:        orgTitle + " Sign in",
-		OrgTitle:     orgTitle,
-		Subtitle:     subtitle,
-		LogoURL:      logo,
-		HeaderBG:     header,
-		Accent:       accent,
-		FontFamily:   font,
-		CustomCSS:    template.CSS(brand.CustomCSS),
-		LocalEnabled: s.Local.Enabled(),
-		SAMLEnabled:  s.SAML.Enabled(),
-		OIDCEnabled:  s.OIDC.Enabled(),
-	}); err != nil {
+	if err := loginTmpl.Execute(w, data); err != nil {
 		log.Printf("login page: %v", err)
+	}
+}
+
+func (s *Server) handleLoggedOutPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	data := s.authPageChrome()
+	data.Title = data.OrgTitle + " Signed out"
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := loggedOutTmpl.Execute(w, data); err != nil {
+		log.Printf("logged-out page: %v", err)
 	}
 }
 
@@ -342,6 +360,10 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	ip := auth.ClientIP(r)
 	userID, username := "", ""
 	if id, err := s.Sessions.Resolve(r); err == nil && id != nil {
@@ -349,7 +371,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Sessions.DestroySession(w, r)
 	s.Audit.Auth(r.Context(), userID, username, "logout", ip, nil)
-	writeJSON(w, map[string]string{"status": "ok"})
+	// Local session only — no IdP SLO / RP-initiated logout. Console lands on /logged-out.
+	writeJSON(w, map[string]string{"status": "ok", "redirect": "/logged-out"})
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -722,14 +745,7 @@ type loginPageData struct {
 	OIDCEnabled  bool
 }
 
-var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>{{.Title}}</title>
-<link rel="icon" href="/favicon.svg"/>
-<style>
+const authPageCSS = `
 :root{--slate:{{.HeaderBG}};--sky:{{.Accent}};--bg:#F1F5F9}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:{{.FontFamily}};
 background:radial-gradient(1200px 600px at 10% -10%,{{.Accent}}33,transparent),radial-gradient(900px 500px at 100% 0%,#e2e8f055,transparent),var(--bg);
@@ -742,15 +758,26 @@ display:flex;align-items:center;justify-content:center;color:var(--slate)}
 .brand .subtitle{font-size:.8rem;color:#64748b;margin-top:.15rem}
 label{display:block;font-size:.8rem;font-weight:600;margin:.75rem 0 .35rem}
 input{width:100%;padding:.65rem .75rem;border:1px solid #cbd5e1;border-radius:8px;font-size:1rem}
-button{margin-top:1.25rem;width:100%;padding:.75rem;border:0;border-radius:8px;background:var(--sky);color:#fff;font-weight:600;font-size:1rem;cursor:pointer}
-button:hover{filter:brightness(.95)}
+button,.btn{margin-top:1.25rem;width:100%;padding:.75rem;border:0;border-radius:8px;background:var(--sky);color:#fff;font-weight:600;font-size:1rem;cursor:pointer;text-align:center;text-decoration:none;display:block;box-sizing:border-box}
+button:hover,.btn:hover{filter:brightness(.95)}
 .sso{margin-top:1rem;display:flex;flex-direction:column;gap:.5rem}
 .sso a{display:block;text-align:center;padding:.7rem;border:1px solid #cbd5e1;border-radius:8px;color:var(--slate);text-decoration:none;font-weight:600}
 .sso a:hover{border-color:var(--sky);color:var(--sky)}
 .divider{margin:1.25rem 0 .25rem;text-align:center;color:#94a3b8;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
 .err{color:#b91c1c;font-size:.875rem;min-height:1.25rem;margin-top:.5rem}
+.msg h2{font-size:1.15rem;margin:0 0 .75rem;letter-spacing:-.02em;font-weight:650}
+.msg p{margin:0;font-size:.95rem;line-height:1.5;color:#475569}
 {{.CustomCSS}}
-</style>
+`
+
+var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{{.Title}}</title>
+<link rel="icon" href="/favicon.svg"/>
+<style>` + authPageCSS + `</style>
 </head>
 <body>
 <div class="card">
@@ -790,6 +817,33 @@ button:hover{filter:brightness(.95)}
   {{else}}
     {{if not (or .SAMLEnabled .OIDCEnabled)}}<div class="err">No authentication methods are enabled.</div>{{end}}
   {{end}}
+</div>
+</body>
+</html>`))
+
+var loggedOutTmpl = template.Must(template.New("logged-out").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{{.Title}}</title>
+<link rel="icon" href="/favicon.svg"/>
+<style>` + authPageCSS + `</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">
+    <img src="{{.LogoURL}}" alt=""/>
+    <div class="brand-text">
+      <h1>{{.OrgTitle}}</h1>
+      {{if .Subtitle}}<div class="subtitle">{{.Subtitle}}</div>{{end}}
+    </div>
+  </div>
+  <div class="msg">
+    <h2>You're signed out of GateDock</h2>
+    <p>You may still be signed in to your organization's login, so signing back in may not ask for your password. To sign out everywhere, quit your browser.</p>
+  </div>
+  <a class="btn" href="/login">Back to sign in</a>
 </div>
 </body>
 </html>`))

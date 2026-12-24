@@ -187,6 +187,10 @@ export function patchPreferences(
   }).then((res) => res.preferences ?? []);
 }
 
+function redirectToLoggedOut() {
+  window.location.replace("/logged-out");
+}
+
 export async function logout(): Promise<void> {
   sessionClosed = true;
   abortInflight();
@@ -199,7 +203,8 @@ export async function logout(): Promise<void> {
   } catch {
     /* still leave the Console */
   }
-  redirectToLogin();
+  // Land on the signed-out page (not /login) so SSO buttons do not look like an instant re-login.
+  redirectToLoggedOut();
 }
 
 export function navItemKey(item: Pick<NavItem, "app_id" | "path">): string {

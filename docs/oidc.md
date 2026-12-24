@@ -115,6 +115,10 @@ Notes:
 
 Local auth, OIDC, and SAML can be enabled together. The login page shows SSO buttons when SAML/OIDC are enabled, and the local form only when `local_auth` is true.
 
+## Logout
+
+Sign-out clears the GateDock session cookie only (local logout). GateDock does **not** perform OIDC RP-initiated logout or IdP single logout; SLO is not planned (see closed [#32](https://github.com/gatedock/gatedock/issues/32)). After logout the Console lands on `/logged-out`, which explains that the organization's IdP session may still be active and links back to `/login`.
+
 ## Audit
 
-Successful logins emit `auth.login` with `method=oidc`. Failures emit `auth.login.failed` with `method=oidc` and a `deny_reason` when applicable (`missing_user_id`, `invalid_state`, `invalid_nonce`, `token_exchange`, …).
+Successful logins emit `auth.login` with `method=oidc`. Failures emit `auth.login.failed` with `method=oidc` and a `deny_reason` when applicable (`missing_user_id`, `invalid_state`, `invalid_nonce`, `token_exchange`, …). Logout emits `auth.logout` for the local session end.

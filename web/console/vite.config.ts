@@ -17,6 +17,7 @@ const PROXY_PATHS = [
   "/apps",
   "/auth", // SAML SP login / metadata / ACS (and aliases)
   "/login",
+  "/logged-out",
   "/healthz",
   "/.well-known",
 ] as const;

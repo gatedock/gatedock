@@ -44,6 +44,7 @@ Requires [Air](https://github.com/air-verse/air) on `PATH`, or the script falls 
 - `/apps` — Docked App UI + API (iframes + federated entry fetch when relative)
 - `/auth` — SAML SP login / metadata / ACS when SAML is enabled
 - `/login` — server-rendered sign-in page
+- `/logged-out` — server-rendered signed-out page (after Console logout)
 - `/healthz`
 - `/.well-known` — JWKS (and any other well-known routes)
 
