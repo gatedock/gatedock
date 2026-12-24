@@ -63,6 +63,10 @@ saml:
 
 Temple uses a transient NameID by default. Linking on `eduPersonPrincipalName` (`user_id`) avoids creating a new GateDock user on every login. Ask IdM to release ePPN, `mail`, `displayName`, `computedAffiliation`, and `isMemberOf`.
 
+## Logout
+
+Sign-out clears the GateDock session cookie only (local logout). GateDock does **not** send a SAML LogoutRequest or handle IdP-initiated SLO; SLO is not planned (see closed [#32](https://github.com/gatedock/gatedock/issues/32)). After logout the Console lands on `/logged-out`, which explains that the organization's IdP session may still be active and links back to `/login`.
+
 ## Coexistence
 
 Local auth, OIDC, and SAML can be enabled together. The login page shows SSO buttons when SAML/OIDC are enabled, and the local form only when `local_auth` is true. OIDC setup is documented in [`docs/oidc.md`](oidc.md).
