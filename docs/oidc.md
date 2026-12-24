@@ -77,6 +77,40 @@ For Temple-specific SAML attribute names (`computedAffiliation`, ePPN, `isMember
 
 For manual testing against a real OP, run [Dex](https://dexidp.io/) or Keycloak locally and point `oidc.issuer` / `client_id` / `client_secret` / `redirect_url` at it. Do **not** add those services to the default `docker-compose.yml`; keep the default stack light. Unit tests use an in-process fake OP (`httptest`) with signed JWTs / JWKS.
 
+## Running the binary against a dev IdP (no compose)
+
+Verified Dec 24, 2026: an OIDC login with the `staff` test account succeeded against a local dev Shibboleth IdP v5 (with the OIDC OP plugin) at `https://idp.23f.dev`, with the GateDock binary run directly from environment variables.
+
+The dev IdP setup itself lives outside this repo, in a separate devops repo.
+
+```bash
+# Load OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET from the dev IdP's
+# local, gitignored dev-credentials.txt. Never commit or paste these values.
+export OIDC_ISSUER=https://idp.23f.dev/idp
+
+GATEDOCK_DEV=true \
+GATEDOCK_LISTEN=:8080 \
+GATEDOCK_PUBLIC_URL=http://localhost:8080 \
+GATEDOCK_DB=/tmp/gatedock-oidc-test.db \
+GATEDOCK_OIDC_ENABLED=true \
+GATEDOCK_OIDC_ISSUER="$OIDC_ISSUER" \
+GATEDOCK_OIDC_CLIENT_ID="$OIDC_CLIENT_ID" \
+GATEDOCK_OIDC_CLIENT_SECRET="$OIDC_CLIENT_SECRET" \
+GATEDOCK_OIDC_REDIRECT_URL=http://localhost:8080/auth/oidc/callback \
+SSL_CERT_FILE=/tmp/dev-root-ca.crt \
+/tmp/gatedock-oidc-test
+```
+
+Then open <http://localhost:8080/auth/oidc/login>.
+
+Notes:
+
+- **Issuer:** on the Shibboleth OIDC OP plugin the issuer path is `/idp`; discovery is at `/idp/.well-known/openid-configuration`.
+- **Dev CA:** `SSL_CERT_FILE` is read by Go's TLS stack, not by GateDock. Point it at the dev IdP's CA certificate so the Gateway's back-channel calls trust the IdP. It replaces the system trust roots for that process, so use it for development only. Alternatively, trust the dev CA in the macOS Keychain.
+- **`localhost`, not `127.0.0.1`:** the browser, the session cookie, and the redirect URL must all use the same host.
+- **Redirect URL:** `GATEDOCK_OIDC_REDIRECT_URL` must exactly match the redirect URI registered for the client at the IdP.
+- **Dev mode:** `GATEDOCK_DEV=true` creates a local `admin` / `admin` user and enables local auth. Never use it in production.
+
 ## Coexistence
 
 Local auth, OIDC, and SAML can be enabled together. The login page shows SSO buttons when SAML/OIDC are enabled, and the local form only when `local_auth` is true.
