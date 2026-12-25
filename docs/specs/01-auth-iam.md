@@ -8,7 +8,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **Groups vs. Roles (Dec 21–22):** Groups are collections of users; Roles are named bundles of permissions stored in GateDock's DB and editable in the IAM Admin UI; Docked Apps may advertise preset roles; direct raw-permission grants to users or groups stay supported. See §3.
 - **App-to-app API calls (Dec 21–22):** through the Gateway with scoped service tokens. See §6.
 - **Permission structure (Dec 22):** \`(category, path)\`, path-only, allow-only (default deny); no separate static-file \`Resource\` permissions; built-in \`Routes\` category plus custom/dynamic Docked App categories. See §2.
-- **IAM Admin UI must-haves (Dec 22):** permission categories laid out as Bridge3-style dual-listbox sections, greyed-out inherited grants with \`Inherited from …\` tooltips, and \`Who Has Permission\` reverse lookup. See §5.
+- **IAM Admin UI must-haves (Dec 22):** permission categories laid out as dual-listbox sections, greyed-out inherited grants with \`Inherited from …\` tooltips, and \`Who Has Permission\` reverse lookup. See §5.
 - **Enforcement split (Dec 22):** the Gateway enforces URL-level \`Routes\`; Docked Apps that need finer checks query GateDock's IAM API. Grant lists are **not** forwarded in headers. See §7–§8.
 - **Sessions, tokens, last-mile identity, audit (Dec 22):** opaque DB-backed browser session cookie; scoped revocable bearer tokens; plain identity headers plus a 60-second audience-scoped signed assertion; metadata-only SIEM-ready JSON audit log with optional \`X-GateDock-Audit-Note\`. See §1, §7, §9.
 
@@ -39,15 +39,15 @@ Rules:
 | Option | Status |
 |---|---|
 | OIDC | First-class, the default for new installs |
-| SAML 2.0 | Supported (most Temple enterprise apps use SAML today); SP wiring: [`docs/saml.md`](../saml.md) |
+| SAML 2.0 | Supported (many campus and enterprise apps still use SAML); SP wiring: [`docs/saml.md`](../saml.md) |
 | Local accounts | Optional, for small shops without an IdP |
 
 - **Auto-provisioning:** the first time a user signs in through SSO, GateDock creates their account from the IdP claims (subject, username, email, groups).
 - **IdP group mapping:** incoming IdP groups/affiliations (e.g. \`Employee\`) map to GateDock Groups, and through them to Roles, so a new user lands with the right app access without a manual grant.
 
-## 2. Permission model (inspired by Bridge3)
+## 2. Permission model
 
-A **permission** is identified by a **category** and a **path**: \`(category, path)\`. A **grant** attaches a permission to a principal. Paths use the Bridge3 directory-path format with wildcards:
+A **permission** is identified by a **category** and a **path**: \`(category, path)\`. A **grant** attaches a permission to a principal. Paths use a directory-path format with wildcards:
 
 \`\`\`
 /*                        everything
@@ -59,10 +59,10 @@ A **permission** is identified by a **category** and a **path**: \`(category, pa
 
 Structure (locked in):
 
-- **Path-only.** No forced \`:read\` / \`:write\` suffix. A Docked App that wants to separate actions adds them as path segments (e.g. \`/Phones/Edit\`, \`/Phones/Delete\`), while pure resource lists like \`/Clearspan/Bookstore@…\` stay clean.
+- **Path-only.** No forced \`:read\` / \`:write\` suffix. A Docked App that wants to separate actions adds them as path segments (e.g. \`/Accounts/Edit\`, \`/Accounts/Delete\`), while pure resource lists like \`/Accounting/800101\` stay clean.
 - **Allow-only, default deny.** Grants are additive; no matching grant means no access. Additive grants keep inheritance and the \`Inherited from …\` tooltips crystal clear.
-- **Permission categories.** One built-in category, **\`Routes\`**, is enforced by the Gateway at the URL level (Bridge3's \`Activity\`). Any Docked App can contribute **custom domain categories** through App Discovery / its permission catalog — e.g. \`Call Centers\`, \`Reports\`, \`Departments\`, \`Folders\` — including live, dynamically generated lists from the app's backend. Many Docked Apps can contribute to the same category.
-- **No separate static-file \`Resource\` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In Bridge3 these were nearly always granted as \`/<App>/*\` anyway.
+- **Permission categories.** One built-in category, **\`Routes\`**, is enforced by the Gateway at the URL level. Any Docked App can contribute **custom domain categories** through App Discovery / its permission catalog — e.g. \`Accounts\`, \`Reports\`, \`Departments\`, \`Folders\` — including live, dynamically generated lists from the app's backend. Many Docked Apps can contribute to the same category.
+- **No separate static-file \`Resource\` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In older portal apps these were nearly always granted as \`/<App>/*\` anyway.
 - **Scoped to a Docked App instance.** Each installed Docked App gets a GateDock-owned instance id (RFC 02 §1), so \`rc-east\` and \`rc-west\` have separate permission namespaces (\`/rc-east/…\`, \`/rc-west/…\`) and one RingCentral account can be granted without the other. Stored as \`(app_id, category, path)\`; shown in the IAM UI grouped by Docked App instance.
 - **Matching:** paths are case-sensitive, \`/\`-separated, no trailing slash; \`*\` matches the subtree only as the final segment (\`/Accounting/*\` covers \`/Accounting\` and everything below it); \`/*\` is the root grant.
 - Principals: **user**, **group**, **role**, and **service account** (for automation and app-to-app calls).
@@ -75,7 +75,7 @@ Groups and Roles are different things that happen to look alike in small apps:
 |---|---|---|
 | Answers | *Who you are* | *What you can do* |
 | Contains | Users | Permissions (grants) |
-| Examples | \`Employee\`, \`ITS-Telecom\`, \`Helpdesk\` | \`VoIP_Admin\`, \`Helpdesk_Tier1\`, \`Billing_Viewer\` |
+| Examples | \`Employee\`, \`IT-Admins\`, \`Helpdesk\` | \`Billing_Admin\`, \`Helpdesk_Tier1\`, \`Billing_Viewer\` |
 | Where created | Synced from the IdP (Shibboleth/LDAP) or created in GateDock's IAM UI | Stored in GateDock's DB; created and edited in the IAM UI |
 
 The chain:
@@ -88,9 +88,9 @@ Users ──► Groups ──► Roles ──► Permissions
 \`\`\`
 
 - **Groups** mirror org/people structure, so onboarding and offboarding follow the IdP. Groups are custom names created in the UI (or synced), with users added to them.
-- **Roles live in GateDock's DB**, not in Docked App code. That lets an admin build cross-app roles such as \`Helpdesk_Tier1\` that bundle read access across Bridge3, TCBridge, and future Docked Apps, and adjust them without a code deploy.
-- **Preset roles from Docked Apps (optional):** a Docked App may advertise preset roles (e.g. \`VoIP_Admin\` plus its default permissions) through App Discovery (\`presetRoles\`, see RFC 02 §6). In the IAM UI an admin can assign a preset role as-is, add extra permissions to it, or clone it into a custom role and edit the copy. Preset roles are namespaced by Docked App instance id (e.g. \`rc-east/RC_Admin\`) so two installs of the same app stay separate. If a preset's default permissions change in a later App Discovery refresh, GateDock shows the diff to an admin rather than silently changing what people can do. A cloned role never follows later preset changes.
-- **Roles are assigned to users or groups**, as in Bridge2/Bridge3. A role can also be granted to another role (nesting), as in Bridge3.
+- **Roles live in GateDock's DB**, not in Docked App code. That lets an admin build cross-app roles such as \`Helpdesk_Tier1\` that bundle read access across several Docked Apps, and adjust them without a code deploy.
+- **Preset roles from Docked Apps (optional):** a Docked App may advertise preset roles (e.g. \`Billing_Admin\` plus its default permissions) through App Discovery (\`presetRoles\`, see RFC 02 §6). In the IAM UI an admin can assign a preset role as-is, add extra permissions to it, or clone it into a custom role and edit the copy. Preset roles are namespaced by Docked App instance id (e.g. \`billing-east/Billing_Admin\`) so two installs of the same app stay separate. If a preset's default permissions change in a later App Discovery refresh, GateDock shows the diff to an admin rather than silently changing what people can do. A cloned role never follows later preset changes.
+- **Roles are assigned to users or groups.** A role can also be granted to another role (nesting).
 - **Direct raw-permission grants** (e.g. \`/Accounting/800101\`) to a user or a group remain supported for one-off exceptions.
 - A user's **effective grants** = direct grants ∪ grants from their groups ∪ grants from roles assigned to them or their groups (including nested roles).
 - Permission administration is itself self-service through the IAM Admin Core Docked App (§5).
@@ -100,7 +100,7 @@ Users ──► Groups ──► Roles ──► Permissions
 Each Docked App owns its permission tree and publishes it live, so the IAM UI always shows what can actually be assigned.
 
 - App Discovery returns \`permissionsEndpoint\` (e.g. \`/.well-known/gatedock/permissions\`).
-- The endpoint returns permission categories (\`Routes\` entries as well as custom categories) and nodes. Nodes can be static (\`/Networking/*\`) or generated live from the Docked App's own data (account numbers, call centers, departments, folders).
+- The endpoint returns permission categories (\`Routes\` entries as well as custom categories) and nodes. Nodes can be static (\`/Networking/*\`) or generated live from the Docked App's own data (account numbers, departments, folders).
 - GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). When an admin opens a **dynamic** category in the IAM UI, GateDock fetches it live from the Docked App so newly created items appear immediately (RFC 02 §1).
 - Grants that point at nodes that no longer exist are kept but flagged as orphaned, not silently deleted.
 
@@ -116,11 +116,11 @@ Example response:
       "childrenEndpoint": "/.well-known/gatedock/permissions/Accounting"
     },
     {
-      "category": "Call Centers",
-      "path": "/Clearspan",
-      "label": "Clearspan",
+      "category": "Accounts",
+      "path": "/Accounting",
+      "label": "Accounting",
       "children": [
-        { "path": "/Clearspan/Bookstore@temple.edu", "label": "Bookstore" }
+        { "path": "/Accounting/800101", "label": "Account 800101" }
       ]
     }
   ]
@@ -131,20 +131,20 @@ Example response:
 
 ## 5. IAM Admin (Core Docked App)
 
-Permission administration is itself a self-service Docked App inside the portal. **IAM Admin** is a **Core Docked App**: bundled in the single \`gatedock\` binary/repo, like Bridge3's core pieces bundled in its main repo, using the same App Discovery contract and GateDock REST API as any external Docked App. It works out of the box and can be disabled or replaced by a custom external Docked App if an org wires IAM into its own HR/provisioning system (RFC 03 §5).
+Permission administration is itself a Docked App inside the portal. **IAM Admin** is a **Core Docked App**: bundled in the single \`gatedock\` binary/repo, like other core pieces shipped in the main repo, using the same App Discovery contract and GateDock REST API as any external Docked App. It works out of the box and can be disabled or replaced by a custom external Docked App if an org wires IAM into its own HR/provisioning system (RFC 03 §5).
 
 Features:
 
 - Manage users, groups, roles (including preset roles and clones), grants, PATs, service accounts, and Docked App service tokens.
 - Map IdP groups to GateDock Groups and Roles.
-- Delegated administration: a grant like \`/IAM/Grants/bridge3/*\` lets a Bridge3 owner manage Bridge3 grants without being a global admin.
+- Delegated administration: a grant like \`/IAM/Grants/billing/*\` lets a billing-app owner manage that app's grants without being a global admin.
 - Every IAM change is audited in the same central stream as requests (§9).
 
-IAM Admin UI must-haves (carried over from Bridge3's Security Administrator):
+IAM Admin UI must-haves:
 
 - **Left pane** to pick what you're editing: a user directly, a role, a group, or an API service account.
 - **Permission categories** (\`Routes\` + custom/dynamic app categories) as sections, each with the dual-listbox layout (available vs. granted).
-- **Greyed-out inherited grants** with an \`Inherited from …\` tooltip showing the group or role the permission came through. This has been tremendously useful in Bridge3 for debugging access.
+- **Greyed-out inherited grants** with an \`Inherited from …\` tooltip showing the group or role the permission came through. This is useful for debugging access.
 - **\`Who Has Permission\`** reverse lookup for audits and troubleshooting.
 
 ## 6. App-to-app API calls (locked in)
@@ -172,8 +172,8 @@ Docked Apps never see the browser cookie, the SAML/OIDC assertion, or the raw be
 | \`X-GateDock-Assertion\` | 60-second signed JWT (Ed25519) with the same claims, \`aud\` = Docked App instance id; keys published at \`/.well-known/jwks.json\` | Modern / zero-trust apps |
 | \`X-GateDock-Embedded\` | \`1\` when rendered inside the Console | Legacy apps dropping their chrome |
 
-- **Both forms are sent.** A legacy PHP app (Bridge2/Bridge3) on a private network can read \`$_SERVER['HTTP_X_GATEDOCK_USER']\` in one line, no crypto library needed. A modern app, or one on a shared network, verifies \`X-GateDock-Assertion\` so headers can never be forged or replayed against a different app.
-- **No grants in headers.** GateDock does not forward grant lists on each request. That avoids header-size limits for power users with dozens of call centers or departments, and keeps the proxy simple.
+- **Both forms are sent.** A legacy PHP app on a private network can read \`$_SERVER['HTTP_X_GATEDOCK_USER']\` in one line, no crypto library needed. A modern app, or one on a shared network, verifies \`X-GateDock-Assertion\` so headers can never be forged or replayed against a different app.
+- **No grants in headers.** GateDock does not forward grant lists on each request. That avoids header-size limits for power users with dozens of accounts or departments, and keeps the proxy simple.
 - **Trust requirement:** plain headers are only trustworthy if Docked Apps are reachable **only** through the Gateway. Legacy apps enforce that with an IP allowlist (only GateDock) or a private network. The signed assertion gives apps that verify it protection even if the network rule is bypassed. Gateway↔App mTLS is optional v0.2 hardening.
 
 Legacy PHP identity check:
@@ -189,22 +189,22 @@ if (!$user) { http_response_code(401); exit; }
 | Check | Where | Example |
 |---|---|---|
 | Authentication (session or token valid) | Gateway | Expired PAT → 401 |
-| URL-level authorization (\`Routes\`) | Gateway | Route \`/admin/*\` requires \`/Bridge3/Admin/*\`; caller lacks it → 403 |
+| URL-level authorization (\`Routes\`) | Gateway | Route \`/admin/*\` requires \`/Billing/Admin/*\`; caller lacks it → 403 |
 | Nav visibility | Gateway/Console | A nav item with \`requiredPermission\` the user lacks is hidden; empty categories are hidden (RFC 02 §3) |
 | Central audit logging | Gateway | Every request recorded |
 | Fine-grained business-object checks | Docked App, via the IAM API | Editing account 800101 requires \`/Accounting/800101\` or \`/Accounting/*\` |
-| Filtering lists to what the user may see | Docked App, via the IAM API | Call-center stats only for granted call centers |
+| Filtering lists to what the user may see | Docked App, via the IAM API | Account stats only for granted accounts |
 
 - **Simple apps** rely on URL-level \`Routes\` enforcement with **zero in-app permission code**.
 - **Apps needing fine-grained or row-level checks** query GateDock's **IAM API** for the user (and category). They can check on each page load, or load the user's grants once and cache them in a local session variable.
-- Integrating Bridge2/Bridge3 means pointing their existing permission checks at the IAM API instead of their own tables; apps that are simple enough need no rewrite.
+- Integrating an existing app means pointing its permission checks at the IAM API instead of its own tables; apps that are simple enough need no rewrite.
 - The Gateway can only enforce what App Discovery declares per route. Everything that depends on the data inside a request belongs to the Docked App.
 
 IAM API (sketch):
 
 \`\`\`
 GET  /api/iam/users/{userId}/grants?app=<id>[&category=<category>]   → effective grants + where each was inherited from
-POST /api/iam/check   { "userId": …, "app": "bridge3", "category": "Call Centers", "path": "/Clearspan/Bookstore@temple.edu" }  → { "allowed": true }
+POST /api/iam/check   { "userId": …, "app": "billing", "category": "Accounts", "path": "/Accounting/800101" }  → { "allowed": true }
 \`\`\`
 
 The IAM API is reachable by Docked Apps on the internal network (service-authenticated) and is itself audited.

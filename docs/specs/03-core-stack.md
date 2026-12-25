@@ -66,7 +66,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## 5. Core Docked Apps (locked in)
 
-**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as Bridge3's core components (in the main repo) versus extended components (separate repos): both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, Routes-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
+**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as core components shipped in the main repo versus extended components in separate repos: both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, Routes-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
 
 - They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
 - Each Core Docked App is a **federated** React bundle built from \`web/core-apps\`, embedded with \`go:embed\`, and mounted by the Console through \`FederatedMount\` (no iframe). React is shared with the Console as a singleton.
@@ -75,7 +75,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## 6. Customizable UI chrome (locked in)
 
-- **Level 1 (v0.1) — config-only branding:** logo (\`logo_url\` / \`logo_file\`) replaces the GateDock mark, org title replaces the GateDock wordmark, optional subtitle under the title, header/nav backgrounds (\`header_bg\`, \`nav_bg\`), accent color, optional font family, and optional custom CSS. The Docked App content pane stays light. Temple gets its cherry-red bar and \`T\` logo with no React code.
+- **Level 1 (v0.1) — config-only branding:** logo (\`logo_url\` / \`logo_file\`) replaces the GateDock mark, org title replaces the GateDock wordmark, optional subtitle under the title, header/nav backgrounds (\`header_bg\`, \`nav_bg\`), accent color, optional font family, and optional custom CSS. The Docked App content pane stays light. An organization can apply its brand colors and logo with no React code.
 - **Level 2 — full chrome swap:** the binary embeds the default React Console and also accepts an optional \`--console-dir\` path. Point it at your own static build to replace the header, sidebar, or whole layout, talking to the same Console API (\`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`, \`/api/me/preferences\`).
 
 Solid defaults for most users, clean escape hatches for the rest, almost no extra code.

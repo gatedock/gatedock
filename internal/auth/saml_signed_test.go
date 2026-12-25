@@ -63,8 +63,8 @@ func TestSAMLParseSignedAssertionAndProvision(t *testing.T) {
 	}
 	session := &saml.Session{
 		ID:       "sess-1",
-		NameID:   "alice@temple.edu",
-		UserName: "alice@temple.edu",
+		NameID:   "alice@example.edu",
+		UserName: "alice@example.edu",
 		Groups:   []string{"employee"},
 		CreateTime: time.Now().UTC(),
 	}
@@ -74,11 +74,11 @@ func TestSAMLParseSignedAssertionAndProvision(t *testing.T) {
 	// Attach attributes the way Shibboleth would.
 	req.Assertion.AttributeStatements = []saml.AttributeStatement{{
 		Attributes: []saml.Attribute{
-			{FriendlyName: "eduPersonPrincipalName", Values: []saml.AttributeValue{{Value: "alice@temple.edu"}}},
-			{FriendlyName: "mail", Values: []saml.AttributeValue{{Value: "alice@temple.edu"}}},
+			{FriendlyName: "eduPersonPrincipalName", Values: []saml.AttributeValue{{Value: "alice@example.edu"}}},
+			{FriendlyName: "mail", Values: []saml.AttributeValue{{Value: "alice@example.edu"}}},
 			{FriendlyName: "displayName", Values: []saml.AttributeValue{{Value: "Alice Example"}}},
 			{FriendlyName: "eduPersonAffiliation", Values: []saml.AttributeValue{{Value: "employee"}}},
-			{FriendlyName: "isMemberOf", Values: []saml.AttributeValue{{Value: "cn=ITS-Telecom,ou=groups,dc=temple,dc=edu"}}},
+			{FriendlyName: "isMemberOf", Values: []saml.AttributeValue{{Value: "cn=IT-Admins,ou=groups,dc=example,dc=edu"}}},
 		},
 	}}
 	if err := req.MakeResponse(); err != nil {
@@ -98,12 +98,12 @@ func TestSAMLParseSignedAssertionAndProvision(t *testing.T) {
 
 	claims, err := auth.ClaimsFromAssertion(assertion, config.SAMLAttributeMapping{}, map[string]string{
 		"employee": "Employee",
-		"cn=ITS-Telecom,ou=groups,dc=temple,dc=edu": "ITS-Telecom",
+		"cn=IT-Admins,ou=groups,dc=example,dc=edu": "IT-Admins",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.Username != "alice@temple.edu" {
+	if claims.Username != "alice@example.edu" {
 		t.Fatalf("username=%q", claims.Username)
 	}
 
@@ -117,7 +117,7 @@ func TestSAMLParseSignedAssertionAndProvision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if user.OIDCSubject != "saml:alice@temple.edu" {
+	if user.OIDCSubject != "saml:alice@example.edu" {
 		t.Fatalf("subject=%q", user.OIDCSubject)
 	}
 	groups, err := st.ListUserGroups(t.Context(), user.ID)
@@ -128,7 +128,7 @@ func TestSAMLParseSignedAssertionAndProvision(t *testing.T) {
 	for _, g := range groups {
 		names[g.Name] = true
 	}
-	if !names["Employee"] || !names["ITS-Telecom"] {
+	if !names["Employee"] || !names["IT-Admins"] {
 		t.Fatalf("groups=%#v", names)
 	}
 }

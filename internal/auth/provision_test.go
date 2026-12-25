@@ -17,8 +17,8 @@ func TestMapIdPGroups(t *testing.T) {
 		"staff":    "Staff",
 		"skip-me":  "",
 	}
-	got := auth.MapIdPGroups([]string{"employee", "cn=ITS", "employee", " skip-me ", "staff"}, mapping)
-	want := []string{"Employee", "cn=ITS", "Staff"}
+	got := auth.MapIdPGroups([]string{"employee", "cn=Ops", "employee", " skip-me ", "staff"}, mapping)
+	want := []string{"Employee", "cn=Ops", "Staff"}
 	if len(got) != len(want) {
 		t.Fatalf("got %#v want %#v", got, want)
 	}
@@ -49,7 +49,7 @@ func TestUpsertFromSSOProvisionsAndSyncsGroups(t *testing.T) {
 		Username:    "alice",
 		Email:       "alice@example.edu",
 		DisplayName: "Alice Example",
-		Groups:      []string{"Employee", "ITS-Telecom"},
+		Groups:      []string{"Employee", "IT-Admins"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -66,20 +66,20 @@ func TestUpsertFromSSOProvisionsAndSyncsGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := groupNames(groups)
-	for _, need := range []string{"Employee", "ITS-Telecom", "Helpdesk"} {
+	for _, need := range []string{"Employee", "IT-Admins", "Helpdesk"} {
 		if !names[need] {
 			t.Fatalf("missing group %q in %#v", need, names)
 		}
 	}
 	for _, g := range groups {
-		if g.Name == "Employee" || g.Name == "ITS-Telecom" {
+		if g.Name == "Employee" || g.Name == "IT-Admins" {
 			if !g.IdPMapped {
 				t.Fatalf("%s should be IdP-mapped", g.Name)
 			}
 		}
 	}
 
-	// Second login: drop ITS-Telecom, keep Employee; manual Helpdesk stays.
+	// Second login: drop IT-Admins, keep Employee; manual Helpdesk stays.
 	user, err = p.UpsertFromSSO(ctx, auth.SSOClaims{
 		SubjectKey:  "saml:alice@example.edu",
 		Username:    "alice",
@@ -98,7 +98,7 @@ func TestUpsertFromSSOProvisionsAndSyncsGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	names = groupNames(groups)
-	if !names["Employee"] || !names["Helpdesk"] || names["ITS-Telecom"] {
+	if !names["Employee"] || !names["Helpdesk"] || names["IT-Admins"] {
 		t.Fatalf("unexpected groups after sync: %#v", names)
 	}
 }

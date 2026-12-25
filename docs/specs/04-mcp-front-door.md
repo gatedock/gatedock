@@ -161,7 +161,7 @@ Same split as the rest of GateDock (RFC 01 §7–§8):
 Notes:
 
 - Category stays **`Routes`** for URL- and tool-level Gateway enforcement. Do not invent a parallel “MCP” permission category in v1 — operators already grant `/IPAM/*`, `/F5/*`, etc.
-- Custom domain categories (`Call Centers`, `Folders`, …) remain Docked App concerns through the IAM API.
+- Custom domain categories (`Accounts`, `Folders`, …) remain Docked App concerns through the IAM API.
 - Denied `tools/call` → audit `decision: deny`, HTTP/JSON-RPC error; do not proxy upstream.
 
 ## 6. Audit logging
