@@ -1,5 +1,5 @@
 // Command calc-react serves the React Calculator Docked App
-// (federated ESM entry + POST /api/add + App Discovery).
+// (mounted ESM entry + POST /api/add + App Discovery).
 package main
 
 import (
@@ -58,10 +58,10 @@ func (s *server) requireKey(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *server) discovery(w http.ResponseWriter, r *http.Request) {
-	// Default: same-origin Gateway path. For Vite HMR, set GATEDOCK_FEDERATED_ENTRY
+	// Default: same-origin Gateway path. For Vite HMR, set GATEDOCK_MOUNTED_ENTRY
 	// to an absolute URL (e.g. http://localhost:5174/src/gatedock-entry.tsx) so the
 	// Console loads the entry from the calc-react Vite server directly.
-	entry := strings.TrimSpace(os.Getenv("GATEDOCK_FEDERATED_ENTRY"))
+	entry := strings.TrimSpace(os.Getenv("GATEDOCK_MOUNTED_ENTRY"))
 	if entry == "" {
 		entry = "/ui/calc-react.js"
 	}
@@ -69,7 +69,7 @@ func (s *server) discovery(w http.ResponseWriter, r *http.Request) {
 		"discoveryVersion": "0.1",
 		"name":             "React Calculator",
 		"version":          "0.1.0",
-		"uiMode":           "federated",
+		"uiMode":           "mounted",
 		"entry":            entry,
 		"nav": []map[string]any{
 			{

@@ -11,8 +11,8 @@ USE_AIR=0
 BACKEND="${GATEDOCK_DEV_BACKEND:-http://localhost:8080}"
 CONSOLE_PORT="${GATEDOCK_CONSOLE_PORT:-5173}"
 CALC_REACT_PORT="${GATEDOCK_CALC_REACT_PORT:-5174}"
-# Absolute federated entry so Console can HMR calc-react via its Vite server.
-FEDERATED_ENTRY="${GATEDOCK_FEDERATED_ENTRY:-http://localhost:${CALC_REACT_PORT}/src/gatedock-entry.tsx}"
+# Absolute mounted entry so Console can HMR calc-react via its Vite server.
+MOUNTED_ENTRY="${GATEDOCK_MOUNTED_ENTRY:-http://localhost:${CALC_REACT_PORT}/src/gatedock-entry.tsx}"
 DISCOVERY_KEY="${GATEDOCK_DISCOVERY_KEY:-dev-secret}"
 COMPOSE_CMD="${COMPOSE_CMD:-}"
 
@@ -34,7 +34,7 @@ Environment:
   GATEDOCK_DEV_BACKEND      Gateway URL for the Console proxy (default http://localhost:8080)
   GATEDOCK_CONSOLE_PORT     Console Vite port (default 5173)
   GATEDOCK_CALC_REACT_PORT  calc-react Vite port (default 5174)
-  GATEDOCK_FEDERATED_ENTRY  Absolute ESM entry for calc-react HMR
+  GATEDOCK_MOUNTED_ENTRY    Absolute ESM entry for calc-react HMR
   COMPOSE_CMD               Override compose binary (e.g. "nerdctl compose")
 EOF
 }
@@ -197,7 +197,7 @@ GateDock (compose) is up.
   Sign in:        admin / admin
 
 calc-react UI HMR is not wired in compose mode (Docked App stays container-built).
-For federated live reload, use local mode: ./scripts/dev.sh
+For mounted live reload, use local mode: ./scripts/dev.sh
 
 Ctrl+C stops Vite; compose stack keeps running (use: $COMPOSE_CMD down).
 EOF
@@ -230,8 +230,8 @@ pkill -f 'php -S 127.0.0.1:8092' 2>/dev/null || true
 pkill -f 'php -S localhost:8092' 2>/dev/null || true
 sleep 0.3
 
-log "Starting calc-react Go API/discovery on :8091 (federated entry → Vite)"
-GATEDOCK_FEDERATED_ENTRY="$FEDERATED_ENTRY" \
+log "Starting calc-react Go API/discovery on :8091 (mounted entry → Vite)"
+GATEDOCK_MOUNTED_ENTRY="$MOUNTED_ENTRY" \
   ./bin/calc-react --listen :8091 --discovery-key "$DISCOVERY_KEY" --static examples/calc-react/dist &
 track $!
 
@@ -285,7 +285,7 @@ cat <<EOF
 
 GateDock dev mode is up.
   Console (HMR):     http://localhost:${CONSOLE_PORT}
-  calc-react (HMR):  http://localhost:${CALC_REACT_PORT}  (federated entry loaded by Console)
+  calc-react (HMR):  http://localhost:${CALC_REACT_PORT}  (mounted entry loaded by Console)
   Gateway:           $BACKEND
   Sign in:           admin / admin
 

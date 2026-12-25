@@ -51,9 +51,9 @@ const VENDOR_ENTRIES: Record<string, string> = {
 };
 
 /**
- * Serve one React copy to both the Console and federated Core Docked Apps.
+ * Serve one React copy to both the Console and mounted Core Docked Apps.
  *
- * Federated bundles are loaded with native `import()`. Bare imports such as
+ * Mounted bundles are loaded with native `import()`. Bare imports such as
  * `from "react"` only resolve if the page has an import map. We emit stable
  * `/vendor/*.js` files and point the import map at them.
  */

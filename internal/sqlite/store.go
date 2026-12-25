@@ -49,7 +49,69 @@ func (s *DB) Migrate(ctx context.Context) error {
 	}
 	// Additive migrations for databases created before openapi_json existed.
 	_, _ = s.db.ExecContext(ctx, `ALTER TABLE docked_apps ADD COLUMN openapi_json TEXT NOT NULL DEFAULT ''`)
+	if err := s.migrateMountedUIMode(ctx); err != nil {
+		return err
+	}
 	return s.ensureAuditColumns(ctx)
+}
+
+// migrateMountedUIMode rewrites cached App Discovery uiMode "federated" to "mounted".
+func (s *DB) migrateMountedUIMode(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, discovery_json FROM docked_apps WHERE discovery_json LIKE '%federated%'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	type row struct {
+		id   string
+		json string
+	}
+	var pending []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.json); err != nil {
+			return err
+		}
+		pending = append(pending, r)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	for _, r := range pending {
+		updated, changed, err := rewriteMountedUIMode(r.json)
+		if err != nil || !changed {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE docked_apps SET discovery_json=? WHERE id=?`, updated, r.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rewriteMountedUIMode(raw string) (string, bool, error) {
+	if raw == "" {
+		return raw, false, nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return raw, false, err
+	}
+	mode, _ := doc["uiMode"].(string)
+	if mode != "federated" {
+		return raw, false, nil
+	}
+	doc["uiMode"] = "mounted"
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return raw, false, err
+	}
+	return string(out), true, nil
 }
 
 func (s *DB) ensureAuditColumns(ctx context.Context) error {

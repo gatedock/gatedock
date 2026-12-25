@@ -1,6 +1,6 @@
 import type { Me, NavItem } from "../api";
 import { embeddedHref, navItemKey } from "../api";
-import { FederatedMount } from "./FederatedMount";
+import { MountedApp } from "./MountedApp";
 
 type ViewportProps = {
   selected: NavItem | null;
@@ -34,8 +34,8 @@ export function Viewport({ selected, me }: ViewportProps) {
     );
   }
 
-  if (selected.ui_mode === "federated") {
-    return <FederatedMount key={navItemKey(selected)} selected={selected} me={me} />;
+  if (selected.ui_mode === "mounted") {
+    return <MountedApp key={navItemKey(selected)} selected={selected} me={me} />;
   }
 
   return (

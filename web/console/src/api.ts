@@ -15,7 +15,7 @@ export type NavItem = {
   required_permission?: string;
   order: number;
   icon?: string;
-  ui_mode: "federated" | "server-rendered" | "api-only" | string;
+  ui_mode: "mounted" | "server-rendered" | "api-only" | string;
   entry?: string;
 };
 

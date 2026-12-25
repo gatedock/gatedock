@@ -3,9 +3,9 @@ import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 
 /**
- * Production: library-mode ESM bundle at dist/ui/calc-react.js (federated mount).
+ * Production: library-mode ESM bundle at dist/ui/calc-react.js (mounted UI Mode).
  * Dev (`vite`): serve source with HMR. Point GateDock discovery at an absolute
- * entry (see GATEDOCK_FEDERATED_ENTRY on the calc-react Go server) so the Console
+ * entry (see GATEDOCK_MOUNTED_ENTRY on the calc-react Go server) so the Console
  * loads http://localhost:5174/src/gatedock-entry.tsx directly — Vite can then
  * HMR that graph. Relative /ui/calc-react.js through the Gateway cannot HMR
  * without rewriting every absolute Vite asset URL under /apps/<id>/.
@@ -26,7 +26,7 @@ export default defineConfig(({ command }) => {
       ? {
           port: Number(process.env.GATEDOCK_CALC_REACT_PORT || 5174),
           strictPort: true,
-          // Console on :5173 dynamic-imports this origin for federated live reload.
+          // Console on :5173 dynamic-imports this origin for mounted live reload.
           cors: true,
         }
       : undefined,

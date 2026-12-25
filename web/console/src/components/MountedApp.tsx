@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Me, NavItem } from "../api";
 
-type FederatedModule = {
-  mount: (el: HTMLElement, ctx: FederatedContext) => void;
+type MountedModule = {
+  mount: (el: HTMLElement, ctx: MountContext) => void;
   unmount: (el: HTMLElement) => void;
 };
 
-type FederatedContext = {
+type MountContext = {
   mountPrefix: string;
   path: string;
   user: {
@@ -18,7 +18,7 @@ type FederatedContext = {
   navigate: (path: string) => void;
 };
 
-type FederatedMountProps = {
+type MountedAppProps = {
   selected: NavItem;
   me: Me;
 };
@@ -35,7 +35,7 @@ function entryURL(item: NavItem): string {
   return `${prefix}/${entry}`;
 }
 
-export function FederatedMount({ selected, me }: FederatedMountProps) {
+export function MountedApp({ selected, me }: MountedAppProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,13 +45,13 @@ export function FederatedMount({ selected, me }: FederatedMountProps) {
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;
-    let mod: FederatedModule | null = null;
+    let mod: MountedModule | null = null;
 
     (async () => {
       setError(null);
       try {
         const url = entryURL(selected);
-        mod = (await import(/* @vite-ignore */ url)) as FederatedModule;
+        mod = (await import(/* @vite-ignore */ url)) as MountedModule;
         if (cancelled || !hostRef.current) return;
         if (typeof mod.mount !== "function") {
           throw new Error("Docked App entry does not export mount()");
@@ -95,11 +95,11 @@ export function FederatedMount({ selected, me }: FederatedMountProps) {
       {error ? (
         <div className="viewport-placeholder">
           <h2>{selected.label}</h2>
-          <p>Could not load federated Docked App.</p>
+          <p>Could not load mounted Docked App.</p>
           <p style={{ fontSize: "0.8125rem" }}>{error}</p>
         </div>
       ) : (
-        <div ref={hostRef} className="viewport-federated" />
+        <div ref={hostRef} className="viewport-mounted" />
       )}
     </main>
   );

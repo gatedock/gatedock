@@ -3,7 +3,15 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
+)
+
+// UI Mode values advertised by Docked Apps (RFC 02).
+const (
+	UIModeMounted        = "mounted"
+	UIModeServerRendered = "server-rendered"
+	UIModeAPIOnly        = "api-only"
 )
 
 // Document is the App Discovery response (RFC 02).
@@ -106,9 +114,9 @@ func ParseDocument(data []byte) (*Document, error) {
 		return nil, errInvalid("missing required discovery fields")
 	}
 	switch d.UIMode {
-	case "federated", "server-rendered", "api-only":
+	case UIModeMounted, UIModeServerRendered, UIModeAPIOnly:
 	default:
-		return nil, errInvalid("unknown uiMode")
+		return nil, errInvalid(fmt.Sprintf("unknown uiMode %q (valid: %s, %s, %s)", d.UIMode, UIModeMounted, UIModeServerRendered, UIModeAPIOnly))
 	}
 	return &d, nil
 }
@@ -118,7 +126,7 @@ type invalidError string
 func (e invalidError) Error() string { return string(e) }
 func errInvalid(msg string) error    { return invalidError(msg) }
 
-// MergeNav builds the federated Category→Page sidebar from inventory apps.
+// MergeNav builds the merged Category→Page sidebar from inventory apps.
 func MergeNav(apps []AppSnapshot) []MergedNavItem {
 	var items []MergedNavItem
 	for _, app := range apps {

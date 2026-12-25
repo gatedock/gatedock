@@ -1,8 +1,8 @@
 // Package core registers Core Docked Apps (IAM Admin, App Inventory, Audit Log Viewer, API Docs).
 //
-// Each app is a federated React bundle built from web/core-apps and embedded in
+// Each app is a mounted React bundle built from web/core-apps and embedded in
 // the binary. GateDock serves the bundle from the app's module URL; the Console
-// mounts it with FederatedMount, the same contract as any external federated app.
+// mounts it with MountedApp, the same contract as any external mounted app.
 package core
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-// Built federated ESM bundles (one file per Core Docked App).
+// Built mounted ESM bundles (one file per Core Docked App).
 //
 //go:embed ui/*.js
 var uiFS embed.FS
@@ -40,7 +40,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "iam",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "IAM Admin", Version: "0.1.0",
-				UIMode: "federated", Entry: "/ui/iam.js",
+				UIMode: discovery.UIModeMounted, Entry: "/ui/iam.js",
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "Users & Permissions", Path: "/", RequiredPermission: "/iam/*", Order: 10, Icon: "users"},
 				},
@@ -60,7 +60,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "inventory",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "App Inventory", Version: "0.1.0",
-				UIMode: "federated", Entry: "/ui/inventory.js",
+				UIMode: discovery.UIModeMounted, Entry: "/ui/inventory.js",
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/inventory/*", Order: 20, Icon: "boxes"},
 				},
@@ -80,7 +80,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "audit",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "Audit Log Viewer", Version: "0.1.0",
-				UIMode: "federated", Entry: "/ui/audit.js",
+				UIMode: discovery.UIModeMounted, Entry: "/ui/audit.js",
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/audit/*", Order: 30, Icon: "scroll-text"},
 				},
@@ -100,7 +100,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "apidocs",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "API Docs", Version: "0.1.0",
-				UIMode: "federated", Entry: "/ui/apidocs.js",
+				UIMode: discovery.UIModeMounted, Entry: "/ui/apidocs.js",
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
@@ -151,7 +151,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 
 func strPtr(s string) *string { return &s }
 
-// serveCoreApp serves /healthz and the federated ESM bundle for one Core Docked App.
+// serveCoreApp serves /healthz and the mounted ESM bundle for one Core Docked App.
 func serveCoreApp(app string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/healthz") {
@@ -163,7 +163,7 @@ func serveCoreApp(app string) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		// FederatedMount imports /apps/<id>/ui/<id>.js. Also accept /<id>.js.
+		// MountedApp imports /apps/<id>/ui/<id>.js. Also accept /<id>.js.
 		path := r.URL.Path
 		if path != "/ui/"+bundle && path != "/"+bundle && path != "/" {
 			http.NotFound(w, r)
