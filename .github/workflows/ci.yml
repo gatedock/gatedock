@@ -20,6 +20,23 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            web/console/package-lock.json
+            web/core-apps/package-lock.json
+
+      - name: Build Console and Core Docked Apps
+        run: |
+          cd web/console && npm ci && npm run build
+          cd ../core-apps && npm ci && npm run build
+          cd ../..
+          rm -rf cmd/gatedock/console
+          mkdir -p cmd/gatedock/console
+          cp -R web/console/dist/. cmd/gatedock/console/
+
       - name: Vet
         run: go vet ./...
 
@@ -40,6 +57,27 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/console/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+  core-apps:
+    name: Core Docked Apps build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/core-apps
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/core-apps/package-lock.json
 
       - name: Install
         run: npm ci

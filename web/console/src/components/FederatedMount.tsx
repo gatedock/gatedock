@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Me, NavItem } from "../api";
 
 type FederatedModule = {
@@ -39,7 +39,9 @@ export function FederatedMount({ selected, me }: FederatedMountProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Layout effect so unmount() runs before Console React removes the host node.
+  // That matters when Core Docked Apps share this Console's React singleton.
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;

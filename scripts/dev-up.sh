@@ -11,6 +11,11 @@ rm -rf cmd/gatedock/console
 mkdir -p cmd/gatedock/console
 cp -R web/console/dist/. cmd/gatedock/console/
 
+if [[ ! -f internal/core/ui/iam.js ]]; then
+  echo "Building Core Docked Apps…"
+  (cd web/core-apps && npm install && npm run build)
+fi
+
 echo "Building GateDock + calculator Docked Apps…"
 mkdir -p bin
 

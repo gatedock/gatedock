@@ -1,12 +1,16 @@
-# GateDock multi-stage build: React Console + static Go binary (multi-arch)
+# GateDock multi-stage build: React Console + Core Docked Apps + static Go binary (multi-arch)
 # SQLite via modernc.org/sqlite — pure Go, CGO not required.
 
-FROM --platform=$BUILDPLATFORM node:22-alpine AS console
-WORKDIR /src/web/console
-COPY web/console/package.json web/console/package-lock.json* ./
-RUN npm install
-COPY web/console/ ./
-RUN npm run build
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
+WORKDIR /src
+COPY web/console/package.json web/console/package-lock.json* ./web/console/
+COPY web/core-apps/package.json web/core-apps/package-lock.json* ./web/core-apps/
+RUN cd web/console && npm install
+RUN cd web/core-apps && npm install
+COPY web/console/ ./web/console/
+COPY web/core-apps/ ./web/core-apps/
+RUN cd web/console && npm run build
+RUN cd web/core-apps && npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
 ARG TARGETOS=linux
@@ -16,7 +20,8 @@ RUN apk add --no-cache git ca-certificates
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-COPY --from=console /src/web/console/dist/ ./cmd/gatedock/console/
+COPY --from=frontend /src/web/console/dist/ ./cmd/gatedock/console/
+COPY --from=frontend /src/internal/core/ui/ ./internal/core/ui/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/gatedock ./cmd/gatedock
 

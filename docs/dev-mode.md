@@ -121,10 +121,9 @@ make dev
 Or step by step:
 
 ```bash
-# Once: embedable Console + calc-react dist (scripts/dev.sh does this)
-cd web/console && npm install && npm run build
-mkdir -p ../../cmd/gatedock/console && cp -R dist/. ../../cmd/gatedock/console/
-cd ../../examples/calc-react && npm install && npm run build
+# Once: embedable Console + Core Docked Apps + calc-react dist (scripts/dev.sh does this)
+make embed
+cd examples/calc-react && npm install && npm run build
 
 # Terminal — calculators
 (cd examples/calc-react && go build -o ../../bin/calc-react ./server)
@@ -160,7 +159,7 @@ Air rebuilds `./cmd/gatedock` into `./tmp/gatedock` and restarts with `--dev`. C
 ## What to verify
 
 1. **Login cookies** — sign in at `:5173`; `/api/console/me` succeeds; cookie host is `localhost`.
-2. **Iframed Core Docked Apps** — open IAM Admin / App Inventory / Audit (and calc-php); iframe `src` stays on `:5173` via `/apps/…`.
+2. **Federated Core Docked Apps** — open IAM Admin / App Inventory / Audit / API Docs; each mounts as a federated React app (no iframe). calc-php still uses a same-origin iframe.
 3. **Federated calc-react** — React Calculator mounts; add numbers; audit note appears. Edit `examples/calc-react/src/App.tsx` and confirm HMR updates without a full Gateway restart.
 
 ## Related

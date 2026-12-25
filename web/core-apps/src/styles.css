@@ -1,0 +1,351 @@
+/* Shared look for Core Docked Apps. Colors match the Console content pane. */
+:host {
+  display: block;
+  min-height: 100%;
+}
+
+.gd-app {
+  --gd-slate: #0f172a;
+  --gd-sky: #0ea5e9;
+  --gd-sky-dim: #0284c7;
+  --gd-muted: #64748b;
+  --gd-line: #e2e8f0;
+  --gd-bg: #f8fafc;
+  box-sizing: border-box;
+  padding: 1rem 1.25rem 2rem;
+  color: var(--gd-slate);
+  background: var(--gd-bg);
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 100%;
+}
+
+.gd-app *,
+.gd-app *::before,
+.gd-app *::after {
+  box-sizing: border-box;
+}
+
+.gd-page-header {
+  margin: 0 0 1rem;
+}
+
+.gd-page-header h1 {
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 650;
+  margin: 0 0 0.35rem;
+}
+
+.gd-page-header p {
+  margin: 0;
+  color: var(--gd-muted);
+}
+
+.gd-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.gd-tabs button {
+  border: 1px solid var(--gd-line);
+  background: #fff;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  color: var(--gd-slate);
+}
+
+.gd-tabs button.active {
+  background: var(--gd-slate);
+  color: #fff;
+  border-color: var(--gd-slate);
+}
+
+.gd-panel {
+  background: #fff;
+  border: 1px solid var(--gd-line);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.gd-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  align-items: center;
+}
+
+.gd-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.gd-col {
+  flex: 1;
+  min-width: 240px;
+}
+
+.gd-btn {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--gd-slate);
+  cursor: pointer;
+}
+
+.gd-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.gd-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gd-btn-primary {
+  background: var(--gd-sky);
+  color: #fff;
+  border-color: var(--gd-sky);
+}
+
+.gd-btn-primary:hover:not(:disabled) {
+  background: var(--gd-sky-dim);
+  border-color: var(--gd-sky-dim);
+}
+
+.gd-field {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.gd-field input,
+.gd-field select,
+.gd-field textarea,
+.gd-toolbar input,
+.gd-toolbar select {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--gd-slate);
+  background: #fff;
+}
+
+.gd-field textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+.gd-table-wrap {
+  overflow: auto;
+}
+
+.gd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.gd-table th,
+.gd-table td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--gd-line);
+  vertical-align: top;
+}
+
+.gd-table th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gd-muted);
+}
+
+.gd-table tbody tr.clickable {
+  cursor: pointer;
+}
+
+.gd-table tbody tr.clickable:hover {
+  background: #f8fafc;
+}
+
+.gd-muted {
+  color: var(--gd-muted);
+}
+
+.gd-inherited {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.gd-tooltip {
+  border-bottom: 1px dotted var(--gd-muted);
+  cursor: help;
+}
+
+.gd-badge {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: #e2e8f0;
+  font-size: 0.75rem;
+}
+
+.gd-badge.ok {
+  background: #dcfce7;
+}
+
+.gd-badge.bad {
+  background: #fee2e2;
+}
+
+.gd-badge.warn {
+  background: #fef9c3;
+}
+
+.gd-empty,
+.gd-error {
+  padding: 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--gd-line);
+  background: #fff;
+}
+
+.gd-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.gd-listbox {
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+  min-height: 180px;
+  max-height: 280px;
+  overflow: auto;
+  background: #fff;
+}
+
+.gd-listbox button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.gd-listbox button:hover,
+.gd-listbox button.sel {
+  background: #e0f2fe;
+}
+
+.gd-listbox button.inherited {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.gd-method {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  background: #e2e8f0;
+}
+
+.gd-method.get {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.gd-method.post {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gd-method.put,
+.gd-method.patch {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.gd-method.delete {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.gd-op-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.35rem 0;
+}
+
+.gd-op-path {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
+.gd-try-form {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.gd-try-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.gd-try-out {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 0.75rem;
+  border-radius: 6px;
+  overflow: auto;
+  font-size: 0.8rem;
+  max-height: 220px;
+  flex-basis: 100%;
+  white-space: pre-wrap;
+}
+
+.gd-stack {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.gd-inline-form {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}

@@ -1,0 +1,267 @@
+var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+import { jsxs, jsx, Fragment } from "react/jsx-runtime";
+import { createRoot } from "react-dom/client";
+import { useState, useCallback, useEffect } from "react";
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n';
+const roots = /* @__PURE__ */ new WeakMap();
+function createFederatedApp(appId, render) {
+  function unmount2(element) {
+    const root = roots.get(element);
+    if (root) {
+      root.unmount();
+      roots.delete(element);
+    }
+    if (element.shadowRoot) {
+      element.shadowRoot.replaceChildren();
+    }
+  }
+  function mount2(element, context) {
+    unmount2(element);
+    const shadow = element.shadowRoot ?? element.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.setAttribute("data-gatedock-app", appId);
+    style.textContent = css;
+    const host = document.createElement("div");
+    shadow.replaceChildren(style, host);
+    const root = createRoot(host);
+    roots.set(element, root);
+    root.render(render(context));
+  }
+  return { mount: mount2, unmount: unmount2 };
+}
+class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    __publicField(this, "status");
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+async function api(path, init) {
+  const headers = new Headers(init == null ? void 0 : init.headers);
+  if ((init == null ? void 0 : init.body) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (!headers.has("Accept")) {
+    headers.set("Accept", "application/json");
+  }
+  const res = await fetch(path, {
+    credentials: "same-origin",
+    ...init,
+    headers
+  });
+  if (!res.ok) {
+    const text2 = await res.text().catch(() => "");
+    throw new ApiError(res.status, text2 || res.statusText);
+  }
+  const text = await res.text();
+  if (!text) {
+    return null;
+  }
+  return JSON.parse(text);
+}
+function PageHeader({ title, description }) {
+  return /* @__PURE__ */ jsxs("header", { className: "gd-page-header", children: [
+    /* @__PURE__ */ jsx("h1", { children: title }),
+    description ? /* @__PURE__ */ jsx("p", { children: description }) : null
+  ] });
+}
+function Button({
+  variant = "default",
+  className,
+  children,
+  type = "button",
+  ...rest
+}) {
+  const classes = ["gd-btn", variant === "primary" ? "gd-btn-primary" : "", className].filter(Boolean).join(" ");
+  return /* @__PURE__ */ jsx("button", { type, className: classes, ...rest, children });
+}
+function Table({
+  columns,
+  rows,
+  rowKey,
+  onRowClick,
+  rowClassName
+}) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-table-wrap", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
+    /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsx("tr", { children: columns.map((col) => /* @__PURE__ */ jsx("th", { children: col.header }, col.header)) }) }),
+    /* @__PURE__ */ jsx("tbody", { children: rows.map((row, index) => {
+      const extra = rowClassName == null ? void 0 : rowClassName(row);
+      const clickable = Boolean(onRowClick);
+      const className = [clickable ? "clickable" : "", extra].filter(Boolean).join(" ");
+      return /* @__PURE__ */ jsx(
+        "tr",
+        {
+          className: className || void 0,
+          onClick: onRowClick ? () => onRowClick(row) : void 0,
+          children: columns.map((col) => /* @__PURE__ */ jsx("td", { children: col.cell(row) }, col.header))
+        },
+        rowKey(row, index)
+      );
+    }) })
+  ] }) });
+}
+function Badge({ tone = "neutral", children }) {
+  const extra = tone === "neutral" ? "" : tone;
+  return /* @__PURE__ */ jsx("span", { className: ["gd-badge", extra].filter(Boolean).join(" "), children });
+}
+function EmptyState({ children }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-empty gd-muted", children });
+}
+function ErrorState({ message }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-error", role: "alert", children: message });
+}
+function Field({ label, children }) {
+  return /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
+    label,
+    children
+  ] });
+}
+function TextInput(props) {
+  return /* @__PURE__ */ jsx("input", { ...props });
+}
+function Panel({ children }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-panel", children });
+}
+function parseDiscovery(raw) {
+  try {
+    return JSON.parse(raw || "{}");
+  } catch {
+    return {};
+  }
+}
+function InventoryApp() {
+  const [apps, setApps] = useState([]);
+  const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [newId, setNewId] = useState("calc-react");
+  const [newBase, setNewBase] = useState("http://localhost:8091");
+  const [newNav, setNewNav] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const list = await api("/api/admin/apps");
+    setApps(list ?? []);
+  }, []);
+  useEffect(() => {
+    load().catch((e) => {
+      setError(e instanceof Error ? e.message : "Failed to load Docked Apps");
+    });
+  }, [load]);
+  async function refreshOne(id) {
+    setBusy(true);
+    try {
+      await api(`/api/admin/apps/${id}/refresh`, { method: "POST" });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Refresh failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function refreshAll() {
+    setBusy(true);
+    try {
+      for (const app2 of apps) {
+        try {
+          await api(`/api/admin/apps/${app2.id}/refresh`, { method: "POST" });
+        } catch {
+        }
+      }
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function addApp() {
+    if (!newId || !newBase) return;
+    setBusy(true);
+    try {
+      await api("/api/admin/apps", {
+        method: "POST",
+        body: JSON.stringify({
+          id: newId,
+          base_url: newBase,
+          nav_prefix: newNav || ""
+        })
+      });
+      setAdding(false);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to add Docked App");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeApp(id) {
+    if (!window.confirm("Remove?")) return;
+    setBusy(true);
+    try {
+      await api(`/api/admin/apps/${id}`, { method: "DELETE" });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to remove Docked App");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
+    /* @__PURE__ */ jsx(PageHeader, { title: "Docked Apps" }),
+    /* @__PURE__ */ jsxs(Panel, { children: [
+      /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
+        /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void refreshAll(), children: "Refresh Discovery" }),
+        /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => setAdding((v) => !v), children: "Add Docked App" })
+      ] }),
+      adding ? /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
+        /* @__PURE__ */ jsx(Field, { label: "Instance id", children: /* @__PURE__ */ jsx(TextInput, { value: newId, onChange: (e) => setNewId(e.target.value) }) }),
+        /* @__PURE__ */ jsx(Field, { label: "Base URL", children: /* @__PURE__ */ jsx(TextInput, { value: newBase, onChange: (e) => setNewBase(e.target.value) }) }),
+        /* @__PURE__ */ jsx(Field, { label: "Optional nav_prefix", children: /* @__PURE__ */ jsx(TextInput, { value: newNav, onChange: (e) => setNewNav(e.target.value) }) }),
+        /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void addApp(), children: "Add" })
+      ] }) : null,
+      error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+      apps.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No Docked Apps in the inventory." }) : /* @__PURE__ */ jsx(
+        Table,
+        {
+          columns: [
+            { header: "ID", cell: (a) => a.id },
+            {
+              header: "Name",
+              cell: (a) => parseDiscovery(a.discovery_json).name || a.id
+            },
+            {
+              header: "UI Mode",
+              cell: (a) => parseDiscovery(a.discovery_json).uiMode || "—"
+            },
+            {
+              header: "Health",
+              cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.healthy ? "ok" : "bad", children: a.healthy ? "healthy" : "down" })
+            },
+            {
+              header: "Stale",
+              cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.stale ? "warn" : "ok", children: a.stale ? "stale" : "fresh" })
+            },
+            { header: "Core", cell: (a) => a.core ? "yes" : "no" },
+            {
+              header: "Actions",
+              cell: (a) => /* @__PURE__ */ jsxs(Fragment, { children: [
+                /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void refreshOne(a.id), children: "Refresh" }),
+                " ",
+                a.core ? null : /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void removeApp(a.id), children: "Remove" })
+              ] })
+            }
+          ],
+          rows: apps,
+          rowKey: (a) => a.id
+        }
+      )
+    ] })
+  ] });
+}
+const app = createFederatedApp("inventory", () => /* @__PURE__ */ jsx(InventoryApp, {}));
+const mount = app.mount;
+const unmount = app.unmount;
+export {
+  mount,
+  unmount
+};
