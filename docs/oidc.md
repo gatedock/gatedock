@@ -46,14 +46,14 @@ First login auto-provisions the user (`is_local=false`) via the same provisioner
 
 Env overrides: `GATEDOCK_OIDC_ENABLED`, `GATEDOCK_OIDC_ISSUER`, `GATEDOCK_OIDC_CLIENT_ID`, `GATEDOCK_OIDC_REDIRECT_URL`, `GATEDOCK_OIDC_CLIENT_SECRET` / `_FILE`, `GATEDOCK_OIDC_CLAIM_USER_ID`, `GATEDOCK_OIDC_CLAIM_EMAIL`, `GATEDOCK_OIDC_CLAIM_NAME`, `GATEDOCK_OIDC_CLAIM_GROUPS`, `GATEDOCK_OIDC_CLAIM_AFFILIATION`.
 
-## Shibboleth OIDC (OP plugin) / Temple
+## Shibboleth OIDC (OP plugin)
 
 Campus Shibboleth IdPs can expose OIDC via the [Shibboleth IdP OIDC OP plugin](https://shibboleth.atlassian.net/wiki/spaces/IDPPLUGINS/pages/2911698960/OIDCOp). Register GateDock as a confidential client:
 
 1. Set `oidc.issuer` to the OP issuer (often the IdP base URL or a dedicated OIDC issuer published by the plugin).
 2. Register redirect URI `https://<gatedock-host>/auth/oidc/callback`.
-3. Prefer linking on a stable claim (`sub` when the OP issues a pairwise/persistent subject, or map `claims.user_id` to ePPN / `eduPersonPrincipalName` if that is what Temple releases over OIDC).
-4. Request scopes / claims for email, display name, groups (`isMemberOf` or campus equivalent), and affiliation (`computedAffiliation` at Temple when using SAML; confirm the OIDC claim names with IdM).
+3. Prefer linking on a stable claim (`sub` when the OP issues a pairwise/persistent subject, or map `claims.user_id` to ePPN / `eduPersonPrincipalName` if that is what the IdP releases over OIDC).
+4. Request scopes / claims for email, display name, groups (`isMemberOf` or campus equivalent), and affiliation (confirm the OIDC claim names with your IdM team; some campuses release a SAML affiliation attribute other than `eduPersonAffiliation`).
 
 Example sketch (claim names depend on the OP configuration):
 
@@ -71,7 +71,7 @@ oidc:
     affiliation: affiliation
 ```
 
-For Temple-specific SAML attribute names (`computedAffiliation`, ePPN, `isMemberOf`), see [`docs/saml.md`](saml.md). Confirm the OIDC claim equivalents with Temple IdM before going live.
+For campus SAML attribute names (ePPN, `isMemberOf`, and any affiliation attribute that is not `eduPersonAffiliation`), see [`docs/saml.md`](saml.md). Confirm the OIDC claim equivalents with your IdM team before going live.
 
 ## Local development notes
 

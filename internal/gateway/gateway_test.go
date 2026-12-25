@@ -565,11 +565,11 @@ func TestLoginPageUsesBranding(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.LocalAuth = true
-	cfg.Branding.OrgTitle = "Temple"
-	cfg.Branding.Subtitle = "ITS - Self Serv"
-	cfg.Branding.HeaderBG = "#9D2235"
-	cfg.Branding.AccentColor = "#9D2235"
-	cfg.Branding.LogoURL = "https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg"
+	cfg.Branding.OrgTitle = "Example University"
+	cfg.Branding.Subtitle = "IT Portal"
+	cfg.Branding.HeaderBG = "#1D4ED8"
+	cfg.Branding.AccentColor = "#1D4ED8"
+	cfg.Branding.LogoURL = "https://cdn.example.edu/logo.svg"
 
 	svc := &iam.Service{Store: st}
 	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
@@ -587,7 +587,7 @@ func TestLoginPageUsesBranding(t *testing.T) {
 		t.Fatalf("login: %d %s", rr.Code, rr.Body.String())
 	}
 	body := rr.Body.String()
-	for _, want := range []string{"Temple", "ITS - Self Serv", "#9D2235", "https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg"} {
+	for _, want := range []string{"Example University", "IT Portal", "#1D4ED8", "https://cdn.example.edu/logo.svg"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("login page missing %q: %s", want, body)
 		}
@@ -606,11 +606,11 @@ func TestLoggedOutPage(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.LocalAuth = true
-	cfg.Branding.OrgTitle = "Temple"
-	cfg.Branding.Subtitle = "ITS - Self Serv"
-	cfg.Branding.HeaderBG = "#9D2235"
-	cfg.Branding.AccentColor = "#9D2235"
-	cfg.Branding.LogoURL = "https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg"
+	cfg.Branding.OrgTitle = "Example University"
+	cfg.Branding.Subtitle = "IT Portal"
+	cfg.Branding.HeaderBG = "#1D4ED8"
+	cfg.Branding.AccentColor = "#1D4ED8"
+	cfg.Branding.LogoURL = "https://cdn.example.edu/logo.svg"
 
 	svc := &iam.Service{Store: st}
 	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
@@ -630,10 +630,10 @@ func TestLoggedOutPage(t *testing.T) {
 	}
 	body := rr.Body.String()
 	for _, want := range []string{
-		"Temple",
-		"ITS - Self Serv",
-		"#9D2235",
-		"https://upload.wikimedia.org/wikipedia/commons/1/17/Temple_T_logo.svg",
+		"Example University",
+		"IT Portal",
+		"#1D4ED8",
+		"https://cdn.example.edu/logo.svg",
 		"You're signed out of GateDock",
 		"organization's login",
 		`href="/login"`,

@@ -8,7 +8,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **App-to-app dependencies (Dec 21):** Docked Apps may declare \`dependencies\`; the Console surfaces missing or unhealthy ones. See §5.
 - **Preset roles (Dec 21–22):** Docked Apps may advertise \`presetRoles\`. See §6.
 - **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's instance id. Optional \`nav_prefix\` and \`category_override\` on registration resolve menu collisions. See §1, §3.
-- **Flat 2-level sidebar (Dec 22):** \`Category → Page\`, like Bridge2. Docked Apps own their internal tabs, sub-views, and modals. See §3.
+- **Flat 2-level sidebar (Dec 22):** \`Category → Page\`. Docked Apps own their internal tabs, sub-views, and modals. See §3.
 - **User-pinned quick-access shortcuts (Dec 22):** in the Console top bar, stored per user. See §3.
 - **Full-bleed same-origin iframe for \`server-rendered\` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22):** for every Docked App's UI and API. See §4.
@@ -49,7 +49,7 @@ App Discovery is **cached in GateDock** and refreshed:
 - on startup,
 - by a periodic background poll (default every 5 minutes),
 - by a manual **Refresh** button in the admin UI,
-- plus a **live fetch** when an admin opens a dynamic permission category (e.g. \`Call Centers\`, \`Folders\`) in the IAM UI, so newly created items appear immediately.
+- plus a **live fetch** when an admin opens a dynamic permission category (e.g. \`Accounts\`, \`Folders\`) in the IAM UI, so newly created items appear immediately.
 
 ## 2. Response format (v0.2)
 
@@ -188,9 +188,9 @@ Validation: unknown fields are ignored (forward compatible); missing required fi
 
 ## 3. Navigation (locked in)
 
-Navigation is contributed by Docked Apps and is **many-to-many**, not one menu per Docked App. This mirrors the Bridge2/TCBridge sidebar, where categories (e.g. *Networking*) hold pages and the permission layer decides who sees what. The difference: in Bridge2 each menu entry is a PHP file in one app; in GateDock the entries can come from different Docked Apps.
+Navigation is contributed by Docked Apps and is **many-to-many**, not one menu per Docked App. Categories (e.g. *Networking*) hold pages and the permission layer decides who sees what. In a typical legacy PHP portal each menu entry is a file in one app; in GateDock the entries can come from different Docked Apps.
 
-**Flat 2-level sidebar: \`Category → Page\`.** Bridge3's nested sub-menus are powerful but add complexity when designing pages; v0.1 follows Bridge2's simpler model, which fits the AWS-console idea. Docked Apps own their own internal tabs, sub-views, and dialogs, and browser tabs handle multi-tabbing. \`category\` is just a string, so a future \`"Networking / VoIP"\` convention would be backwards compatible.
+**Flat 2-level sidebar: \`Category → Page\`.** Nested sub-menus are powerful but add complexity when designing pages; v0.1 uses the simpler two-level model, which fits the AWS-console idea. Docked Apps own their own internal tabs, sub-views, and dialogs, and browser tabs handle multi-tabbing. \`category\` is just a string, so a future \`"Networking / Wireless"\` convention would be backwards compatible.
 
 How the sidebar is built:
 
@@ -222,7 +222,7 @@ Admin
 
 A user with only \`/F5/LoadBalancers/*\` sees **Networking** with just \`Load Balancers\`.
 
-**User-pinned quick-access shortcuts (locked in):** inspired by Bridge3's right-click "pin" feature and AWS Console favorites. A user can pin any nav item they can see; pins appear in the Console top bar and are stored per user in SQLite, so the feature works across every Docked App. Pins to items the user later loses access to are hidden.
+**User-pinned quick-access shortcuts (locked in):** similar to AWS Console favorites. A user can pin any nav item they can see; pins appear in the Console top bar and are stored per user in SQLite, so the feature works across every Docked App. Pins to items the user later loses access to are hidden.
 
 ## 4. Routing (locked in)
 
@@ -240,7 +240,7 @@ A user with only \`/F5/LoadBalancers/*\` sees **Networking** with just \`Load Ba
 
 ## 6. Preset roles (locked in)
 
-- \`presetRoles\` lets a Docked App ship ready-made roles, e.g. Bridge3's \`VoIP_Admin\` with its default permissions.
+- \`presetRoles\` lets a Docked App ship ready-made roles, e.g. \`Billing_Admin\` with its default permissions.
 - Presets are copied into GateDock's DB when the admin accepts them, namespaced by instance id. Admins assign them as-is, add permissions, or clone and customize them (RFC 01 §3).
 - Preset permissions are scoped to the advertising Docked App instance.
 
@@ -248,7 +248,7 @@ A user with only \`/F5/LoadBalancers/*\` sees **Networking** with just \`Load Ba
 
 A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data access. It changes only these things:
 
-1. **Add App Discovery.** One small endpoint returning the JSON above. In PHP this can be a single file. Its \`nav\` lists the app's pages with their categories, so a Bridge2-style sidebar can be reproduced from what the app advertises.
+1. **Add App Discovery.** One small endpoint returning the JSON above. In PHP this can be a single file. Its \`nav\` lists the app's pages with their categories, so a category-and-page sidebar can be reproduced from what the app advertises.
 2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read \`X-GateDock-User\` instead. Keep the old login working only for direct access during transition, or disable it.
 3. **Drop its own chrome when docked.** When \`X-GateDock-Embedded: 1\` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one \`if\` around the header/footer includes.
 
@@ -273,7 +273,7 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 ### Rendering in the Console (locked in)
 
 - \`server-rendered\` apps load in a **full-bleed same-origin iframe** inside the Console viewport. Only the legacy app's outer header/nav chrome is hidden when docked.
-- This covers Bridge2 (full page reloads, content included per page) and Bridge3 (jQuery/AJAX SPA with its own in-app tabs, loaded once and updated via AJAX). Both run untouched: PHP/HTML/CSS/jQuery work as-is with **zero style or JS collisions** with the Console's React.
+- This covers full page-reload apps (content included per page) and jQuery/AJAX SPAs with their own in-app tabs, loaded once and updated via AJAX. Both run untouched: PHP/HTML/CSS/jQuery work as-is with **zero style or JS collisions** with the Console's React.
 - Same origin means the iframe shares the GateDock session cookie.
 - An optional tiny JS snippet can sync the iframe's URL and page title back to the Console.
 

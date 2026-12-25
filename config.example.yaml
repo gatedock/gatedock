@@ -56,7 +56,7 @@ saml:
   group_mapping:
     employee: Employee
     staff: Staff
-    # "cn=ITS-Telecom,ou=groups,dc=temple,dc=edu": ITS-Telecom
+    # "cn=IT-Admins,ou=groups,dc=example,dc=edu": IT-Admins
 
 # Central audit log: SQLite is always on (quiet default). Optional JSONL sinks for SIEM/Alloy.
 # See docs/audit-sinks.md for Grafana Alloy examples and logrotate notes.

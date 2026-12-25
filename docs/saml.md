@@ -37,7 +37,7 @@ Account linking uses `saml:<user_id>` when that attribute is present. If it is m
 
 First login auto-provisions the user (`is_local=false`). Existing local usernames are never taken over by SSO.
 
-## Shibboleth / Temple registration notes
+## Shibboleth registration notes
 
 1. Generate an SP signing (and encryption) certificate; point `cert_file` / `key_file` at the PEM files.
 2. Start GateDock with SAML enabled and download SP metadata from `/auth/saml/metadata`.
@@ -46,22 +46,22 @@ First login auto-provisions the user (`is_local=false`). Existing local username
 5. Set `group_mapping` for affiliations such as `employee` → GateDock `Employee`, and for `isMemberOf` DNs if you want short group names.
 6. Prefer `https` `public_url` with `cookie_secure: true` in production so the SAML request-tracking cookie can use `SameSite=None` on the ACS POST.
 
-### Temple / Shibboleth example
+### Shibboleth example
 
-Keep the generic defaults unless Temple IdM asks otherwise. For Temple’s Shibboleth IdP, override affiliation and IdP metadata:
+Keep the generic defaults unless your IdM team asks otherwise. For a university Shibboleth IdP, you may need to override affiliation, groups, and IdP metadata:
 
 ```yaml
 saml:
   enabled: true
-  metadata_url: "https://fim.temple.edu/idp/shibboleth"      # prod; test: https://np-fim.temple.edu/idp/shibboleth
+  metadata_url: "https://idp.example.edu/idp/shibboleth"      # prod; test: https://idp-test.example.edu/idp/shibboleth
   attributes:
     user_id: eduPersonPrincipalName   # OID urn:oid:1.3.6.1.4.1.5923.1.1.1.6
     username: eduPersonPrincipalName
-    affiliation: computedAffiliation  # Temple default; not eduPersonAffiliation
-    groups: isMemberOf                # request explicitly; not in Temple’s default release
+    affiliation: eduPersonAffiliation # override if the IdP releases a different affiliation attribute
+    groups: isMemberOf                # request explicitly if it is not in the IdP’s default release
 ```
 
-Temple uses a transient NameID by default. Linking on `eduPersonPrincipalName` (`user_id`) avoids creating a new GateDock user on every login. Ask IdM to release ePPN, `mail`, `displayName`, `computedAffiliation`, and `isMemberOf`.
+Some IdPs use a transient NameID by default. Linking on `eduPersonPrincipalName` (`user_id`) avoids creating a new GateDock user on every login. Ask your IdM team to release ePPN, `mail`, `displayName`, the affiliation attribute you mapped, and `isMemberOf`.
 
 ## Logout
 
