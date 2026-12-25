@@ -283,7 +283,7 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 - \`context\` gives the mount prefix, current user identity, and a \`navigate\` helper. It does **not** carry grant lists; a federated UI that needs permission details asks its backend or the IAM API.
 - The bundle is served through \`/apps/<id>/\` so it is same-origin and audited.
 - API calls go to \`/apps/<id>/api/...\` through the Gateway with the session cookie.
-- No shared runtime or build-time coupling with the Console beyond this small contract.
+- No shared runtime or build-time coupling with the Console beyond this small contract. Core Docked Apps additionally share the Console's React singleton through an import map; external federated apps may bundle their own React.
 
 ## 9. \`api-only\`
 
@@ -291,7 +291,7 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 
 ## 10. Core Docked Apps
 
-IAM Admin, App Inventory, and the Audit Log Viewer ship inside the \`gatedock\` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5).
+IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the \`gatedock\` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises \`uiMode: federated\` and an \`entry\` bundle served by GateDock at \`/apps/<id>/ui/<id>.js\`.
 
 ## 11. OpenAPI Docs Orchestration
 

@@ -1,0 +1,118 @@
+/** JSON shapes returned by GateDock `/api/admin/*` and related endpoints. */
+
+export type User = {
+  id: string;
+  username: string;
+  email: string;
+  display_name: string;
+  disabled: boolean;
+};
+
+export type EffectiveGrant = {
+  app_id: string;
+  category: string;
+  path: string;
+  inherited: boolean;
+  inherited_from?: string;
+  source_type: string;
+  source_name: string;
+};
+
+export type Group = {
+  id: string;
+  name: string;
+  description: string;
+};
+
+export type Role = {
+  id: string;
+  name: string;
+  label: string;
+  app_id: string;
+  is_preset: boolean;
+};
+
+export type Grant = {
+  id: string;
+  principal_type: string;
+  principal_id: string;
+  app_id: string;
+  category: string;
+  path: string;
+};
+
+export type DockedApp = {
+  id: string;
+  discovery_json: string;
+  healthy: boolean;
+  stale: boolean;
+  core: boolean;
+};
+
+export type DiscoveryDoc = {
+  name?: string;
+  uiMode?: string;
+};
+
+export type PermissionNode = {
+  path: string;
+  label: string;
+};
+
+export type PermissionCategory = {
+  category: string;
+  children?: PermissionNode[];
+};
+
+export type PermissionsCatalog = {
+  categories: PermissionCategory[];
+};
+
+export type WhoHasRow = {
+  username: string;
+  via: string;
+  grant_path: string;
+};
+
+export type Token = {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+};
+
+export type MintedToken = {
+  token: string;
+};
+
+export type AuditEvent = {
+  timestamp: string;
+  event_type: string;
+  actor_username: string;
+  app_id: string;
+  method: string;
+  path: string;
+  status: number;
+  decision: string;
+  deny_reason?: string;
+  audit_note?: string;
+};
+
+export type OpenAPIOperation = {
+  method: string;
+  path: string;
+  summary?: string;
+  gateway_path: string;
+};
+
+export type CatalogApp = {
+  id: string;
+  name: string;
+  version?: string;
+  spec_url: string;
+  operations: OpenAPIOperation[];
+};
+
+export type OpenAPICatalog = {
+  apps: CatalogApp[];
+};

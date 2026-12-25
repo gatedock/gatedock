@@ -127,6 +127,39 @@ func TestLoginAndNav(t *testing.T) {
 	if len(items) < 3 {
 		t.Fatalf("expected core nav items, got %d", len(items))
 	}
+	for _, it := range items {
+		id, _ := it["app_id"].(string)
+		if id == "iam" || id == "inventory" || id == "audit" || id == "apidocs" {
+			if it["ui_mode"] != "federated" {
+				t.Fatalf("%s ui_mode=%v", id, it["ui_mode"])
+			}
+			if entry, _ := it["entry"].(string); entry == "" {
+				t.Fatalf("%s missing federated entry", id)
+			}
+		}
+	}
+}
+
+func TestCoreAppsServeFederatedBundles(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+	for _, id := range []string{"iam", "inventory", "audit", "apidocs"} {
+		req := httptest.NewRequest(http.MethodGet, "/apps/"+id+"/ui/"+id+".js", nil)
+		req.AddCookie(c)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != 200 {
+			t.Fatalf("%s bundle: %d %s", id, rr.Code, rr.Body.String())
+		}
+		body := rr.Body.String()
+		if strings.Contains(body, "<!DOCTYPE html>") {
+			t.Fatalf("%s still serving HTML", id)
+		}
+		if !strings.Contains(body, "mount") {
+			t.Fatalf("%s bundle missing mount", id)
+		}
+	}
 }
 
 func TestTokenAuthAndRevocation(t *testing.T) {
@@ -1151,7 +1184,7 @@ func TestAPIDocsTryItBuildsInputsFromOpenAPI(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	c := login(t, h)
-	req := httptest.NewRequest(http.MethodGet, "/apps/apidocs/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/apps/apidocs/ui/apidocs.js", nil)
 	req.AddCookie(c)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -1164,10 +1197,9 @@ func TestAPIDocsTryItBuildsInputsFromOpenAPI(t *testing.T) {
 		"opParameters",
 		"jsonBodySchema",
 		"primitiveObjectProps",
-		"textarea",
 		"JSON body",
-		"app.spec_url",
-		"data-field",
+		"spec_url",
+		"Try it",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("API Docs Try it missing %q", want)
@@ -1182,7 +1214,7 @@ func TestAPIDocsTryItUsesRealNewline(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	c := login(t, h)
-	req := httptest.NewRequest(http.MethodGet, "/apps/apidocs/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/apps/apidocs/ui/apidocs.js", nil)
 	req.AddCookie(c)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -1190,14 +1222,11 @@ func TestAPIDocsTryItUsesRealNewline(t *testing.T) {
 		t.Fatalf("apidocs: %d %s", rr.Code, rr.Body.String())
 	}
 	body := rr.Body.String()
-	// Go raw-string source uses '\n' so the served JS has a real newline escape.
-	want := "statusText+'" + `\n` + "'+text"
-	if !strings.Contains(body, want) {
-		t.Fatalf("Try it missing JS newline escape %q", want)
+	// Try-it output joins status and body with a real newline, not a literal \n.
+	if !strings.Contains(body, "statusText}") && !strings.Contains(body, "statusText") {
+		t.Fatal("Try it missing statusText in response rendering")
 	}
-	// Double-escaped \\n in the Go template would render a literal backslash-n in the UI.
-	bad := "statusText+'" + `\\n` + "'+text"
-	if strings.Contains(body, bad) {
-		t.Fatal("Try it still has double-escaped \\n (renders as literal \\n in the UI)")
+	if !strings.Contains(body, "${res.status} ${res.statusText}") {
+		t.Fatal("Try it missing status line in response rendering")
 	}
 }

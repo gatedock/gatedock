@@ -1,0 +1,373 @@
+var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+import { jsxs, jsx } from "react/jsx-runtime";
+import { createRoot } from "react-dom/client";
+import { useState, useEffect } from "react";
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n';
+const roots = /* @__PURE__ */ new WeakMap();
+function createFederatedApp(appId, render) {
+  function unmount2(element) {
+    const root = roots.get(element);
+    if (root) {
+      root.unmount();
+      roots.delete(element);
+    }
+    if (element.shadowRoot) {
+      element.shadowRoot.replaceChildren();
+    }
+  }
+  function mount2(element, context) {
+    unmount2(element);
+    const shadow = element.shadowRoot ?? element.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.setAttribute("data-gatedock-app", appId);
+    style.textContent = css;
+    const host = document.createElement("div");
+    shadow.replaceChildren(style, host);
+    const root = createRoot(host);
+    roots.set(element, root);
+    root.render(render(context));
+  }
+  return { mount: mount2, unmount: unmount2 };
+}
+class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    __publicField(this, "status");
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+async function api(path, init) {
+  const headers = new Headers(init == null ? void 0 : init.headers);
+  if (!headers.has("Accept")) {
+    headers.set("Accept", "application/json");
+  }
+  const res = await fetch(path, {
+    credentials: "same-origin",
+    ...init,
+    headers
+  });
+  if (!res.ok) {
+    const text2 = await res.text().catch(() => "");
+    throw new ApiError(res.status, text2 || res.statusText);
+  }
+  const text = await res.text();
+  if (!text) {
+    return null;
+  }
+  return JSON.parse(text);
+}
+function PageHeader({ title, description }) {
+  return /* @__PURE__ */ jsxs("header", { className: "gd-page-header", children: [
+    /* @__PURE__ */ jsx("h1", { children: title }),
+    description ? /* @__PURE__ */ jsx("p", { children: description }) : null
+  ] });
+}
+function Button({
+  variant = "default",
+  className,
+  children,
+  type = "button",
+  ...rest
+}) {
+  const classes = ["gd-btn", variant === "primary" ? "gd-btn-primary" : "", className].filter(Boolean).join(" ");
+  return /* @__PURE__ */ jsx("button", { type, className: classes, ...rest, children });
+}
+function Badge({ tone = "neutral", children }) {
+  const extra = tone === "neutral" ? "" : tone;
+  return /* @__PURE__ */ jsx("span", { className: ["gd-badge", extra].filter(Boolean).join(" "), children });
+}
+function EmptyState({ children }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-empty gd-muted", children });
+}
+function ErrorState({ message }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-error", role: "alert", children: message });
+}
+function Field({ label, children }) {
+  return /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
+    label,
+    children
+  ] });
+}
+function TextInput(props) {
+  return /* @__PURE__ */ jsx("input", { ...props });
+}
+function TextArea(props) {
+  return /* @__PURE__ */ jsx("textarea", { ...props });
+}
+function Panel({ children }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-panel", children });
+}
+function schemaType(schema) {
+  return (schema == null ? void 0 : schema.type) || "string";
+}
+function isPrimitiveSchema(schema) {
+  const t = schemaType(schema);
+  return t === "string" || t === "number" || t === "integer" || t === "boolean";
+}
+function jsonBodySchema(op) {
+  const rb = op == null ? void 0 : op.requestBody;
+  if (!(rb == null ? void 0 : rb.content)) return null;
+  const content = rb.content["application/json"] || rb.content["application/*+json"];
+  return (content == null ? void 0 : content.schema) ?? null;
+}
+function primitiveObjectProps(schema) {
+  if (!schema || schemaType(schema) !== "object" || !schema.properties) return null;
+  const keys = Object.keys(schema.properties);
+  if (!keys.length) return null;
+  for (const k of keys) {
+    if (!isPrimitiveSchema(schema.properties[k])) return null;
+  }
+  return keys;
+}
+function opParameters(pathItem, op) {
+  const fromPath = (pathItem == null ? void 0 : pathItem.parameters) ?? [];
+  const fromOp = (op == null ? void 0 : op.parameters) ?? [];
+  return [...fromPath, ...fromOp];
+}
+function findSpecOp(spec, path, method) {
+  var _a;
+  const item = (_a = spec == null ? void 0 : spec.paths) == null ? void 0 : _a[path];
+  if (!item) return { pathItem: null, op: null };
+  const op = item[String(method || "GET").toLowerCase()];
+  return {
+    pathItem: item,
+    op: op && typeof op === "object" ? op : null
+  };
+}
+function fieldValue(value, checked, schema) {
+  if (schemaType(schema) === "boolean") return checked;
+  if (value === "" || value == null) return void 0;
+  if (schemaType(schema) === "number" || schemaType(schema) === "integer") {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : value;
+  }
+  return value;
+}
+function TryItForm({
+  op,
+  spec
+}) {
+  const found = findSpecOp(spec, op.path, op.method);
+  const params = opParameters(found.pathItem, found.op).filter(
+    (p) => p && (p.in === "query" || p.in === "path") && isPrimitiveSchema(p.schema || { type: "string" })
+  );
+  const bodySchema = jsonBodySchema(found.op);
+  const bodyKeys = primitiveObjectProps(bodySchema);
+  const method = (op.method || "GET").toUpperCase();
+  const needsRawBody = !bodyKeys && Boolean(
+    bodySchema || method !== "GET" && method !== "HEAD" && method !== "DELETE"
+  );
+  const [fields, setFields] = useState(() => {
+    const init = {};
+    for (const p of params) {
+      const schema = p.schema || {};
+      init[p.name] = {
+        value: schema.default != null ? String(schema.default) : "",
+        checked: Boolean(schema.default)
+      };
+    }
+    if (bodyKeys && (bodySchema == null ? void 0 : bodySchema.properties)) {
+      for (const k of bodyKeys) {
+        const schema = bodySchema.properties[k];
+        init[k] = {
+          value: (schema == null ? void 0 : schema.default) != null ? String(schema.default) : "",
+          checked: Boolean(schema == null ? void 0 : schema.default)
+        };
+      }
+    }
+    return init;
+  });
+  const [rawBody, setRawBody] = useState(
+    bodySchema && schemaType(bodySchema) === "object" ? "{}" : ""
+  );
+  const [output, setOutput] = useState(null);
+  function setField(name, patch) {
+    setFields((cur) => {
+      var _a, _b;
+      return {
+        ...cur,
+        [name]: { value: ((_a = cur[name]) == null ? void 0 : _a.value) ?? "", checked: ((_b = cur[name]) == null ? void 0 : _b.checked) ?? false, ...patch }
+      };
+    });
+  }
+  async function send() {
+    setOutput("…");
+    try {
+      let url = op.gateway_path || op.path;
+      const q = new URLSearchParams();
+      for (const p of params) {
+        const state = fields[p.name];
+        if (!state) continue;
+        const val = fieldValue(state.value, state.checked, p.schema || { type: "string" });
+        if (val === void 0) continue;
+        if (p.in === "path") {
+          url = url.replace(`{${p.name}}`, encodeURIComponent(String(val)));
+        } else {
+          q.set(p.name, String(val));
+        }
+      }
+      const qs = q.toString();
+      if (qs) url += (url.includes("?") ? "&" : "?") + qs;
+      const init = {
+        method,
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
+      };
+      if (bodyKeys && (bodySchema == null ? void 0 : bodySchema.properties)) {
+        const obj = {};
+        for (const k of bodyKeys) {
+          const state = fields[k];
+          const val = fieldValue(
+            (state == null ? void 0 : state.value) ?? "",
+            (state == null ? void 0 : state.checked) ?? false,
+            bodySchema.properties[k]
+          );
+          if (val !== void 0) obj[k] = val;
+        }
+        init.headers["Content-Type"] = "application/json";
+        init.body = JSON.stringify(obj);
+      } else if (needsRawBody) {
+        init.headers["Content-Type"] = "application/json";
+        init.body = rawBody || "{}";
+      }
+      const res = await fetch(url, init);
+      const text = await res.text();
+      setOutput(`${res.status} ${res.statusText}
+${text}`);
+    } catch (err) {
+      setOutput(String(err));
+    }
+  }
+  return /* @__PURE__ */ jsxs("div", { className: "gd-try-form", children: [
+    params.map((p) => /* @__PURE__ */ jsx(
+      SchemaField,
+      {
+        name: p.name,
+        schema: p.schema || { type: "string" },
+        required: Boolean(p.required),
+        state: fields[p.name],
+        onChange: setField
+      },
+      `p-${p.name}`
+    )),
+    bodyKeys && (bodySchema == null ? void 0 : bodySchema.properties) ? bodyKeys.map((k) => /* @__PURE__ */ jsx(
+      SchemaField,
+      {
+        name: k,
+        schema: bodySchema.properties[k],
+        required: (bodySchema.required || []).includes(k),
+        state: fields[k],
+        onChange: setField
+      },
+      `b-${k}`
+    )) : null,
+    needsRawBody ? /* @__PURE__ */ jsx(Field, { label: "JSON body", children: /* @__PURE__ */ jsx(TextArea, { value: rawBody, onChange: (e) => setRawBody(e.target.value) }) }) : null,
+    /* @__PURE__ */ jsx("div", { className: "gd-try-actions", children: /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void send(), children: "Send" }) }),
+    output != null ? /* @__PURE__ */ jsx("pre", { className: "gd-try-out", children: output }) : null
+  ] });
+}
+function SchemaField({
+  name,
+  schema,
+  required,
+  state,
+  onChange
+}) {
+  const t = schemaType(schema);
+  const label = `${name}${required ? " *" : ""} (${t})`;
+  if (t === "boolean") {
+    return /* @__PURE__ */ jsx(Field, { label, children: /* @__PURE__ */ jsx(
+      "input",
+      {
+        type: "checkbox",
+        checked: (state == null ? void 0 : state.checked) ?? false,
+        onChange: (e) => onChange(name, { checked: e.target.checked })
+      }
+    ) });
+  }
+  return /* @__PURE__ */ jsx(Field, { label, children: /* @__PURE__ */ jsx(
+    TextInput,
+    {
+      type: t === "number" || t === "integer" ? "number" : "text",
+      step: t === "integer" ? "1" : "any",
+      value: (state == null ? void 0 : state.value) ?? "",
+      onChange: (e) => onChange(name, { value: e.target.value })
+    }
+  ) });
+}
+function AppBlock({ app: app2 }) {
+  const [spec, setSpec] = useState(null);
+  const [openKey, setOpenKey] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    api(app2.spec_url).then((doc) => {
+      if (!cancelled) setSpec(doc);
+    }).catch(() => {
+      if (!cancelled) setSpec(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [app2.spec_url]);
+  return /* @__PURE__ */ jsxs("div", { style: { marginBottom: "1.5rem" }, children: [
+    /* @__PURE__ */ jsx("h2", { style: { fontSize: "1.05rem", margin: "0 0 0.35rem" }, children: app2.name || app2.id }),
+    /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
+      /* @__PURE__ */ jsx(Badge, { children: app2.id }),
+      app2.version ? /* @__PURE__ */ jsxs("span", { className: "gd-muted", children: [
+        "v",
+        app2.version
+      ] }) : null,
+      /* @__PURE__ */ jsx("a", { href: app2.spec_url, target: "_blank", rel: "noopener", children: "Raw OpenAPI" })
+    ] }),
+    (app2.operations || []).map((op) => {
+      const key = `${op.method}:${op.path}`;
+      return /* @__PURE__ */ jsxs("div", { className: "gd-op-row", children: [
+        /* @__PURE__ */ jsx("span", { className: `gd-method ${(op.method || "").toLowerCase()}`, children: op.method || "?" }),
+        /* @__PURE__ */ jsx("span", { className: "gd-op-path", children: op.gateway_path || op.path }),
+        op.summary ? /* @__PURE__ */ jsx("span", { className: "gd-muted", children: op.summary }) : null,
+        /* @__PURE__ */ jsx(Button, { onClick: () => setOpenKey((cur) => cur === key ? null : key), children: "Try it" }),
+        openKey === key ? /* @__PURE__ */ jsx(TryItForm, { op, spec }) : null
+      ] }, key);
+    })
+  ] });
+}
+function ApiDocsApp() {
+  const [catalog, setCatalog] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    api("/api/openapi").then((doc) => {
+      if (!cancelled) setCatalog(doc);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load catalog");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const apps = (catalog == null ? void 0 : catalog.apps) ?? [];
+  return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
+    /* @__PURE__ */ jsx(
+      PageHeader,
+      {
+        title: "API Docs",
+        description: "Docked App APIs you can call through the Gateway. Specs are filtered to routes your Routes grants allow. Mint a PAT under Users & Permissions → API Tokens to call them from scripts."
+      }
+    ),
+    /* @__PURE__ */ jsxs(Panel, { children: [
+      error ? /* @__PURE__ */ jsx(ErrorState, { message: `Failed to load catalog: ${error}` }) : null,
+      !error && catalog && apps.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No OpenAPI docs available for your permissions. Docked Apps advertise openapi_url via App Discovery." }) : null,
+      apps.map((app2) => /* @__PURE__ */ jsx(AppBlock, { app: app2 }, app2.id))
+    ] })
+  ] });
+}
+const app = createFederatedApp("apidocs", () => /* @__PURE__ */ jsx(ApiDocsApp, {}));
+const mount = app.mount;
+const unmount = app.unmount;
+export {
+  mount,
+  unmount
+};

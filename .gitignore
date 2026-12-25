@@ -12,6 +12,8 @@
 # Node
 web/console/node_modules/
 web/console/dist/
+web/core-apps/node_modules/
+web/core-apps/dist/
 examples/calc-react/node_modules/
 examples/calc-react/dist/
 

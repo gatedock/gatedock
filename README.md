@@ -7,14 +7,11 @@ This repository contains the **v0.1 prototype** implementing the locked v0.2 arc
 ## Quickstart (dev binary)
 
 ```bash
-# Build the React Console (once)
-cd web/console && npm install && npm run build
-cp -r dist/* ../../cmd/gatedock/console/
+# Build the React Console, Core Docked Apps, and the GateDock binary
+make
 
-# Build GateDock + calculator Docked Apps
-cd ../..
+# Build calculator Docked Apps
 (cd examples/calc-react && npm install && npm run build)
-go build -o gatedock ./cmd/gatedock
 (cd examples/calc-react && go build -o ../../bin/calc-react ./server)
 (cd examples/calc-api && go build -o ../../bin/calc-api .)
 
@@ -162,7 +159,7 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - App Discovery (startup + 5m poll + manual Refresh) with federated `Category → Page` nav
 - OpenAPI orchestration: optional `openapi_url`, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
 - Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with Routes RBAC + audit
-- Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs**
+- Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (federated React, mounted by the Console with no iframe)
 - Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`
 
 ## Configuration

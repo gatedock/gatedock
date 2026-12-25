@@ -123,7 +123,7 @@ detect_compose() {
 }
 
 ensure_console_embed() {
-  # go:embed requires cmd/gatedock/console to exist when building the binary.
+  # go:embed requires cmd/gatedock/console and internal/core/ui bundles.
   if [[ ! -f cmd/gatedock/console/index.html ]]; then
     log "Building Console into cmd/gatedock/console (embed requirement)…"
     ensure_npm web/console
@@ -131,6 +131,11 @@ ensure_console_embed() {
     rm -rf cmd/gatedock/console
     mkdir -p cmd/gatedock/console
     cp -R web/console/dist/. cmd/gatedock/console/
+  fi
+  if [[ ! -f internal/core/ui/iam.js ]]; then
+    log "Building Core Docked Apps into internal/core/ui (embed requirement)…"
+    ensure_npm web/core-apps
+    (cd web/core-apps && npm run build)
   fi
 }
 

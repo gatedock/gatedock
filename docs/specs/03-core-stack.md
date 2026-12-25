@@ -7,7 +7,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **SQLite default behind a swappable SQL storage interface (Dec 21–22):** plain SQL, no heavy ORM; PostgreSQL or other SQL later.
 - **Go for the Gateway + embedded React Console (Dec 22):** one static binary.
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22).**
-- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, Audit Log Viewer, and API Docs bundled in the binary, swappable. See §5.
+- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, Audit Log Viewer, and API Docs bundled in the binary as federated React apps, swappable. See §5.
 - **Customizable UI chrome (Dec 22):** config-only branding in v0.1; optional \`--console-dir\` for a full Console swap. See §6.
 
 ## Recommendation
@@ -69,6 +69,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 **IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as Bridge3's core components (in the main repo) versus extended components (separate repos): both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, Routes-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
 
 - They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
+- Each Core Docked App is a **federated** React bundle built from \`web/core-apps\`, embedded with \`go:embed\`, and mounted by the Console through \`FederatedMount\` (no iframe). React is shared with the Console as a singleton.
 - **Out of the box:** one binary, no extra services, everything works immediately.
 - **Swappable:** because they're registry entries talking to GateDock's core API, an org can disable a built-in Core Docked App and dock its own — e.g. a custom IAM UI wired into its own HR/provisioning system — or point \`/apps/iam/\` at it.
 
@@ -100,7 +101,8 @@ gatedock/
   internal/iam/        groups, roles, preset roles, grants, tokens, IAM API
   internal/core/       Core Docked Apps: IAM Admin, App Inventory, Audit Log Viewer, API Docs
   internal/store/      storage interface; SQLite default, other SQL backends later
-  console/             React + TypeScript (Vite), embedded; replaceable via --console-dir
+  web/console/         React + TypeScript (Vite), embedded; replaceable via --console-dir
+  web/core-apps/       Federated React Core Docked Apps, embedded in the binary
   examples/            sample server-rendered PHP and federated React Docked Apps
 \`\`\`
 
