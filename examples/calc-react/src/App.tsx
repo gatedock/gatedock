@@ -12,12 +12,12 @@ type AppProps = {
   mountPrefix?: string;
 };
 
-/** Resolve /apps/<id>/api/add for federated Console mounts; relative for standalone. */
+/** Resolve /apps/<id>/api/add for mounted Console apps; relative for standalone. */
 function resolveApiURL(mountPrefix?: string): string {
   if (mountPrefix) {
     return `${mountPrefix.replace(/\/$/, "")}/api/add`;
   }
-  // Prefer resolving against the ESM entry URL so a federated load at Console `/`
+  // Prefer resolving against the ESM entry URL so a mounted load at Console `/`
   // still hits /apps/<id>/api/add even if mountPrefix were omitted.
   try {
     if (typeof import.meta !== "undefined" && import.meta.url) {
@@ -69,7 +69,7 @@ export function App({ mountPrefix = "" }: AppProps) {
       <main className="card">
         <h1>React Calculator</h1>
         <p className="lede">
-          Federated Docked App — calls <code>api/add</code> through the Gateway
+          Mounted Docked App — calls <code>api/add</code> through the Gateway
           and records an audit note.
         </p>
         <form onSubmit={onSubmit}>

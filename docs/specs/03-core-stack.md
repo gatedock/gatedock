@@ -7,7 +7,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **SQLite default behind a swappable SQL storage interface (Dec 21–22):** plain SQL, no heavy ORM; PostgreSQL or other SQL later.
 - **Go for the Gateway + embedded React Console (Dec 22):** one static binary.
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22).**
-- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, Audit Log Viewer, and API Docs bundled in the binary as federated React apps, swappable. See §5.
+- **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, Audit Log Viewer, and API Docs bundled in the binary as mounted React apps, swappable. See §5.
 - **Customizable UI chrome (Dec 22):** config-only branding in v0.1; optional \`--console-dir\` for a full Console swap. See §6.
 
 ## Recommendation
@@ -36,8 +36,8 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 ## Console
 
 - React + TypeScript + Vite. Thin shell: top bar with user-pinned quick-access shortcuts, unified flat 2-level sidebar (\`Category → Page\`) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App.
-- **Federated navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
-- \`federated\` Docked Apps load as ESM bundles into the viewport.
+- **Merged navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
+- \`mounted\` Docked Apps load as ESM bundles into the viewport.
 - \`server-rendered\` Docked Apps load in a full-bleed same-origin iframe (RFC 02 §7).
 - Talks to the Gateway's Console API: \`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`, plus inventory and dependency health warnings.
 
@@ -69,7 +69,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 **IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as core components shipped in the main repo versus extended components in separate repos: both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, Routes-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
 
 - They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
-- Each Core Docked App is a **federated** React bundle built from \`web/core-apps\`, embedded with \`go:embed\`, and mounted by the Console through \`FederatedMount\` (no iframe). React is shared with the Console as a singleton.
+- Each Core Docked App is a **mounted** React bundle built from \`web/core-apps\`, embedded with \`go:embed\`, and loaded by the Console through \`MountedApp\` (no iframe). React is shared with the Console as a singleton.
 - **Out of the box:** one binary, no extra services, everything works immediately.
 - **Swappable:** because they're registry entries talking to GateDock's core API, an org can disable a built-in Core Docked App and dock its own — e.g. a custom IAM UI wired into its own HR/provisioning system — or point \`/apps/iam/\` at it.
 
@@ -102,8 +102,8 @@ gatedock/
   internal/core/       Core Docked Apps: IAM Admin, App Inventory, Audit Log Viewer, API Docs
   internal/store/      storage interface; SQLite default, other SQL backends later
   web/console/         React + TypeScript (Vite), embedded; replaceable via --console-dir
-  web/core-apps/       Federated React Core Docked Apps, embedded in the binary
-  examples/            sample server-rendered PHP and federated React Docked Apps
+  web/core-apps/       Mounted React Core Docked Apps, embedded in the binary
+  examples/            sample server-rendered PHP and mounted React Docked Apps
 \`\`\`
 
 ## v0.2 / v0.3 roadmap (deferred past v0.1)

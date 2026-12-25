@@ -17,7 +17,7 @@ core-apps:
 	cd web/core-apps && npm install && npm run build
 
 # Copy Console dist into the embed directory. core-apps `npm run build`
-# already copies federated bundles into internal/core/ui/.
+# already copies mounted bundles into internal/core/ui/.
 embed: console core-apps
 	rm -rf cmd/gatedock/console
 	mkdir -p cmd/gatedock/console

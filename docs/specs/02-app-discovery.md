@@ -4,7 +4,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 
 ## Locked-in decisions in this RFC
 
-- **Federated many-to-many navigation (Dec 22):** each Docked App contributes any number of nav items, each with a category; several Docked Apps can contribute pages under the same category; GateDock merges them into one sidebar and filters per user. See §3.
+- **Many-to-many navigation (Dec 22):** each Docked App contributes any number of nav items, each with a category; several Docked Apps can contribute pages under the same category; GateDock merges them into one sidebar and filters per user. See §3.
 - **App-to-app dependencies (Dec 21):** Docked Apps may declare \`dependencies\`; the Console surfaces missing or unhealthy ones. See §5.
 - **Preset roles (Dec 21–22):** Docked Apps may advertise \`presetRoles\`. See §6.
 - **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's instance id. Optional \`nav_prefix\` and \`category_override\` on registration resolve menu collisions. See §1, §3.
@@ -62,7 +62,7 @@ Example: an IPAM Docked App that contributes two pages under **Networking** and 
   "discoveryVersion": "0.1",
   "name": "IP Address Management",
   "version": "1.2.0",
-  "uiMode": "federated",
+  "uiMode": "mounted",
   "entry": "/ui/ipam.js",
   "nav": [
     {
@@ -137,7 +137,7 @@ Example: a VM deployment Docked App that calls the IPAM API.
   "discoveryVersion": "0.1",
   "name": "VM Deployment",
   "version": "0.3.0",
-  "uiMode": "federated",
+  "uiMode": "mounted",
   "entry": "/ui/vmdeploy.js",
   "nav": [
     {
@@ -165,7 +165,7 @@ Example: a VM deployment Docked App that calls the IPAM API.
 | \`id\` | no | Suggested slug only; GateDock assigns the instance id at registration |
 | \`name\` | yes | Display name in the Console |
 | \`version\` | no | Docked App version, shown in admin |
-| \`uiMode\` | yes | \`federated\`, \`server-rendered\`, or \`api-only\` |
+| \`uiMode\` | yes | \`mounted\`, \`server-rendered\`, or \`api-only\` |
 | \`nav\` | no | Flat list of navigation items (see §3). Paths are relative to the Docked App. Omitted for \`api-only\`. Only human UI pages go here; API endpoints belong under routes/permissions |
 | \`nav[].category\` | yes (per item) | Sidebar heading the item appears under, e.g. \`Networking\`. Items from different Docked Apps with the same category are merged |
 | \`nav[].label\` | yes (per item) | Text shown in the sidebar |
@@ -178,13 +178,13 @@ Example: a VM deployment Docked App that calls the IPAM API.
 | \`permissionsEndpoint\` | no | Where the permission catalog lives (RFC 01 §4) |
 | \`presetRoles\` | no | Optional preset roles: \`name\`, optional \`label\`, and default \`permissions\` scoped to this Docked App instance (see §6) |
 | \`dependencies\` | no | Other Docked Apps this one calls: \`app\` (target instance id), optional \`optional\` (default false), optional \`reason\` (see §5) |
-| \`entry\` | \`federated\` only | URL of the React bundle to load into the Console |
+| \`entry\` | \`mounted\` only | URL of the React bundle to load into the Console |
 | \`openapi_url\` | no | Optional OpenAPI 3 JSON document URL (absolute or relative to the Docked App base). GateDock fetches it with App Discovery, rewrites \`servers\` to \`/apps/<id>\`, caches it, and serves permission-filtered specs (see §11) |
 | \`mcp_url\` | no | Optional Streamable HTTP MCP endpoint (absolute or relative). GateDock fetches \`tools/list\` during discovery refresh, caches tools, and aggregates them under Gateway \`POST /mcp\` with instance-prefixed names and Routes RBAC (see RFC 04) |
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): \`instance id\`, \`nav_prefix\`, \`category_override\`.
 
-Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response.
+Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown \`uiMode\` reject the refresh and keep the last good response. The error names the valid modes: \`mounted\`, \`server-rendered\`, and \`api-only\`.
 
 ## 3. Navigation (locked in)
 
@@ -277,13 +277,15 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 - Same origin means the iframe shares the GateDock session cookie.
 - An optional tiny JS snippet can sync the iframe's URL and page title back to the Console.
 
-## 8. \`federated\` contract (short)
+## 8. \`mounted\` contract (short)
+
+The UI Mode value is \`mounted\` because a mounted app is an ES module loaded with a browser \`import()\` that exports \`mount(el, ctx)\` and \`unmount(el)\`. The earlier name \`federated\` implied Webpack Module Federation, which GateDock does not use.
 
 - \`entry\` points to a JavaScript bundle (ESM) that exports \`mount(element, context)\` and \`unmount(element)\`.
-- \`context\` gives the mount prefix, current user identity, and a \`navigate\` helper. It does **not** carry grant lists; a federated UI that needs permission details asks its backend or the IAM API.
+- \`context\` gives the mount prefix, current user identity, and a \`navigate\` helper. It does **not** carry grant lists; a mounted UI that needs permission details asks its backend or the IAM API.
 - The bundle is served through \`/apps/<id>/\` so it is same-origin and audited.
 - API calls go to \`/apps/<id>/api/...\` through the Gateway with the session cookie.
-- No shared runtime or build-time coupling with the Console beyond this small contract. Core Docked Apps additionally share the Console's React singleton through an import map; external federated apps may bundle their own React.
+- No shared runtime or build-time coupling with the Console beyond this small contract. Core Docked Apps additionally share the Console's React singleton through an import map; external mounted apps may bundle their own React.
 
 ## 9. \`api-only\`
 
@@ -291,7 +293,7 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 
 ## 10. Core Docked Apps
 
-IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the \`gatedock\` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises \`uiMode: federated\` and an \`entry\` bundle served by GateDock at \`/apps/<id>/ui/<id>.js\`.
+IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the \`gatedock\` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises \`uiMode: mounted\` and an \`entry\` bundle served by GateDock at \`/apps/<id>/ui/<id>.js\`.
 
 ## 11. OpenAPI Docs Orchestration
 

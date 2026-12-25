@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import css from "./styles.css?inline";
 
 /**
- * Context the Console passes to every federated Docked App.
- * This is the same contract as examples/calc-react and FederatedMount.tsx.
+ * Context the Console passes to every mounted Docked App.
+ * This is the same contract as examples/calc-react and MountedApp.tsx.
  */
 export type GateDockContext = {
   mountPrefix: string;
@@ -16,13 +16,13 @@ export type GateDockContext = {
 const roots = new WeakMap<HTMLElement, Root>();
 
 /**
- * Build the `mount` / `unmount` pair FederatedMount expects.
+ * Build the `mount` / `unmount` pair MountedApp expects.
  * Each Core Docked App entry file calls this once and re-exports the result.
  *
  * The app renders into a shadow root so Console React (shared singleton) does
- * not try to unmount the federated DOM as if it had created those nodes.
+ * not try to unmount the mounted DOM as if it had created those nodes.
  */
-export function createFederatedApp(
+export function createMountedApp(
   appId: string,
   render: (context: GateDockContext) => ReactNode,
 ): {

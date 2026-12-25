@@ -510,7 +510,7 @@ a.nav-page-link {
   background: #fff;
 }
 
-.viewport-federated {
+.viewport-mounted {
   flex: 1;
   width: 100%;
   min-height: 0;

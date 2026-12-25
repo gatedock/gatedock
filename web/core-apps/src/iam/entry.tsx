@@ -1,8 +1,8 @@
-import { createFederatedApp } from "../gatedock";
+import { createMountedApp } from "../gatedock";
 import { IamApp } from "./IamApp";
 
-// FederatedMount loads this module and calls mount() / unmount().
-const app = createFederatedApp("iam", () => <IamApp />);
+// MountedApp loads this module and calls mount() / unmount().
+const app = createMountedApp("iam", () => <IamApp />);
 
 export const mount = app.mount;
 export const unmount = app.unmount;

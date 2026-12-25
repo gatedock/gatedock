@@ -130,17 +130,17 @@ func TestLoginAndNav(t *testing.T) {
 	for _, it := range items {
 		id, _ := it["app_id"].(string)
 		if id == "iam" || id == "inventory" || id == "audit" || id == "apidocs" {
-			if it["ui_mode"] != "federated" {
+			if it["ui_mode"] != "mounted" {
 				t.Fatalf("%s ui_mode=%v", id, it["ui_mode"])
 			}
 			if entry, _ := it["entry"].(string); entry == "" {
-				t.Fatalf("%s missing federated entry", id)
+				t.Fatalf("%s missing mounted entry", id)
 			}
 		}
 	}
 }
 
-func TestCoreAppsServeFederatedBundles(t *testing.T) {
+func TestCoreAppsServeMountedBundles(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	c := login(t, h)
@@ -420,7 +420,7 @@ func TestRBACInheritance(t *testing.T) {
 
 func TestDiscoveryMergeInRegistry(t *testing.T) {
 	items := discovery.MergeNav([]discovery.AppSnapshot{
-		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{UIMode: "federated", Entry: "/ui/calc-react.js", Nav: []discovery.NavItem{
+		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{UIMode: "mounted", Entry: "/ui/calc-react.js", Nav: []discovery.NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		}}},
 		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{UIMode: "server-rendered", Nav: []discovery.NavItem{
@@ -431,7 +431,7 @@ func TestDiscoveryMergeInRegistry(t *testing.T) {
 		t.Fatal(len(items))
 	}
 	if items[0].Entry == "" && items[0].AppID == "calc-react" {
-		t.Fatal("expected federated entry on nav item")
+		t.Fatal("expected mounted entry on nav item")
 	}
 }
 

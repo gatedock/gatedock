@@ -1,4 +1,4 @@
-// Build one federated ESM bundle per Core Docked App.
+// Build one mounted ESM bundle per Core Docked App.
 // Each bundle is self-contained except for React, which the Console shares.
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync } from "node:fs";

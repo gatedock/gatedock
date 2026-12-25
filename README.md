@@ -52,7 +52,7 @@ make dev-compose         # backend in Compose; Console Vite on the host
 
 Open **[http://localhost:5173](http://localhost:5173)** (`admin` / `admin`). Prefer `localhost` over `127.0.0.1` so the session cookie stays on one host.
 
-Full commands, nerdctl `depends_on` / `service_healthy` notes, and calc-react federated HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
+Full commands, nerdctl `depends_on` / `service_healthy` notes, and calc-react mounted HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
 
 ## Quickstart (Docker)
 
@@ -127,7 +127,7 @@ All three are real two-number addition calculators (not infrastructure stubs):
 
 | Instance | UI Mode | Stack | Notes |
 |---|---|---|---|
-| `calc-react` | `federated` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
+| `calc-react` | `mounted` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
 | `calc-php` | `server-rendered` | PHP 8.3 built-in server | Hides chrome when `X-GateDock-Embedded: 1`; same **Calculators** category as React |
 | `calc-api` | `api-only` | Go | No nav items; advertises `openapi_url` + `mcp_url`; call via Gateway HTTP or `POST /mcp` |
 
@@ -156,10 +156,10 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - Opaque DB-backed session cookies + scoped revocable `gd_…` Bearer tokens
 - URL-level `Routes` enforcement on `/apps/<id>/` with header strip/inject + Ed25519 `X-GateDock-Assertion` + `/.well-known/jwks.json`
 - IAM API for fine-grained `(category, path)` checks
-- App Discovery (startup + 5m poll + manual Refresh) with federated `Category → Page` nav
+- App Discovery (startup + 5m poll + manual Refresh) with merged `Category → Page` nav
 - OpenAPI orchestration: optional `openapi_url`, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
 - Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with Routes RBAC + audit
-- Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (federated React, mounted by the Console with no iframe)
+- Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (mounted React, loaded by the Console with no iframe)
 - Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`
 
 ## Configuration
@@ -217,7 +217,7 @@ go test ./...
 
 ## Glossary
 
-Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked App**, **App Discovery**, **UI Mode** (`federated`, `server-rendered`, `api-only`).
+Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked App**, **App Discovery**, **UI Mode** (`mounted`, `server-rendered`, `api-only`).
 
 ## Audit sinks
 
