@@ -2,7 +2,7 @@
 
 **GateDock** is a single-binary portal Gateway: SSO + IAM, App Discovery, same-origin `/apps/<id>/` mounting, central audit, and an embedded React Console.
 
-This repository contains the **v0.1 prototype** implementing the locked v0.2 architecture RFCs in [`docs/specs/`](docs/specs/).
+This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the RFC 01/02 **v0.4** permission model (single-string path grants).
 
 ## Quickstart (dev binary)
 
@@ -139,7 +139,7 @@ curl -sS -H "Authorization: Bearer gd_…" \
 # {"a":12,"b":30,"sum":42,"user":"…","auth_type":"assertion"}
 ```
 
-Or open **API Docs** in the Console for a Routes-filtered catalog and `/api/openapi/calc-api.json`.
+Or open **API Docs** in the Console for a `/Routes/...`-filtered catalog and `/api/openapi/calc-api.json`.
 
 MCP agents use the unified front door (`POST /mcp`, Bearer PAT/service token only):
 
@@ -154,11 +154,11 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 ## What v0.1 proves
 
 - Opaque DB-backed session cookies + scoped revocable `gd_…` Bearer tokens
-- URL-level `Routes` enforcement on `/apps/<id>/` with header strip/inject + Ed25519 `X-GateDock-Assertion` + `/.well-known/jwks.json`
-- IAM API for fine-grained `(category, path)` checks
+- URL-level `/Routes/...` enforcement on `/apps/<id>/` with header strip/inject + Ed25519 `X-GateDock-Assertion` + `/.well-known/jwks.json`
+- IAM API for fine-grained single-string path checks (e.g. `/Accounting/800101`, `/Extensions/{app-id}/1001`)
 - App Discovery (startup + 5m poll + manual Refresh) with merged `Category → Page` nav
 - OpenAPI orchestration: optional `openapi_url`, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
-- Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with Routes RBAC + audit
+- Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with `/Routes/...` RBAC + audit
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (mounted React, loaded by the Console with no iframe)
 - Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`
 

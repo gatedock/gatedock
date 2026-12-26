@@ -1,6 +1,6 @@
 # GateDock RFC 03 — Core Stack & Structure
 
-Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; no open questions remain.
+Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; grant storage and Gateway permission checks aligned with RFC 01/02 **v0.4** (December 26, 2026).
 
 ## Locked-in decisions in this RFC
 
@@ -9,6 +9,7 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22).**
 - **Core Docked Apps (Dec 22):** IAM Admin, App Inventory, Audit Log Viewer, and API Docs bundled in the binary as mounted React apps, swappable. See §5.
 - **Customizable UI chrome (Dec 22):** config-only branding in v0.1; optional \`--console-dir\` for a full Console swap. See §6.
+- **Grant storage (Dec 26, RFC 01/02 v0.4):** a grant is stored as a single normalized path string. There is no separate \`category\` column and no separate \`app_id\` column. Permission type is the first path segment (e.g. \`/Routes/rc-east/users\`, \`/Extensions/rc-east/1001\`, \`/Accounting/800101\`, \`/Floorplan/MainCampus/BellBuilding/1st\`). Docked Apps write the \`{app-id}\` sentinel for instance-scoped permissions and omit it for org-wide shared permissions; literal \`{\` and \`}\` are forbidden in resolved paths. Docked Apps report concrete leaf paths only; the IAM Admin UI auto-generates \`/*\` wildcards at every tier. Sidebar \`nav[].category\` is UI grouping, not a permission field. See Storage and RFC 01 §2.
 
 ## Recommendation
 
@@ -43,30 +44,31 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## Gateway
 
-- GateDock **is the API gateway**: the same front door serves browsers, scripts, and app-to-app calls, with token auth, URL-level \`Routes\` permissions, and central audit logging built in.
+- GateDock **is the API gateway**: the same front door serves browsers, scripts, and app-to-app calls, with token auth, URL-level \`/Routes/...\` permissions, and central audit logging built in. After \`{app-id}\` expansion, those checks match resolved paths such as \`/Routes/rc-east/users\` (RFC 01 §2, RFC 02 §4).
 - Routes are mounted same-origin at \`/apps/<id>/\` for every Docked App's UI and API.
 - Strips inbound \`X-GateDock-*\` headers; injects plain identity headers plus the 60-second signed \`X-GateDock-Assertion\` (RFC 01 §7). Grant lists are not forwarded.
 - A Docked App calling another Docked App's API goes through \`/apps/<target>/api/...\` with its scoped service token and is audited like any other call, with an optional parent request id linking it to the originating user (RFC 01 §6).
-- Serves the IAM API that Docked Apps query for fine-grained checks (RFC 01 §8).
+- Serves the IAM API that Docked Apps query for fine-grained checks on a single path string (RFC 01 §8). A Docked App may pass \`{app-id}\` in that path; GateDock expands it from the calling app's identity.
 
 ## Storage (locked in)
 
 | Data | Default | Later (optional) |
 |---|---|---|
 | Docked App inventory (instance id, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
-| Users, groups, roles (custom + accepted presets), grants \`(app_id, category, path)\`, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
+| Users, groups, roles (custom + accepted presets), grants stored as a single normalized path string (no separate \`category\` or \`app_id\` column), token scopes as the same path strings, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
 | Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
 | User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |
 | Branding (Console chrome) | Startup config (YAML / env). Not stored | — |
 | Audit log | SQLite (append-only table; optional retention prune) + optional JSONL file/stdout sinks for Alloy/SIEM | PostgreSQL, or export to syslog / SIEM / object storage |
 
-- **SQLite is the default** (WAL mode), which handles a university IT workload comfortably.
+- **Grant rows are one path string.** Stored grants and token scopes are resolved paths such as \`/Routes/rc-east/users\`, \`/Extensions/rc-east/1001\`, or \`/Accounting/800101\`. GateDock expands \`{app-id}\` before persistence. Audit \`app_id\` remains request metadata and is not a grant column (RFC 01 §2, §9).
+- **SQLite is the default** (WAL mode), which handles a typical self-hosted IT workload comfortably.
 - **Swappable storage interface:** all persistence goes through one small Go interface in \`internal/store/\`, implemented with plain SQL (\`database/sql\`). No heavy ORM. A PostgreSQL backend is a second implementation behind the same interface, added only when needed (e.g. multiple Gateway instances behind a load balancer).
 - The interface stays thin: keep queries as ordinary SQL and avoid dialect-specific features where practical.
 
 ## 5. Core Docked Apps (locked in)
 
-**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as core components shipped in the main repo versus extended components in separate repos: both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, Routes-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
+**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as core components shipped in the main repo versus extended components in separate repos: both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, \`/Routes/...\`-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
 
 - They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
 - Each Core Docked App is a **mounted** React bundle built from \`web/core-apps\`, embedded with \`go:embed\`, and loaded by the Console through \`MountedApp\` (no iframe). React is shared with the Console as a singleton.
@@ -98,7 +100,7 @@ gatedock/
   cmd/gatedock/        main
   internal/gateway/    proxy, sessions, tokens, identity headers, audit (browser, script, app-to-app)
   internal/discovery/  App Discovery client + inventory + instances + nav merge + dependencies
-  internal/iam/        groups, roles, preset roles, grants, tokens, IAM API
+  internal/iam/        groups, roles, preset roles, single-string path grants, tokens, IAM API
   internal/core/       Core Docked Apps: IAM Admin, App Inventory, Audit Log Viewer, API Docs
   internal/store/      storage interface; SQLite default, other SQL backends later
   web/console/         React + TypeScript (Vite), embedded; replaceable via --console-dir
