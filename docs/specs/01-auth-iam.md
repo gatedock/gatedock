@@ -1,6 +1,6 @@
 # GateDock RFC 01 — Auth & IAM Model
 
-Status: **v0.3 (Locked)** · December 26, 2026 · v0.2 decisions remain in force; permission paths, catalog leaves, and principal-graph cycle prevention are locked in below.
+Status: **v0.4 (Locked)** · December 26, 2026 · v0.3 decisions remain in force; grants are a single path string, and Docked Apps use the \`{app-id}\` sentinel for instance scoping.
 
 ## Locked-in decisions in this RFC
 
@@ -9,6 +9,7 @@ Status: **v0.3 (Locked)** · December 26, 2026 · v0.2 decisions remain in force
 - **Principal hierarchy (Dec 26):** users, groups, roles, nested groups/roles, and direct grants at any level; PAT/token effective grants = owner's grants ∩ token scope. GateDock enforces a cycle-free principal graph (reject cycles on write; cap traversal depth). See §3.
 - **App-to-app API calls (Dec 21–22):** through the Gateway with scoped service tokens. See §6.
 - **Permission structure (Dec 22, refined Dec 26):** a permission is a single normalized path (the former category/type is the first path segment), path-only, allow-only (default deny); no separate static-file \`Resource\` permissions; built-in \`/Routes/...\` top-level segment for Gateway-enforced URL routes, plus custom/dynamic Docked App segments. Docked Apps report concrete leaf paths only; the IAM Admin UI auto-generates \`/*\` wildcard grants at every branch. See §2, §4, §5.
+- **Single-string grants and \`{app-id}\` sentinel (Dec 26, v0.4):** a grant is stored and evaluated as one normalized path string. There is no separate \`category\` column and no separate \`app_id\` column. Docked Apps write the sentinel \`{app-id}\` wherever a permission should be scoped to the installed instance; GateDock expands it during App Discovery ingestion, permission catalog ingestion, and IAM API queries made by a Docked App. Literal \`{\` and \`}\` are forbidden in resolved permission paths. Org-wide domain paths omit the sentinel so two Docked Apps can share one grant. See §2, §4, §8 and RFC 02 §1–§2.
 - **IAM Admin UI must-haves (Dec 22, refined Dec 26):** one unified permission tree built from concrete leaves, dual-listbox grant editing, greyed-out inherited grants with \`Inherited from …\` tooltips, and \`Who Has Permission\` reverse lookup. See §5.
 - **Enforcement split (Dec 22):** the Gateway enforces URL-level \`/Routes/...\` grants; Docked Apps that need finer checks query GateDock's IAM API. Grant lists are **not** forwarded in headers. See §7–§8.
 - **Sessions, tokens, last-mile identity, audit (Dec 22):** opaque DB-backed browser session cookie; scoped revocable bearer tokens; plain identity headers plus a 60-second audience-scoped signed assertion; metadata-only SIEM-ready JSON audit log with optional \`X-GateDock-Audit-Note\`. See §1, §7, §9.
@@ -30,7 +31,7 @@ Rules:
 
 - **Opaque, not JWT, at the front door.** Deleting a session row or revoking a token cuts the caller off from every Docked App immediately — instant logout and instant offboarding, no waiting for a JWT to expire. Disabling a user is a kill switch for everything behind GateDock.
 - **Browser session lifetimes:** configurable; default 12 h idle / 7 d max.
-- **Tokens:** stored hashed (like passwords), shown once at creation, revocable immediately, \`last_used_at\` tracked. PATs default to a 90-day expiry (user-selectable, with a configurable maximum); service tokens have no default expiry but are revocable. Tokens are always scoped to specific permissions, never "admin everything".
+- **Tokens:** stored hashed (like passwords), shown once at creation, revocable immediately, \`last_used_at\` tracked. PATs default to a 90-day expiry (user-selectable, with a configurable maximum); service tokens have no default expiry but are revocable. Tokens are always scoped to specific permissions, never "admin everything". Token scopes are the same single path strings as grants.
 - The Gateway terminates all of these. Docked Apps never see the IdP tokens, session cookie, or bearer token; the Gateway strips them before proxying.
 - Every request — allowed or denied, browser, script, or app-to-app — produces one audit record (see §9).
 - A PAT can be scoped narrower than its owner but never wider: effective grants = owner's grants ∩ token scope. The same rule applies to service tokens.
@@ -48,29 +49,50 @@ Rules:
 
 ## 2. Permission model
 
-A **permission** is identified by a single normalized **path**. A **grant** attaches a permission to a principal. The former category/type is the first path segment. Paths use a directory-path format; grants may use wildcards that the IAM Admin UI offers:
+A **permission** is identified by a single normalized **path**. A **grant** attaches that path to a principal. The former category/type is the first path segment. Paths use a directory-path format; grants may use wildcards that the IAM Admin UI offers.
+
+Stored and evaluated grants are always resolved paths (no braces):
 
 \`\`\`
 /*                                          everything
 /Routes/*                                   every Gateway-enforced URL route grant
-/Routes/Billing/Admin                       one URL-route leaf
+/Routes/rc-east/users                       one URL-route leaf on the rc-east instance
+/Routes/rc-west/users                       the same route on rc-west, granted separately
 /Accounting/*                               every Accounting node
-/Accounting/800101                          one account
+/Accounting/800101                          one account (org-wide; shared across apps)
 /Networking/*                               every Networking node
 /Networking/600101                          one network
-/Floorplan/MainCampus/BellBuilding/1st      one floor
+/Floorplan/MainCampus/BellBuilding/1st      one floor (org-wide; shared across apps)
+/Extensions/rc-east/1001                    one extension on rc-east
+/CallCenter/rc-west/BillingQueue            one call-center queue on rc-west
 \`\`\`
+
+Docked Apps do not need to know their installed instance id. Wherever a permission should be scoped to that specific install, the app writes the sentinel \`{app-id}\` in the path. GateDock expands it to the registered instance id before storing or matching:
+
+| Kind | Declared by the Docked App | After GateDock expands \`{app-id}\` |
+|---|---|---|
+| URL route (always instance-scoped) | \`/Routes/{app-id}/users\` | \`/Routes/rc-east/users\` and \`/Routes/rc-west/users\` |
+| Instance-scoped domain permission | \`/Extensions/{app-id}/1001\` | \`/Extensions/rc-east/1001\` vs \`/Extensions/rc-west/1001\` |
+| Instance-scoped domain permission | \`/CallCenter/{app-id}/BillingQueue\` | \`/CallCenter/rc-east/BillingQueue\` vs \`/CallCenter/rc-west/BillingQueue\` |
+| Org-wide shared domain permission | \`/Accounting/800101\` | \`/Accounting/800101\` (unchanged) |
+| Org-wide shared domain permission | \`/Floorplan/MainCampus/BellBuilding/1st\` | \`/Floorplan/MainCampus/BellBuilding/1st\` (unchanged) |
 
 Structure (locked in):
 
-- **Single path string.** There is no separate \`category\` / \`type\` field. \`/Routes/Billing/Admin\`, \`/Accounting/800101\`, \`/Networking/600101\`, and \`/Floorplan/MainCampus/BellBuilding/1st\` are all permissions of the same shape.
+- **Single path string.** There is no separate \`category\` / \`type\` field and no separate \`app_id\` field. \`/Routes/rc-east/users\`, \`/Accounting/800101\`, \`/Networking/600101\`, \`/Floorplan/MainCampus/BellBuilding/1st\`, and \`/Extensions/rc-east/1001\` are all permissions of the same shape. One wildcard matcher handles every grant uniformly.
 - **Path-only.** No forced \`:read\` / \`:write\` suffix. A Docked App that wants to separate actions adds them as path segments (e.g. \`/Accounts/Edit\`, \`/Accounts/Delete\`), while pure resource lists like \`/Accounting/800101\` stay clean.
 - **Allow-only, default deny.** Grants are additive; no matching grant means no access. Additive grants keep inheritance and the \`Inherited from …\` tooltips crystal clear.
-- **Top-level path segments.** One built-in top-level segment, **\`/Routes/...\`**, is enforced by the Gateway at the URL level. Any Docked App can contribute **custom domain segments** through App Discovery / its permission catalog — e.g. \`/Accounting/...\`, \`/Networking/...\`, \`/Floorplan/...\`, \`/Folders/...\` — including live, dynamically generated lists from the app's backend. Multiple Docked Apps can contribute concrete leaves under the same top-level segment (e.g. \`/Floorplan/...\` or \`/Networking/...\`). The IAM Admin UI merges those leaves into one unified tree and may tag which Docked App instance registered each leaf.
-- **Concrete leaves from Docked Apps; wildcards from the IAM Admin UI.** A Docked App's permission catalog reports concrete leaf paths only (never \`/*\` or \`/Networking/*\`). GateDock builds the directory tree from those leaves and automatically offers the \`/*\` wildcard grant at every branch tier (e.g. \`/*\`, \`/Floorplan/*\`, \`/Floorplan/MainCampus/*\`, \`/Floorplan/MainCampus/BellBuilding/*\`). See §4–§5.
+- **Top-level path segments.** One built-in top-level segment, **\`/Routes/...\`**, is enforced by the Gateway at the URL level. Any Docked App can contribute **custom domain segments** through App Discovery / its permission catalog — e.g. \`/Accounting/...\`, \`/Networking/...\`, \`/Floorplan/...\`, \`/Folders/...\`, \`/Extensions/...\`, \`/CallCenter/...\` — including live, dynamically generated lists from the app's backend. Multiple Docked Apps can contribute concrete leaves under the same top-level segment (e.g. \`/Floorplan/...\` or \`/Networking/...\`). The IAM Admin UI merges those leaves into one unified tree and may tag which Docked App instance(s) registered each leaf.
+- **Concrete leaves from Docked Apps; wildcards from the IAM Admin UI.** A Docked App's permission catalog reports concrete leaf paths only (never \`/*\` or \`/Networking/*\`). GateDock builds the directory tree from those leaves and automatically offers the \`/*\` wildcard grant at every branch tier (e.g. \`/*\`, \`/Floorplan/*\`, \`/Floorplan/MainCampus/*\`, \`/Floorplan/MainCampus/BellBuilding/*\`, \`/Routes/rc-east/*\`). See §4–§5.
 - **No separate static-file \`Resource\` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In older portal apps these were nearly always granted as \`/<App>/*\` anyway.
-- **Scoped to a Docked App instance.** Each installed Docked App gets a GateDock-owned instance id (RFC 02 §1), so \`rc-east\` and \`rc-west\` have separate permission namespaces (\`/rc-east/…\`, \`/rc-west/…\`) and one RingCentral account can be granted without the other. Stored as \`(app_id, path)\`; the IAM UI shows one unified tree and may tag the Docked App instance that registered each leaf.
-- **Matching:** paths are case-sensitive, \`/\`-separated, no trailing slash; \`*\` matches the subtree only as the final segment (\`/Accounting/*\` covers \`/Accounting\` and everything below it); \`/*\` is the root grant. A \`/Routes/...\` grant is what the Gateway matches for URL-level checks.
+- **Instance scoping lives in the path.** Each installed Docked App gets a GateDock-owned instance id (RFC 02 §1). Routes are always instance-scoped: \`/Routes/{app-id}/...\` expands to \`/Routes/rc-east/...\` and \`/Routes/rc-west/...\`, so one RingCentral account can be granted without the other. Domain permissions that must stay isolated per install also include \`{app-id}\` (e.g. \`/Extensions/{app-id}/1001\`). Domain permissions that are org-wide omit the sentinel (e.g. \`/Accounting/800101\`, \`/Floorplan/MainCampus/BellBuilding/1st\`), so two different Docked Apps can share those grants and an admin only grants them once.
+- **Where \`{app-id}\` is expanded.** GateDock replaces the sentinel with the calling or declaring Docked App's instance id during:
+  - App Discovery ingestion (\`routes[].requires\`, \`nav[].requiredPermission\`, \`presetRoles[].permissions\`);
+  - permission catalog ingestion;
+  - IAM API queries made by a Docked App, so an app can query with \`/Extensions/{app-id}/1001\` and GateDock resolves \`{app-id}\` from the calling app's identity or service token.
+- **\`/Routes/...\` namespace enforcement.** After expansion, every \`/Routes/...\` entry declared by a Docked App must resolve under \`/Routes/<app-id>/...\`. GateDock rejects a declaration that would claim another app's route namespace.
+- **Braces rule.** Literal \`{\` and \`}\` characters are forbidden in resolved permission path strings. The only allowed brace token in App Discovery, catalog, or IAM API input is the exact sentinel \`{app-id}\`. Any other \`{...}\` or stray brace is rejected with a validation error at discovery or request time. After expansion, stored grants, token scopes, and matcher input contain no braces.
+- **Matching:** paths are case-sensitive, \`/\`-separated, no trailing slash; \`*\` matches the subtree only as the final segment (\`/Accounting/*\` covers \`/Accounting\` and everything below it); \`/*\` is the root grant. A \`/Routes/...\` grant is what the Gateway matches for URL-level checks. Matching always runs on resolved paths.
 - Principals: **user**, **group**, **role**, and **service account** (for automation and app-to-app calls).
 
 ## 3. Groups and Roles (locked in)
@@ -97,7 +119,7 @@ Users ──► Groups ──► Roles ──► Permissions
 
 - **Groups** mirror org/people structure, so onboarding and offboarding follow the IdP. Groups are custom names created in the UI (or synced), with users added to them. A group may contain another group (nesting).
 - **Roles live in GateDock's DB**, not in Docked App code. That lets an admin build cross-app roles such as \`Helpdesk_Tier1\` that bundle read access across several Docked Apps, and adjust them without a code deploy.
-- **Preset roles from Docked Apps (optional):** a Docked App may advertise preset roles (e.g. \`Billing_Admin\` plus its default permissions) through App Discovery (\`presetRoles\`, see RFC 02 §6). In the IAM UI an admin can assign a preset role as-is, add extra permissions to it, or clone it into a custom role and edit the copy. Preset roles are namespaced by Docked App instance id (e.g. \`billing-east/Billing_Admin\`) so two installs of the same app stay separate. If a preset's default permissions change in a later App Discovery refresh, GateDock shows the diff to an admin rather than silently changing what people can do. A cloned role never follows later preset changes.
+- **Preset roles from Docked Apps (optional):** a Docked App may advertise preset roles (e.g. \`Billing_Admin\` plus its default permissions) through App Discovery (\`presetRoles\`, see RFC 02 §6). In the IAM UI an admin can assign a preset role as-is, add extra permissions to it, or clone it into a custom role and edit the copy. Preset roles are namespaced by Docked App instance id (e.g. \`billing-east/Billing_Admin\`) so two installs of the same app stay separate. Preset \`permissions\` may include \`{app-id}\`; GateDock expands the sentinel on ingestion so the accepted role stores resolved paths such as \`/Routes/billing-east/Admin\`. If a preset's default permissions change in a later App Discovery refresh, GateDock shows the diff to an admin rather than silently changing what people can do. A cloned role never follows later preset changes.
 - **Roles are assigned to users or groups.** A role can also be granted to another role (nesting).
 - **Direct raw-permission grants** (e.g. \`/Accounting/800101\`) to a user, a group, a role, or a service account remain supported for one-off exceptions.
 - A user's **effective grants** = direct grants ∪ grants from their groups (including nested groups) ∪ grants from roles assigned to them or their groups (including nested roles).
@@ -110,19 +132,21 @@ Users ──► Groups ──► Roles ──► Permissions
 Each Docked App owns its permission tree and publishes it live, so the IAM UI always shows what can actually be assigned.
 
 - App Discovery returns \`permissionsEndpoint\` (e.g. \`/.well-known/gatedock/permissions\`).
-- The endpoint returns concrete leaf paths only. Leaves include \`/Routes/...\` entries for Gateway-enforced URL routes as well as custom domain leaves. Nodes can be static (\`/Networking/600101\`) or generated live from the Docked App's own data (account numbers, departments, folders). Docked Apps never report wildcards such as \`/*\` or \`/Networking/*\`. A catalog entry may also be a branch pointer with \`childrenEndpoint\` for live loading; that pointer is not a wildcard, and the children it returns are concrete leaves.
-- There is no separate \`category\` key alongside \`path\`. The first path segment is the type.
-- GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). When an admin opens a **dynamic** branch in the IAM UI (e.g. \`/Accounting\`, \`/Folders\`), GateDock fetches it live from the Docked App so newly created items appear immediately (RFC 02 §1).
+- The endpoint returns concrete leaf paths only. Leaves include \`/Routes/...\` entries for Gateway-enforced URL routes as well as custom domain leaves. Nodes can be static (\`/Networking/600101\`) or generated live from the Docked App's own data (account numbers, departments, folders, extensions). Docked Apps never report wildcards such as \`/*\` or \`/Networking/*\`. A catalog entry may also be a branch pointer with \`childrenEndpoint\` for live loading; that pointer is not a wildcard, and the children it returns are concrete leaves.
+- There is no separate \`category\` key and no separate \`app_id\` key alongside \`path\`. The first path segment is the type. Instance scoping, when needed, is the \`{app-id}\` sentinel inside the path.
+- Route leaves in the catalog use \`/Routes/{app-id}/...\`. Instance-scoped domain leaves use \`{app-id}\` in the path (e.g. \`/Extensions/{app-id}/1001\`). Org-wide domain leaves omit the sentinel (e.g. \`/Accounting/800101\`).
+- GateDock expands \`{app-id}\` on catalog ingestion, rejects any other brace token, and requires expanded \`/Routes/...\` leaves to sit under \`/Routes/<app-id>/...\`.
+- GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). When an admin opens a **dynamic** branch in the IAM UI (e.g. \`/Accounting\`, \`/Folders\`, \`/Extensions/rc-east\`), GateDock fetches it live from the Docked App so newly created items appear immediately (RFC 02 §1).
 - Grants that point at nodes that no longer exist are kept but flagged as orphaned, not silently deleted.
-- After GateDock collects the concrete leaves, the IAM Admin UI builds the directory tree and offers \`/*\` at every branch (§5). Multiple Docked Apps may contribute leaves under the same top-level segment; the UI merges them into one tree and may tag which Docked App instance registered each leaf.
+- After GateDock collects the concrete leaves and expands sentinels, the IAM Admin UI builds the directory tree and offers \`/*\` at every branch (§5). Multiple Docked Apps may contribute leaves under the same top-level segment; the UI merges them into one tree and may tag which Docked App instance(s) registered each leaf. An org-wide leaf such as \`/Accounting/800101\` appears once even when two apps registered it.
 
-Example response:
+Example catalog response as declared by an Accounting Docked App (sentinel still present):
 
 \`\`\`json
 {
   "permissions": [
     {
-      "path": "/Routes/Accounting/Invoices",
+      "path": "/Routes/{app-id}/Invoices",
       "label": "Accounting invoices"
     },
     {
@@ -134,7 +158,7 @@ Example response:
 }
 \`\`\`
 
-\`childrenEndpoint\` lets a branch with thousands of accounts load on demand instead of in one giant list. The children response is also concrete leaves only:
+\`childrenEndpoint\` lets a branch with thousands of accounts load on demand instead of in one giant list. The children response is also concrete leaves only. These account leaves are org-wide, so they omit \`{app-id}\`:
 
 \`\`\`json
 {
@@ -145,7 +169,21 @@ Example response:
 }
 \`\`\`
 
-From those leaves the IAM Admin UI offers grants such as \`/Accounting/*\`, \`/Routes/Accounting/*\`, and \`/*\`.
+Example catalog response from a multi-instance phones Docked App. Route and extension leaves include the sentinel; GateDock expands them per install:
+
+\`\`\`json
+{
+  "permissions": [
+    { "path": "/Routes/{app-id}/users", "label": "Users" },
+    { "path": "/Extensions/{app-id}/1001", "label": "Extension 1001" },
+    { "path": "/CallCenter/{app-id}/BillingQueue", "label": "Billing queue" }
+  ]
+}
+\`\`\`
+
+After ingestion for instance \`rc-east\`, those leaves are stored as \`/Routes/rc-east/users\`, \`/Extensions/rc-east/1001\`, and \`/CallCenter/rc-east/BillingQueue\`. The same catalog on \`rc-west\` becomes \`/Routes/rc-west/users\`, \`/Extensions/rc-west/1001\`, and \`/CallCenter/rc-west/BillingQueue\`.
+
+From those leaves the IAM Admin UI offers grants such as \`/Accounting/*\`, \`/Routes/rc-east/*\`, \`/Extensions/rc-east/*\`, and \`/*\`.
 
 ## 5. IAM Admin (Core Docked App)
 
@@ -162,8 +200,8 @@ Features:
 IAM Admin UI must-haves:
 
 - **Left pane** to pick what you're editing: a user directly, a role, a group, or an API service account.
-- **One unified permission tree** built from the concrete leaves Docked Apps reported. Top-level segments such as \`/Routes\`, \`/Accounting\`, \`/Networking\`, and \`/Floorplan\` appear as branches. Leaves from several Docked Apps under the same top-level segment are merged; each leaf may be tagged with the Docked App instance that registered it.
-- **Auto-generated wildcard grants** at every branch tier (\`/*\`, \`/Floorplan/*\`, \`/Floorplan/MainCampus/*\`, \`/Floorplan/MainCampus/BellBuilding/*\`), offered in the dual-listbox layout (available vs. granted). Docked Apps do not advertise those wildcards.
+- **One unified permission tree** built from the concrete leaves Docked Apps reported, after \`{app-id}\` expansion. Top-level segments such as \`/Routes\`, \`/Accounting\`, \`/Networking\`, \`/Floorplan\`, and \`/Extensions\` appear as branches. Leaves from several Docked Apps under the same top-level segment are merged; each leaf may be tagged with the Docked App instance(s) that registered it. Org-wide leaves such as \`/Accounting/800101\` appear once. Instance-scoped leaves such as \`/Routes/rc-east/users\` and \`/Routes/rc-west/users\` appear as separate nodes.
+- **Auto-generated wildcard grants** at every branch tier (\`/*\`, \`/Floorplan/*\`, \`/Floorplan/MainCampus/*\`, \`/Floorplan/MainCampus/BellBuilding/*\`, \`/Routes/rc-east/*\`), offered in the dual-listbox layout (available vs. granted). Docked Apps do not advertise those wildcards.
 - **Greyed-out inherited grants** with an \`Inherited from …\` tooltip showing the group or role the permission came through. This is useful for debugging access.
 - **\`Who Has Permission\`** reverse lookup for audits and troubleshooting.
 
@@ -172,7 +210,7 @@ IAM Admin UI must-haves:
 Docked Apps can call and depend on each other's APIs. Example: a VM deployment Docked App asks an IPAM Docked App for an available address.
 
 - **Always through the Gateway.** The calling Docked App sends \`Authorization: Bearer <service token>\` to the target's normal Gateway URL (\`/apps/ipam/api/...\`), never directly to the target's host.
-- **Scoped service tokens.** Each calling Docked App gets its own service account and token, granted only what it needs (e.g. \`/Routes/IPAM/Subnets/allocate\`). Effective grants = service account grants ∩ token scope.
+- **Scoped service tokens.** Each calling Docked App gets its own service account and token, granted only what it needs (e.g. \`/Routes/ipam/Subnets/allocate\`). Effective grants = service account grants ∩ token scope.
 - **Same RBAC and central audit log** as browser and script traffic.
 - **Originating-user correlation (optional):** when a call is made on behalf of a user, the caller may pass the incoming \`X-GateDock-Request-ID\`. The Gateway records it as \`parent_request_id\` so the audit log links the chain (user → VM app → IPAM app). The target app still authorizes against the *calling Docked App's* grants, not the user's, unless a Docked App deliberately adds its own on-behalf-of check.
 - Dependencies are declared in App Discovery (\`dependencies\`, RFC 02 §5) so the Console can flag missing or unhealthy dependencies.
@@ -209,7 +247,7 @@ if (!$user) { http_response_code(401); exit; }
 | Check | Where | Example |
 |---|---|---|
 | Authentication (session or token valid) | Gateway | Expired PAT → 401 |
-| URL-level authorization (\`/Routes/...\`) | Gateway | Route \`/admin/*\` requires \`/Routes/Billing/Admin\` or \`/Routes/Billing/Admin/*\`; caller lacks it → 403 |
+| URL-level authorization (\`/Routes/...\`) | Gateway | Route \`/admin/*\` on instance \`billing\` requires \`/Routes/billing/Admin\` or \`/Routes/billing/Admin/*\`; caller lacks it → 403 |
 | Nav visibility | Gateway/Console | A nav item with \`requiredPermission\` the user lacks is hidden; empty sidebar categories are hidden (RFC 02 §3) |
 | Central audit logging | Gateway | Every request recorded |
 | Fine-grained business-object checks | Docked App, via the IAM API | Editing account 800101 requires \`/Accounting/800101\` or \`/Accounting/*\` |
@@ -217,17 +255,20 @@ if (!$user) { http_response_code(401); exit; }
 
 - **Simple apps** rely on URL-level \`/Routes/...\` enforcement with **zero in-app permission code**.
 - **Apps needing fine-grained or row-level checks** query GateDock's **IAM API** for the user (and optional path prefix). They can check on each page load, or load the user's grants once and cache them in a local session variable.
+- A Docked App may pass \`{app-id}\` in an IAM API path or prefix. GateDock expands the sentinel from the calling app's identity or service token, then matches the resolved path. Org-wide checks such as \`/Accounting/800101\` omit the sentinel.
 - Integrating an existing app means pointing its permission checks at the IAM API instead of its own tables; apps that are simple enough need no rewrite.
 - The Gateway can only enforce what App Discovery declares per route. Everything that depends on the data inside a request belongs to the Docked App.
 
 IAM API (sketch):
 
 \`\`\`
-GET  /api/iam/users/{userId}/grants?app=<id>[&prefix=/Accounting]   → effective grants + where each was inherited from
-POST /api/iam/check   { "userId": …, "app": "billing", "path": "/Accounting/800101" }  → { "allowed": true }
+GET  /api/iam/users/{userId}/grants[?prefix=/Accounting]   → effective grants + where each was inherited from
+GET  /api/iam/users/{userId}/grants?prefix=/Extensions/{app-id}   → GateDock expands {app-id} from the calling Docked App
+POST /api/iam/check   { "userId": …, "path": "/Accounting/800101" }  → { "allowed": true }
+POST /api/iam/check   { "userId": …, "path": "/Extensions/{app-id}/1001" }  → GateDock expands {app-id} from the calling Docked App, then checks
 \`\`\`
 
-The IAM API is reachable by Docked Apps on the internal network (service-authenticated) and is itself audited.
+The IAM API is reachable by Docked Apps on the internal network (service-authenticated) and is itself audited. Request paths follow the braces rule in §2: the only allowed brace token is \`{app-id}\`. URL templates such as \`{userId}\` in the IAM API route itself are unrelated to permission paths.
 
 ## 9. Central SIEM-ready audit log
 
@@ -255,7 +296,9 @@ Every web and API call through the Gateway writes one structured JSON audit even
 - Stored in SQLite (quiet default), with optional JSON lines to a file (\`GATEDOCK_AUDIT_FILE\`) and/or stdout (\`GATEDOCK_AUDIT_STDOUT\`) for Alloy/SIEM shipping. See \`docs/audit-sinks.md\`.
 - \`request_id\` is forwarded to Docked Apps as \`X-GateDock-Request-ID\` and \`X-Request-Id\`.
 
-## 10. v0.2 / v0.3 roadmap (deferred past v0.1)
+The audit field \`app_id\` records which Docked App instance handled the request. It is request metadata, separate from grant storage.
+
+## 10. v0.2 / v0.3 / v0.4 roadmap (deferred past v0.1)
 
 - Short-lived minted tokens: an OAuth2 Client Credentials–style token-mint endpoint where a script or Docked App exchanges credentials for a ~5-minute, single-purpose token, with an optional on-behalf-of claim for app-to-app calls.
 - Gateway↔App mTLS.
