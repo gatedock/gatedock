@@ -1,6 +1,6 @@
 # GateDock RFC 04 — Unified MCP Front Door (`/mcp`)
 
-Status: **Accepted (phase 1)** · December 23, 2026 · Implements [#11](https://github.com/gatedock/gatedock/issues/11). Phase 1 runtime lives in `internal/gateway` (`POST /mcp`) and App Discovery `mcp_url`.
+Status: **Accepted (phase 1)** · December 23, 2026 · Implements [#11](https://github.com/gatedock/gatedock/issues/11). Phase 1 runtime lives in `internal/gateway` (`POST /mcp`) and App Discovery `mcp_url`. RBAC examples follow RFC 01/02 **v0.4** (December 26, 2026): grants are a single path string.
 
 ## Proposed decisions in this RFC
 
@@ -8,13 +8,13 @@ Status: **Accepted (phase 1)** · December 23, 2026 · Implements [#11](https://
 - **Advertise via App Discovery only:** optional `mcp_url` and/or `openapi_url` on the live `/.well-known/gatedock` document (RFC 02 §2, §11). No static manifest files. See §2.
 - **Tool names are instance-scoped:** public tool name = `{instance_id}__{local_name}` so `rc-east` and `rc-west` never collide. See §3.
 - **Auth v1 = GateDock bearer tokens:** PATs and service tokens (`Authorization: Bearer gd_…`) reuse the existing opaque, revocable token path (RFC 01 §1). Full MCP OAuth 2.1 is a later optional façade, not a v1 requirement. See §4.
-- **RBAC = `Routes` at the Gateway, IAM API for finer checks:** `tools/list` is filtered and `tools/call` is enforced with the same `(category, path)` model as `/apps/<id>/…` proxy traffic. See §5.
+- **RBAC = `/Routes/...` at the Gateway, IAM API for finer checks:** `tools/list` is filtered and `tools/call` is enforced with the same single-string path grants as `/apps/<id>/…` proxy traffic. There is no separate `category` or `app_id` column. See §5 and RFC 01 §2.
 - **Audit every MCP call like Gateway traffic:** same SIEM-ready JSON stream, with tool name and target Docked App instance on the record. See §6.
 - **OpenAPI orchestration (#10) is a sibling, not a dependency:** shared App Discovery fields and cache; humans get Console API Docs (#10), agents get `/mcp` (#11). OpenAPI can seed tools when `mcp_url` is absent. See §7.
 
 ## Summary
 
-GateDock already is the single front door for browsers, scripts, and app-to-app calls: authenticate, enforce URL-level `Routes`, inject identity, audit, proxy (`internal/gateway`, `internal/auth`, `internal/iam`, `internal/audit`). The MCP front door is the same idea for AI agents and MCP clients: one Streamable HTTP endpoint at `/mcp` that lists and invokes tools from Docked Apps the caller is allowed to use, under the same tokens, grants, and audit log.
+GateDock already is the single front door for browsers, scripts, and app-to-app calls: authenticate, enforce URL-level `/Routes/...` permissions, inject identity, audit, proxy (`internal/gateway`, `internal/auth`, `internal/iam`, `internal/audit`). The MCP front door is the same idea for AI agents and MCP clients: one Streamable HTTP endpoint at `/mcp` that lists and invokes tools from Docked Apps the caller is allowed to use, under the same tokens, grants, and audit log.
 
 Docked Apps stay dumb about portal SSO. They either expose a small MCP endpoint (preferred) or an OpenAPI document GateDock can turn into tools. GateDock owns namespacing, authn/authz, and the audit trail.
 
@@ -57,7 +57,7 @@ Mcp-Name: calc-api__add
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"calc-api__add","arguments":{"a":12,"b":30}}}
 ```
 
-The Gateway strips the instance prefix, resolves the Docked App, enforces `Routes`, proxies or synthesizes the call, and writes one audit event.
+The Gateway strips the instance prefix, resolves the Docked App, enforces the resolved `/Routes/<app-id>/...` grant, proxies or synthesizes the call, and writes one audit event.
 
 ## 2. How Docked Apps advertise tools (App Discovery)
 
@@ -85,7 +85,7 @@ Example App Discovery fragment:
   "name": "IP Address Management",
   "uiMode": "api-only",
   "routes": [
-    { "path": "/api/*", "methods": ["GET", "POST"], "requires": "/IPAM/*", "scripts": true }
+    { "path": "/api/*", "methods": ["GET", "POST"], "requires": "/Routes/{app-id}/API", "scripts": true }
   ],
   "health": { "path": "/healthz" },
   "permissionsEndpoint": "/.well-known/gatedock/permissions",
@@ -94,14 +94,14 @@ Example App Discovery fragment:
 }
 ```
 
-### Mapping a tool to a `Routes` path
+### Mapping a tool to a `/Routes/...` path
 
-Every exposed tool must resolve to a **`Routes` permission path** for the Docked App instance so Gateway enforcement stays one mechanism:
+Every exposed tool must resolve to a **`/Routes/...` permission path** for the Docked App instance so Gateway enforcement stays one mechanism. Docked Apps declare those paths with the `{app-id}` sentinel (e.g. `/Routes/{app-id}/API`); GateDock expands the sentinel on ingestion. Catalogs and `requires` values are concrete leaves only — never wildcards such as `/Routes/{app-id}/*`. The IAM Admin UI auto-generates `/*` grants at every tier (RFC 01 §2, §5).
 
 | Source | How `requires` is chosen |
 |---|---|
-| Native `mcp_url` | Tool metadata MAY carry `_meta.gatedock.requires` (a `Routes` path). If omitted, GateDock falls back to: any matching App Discovery `routes[].requires` for an optional `_meta.gatedock.path`, else “any `Routes` grant on this instance” (same spirit as `requires: null` on a discovery route). |
-| OpenAPI-derived | Map each selected operation to the Gateway path under `/apps/<id>/…` and reuse that route's `requires` from App Discovery. Operations with no matching `routes` entry are not published as tools. |
+| Native `mcp_url` | Tool metadata MAY carry `_meta.gatedock.requires` (a `/Routes/...` path, typically `/Routes/{app-id}/...`). If omitted, GateDock falls back to: any matching App Discovery `routes[].requires` for an optional `_meta.gatedock.path`, else “any `/Routes/<app-id>/...` grant on this instance” (same spirit as `requires: null` on a discovery route). |
+| OpenAPI-derived | Map each selected operation to the Gateway path under `/apps/<id>/…` and reuse that route's `requires` from App Discovery after `{app-id}` expansion. Operations with no matching `routes` entry are not published as tools. |
 
 Docked Apps that need row-level checks still call the IAM API (`POST /api/iam/check`) after the Gateway has allowed the tool call (RFC 01 §8) — grants are never stuffed into MCP tool schemas or headers.
 
@@ -153,15 +153,16 @@ Same split as the rest of GateDock (RFC 01 §7–§8):
 | Check | Where |
 |---|---|
 | Token valid | Gateway (`internal/auth`) |
-| Tool visible in `tools/list` | Gateway filters by `Routes` (and token scope) |
-| Tool allowed in `tools/call` | Gateway enforces that tool's `requires` via `iam.MatchAnyRoutes` / equivalent |
+| Tool visible in `tools/list` | Gateway filters by resolved `/Routes/...` grants (and token scope) |
+| Tool allowed in `tools/call` | Gateway enforces that tool's resolved `requires` via `iam.MatchAnyRoutes` / equivalent |
 | Fine-grained / row-level | Docked App via IAM API |
 | Nav / Console visibility | Unchanged; MCP does not drive the sidebar |
 
 Notes:
 
-- Category stays **`Routes`** for URL- and tool-level Gateway enforcement. Do not invent a parallel “MCP” permission category in v1 — operators already grant `/IPAM/*`, `/F5/*`, etc.
-- Custom domain categories (`Accounts`, `Folders`, …) remain Docked App concerns through the IAM API.
+- The top-level segment stays **`/Routes/...`** for URL- and tool-level Gateway enforcement. Do not invent a parallel `/MCP/...` permission segment in v1 — operators already grant paths such as `/Routes/ipam/API`, `/Routes/f5/LoadBalancers`, or IAM-generated wildcards such as `/Routes/ipam/*`.
+- Custom domain segments (`/Accounting/...`, `/Folders/...`, `/Extensions/...`) remain Docked App concerns through the IAM API. Instance-scoped domain paths include `{app-id}`; org-wide domain paths omit it.
+- Matching always runs on resolved path strings (no braces). Literal `{` and `}` are forbidden in resolved permission paths; the only allowed brace token in App Discovery or `_meta.gatedock.requires` is `{app-id}` (RFC 01 §2).
 - Denied `tools/call` → audit `decision: deny`, HTTP/JSON-RPC error; do not proxy upstream.
 
 ## 6. Audit logging
@@ -172,7 +173,7 @@ Every MCP request that authenticates (and every deny after auth) writes through 
 |---|---|
 | `request_id` | New id; also sent upstream as `X-GateDock-Request-ID` when proxying |
 | `actor` | user / pat / service + `token_id` |
-| `app_id` | Target Docked App instance for `tools/call`; empty or `mcp` for purely local methods like `initialize` / aggregated `tools/list` |
+| `app_id` | Target Docked App instance for `tools/call`; empty or `mcp` for purely local methods like `initialize` / aggregated `tools/list`. This is request metadata, separate from grant storage (RFC 01 §9) |
 | `method` | MCP JSON-RPC method (`tools/call`, `tools/list`, …) |
 | `path` | Public tool name for calls (e.g. `calc-api__add`), or `/mcp` for list/initialize |
 | `decision` | `allow` / `deny` |
@@ -187,7 +188,7 @@ Every MCP request that authenticates (and every deny after auth) writes through 
 | Audience | Humans in the Console | Agents / MCP clients |
 | Surface | Permission-filtered API Docs + Try-it via Gateway | `POST /mcp` |
 | Discovery field | `openapi_url` | `mcp_url` (preferred) and/or `openapi_url` (fallback) |
-| Authz | Same `Routes` + session/token | Same `Routes` + token |
+| Authz | Same `/Routes/...` + session/token | Same `/Routes/...` + token |
 | Audit | Gateway proxy / Try-it | Gateway MCP handler |
 
 Shared work worth doing once:
@@ -202,7 +203,7 @@ Divergent work stays separate: Console rendering and Try-it belong to #10; JSON-
 | Phase | Deliverable |
 |---|---|
 | **0 — this RFC** | Lock design; no runtime code. |
-| **1 — native aggregate** | App Discovery accepts `mcp_url`; Gateway `POST /mcp` with PAT/service auth; `tools/list` + `tools/call` proxy to Docked App MCP; instance prefix; `Routes` filter/enforce; audit. One example Docked App (e.g. `calc-api`) advertises `mcp_url`. |
+| **1 — native aggregate** | App Discovery accepts `mcp_url`; Gateway `POST /mcp` with PAT/service auth; `tools/list` + `tools/call` proxy to Docked App MCP; instance prefix; `/Routes/...` filter/enforce; audit. One example Docked App (e.g. `calc-api`) advertises `mcp_url`. |
 | **2 — OpenAPI fallback** | When `mcp_url` missing, synthesize tools from cached `openapi_url` (shared with #10). |
 | **3 — MCP OAuth façade** | Protected Resource Metadata + AS integration / short-lived minted tokens for clients that cannot paste a PAT. |
 | **4 — polish** | `subscriptions/listen` / list-changed if operators need live tool catalog push; richer `_meta.gatedock.*` conventions; optional Core Docked App admin view of aggregated tools. |
@@ -222,7 +223,7 @@ Skip phases that have no customer. Phase 1 alone closes the spirit of #11.
 ## 10. Open questions → decisions (phase 1)
 
 1. **Session cookie on `/mcp`?** **No in v1.** Only Bearer PAT/service tokens (`Authorization: Bearer gd_…`). Revisit if a browser-based MCP client becomes first-class and CSRF can stay boring.
-2. **Exact `_meta.gatedock.requires` schema** for native MCP tools: **ship the tiny convention.** Prefer `_meta.gatedock.requires` (a `Routes` path). If omitted, GateDock may use `_meta.gatedock.path` to look up a matching App Discovery `routes[].requires`; if still unset, require any `Routes` grant on the instance (same spirit as `requires: null`).
+2. **Exact `_meta.gatedock.requires` schema** for native MCP tools: **ship the tiny convention.** Prefer `_meta.gatedock.requires` (a `/Routes/...` path, typically `/Routes/{app-id}/...`). If omitted, GateDock may use `_meta.gatedock.path` to look up a matching App Discovery `routes[].requires`; if still unset, require any `/Routes/<app-id>/...` grant on the instance (same spirit as `requires: null`). GateDock expands `{app-id}` before matching.
 3. **Which OpenAPI operations become tools** — **matching App Discovery `routes` only** (least surprise, least over-exposure). OpenAPI synthesis remains phase 2; phase 1 is `mcp_url` only.
 4. **Protocol version pin** — **declare one:** `initialize` returns `protocolVersion: "2025-11-25"` (widest client support). Transport is stateless single-POST JSON (2026-07-28 Streamable HTTP style: no protocol-level sessions, no GET SSE stream in v1).
 5. **Upstream auth to `mcp_url`** — **same strip/inject path as `handleApps`:** discovery shared secret for catalog fetch during App Discovery refresh; `tools/call` forwarding uses Gateway-injected `X-GateDock-*` identity headers and signed `X-GateDock-Assertion` (Bearer/Cookie stripped).
