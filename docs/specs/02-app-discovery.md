@@ -1,6 +1,6 @@
 # GateDock RFC 02 — App Discovery Spec
 
-Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; no open questions remain.
+Status: **v0.3 (Locked)** · December 26, 2026 · v0.2 decisions remain in force; permission catalog paths and concrete-leaf reporting are locked in below.
 
 ## Locked-in decisions in this RFC
 
@@ -12,8 +12,9 @@ Status: **v0.2 (Locked)** · December 22, 2026 · All v0.1 decisions locked in; 
 - **User-pinned quick-access shortcuts (Dec 22):** in the Console top bar, stored per user. See §3.
 - **Full-bleed same-origin iframe for \`server-rendered\` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
 - **Same-origin \`/apps/<id>/\` mounting (Dec 22):** for every Docked App's UI and API. See §4.
-- **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus live fetch for dynamic permission categories. See §1.
-- **OpenAPI Docs Orchestration:** optional \`openapi_url\` in App Discovery; GateDock caches rewritten specs and serves Routes-filtered \`/api/openapi\` (see §11).
+- **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus live fetch for dynamic permission branches. See §1.
+- **OpenAPI Docs Orchestration:** optional \`openapi_url\` in App Discovery; GateDock caches rewritten specs and serves \`/Routes/...\`-filtered \`/api/openapi\` (see §11).
+- **Permission catalog (Dec 26):** permissions are a single normalized path (RFC 01 §2). Docked Apps report concrete leaf paths only — never wildcards — and omit a separate \`category\` key. Multiple Docked Apps may contribute leaves under the same top-level segment (e.g. \`/Floorplan/...\` or \`/Networking/...\`); the IAM Admin UI merges them into one tree, auto-generates \`/*\` grants at every branch, and may tag which Docked App instance registered each leaf. See §2 and RFC 01 §4–§5.
 
 ## Summary
 
@@ -49,9 +50,9 @@ App Discovery is **cached in GateDock** and refreshed:
 - on startup,
 - by a periodic background poll (default every 5 minutes),
 - by a manual **Refresh** button in the admin UI,
-- plus a **live fetch** when an admin opens a dynamic permission category (e.g. \`Accounts\`, \`Folders\`) in the IAM UI, so newly created items appear immediately.
+- plus a **live fetch** when an admin opens a dynamic permission branch (e.g. \`/Accounting\`, \`/Folders\`) in the IAM UI, so newly created items appear immediately.
 
-## 2. Response format (v0.2)
+## 2. Response format (v0.3)
 
 The Docked App may report a suggested id, but the **instance id is assigned by GateDock at registration** and is what appears in URLs and permission namespaces.
 
@@ -69,7 +70,7 @@ Example: an IPAM Docked App that contributes two pages under **Networking** and 
       "category": "Networking",
       "label": "IP Networks",
       "path": "/networks",
-      "requiredPermission": "/IPAM/Networks/*",
+      "requiredPermission": "/Routes/IPAM/Networks",
       "order": 10,
       "icon": "network"
     },
@@ -77,13 +78,13 @@ Example: an IPAM Docked App that contributes two pages under **Networking** and 
       "category": "Networking",
       "label": "MAC Registration Pools",
       "path": "/mac-pools",
-      "requiredPermission": "/IPAM/MACPools/*",
+      "requiredPermission": "/Routes/IPAM/MACPools",
       "order": 20
     }
   ],
   "routes": [
-    { "path": "/networks*", "methods": ["GET"], "requires": "/IPAM/Networks/*" },
-    { "path": "/mac-pools*", "methods": ["GET"], "requires": "/IPAM/MACPools/*" },
+    { "path": "/networks*", "methods": ["GET"], "requires": "/Routes/IPAM/Networks" },
+    { "path": "/mac-pools*", "methods": ["GET"], "requires": "/Routes/IPAM/MACPools" },
     { "path": "/api/*", "scripts": true }
   ],
   "health": { "path": "/healthz" },
@@ -92,12 +93,12 @@ Example: an IPAM Docked App that contributes two pages under **Networking** and 
     {
       "name": "IPAM_Admin",
       "label": "IPAM Administrator",
-      "permissions": ["/*"]
+      "permissions": ["/Routes/IPAM/Networks", "/Routes/IPAM/MACPools", "/Networking/600101", "/Networking/600102"]
     },
     {
       "name": "IPAM_Viewer",
       "label": "IPAM Read-Only",
-      "permissions": ["/IPAM/Networks/*", "/IPAM/MACPools/*"]
+      "permissions": ["/Routes/IPAM/Networks", "/Routes/IPAM/MACPools"]
     }
   ],
   "dependencies": []
@@ -117,13 +118,13 @@ Example: an F5 Docked App that adds **Load Balancers** under the same **Networki
       "category": "Networking",
       "label": "Load Balancers",
       "path": "/load-balancers",
-      "requiredPermission": "/F5/LoadBalancers/*",
+      "requiredPermission": "/Routes/F5/LoadBalancers",
       "order": 30,
       "icon": "scale"
     }
   ],
   "routes": [
-    { "path": "/*", "methods": ["GET", "POST"], "requires": "/F5/*" }
+    { "path": "/*", "methods": ["GET", "POST"], "requires": "/Routes/F5/LoadBalancers" }
   ],
   "health": { "path": "/healthz" },
   "permissionsEndpoint": "/.well-known/gatedock/permissions"
@@ -144,7 +145,7 @@ Example: a VM deployment Docked App that calls the IPAM API.
       "category": "Compute",
       "label": "Virtual Machines",
       "path": "/vms",
-      "requiredPermission": "/VMs/*"
+      "requiredPermission": "/Routes/VMs"
     }
   ],
   "routes": [
@@ -159,6 +160,48 @@ Example: a VM deployment Docked App that calls the IPAM API.
 }
 \`\`\`
 
+Permission catalog responses (\`permissionsEndpoint\`, RFC 01 §4) use a single \`path\` and concrete leaves only. IPAM and F5 can both contribute \`/Networking/...\` leaves; GateDock merges them in the IAM Admin UI.
+
+Example: IPAM permission catalog.
+
+\`\`\`json
+{
+  "permissions": [
+    { "path": "/Routes/IPAM/Networks", "label": "IP Networks" },
+    { "path": "/Routes/IPAM/MACPools", "label": "MAC Registration Pools" },
+    {
+      "path": "/Networking",
+      "label": "Networks",
+      "childrenEndpoint": "/.well-known/gatedock/permissions/Networking"
+    }
+  ]
+}
+\`\`\`
+
+Example: live \`/Networking\` children from IPAM (concrete leaves only).
+
+\`\`\`json
+{
+  "permissions": [
+    { "path": "/Networking/600101", "label": "Network 600101" },
+    { "path": "/Networking/600102", "label": "Network 600102" }
+  ]
+}
+\`\`\`
+
+Example: F5 permission catalog, contributing under the same \`/Networking/...\` and \`/Routes/...\` segments.
+
+\`\`\`json
+{
+  "permissions": [
+    { "path": "/Routes/F5/LoadBalancers", "label": "Load Balancers" },
+    { "path": "/Networking/lb-edge-01", "label": "lb-edge-01" }
+  ]
+}
+\`\`\`
+
+The IAM Admin UI builds the tree from those leaves and offers \`/*\`, \`/Routes/*\`, \`/Routes/IPAM/*\`, \`/Networking/*\`, and the other branch wildcards. Docked Apps do not advertise those wildcards. URL patterns in \`routes[].path\` (for example \`/networks*\` or \`/*\`) are Gateway proxy matchers, separate from permission paths. \`nav[].category\` remains the sidebar heading and is unrelated to the permission path.
+
 | Field | Required | Meaning |
 |---|---|---|
 | \`discoveryVersion\` | yes | Spec version the Docked App implements |
@@ -170,17 +213,17 @@ Example: a VM deployment Docked App that calls the IPAM API.
 | \`nav[].category\` | yes (per item) | Sidebar heading the item appears under, e.g. \`Networking\`. Items from different Docked Apps with the same category are merged |
 | \`nav[].label\` | yes (per item) | Text shown in the sidebar |
 | \`nav[].path\` | yes (per item) | Page path, relative to the Docked App |
-| \`nav[].requiredPermission\` | no | \`Routes\` grant the user needs to see this item. If omitted, the item is shown to anyone who can reach the Docked App |
+| \`nav[].requiredPermission\` | no | \`/Routes/...\` grant the user needs to see this item, as a single path. If omitted, the item is shown to anyone who can reach the Docked App |
 | \`nav[].order\` | no | Sort order within the category (lower first); ties fall back to label |
 | \`nav[].icon\` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. \`network\`, \`calculator\`, \`shield\`, \`users\`, \`boxes\`, \`scroll-text\`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
-| \`routes\` | yes | Paths (relative to the Docked App) the Gateway will proxy, with optional \`methods\`, \`requires\` (\`Routes\` grant), and \`scripts\` flag for API routes |
+| \`routes\` | yes | Paths (relative to the Docked App) the Gateway will proxy, with optional \`methods\`, \`requires\` (a \`/Routes/...\` grant as a single path), and \`scripts\` flag for API routes |
 | \`health\` | no | Path the Gateway polls for up/down |
-| \`permissionsEndpoint\` | no | Where the permission catalog lives (RFC 01 §4) |
-| \`presetRoles\` | no | Optional preset roles: \`name\`, optional \`label\`, and default \`permissions\` scoped to this Docked App instance (see §6) |
+| \`permissionsEndpoint\` | no | Where the permission catalog lives. The catalog returns concrete leaf paths only, each as a single \`path\` with no separate \`category\` key (RFC 01 §4) |
+| \`presetRoles\` | no | Optional preset roles: \`name\`, optional \`label\`, and default \`permissions\` as concrete path strings scoped to this Docked App instance (see §6) |
 | \`dependencies\` | no | Other Docked Apps this one calls: \`app\` (target instance id), optional \`optional\` (default false), optional \`reason\` (see §5) |
 | \`entry\` | \`mounted\` only | URL of the React bundle to load into the Console |
 | \`openapi_url\` | no | Optional OpenAPI 3 JSON document URL (absolute or relative to the Docked App base). GateDock fetches it with App Discovery, rewrites \`servers\` to \`/apps/<id>\`, caches it, and serves permission-filtered specs (see §11) |
-| \`mcp_url\` | no | Optional Streamable HTTP MCP endpoint (absolute or relative). GateDock fetches \`tools/list\` during discovery refresh, caches tools, and aggregates them under Gateway \`POST /mcp\` with instance-prefixed names and Routes RBAC (see RFC 04) |
+| \`mcp_url\` | no | Optional Streamable HTTP MCP endpoint (absolute or relative). GateDock fetches \`tools/list\` during discovery refresh, caches tools, and aggregates them under Gateway \`POST /mcp\` with instance-prefixed names and \`/Routes/...\` RBAC (see RFC 04) |
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): \`instance id\`, \`nav_prefix\`, \`category_override\`.
 
@@ -220,7 +263,7 @@ Admin
   Audit Log                (audit)
 \`\`\`
 
-A user with only \`/F5/LoadBalancers/*\` sees **Networking** with just \`Load Balancers\`.
+A user with only \`/Routes/F5/LoadBalancers\` sees **Networking** with just \`Load Balancers\`.
 
 **User-pinned quick-access shortcuts (locked in):** similar to AWS Console favorites. A user can pin any nav item they can see; pins appear in the Console top bar and are stored per user in SQLite, so the feature works across every Docked App. Pins to items the user later loses access to are hidden.
 
@@ -243,6 +286,7 @@ A user with only \`/F5/LoadBalancers/*\` sees **Networking** with just \`Load Ba
 - \`presetRoles\` lets a Docked App ship ready-made roles, e.g. \`Billing_Admin\` with its default permissions.
 - Presets are copied into GateDock's DB when the admin accepts them, namespaced by instance id. Admins assign them as-is, add permissions, or clone and customize them (RFC 01 §3).
 - Preset permissions are scoped to the advertising Docked App instance.
+- Preset \`permissions\` are single path strings. Docked Apps advertise concrete leaves; an admin may later add IAM-generated wildcard grants such as \`/Routes/IPAM/*\` or \`/*\` on the accepted role.
 
 ## 7. "Lightly adapted, not rewritten" — the \`server-rendered\` contract
 
@@ -266,8 +310,8 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, pages, and data acce
 5. **Redirects.** Use relative \`Location\` values, or let the Gateway rewrite upstream-host redirects to the mount prefix (Gateway does this by default).
 6. **Cookies.** If the app uses its own session cookie for wizard or UI state, set its path to \`/apps/<id>/\`. It is never used for authentication.
 7. **AJAX.** jQuery calls to relative URLs keep working because they stay on the GateDock origin and pass through the Gateway.
-8. **Fine-grained checks.** If the app needs more than URL-level \`Routes\` enforcement, point its permission checks at GateDock's IAM API (RFC 01 §8). Simple apps need no permission code at all. Grants are not forwarded in headers.
-9. **Optional: publish permissions.** Add \`permissionsEndpoint\` if the app has assignable permissions.
+8. **Fine-grained checks.** If the app needs more than URL-level \`/Routes/...\` enforcement, point its permission checks at GateDock's IAM API (RFC 01 §8). Simple apps need no permission code at all. Grants are not forwarded in headers.
+9. **Optional: publish permissions.** Add \`permissionsEndpoint\` if the app has assignable permissions. Report concrete leaf paths only; the IAM Admin UI generates wildcard grants.
 10. **IP allowlist (recommended).** Only accept connections from GateDock.
 
 ### Rendering in the Console (locked in)
@@ -304,11 +348,11 @@ Docked Apps may advertise \`openapi_url\` (e.g. \`/openapi.json\`) pointing at a
 3. Serves:
    - \`GET /api/openapi\` — catalog of Docked Apps and operations the signed-in caller may use
    - \`GET /api/openapi/<id>.json\` — the rewritten spec with paths/methods filtered to that caller
-4. Filters with the same **Routes** rules as the Gateway proxy: allow-only, default deny. An operation is shown only when a matching discovery \`routes\` entry exists and the caller's Routes grants cover \`requires\` (or the caller has any Routes grant on the app when \`requires\` is null). Apps with no remaining operations are omitted from the catalog and return 403 for the per-app spec.
+4. Filters with the same **\`/Routes/...\`** rules as the Gateway proxy: allow-only, default deny. An operation is shown only when a matching discovery \`routes\` entry exists and the caller's \`/Routes/...\` grants cover \`requires\` (or the caller has any \`/Routes/...\` grant on the app when \`requires\` is null). Apps with no remaining operations are omitted from the catalog and return 403 for the per-app spec.
 5. The Core Docked App **API Docs** lists allowed operations, links to the raw filtered spec, and offers a minimal same-origin "Try it" against \`/apps/<id>/…\` (session cookie). No heavy Swagger UI bundle is embedded.
 
 YAML OpenAPI and OpenAPI 2 are out of scope for this version.
 
 ## 12. v0.2 / v0.3 roadmap (deferred)
 
-- **Unified MCP Front Door (\`/mcp\`):** phase 1 shipped — \`POST /mcp\` aggregates native \`mcp_url\` tools with Bearer PAT/service auth, Routes filter/enforce, and central audit (RFC 04). Still deferred: OpenAPI→tools fallback, MCP OAuth façade, live list-changed.
+- **Unified MCP Front Door (\`/mcp\`):** phase 1 shipped — \`POST /mcp\` aggregates native \`mcp_url\` tools with Bearer PAT/service auth, \`/Routes/...\` filter/enforce, and central audit (RFC 04). Still deferred: OpenAPI→tools fallback, MCP OAuth façade, live list-changed.
