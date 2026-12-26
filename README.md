@@ -187,7 +187,7 @@ See [`config.example.yaml`](config.example.yaml).
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
-OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md).
+OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md). Deploying a WAF in front of the Gateway is documented in [`docs/waf.md`](docs/waf.md).
 
 ### Console branding
 
@@ -223,9 +223,14 @@ Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked Ap
 
 SQLite audit logging is always on. Optional Alloy/SIEM JSONL sinks and retention are documented in [docs/audit-sinks.md](docs/audit-sinks.md).
 
+## WAF
+
+Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
+
 ## Specs
 
 - [Dev mode (Vite HMR)](docs/dev-mode.md)
+- [WAF in front of the Gateway](docs/waf.md)
 - [RFC 01 — Auth & IAM](docs/specs/01-auth-iam.md)
 - [RFC 02 — App Discovery](docs/specs/02-app-discovery.md)
 - [RFC 03 — Core Stack](docs/specs/03-core-stack.md)
