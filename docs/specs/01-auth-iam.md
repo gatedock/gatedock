@@ -1,12 +1,12 @@
 # GateDock RFC 01 — Auth & IAM Model
 
-Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain in force (single-string path grants, `{app-id}` sentinel, allow-only default deny). This revision locks the Trust Model for Docked Apps, browser UI, and app-to-app calls.
+Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain in force (single-string path grants, `{app-id}` sentinel, allow-only default deny). This revision locks the Trust Model for Docked Apps, browser UI, and app-to-app calls, and the two-kind role model (app-provided roles and custom roles).
 
 ## Locked-in decisions in this RFC
 
 - **SSO (Dec 21):** OIDC first, SAML 2.0 also supported, plus optional local accounts for small shops. On first SSO login GateDock auto-provisions the user and maps incoming IdP groups/affiliations (e.g. `Employee`) so the user gets the right access on day one.
-- **Groups vs. Roles (Dec 21–22):** Groups are collections of users; Roles are named bundles of permissions stored in GateDock's DB and editable in the IAM Admin UI; Docked Apps may advertise preset roles; direct raw-permission grants to users or groups stay supported. See §3.
-- **Principal hierarchy (Dec 26):** users, groups, roles, nested groups/roles, and direct grants at any level; PAT/token effective grants = owner's grants ∩ token scope. GateDock enforces a cycle-free principal graph (reject cycles on write; cap traversal depth). See §3.
+- **Groups vs. Roles (Dec 21–22, refined Dec 27):** Groups answer *who* people are (org, team, and IdP membership). Roles answer *what* a job function can do (reusable permission bundles). There are two kinds of roles: **app-provided (bundled) roles**, declared by a Docked App and live-synced as immutable IAM objects scoped to that instance, and **custom roles**, created and edited by IAM Admins. Direct raw-permission grants to users or groups stay supported. See §3.
+- **Principal hierarchy (Dec 26, refined Dec 27):** users, groups, roles, nested groups/roles, and direct grants at any level; PAT/token effective grants = owner's grants ∩ token scope. GateDock enforces a cycle-free `principal_members` DAG (reject cycles on write; cap traversal depth). A custom role may inherit one or more app-provided roles or other custom roles through that DAG, and may also hold additional direct grants. Inheritance is purely additive. See §3.
 - **Trust Model (Dec 27):** Docked Apps are trusted, vetted internal apps. Browser UI stays inside the signed-in user's permissions. Backends never see the user's raw session cookie or PAT. User-initiated app-to-app calls use delegated OBO tokens; background workflows use tightly scoped service account tokens. See Trust Model and §6.
 - **App-to-app API calls (Dec 21–22, refined Dec 27):** through the Gateway. User-initiated calls use delegated on-behalf-of (OBO) tokens bounded by the user's permissions. Non-user workflows use service account tokens created for that workflow. See §6.
 - **Permission structure (Dec 22, refined Dec 26):** a permission is a single normalized path (the former category/type is the first path segment), path-only, allow-only (default deny); no separate static-file `Resource` permissions; built-in `/Routes/...` top-level segment for Gateway-enforced URL routes, plus custom/dynamic Docked App segments. Docked Apps report concrete leaf paths only; the IAM Admin UI auto-generates `/*` wildcard grants at every branch. See §2, §4, §5.
@@ -104,7 +104,7 @@ Structure (locked in):
 - **No separate static-file `Resource` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In older portal apps these were nearly always granted as `/<App>/*` anyway.
 - **Instance scoping lives in the path.** Each installed Docked App gets a GateDock-owned instance id (RFC 02 §1). Routes are always instance-scoped: `/Routes/{app-id}/...` expands to `/Routes/rc-east/...` and `/Routes/rc-west/...`, so one RingCentral account can be granted without the other. Domain permissions that must stay isolated per install also include `{app-id}` (e.g. `/Extensions/{app-id}/1001`). Domain permissions that are org-wide omit the sentinel (e.g. `/Accounting/800101`, `/Floorplan/MainCampus/BellBuilding/1st`), so two different Docked Apps can share those grants and an admin only grants them once.
 - **Where `{app-id}` is expanded.** GateDock replaces the sentinel with the calling or declaring Docked App's instance id during:
-  - App Discovery ingestion (`routes[].requires`, `nav[].requiredPermission`, preset role `permissions`);
+  - App Discovery ingestion (`routes[].requires`, `nav[].requiredPermission`, app-provided role `permissions`);
   - permission catalog ingestion;
   - IAM API queries made by a Docked App, so an app can query with `/Extensions/{app-id}/1001` and GateDock resolves `{app-id}` from the calling app's identity or token.
 - **`/Routes/...` namespace enforcement.** After expansion, every `/Routes/...` entry declared by a Docked App must resolve under `/Routes/<app-id>/...`. GateDock rejects a declaration that would claim another app's route namespace.
@@ -114,16 +114,16 @@ Structure (locked in):
 
 ## 3. Groups and Roles (locked in)
 
-Groups and Roles are different things that happen to look alike in small apps:
+**Groups** are strictly for *who* people are: org, team, and IdP membership. **Roles** are strictly for *what* a job function can do: reusable permission bundles. The two look alike in small apps and stay separate in GateDock.
 
 | | Group | Role |
 |---|---|---|
 | Answers | *Who you are* | *What you can do* |
 | Contains | Users, and nested groups | Permissions (grants), and nested roles |
-| Examples | `Employee`, `IT-Admins`, `Helpdesk` | `Billing_Admin`, `Helpdesk_Tier1`, `Billing_Viewer` |
-| Where created | Synced from the IdP (Shibboleth/LDAP) or created in GateDock's IAM UI | Stored in GateDock's DB; created and edited in the IAM UI |
+| Examples | `Employee`, `IT-Admins`, `Helpdesk` | `voip:admin`, `Helpdesk Tier 1`, `ipam:viewer` |
+| Where created | Synced from the IdP (Shibboleth/LDAP) or created in GateDock's IAM UI | App-provided roles are live-synced from a Docked App; custom roles are created and edited in the IAM Admin UI |
 
-The chain is flexible: users, groups, roles, nested groups/roles, and direct grants at any level.
+The chain is flexible: users, groups, roles, nested groups/roles, and direct grants at any level. Membership and inheritance are edges in the cycle-free `principal_members` DAG.
 
 ```
 Users ──► Groups ──► Roles ──► Permissions
@@ -131,17 +131,39 @@ Users ──► Groups ──► Roles ──► Permissions
   │          │          └──────────┤
   └──────────┴─────────────────────┘
      direct raw-permission grants (e.g. /Accounting/800101)
-     nested groups and nested roles
+     nested groups and nested roles (custom role → app-provided role)
 ```
 
-- **Groups** mirror org/people structure, so onboarding and offboarding follow the IdP. Groups are custom names created in the UI (or synced), with users added to them. A group may contain another group (nesting).
-- **Roles live in GateDock's DB**, not in Docked App code. That lets an admin build cross-app roles such as `Helpdesk_Tier1` that bundle read access across several Docked Apps, and adjust them without a code deploy.
-- **Preset roles from Docked Apps (optional):** a Docked App may advertise preset roles (e.g. `Billing_Admin` plus its default permissions) through App Discovery (`endpoints.roles`, see RFC 02 §6). In the IAM UI an admin can assign a preset role as-is, add extra permissions to it, or clone it into a custom role and edit the copy. Preset roles are namespaced by Docked App instance id (e.g. `billing-east/Billing_Admin`) so two installs of the same app stay separate. Preset `permissions` may include `{app-id}`; GateDock expands the sentinel on ingestion so the accepted role stores resolved paths such as `/Routes/billing-east/Admin`. If a preset's default permissions change in a later App Discovery refresh, GateDock shows the diff to an admin rather than silently changing what people can do. A cloned role never follows later preset changes.
-- **Roles are assigned to users or groups.** A role can also be granted to another role (nesting).
-- **Direct raw-permission grants** (e.g. `/Accounting/800101`) to a user, a group, a role, or a service account remain supported for one-off exceptions.
-- A user's **effective grants** = direct grants ∪ grants from their groups (including nested groups) ∪ grants from roles assigned to them or their groups (including nested roles).
+- **Groups** mirror org/people structure, so onboarding and offboarding follow the IdP. Groups are custom names created in the UI (or synced), with users added to them. A group may contain another group (nesting). A group does not hold a permission catalog of its own beyond direct grants used as one-off exceptions.
+- **Roles** are reusable job-function bundles. GateDock stores every role in its DB. There are two kinds.
+
+### App-provided (bundled) roles
+
+A Docked App may declare bundled roles through its optional `roles` metadata endpoint (`endpoints.roles`, or an inline `roles` list on a tiny app; RFC 02 §2.6 and §6). Each advertised role lists a slug, display name, optional description, and a `permissions` array of single path strings.
+
+- **Immutable in the IAM Admin UI.** An admin cannot rename an app-provided role, edit its grants, or attach extra grants to it. The Docked App is the source of truth for that bundle.
+- **Live-synced** whenever GateDock refreshes that app's metadata (startup, periodic poll, or manual Refresh). An app upgrade that adds a new permission to e.g. `VoIP Admin` propagates automatically to every principal that holds or inherits that role.
+- **Scoped by instance id** so two Docked Apps declaring `"Admin"` or `"Viewer"` never collide. GateDock records `managed_by: <app-id>` and a scoped identifier `<app-id>:<role-slug>` alongside the display name. Example: instance `voip` advertising slug `admin` becomes `voip:admin` with display name `VoIP Admin`. Instance `ipam` advertising slug `viewer` becomes `ipam:viewer`. Two installs of the same app stay separate (`rc-east:admin` vs `rc-west:admin`).
+- Advertised `permissions` use the same `{app-id}` sentinel rules as the permission catalog. GateDock expands the sentinel on ingestion, so `voip:admin` stores resolved paths such as `/Routes/voip/Admin`.
+- An app-provided role may be assigned directly to a user, a group, or a service account, and a custom role may inherit it.
+
+### Custom roles
+
+IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom role is the place to compose job functions that span Docked Apps, and to adjust access without a code deploy.
+
+- A custom role **inherits** one or more app-provided roles, or other custom roles, through the existing `principal_members` DAG. Examples: `CustomRole → AppRole`, and `Helpdesk Tier 1 → [ipam:viewer, voip:viewer, audit:viewer]`.
+- A custom role may also hold **additional direct permission grants**.
+- Because GateDock is allow-only, inheritance is **purely additive**. Inheriting `voip:admin` grants everything that role currently holds, plus any extra grants on the custom role.
+- When an admin wants *fewer* permissions than an app-provided role, IAM Admin provides a **"Clone to custom role"** action. Clone copies the app role's **current** grants into a standalone editable custom role. The clone is not `managed_by` the Docked App, does not live-sync, and does not follow later changes to the app-provided role.
+- Custom roles are assigned to users, groups, or service accounts the same way as app-provided roles.
+
+### Assignment, effective grants, and the principal DAG
+
+- **Roles are assigned to users or groups.** A role can also inherit another role (nesting) through `principal_members`.
+- **Direct raw-permission grants** (e.g. `/Accounting/800101`) to a user, a group, a custom role, or a service account remain supported for one-off exceptions. App-provided roles receive grants only from App Discovery live-sync.
+- A user's **effective grants** = direct grants ∪ grants from their groups (including nested groups) ∪ grants from roles assigned to them or their groups (including nested roles, so a custom role contributes the grants of every app-provided or custom role it inherits).
 - A PAT, OBO token, or service token can be scoped narrower than its owner but never wider: **effective grants = owner's grants ∩ token scope** (see §1). For an OBO token the owner is the originating user.
-- **Cycle-free principal graph.** GateDock rejects a write that would create a cycle (a group containing itself through nesting, a role assigned to itself through nesting, or any mixed loop). Traversal of nested groups and roles is depth-capped so evaluation always terminates even if stored data is later found to be inconsistent.
+- **Cycle-free principal graph.** GateDock rejects a write that would create a cycle in the `principal_members` DAG (a group containing itself through nesting, a role inheriting itself through nesting, or any mixed loop). Traversal of nested groups and roles is depth-capped so evaluation always terminates even if stored data is later found to be inconsistent.
 - Permission administration is itself self-service through the IAM Admin Core Docked App (§5).
 
 ## 4. Federated permission catalogs
@@ -208,7 +230,7 @@ Permission administration is itself a Docked App inside the portal. **IAM Admin*
 
 Features:
 
-- Manage users, groups, roles (including preset roles and clones), grants, PATs, service accounts, OBO issuance policy, and Docked App service tokens.
+- Manage users, groups, custom roles, app-provided roles (view, assign, inherit, and **Clone to custom role**), grants, PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance.
 - Map IdP groups to GateDock Groups and Roles.
 - Delegated administration: a grant like `/IAM/Grants/billing/*` lets a billing-app owner manage that app's grants without being a global admin.
 - Every IAM change is audited in the same central stream as requests (§9).
@@ -219,7 +241,8 @@ IAM Admin UI must-haves:
 - **Left pane** to pick what you're editing: a user directly, a role, a group, or an API service account.
 - **One unified permission tree** built from the concrete leaves Docked Apps reported, after `{app-id}` expansion. Top-level segments such as `/Routes`, `/Accounting`, `/Networking`, `/Floorplan`, and `/Extensions` appear as branches. Leaves from several Docked Apps under the same top-level segment are merged; each leaf may be tagged with the Docked App instance(s) that registered it. Org-wide leaves such as `/Accounting/800101` appear once. Instance-scoped leaves such as `/Routes/rc-east/users` and `/Routes/rc-west/users` appear as separate nodes.
 - **Auto-generated wildcard grants** at every branch tier (`/*`, `/Floorplan/*`, `/Floorplan/MainCampus/*`, `/Floorplan/MainCampus/BellBuilding/*`, `/Routes/rc-east/*`), offered in the dual-listbox layout (available vs. granted). Docked Apps do not advertise those wildcards.
-- **Greyed-out inherited grants** with an `Inherited from …` tooltip showing the group or role the permission came through. This is useful for debugging access.
+- **Greyed-out inherited grants** with an `Inherited from …` tooltip showing the group or role the permission came through, including grants that arrived because a custom role inherits an app-provided role. This is useful for debugging access.
+- **Clone to custom role** on an app-provided role, copying that role's current grants into a standalone editable custom role when an admin needs a smaller or otherwise different bundle.
 - **`Who Has Permission`** reverse lookup for audits and troubleshooting.
 
 ## 6. App-to-app API calls (locked in)
