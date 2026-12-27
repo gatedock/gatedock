@@ -21,12 +21,15 @@ Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain i
 - **Health default and unhealthy nav (Dec 27):** a successful root metadata fetch (`200 OK`) means the Docked App is healthy unless a dedicated `endpoints.health` URL is advertised. Unhealthy apps keep their sidebar Pages visible but disabled and red; App Inventory flags the app and every dependent that lists it in `requires`. See §2, §3.
 - **Per-Page UI Mode (Dec 27):** root `defaultUIMode` is `mounted`, `server-rendered`, or `api-only`. A nav Page may override with its own `uiMode`. See §2, §3.
 - **Static or dynamic Docking Protocol (Dec 27):** every required discovery document is a plain HTTP `GET` that returns JSON. A static file web server can host those documents with zero backend code. A dynamic app serves the same URLs from live code. GateDock treats both the same. See §2.
+- **Sensible defaults / minimal manifest (Dec 27):** the Docking Protocol favors sensible defaults that an app can override. The absolute minimum valid metadata document is `{ "name": "…" }`. Only `name` is required. See §2.
 
 ## Summary
 
-Every Docked App exposes a discovery URL that tells GateDock how to mount it. An admin registers that URL (for example `https://myapp.internal/.well-known/gatedock`). The root document returns metadata: name, version, default UI Mode, capabilities, optional package inventory, and an `endpoints` map. GateDock then reads `nav` and `permissions`, plus any optional `health`, `openapi`, or `roles` links. The Gateway mounts the app at `/apps/<id>/`, the Web Console builds the sidebar, and IAM Admin builds the permission tree.
+Every Docked App exposes a discovery URL that tells GateDock how to mount it. An admin registers that URL (for example `https://myapp.internal/.well-known/gatedock`). The root document returns metadata. Only `name` is required. GateDock then reads `nav` and `permissions` when the app advertises them, applies sensible defaults when they are omitted, and follows any optional `health`, `openapi`, or `roles` links. The Gateway mounts the app at `/apps/<id>/`, the Web Console builds the sidebar, and IAM Admin builds the permission tree.
 
 The Docking Protocol is HTTP `GET` plus JSON. A Markdown wiki or other static site can publish those documents as plain files. A database-backed app can generate the same documents on each request. GateDock reads the URL and does not need to know which kind of host answered.
+
+The protocol favors **sensible defaults** that can be overridden. A Docked App can start with `{ "name": "Internal Wiki" }` and add fields only when it needs them.
 
 ## 1. Admin workflow, instances, and refresh
 
@@ -71,19 +74,25 @@ The Docked App may report a suggested id, but the **instance id is assigned by G
 
 ### Docking Protocol: static files or dynamic handlers
 
-Every required discovery document is fetched with HTTP `GET` and parsed as JSON:
+The metadata document is required. Every discovery document, required or optional, is fetched with HTTP `GET` and parsed as JSON:
 
 | Document | Typical URL | Required for docking |
 |---|---|---|
-| Root metadata | the registered discovery URL | yes |
-| `nav` | `endpoints.nav`, or inline `nav` | yes when the app has a UI |
-| `permissions` | `endpoints.permissions`, or inline `permissions` | yes when the app has assignable grants |
+| Root metadata | the registered discovery URL | yes; only `name` is required inside it |
+| `nav` | `endpoints.nav`, or inline `nav` | no; GateDock applies the default sidebar entry |
+| `permissions` | `endpoints.permissions`, or inline `permissions` | no; GateDock applies the default instance route grant |
 | `roles` | `endpoints.roles`, or inline `roles` | no |
 | `openapi` | `endpoints.openapi` | no |
 | `health` | `endpoints.health` | no; default health is metadata `200 OK` |
 | permission children | `childrenEndpoint` | no; a static catalog may list every leaf up front |
 
-A simple static file web server can host this entire required set. Example: a Markdown wiki with zero backend code drops JSON files next to its pages:
+A simple static file web server can host this set. The minimum is one metadata file. Example: a Markdown wiki with zero backend code can publish only:
+
+```
+/.well-known/gatedock                 { "name": "Internal Wiki" }
+```
+
+A fuller static layout adds the optional documents when the wiki wants to override the defaults:
 
 ```
 /.well-known/gatedock                 root metadata
@@ -107,25 +116,50 @@ The required protocol stays static-friendly:
 
 `{app-id}` stays in the static JSON. GateDock expands it after fetch, so one set of files can be docked as `rc-east` and again as `rc-west`.
 
+### Sensible defaults / minimal manifest
+
+The Docking Protocol favors **sensible defaults** that can be easily overridden as desired. The absolute minimum valid metadata document is just:
+
+```json
+{ "name": "…" }
+```
+
+Only `name` is required. Every other field and sub-endpoint is optional. When an optional field or sub-endpoint is omitted, GateDock applies these defaults:
+
+| Omitted item | Default GateDock applies |
+|---|---|
+| `defaultUIMode` | `"server-rendered"` |
+| `routes` | Routes under `/apps/<app-id>/*` automatically proxy to the app's registered base URL |
+| `nav` | A single sidebar entry using the app's `name`, pointing to `/apps/<app-id>/` |
+| `permissions` | A single route grant (`/{app-id}/*`) |
+| `health` | Healthy when the metadata endpoint returns `200 OK` |
+| `version`, `provides`, `requires`, `packages`, `openapi`, `roles` | All optional; omitted means none |
+
+The default permission `/{app-id}/*` is the instance-wide route grant. GateDock stores and enforces it in the v0.4 `/Routes/...` namespace as `/Routes/{app-id}/*`, which expands to `/Routes/<app-id>/*`. Users still need that grant. Allow-only, default deny remains in force: omitting `permissions` does not make the app public.
+
+The default nav entry uses the app `name` as its label and category, path `/`, UI Mode `server-rendered`, and `requiredPermission` equal to that default route grant. An app that wants `mounted`, `api-only`, extra Pages, finer grants, or a dedicated health check overrides the matching field.
+
+`discoveryVersion`, `endpoints`, `routes`, and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` so GateDock does not create the default sidebar entry.
+
 ### 2.1 Root metadata endpoint
 
 `GET` on the registered discovery URL returns metadata:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `discoveryVersion` | yes | Spec version the Docked App implements (`0.5` for this document) |
-| `id` | no | Suggested slug only; GateDock assigns the instance id at registration |
 | `name` | yes | Display name in the Web Console |
+| `discoveryVersion` | no | Spec version the Docked App implements (`0.5` for this document). Omitted is accepted |
+| `id` | no | Suggested slug only; GateDock assigns the instance id at registration |
 | `version` | no | Docked App version, shown in admin |
-| `defaultUIMode` | yes | `mounted`, `server-rendered`, or `api-only`. A nav Page may override this with its own `uiMode` |
+| `defaultUIMode` | no | `mounted`, `server-rendered`, or `api-only`. Defaults to `server-rendered`. A nav Page may override this with its own `uiMode` |
 | `provides` | no | Capabilities this Docked App offers to others (see §5) |
 | `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
-| `endpoints` | yes, unless the tiny-app inline form is used | Map of sub-endpoint URLs: `nav`, `permissions`, and optional `health`, `openapi`, `roles` |
-| `nav` | no | Tiny apps may inline a short Page list instead of `endpoints.nav` |
-| `permissions` | no | Tiny apps may inline a short concrete-leaf catalog instead of `endpoints.permissions` |
+| `endpoints` | no | Map of sub-endpoint URLs: `nav`, `permissions`, and optional `health`, `openapi`, `roles`. Omitted `nav` or `permissions` use the defaults above |
+| `nav` | no | Tiny apps may inline a short Page list instead of `endpoints.nav`. Omitted `nav` uses the default sidebar entry |
+| `permissions` | no | Tiny apps may inline a short concrete-leaf catalog instead of `endpoints.permissions`. Omitted `permissions` uses the default instance route grant |
 | `roles` | no | Tiny apps may inline preset roles instead of `endpoints.roles` |
-| `routes` | yes | Paths (relative to the Docked App) the Gateway will proxy, with optional `methods`, `requires` (a `/Routes/...` grant as a single path, typically `/Routes/{app-id}/...`), and `scripts` flag for API routes. A simple app may advertise one catch-all proxy matcher `/*` so every path under `/apps/<id>/` is forwarded. GateDock expands `{app-id}` on ingestion and requires the resolved permission path to sit under `/Routes/<app-id>/...` |
+| `routes` | no | Paths (relative to the Docked App) the Gateway will proxy, with optional `methods`, `requires` (a `/Routes/...` grant as a single path, typically `/Routes/{app-id}/...`), and `scripts` flag for API routes. If omitted, `/apps/<app-id>/*` proxies to the registered base URL. A simple app may advertise one catch-all proxy matcher `/*`. GateDock expands `{app-id}` on ingestion and requires the resolved permission path to sit under `/Routes/<app-id>/...` |
 | `entry` | `mounted` only | URL of the React bundle to load into the Web Console |
 | `mcp_url` | no | Optional Streamable HTTP MCP endpoint. Prefer `endpoints.mcp` when present; `mcp_url` remains accepted. GateDock fetches `tools/list` during discovery refresh, caches tools, and aggregates them under Gateway `POST /mcp` (RFC 04) |
 
@@ -145,7 +179,7 @@ Root `requires` lists app-to-app capabilities. `routes[].requires` is a differen
 }
 ```
 
-`nav` and `permissions` are required for apps that have a UI or assignable grants. `api-only` apps omit `nav`. `health`, `openapi`, and `roles` are optional.
+`nav`, `permissions`, `health`, `openapi`, and `roles` are optional. Omitted `nav` or `permissions` use the sensible defaults above. An `api-only` app sets `defaultUIMode` to `"api-only"` and may omit `nav`.
 
 **Tiny apps** may skip the sub-endpoint split and inline a short `nav` list, a short `permissions` list, and/or a short `roles` list on the root document. If both an inline list and an `endpoints.*` link are present, GateDock uses the linked sub-endpoint.
 
@@ -164,7 +198,13 @@ Root `requires` lists app-to-app capabilities. `routes[].requires` is a differen
 
 Admins can then ask questions such as *which Docked Apps are still running PHP 7.4?*
 
-Example: an IPAM Docked App root document. `self` is the discovery URL itself.
+Example: the minimum valid metadata document. GateDock fills in `defaultUIMode: "server-rendered"`, proxies `/apps/<app-id>/*` to the registered base URL, adds one sidebar entry named `Internal Wiki` pointing at `/apps/<app-id>/`, synthesizes the instance route grant, and treats metadata `200 OK` as healthy.
+
+```json
+{ "name": "Internal Wiki" }
+```
+
+Example: an IPAM Docked App root document, showing the full advanced form. `self` is the discovery URL itself.
 
 ```json
 {
@@ -292,11 +332,11 @@ Example: a tiny calculator that inlines its short nav and permission list.
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): `instance id`, `nav_prefix`, `category_override`.
 
-Validation: unknown fields are ignored (forward compatible); missing required fields or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. Permission strings in `routes[].requires`, `nav[].requiredPermission`, preset role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected.
+Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. Omitted optional fields use the sensible defaults above. Permission strings in `routes[].requires`, `nav[].requiredPermission`, preset role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected.
 
 ### 2.2 `nav` sub-endpoint
 
-`endpoints.nav` returns the Docked App's sidebar Pages. Each Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
+`endpoints.nav` returns the Docked App's sidebar Pages. If `nav` is omitted, GateDock uses one default Page: label and category equal to the app `name`, path `/`, pointing at `/apps/<app-id>/`. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -359,7 +399,7 @@ Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the le
 
 ### 2.3 `permissions` sub-endpoint
 
-`endpoints.permissions` lists every assignable permission the Docked App advertises. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4).
+`endpoints.permissions` lists every assignable permission the Docked App advertises. If `permissions` is omitted, GateDock synthesizes one instance route grant (`/{app-id}/*`), stored and enforced as `/Routes/{app-id}/*`. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4).
 
 - Concrete leaf paths only. Docked Apps never report wildcards such as `/*`, `/Networking/*`, or `/Routes/{app-id}/*`.
 - Route grants use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf such as `/Routes/{app-id}/App` covering its whole UI; the IAM Admin UI then offers `/Routes/<app-id>/*` so an admin can grant everything under that instance slug in one click.
@@ -450,7 +490,7 @@ Navigation is contributed by Docked Apps and is **many-to-many**, not one menu p
 
 How the sidebar is built:
 
-1. Collect every `nav` Page from every Docked App instance in the inventory, including unhealthy instances.
+1. Collect every `nav` Page from every Docked App instance in the inventory, including unhealthy instances. An instance that omitted `nav` contributes the default Page named after the app.
 2. Apply per-instance registration settings: prepend `nav_prefix` to labels if set; replace `category` with `category_override` if set.
 3. Group Pages by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`.
 4. Sort Pages within a category by `order`, then label; categories alphabetically unless an admin order is set.
@@ -485,7 +525,7 @@ A user with only `/Routes/f5/LoadBalancers` sees **Networking** with just `Load 
 
 - Every Docked App is mounted under **`/apps/<id>/`** on the GateDock host, where `<id>` is the GateDock-owned instance id. Same origin for everything means one TLS cert, one session cookie, no CORS, predictable URLs for scripts and future OpenAPI docs, clean multi-instance isolation, and simple audit attribution.
 - `/apps/<id>/…` maps to the Docked App's own paths. Scripts and other Docked Apps use the same URLs with a bearer token.
-- Only paths listed in `routes` are proxied. Anything else returns 404 at the Gateway. A simple app may list one catch-all matcher `/*` so every path under the instance slug is forwarded.
+- If `routes` is omitted, every path under `/apps/<app-id>/*` proxies to the app's registered base URL. If `routes` is present, only listed paths are proxied and anything else returns 404 at the Gateway. A simple app may list one catch-all matcher `/*` so every path under the instance slug is forwarded.
 - GateDock is also the **API gateway**: token auth, URL-level permissions, and central audit logging are all in the same front door; no separate gateway is needed.
 - URL-level checks use the resolved `/Routes/<app-id>/...` grant. A Docked App declares `requires` with `{app-id}`; GateDock expands it and matches the caller's grants against the resolved path.
 
@@ -570,7 +610,7 @@ The UI Mode value is `mounted` because a mounted app is an ES module loaded with
 
 ## 9. `api-only`
 
-- No `nav`, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway.
+- Set `defaultUIMode` to `"api-only"`. No `nav`, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway. Omitting `defaultUIMode` selects the `server-rendered` default, which creates the default sidebar entry.
 
 ## 10. Core Docked Apps
 
