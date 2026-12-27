@@ -92,7 +92,7 @@ The metadata document is required. Every discovery document, required or optiona
 | Document | Typical location | Required for docking |
 |---|---|---|
 | `metadata.json` | registered URL, or `<app-base-url>/.well-known/gatedock/metadata.json` | yes; only `name` is required inside it |
-| `navigation` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `nav.json`, then the default sidebar entry |
+| `navigation` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `nav.json`, then no sidebar entries (`[]`) |
 | `permissions` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `permissions.json`, then the default instance route grant |
 | `roles` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `roles.json`, then no bundled roles |
 | `openapi` | top-level key: inline OpenAPI object, or a path string | no; omitted key probes sibling `openapi.json`, then no OpenAPI spec |
@@ -153,7 +153,7 @@ If `navigation`, `permissions`, `roles`, or `openapi` is **omitted** from `metad
 Probe results:
 
 - **`200 OK`** → load that document.
-- **`404 Not Found`** → apply GateDock's sensible default: one sidebar item using `name`, one `/Routes/{app-id}/*` grant, no bundled roles, no OpenAPI spec.
+- **`404 Not Found`** → apply GateDock's sensible default: no navigation (sidebar) entries (`[]`), one `/Routes/{app-id}/*` grant, no bundled roles, no OpenAPI spec.
 - **`5xx` / timeout** → surface a discovery error. GateDock does not silently fall back.
 
 An explicit path string that returns `404`, `5xx`, or a timeout is also a discovery error. Sibling fallback runs only when the key is omitted.
@@ -176,16 +176,16 @@ Only `name` is required. Every other field is optional. When a hybrid key is omi
 |---|---|
 | `defaultUIMode` | `"server-rendered"` |
 | `routes` | Routes under `/apps/<app-id>/*` automatically proxy to the app's registered base URL |
-| `navigation` | A single sidebar entry using the app's `name`, pointing to `/apps/<app-id>/` |
+| `navigation` | No navigation (sidebar) entries (`[]`) |
 | `permissions` | A single route grant (`/{app-id}/*`) |
 | `health` | Healthy when `metadata.json` returns `200 OK` |
 | `version`, `provides`, `requires`, `packages`, `openapi`, `roles` | All optional; omitted `roles` means no bundled roles; omitted `openapi` means no OpenAPI spec |
 
 The default permission `/{app-id}/*` is the instance-wide route grant. GateDock stores and enforces it in the v0.4 `/Routes/...` namespace as `/Routes/{app-id}/*`, which expands to `/Routes/<app-id>/*`. Users still need that grant. Allow-only, default deny remains in force: omitting `permissions` does not make the app public.
 
-The default navigation entry uses the app `name` as its label and category, path `/`, UI Mode `server-rendered`, and `requiredPermission` equal to that default route grant. An app that wants `mounted`, `api-only`, extra Pages, finer grants, or a dedicated health check overrides the matching field.
+An app that wants sidebar Pages publishes `navigation` inline, as a path string, or as sibling `nav.json`. An app that wants `mounted`, `api-only`, finer grants, or a dedicated health check overrides the matching field.
 
-`discoveryVersion`, `routes`, and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` so GateDock does not create the default sidebar entry after a `navigation` sibling `404`.
+`discoveryVersion`, `routes`, and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`.
 
 ### 2.1 `metadata.json`
 
@@ -201,7 +201,7 @@ The default navigation entry uses the app `name` as its label and category, path
 | `provides` | no | Capabilities this Docked App offers to others (see §5) |
 | `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
-| `navigation` | no | Inline Page array/object, or a path string. Omitted key probes sibling `nav.json`, then the default sidebar entry |
+| `navigation` | no | Inline Page array/object, or a path string. Omitted key probes sibling `nav.json`, then no sidebar entries (`[]`) |
 | `permissions` | no | Inline concrete-leaf catalog, or a path string. Omitted key probes sibling `permissions.json`, then the default instance route grant |
 | `roles` | no | Inline app-provided role list, or a path string. Omitted key probes sibling `roles.json`, then no bundled roles. See §2.6 |
 | `openapi` | no | Inline OpenAPI 3 object, or a path string. Omitted key probes sibling `openapi.json`, then no OpenAPI spec |
@@ -244,7 +244,7 @@ Typical hybrid layout, mixing sibling files and app-base paths:
 
 Admins can then ask questions such as *which Docked Apps are still running PHP 7.4?*
 
-Example: the minimum valid metadata document. GateDock probes sibling `nav.json`, `permissions.json`, `roles.json`, and `openapi.json`. On `404`, it fills in `defaultUIMode: "server-rendered"`, proxies `/apps/<app-id>/*` to the registered base URL, adds one sidebar entry named `Internal Wiki` pointing at `/apps/<app-id>/`, synthesizes the instance route grant, creates no bundled roles, loads no OpenAPI spec, and treats `metadata.json` `200 OK` as healthy.
+Example: the minimum valid metadata document. GateDock probes sibling `nav.json`, `permissions.json`, `roles.json`, and `openapi.json`. On `404`, it fills in `defaultUIMode: "server-rendered"`, proxies `/apps/<app-id>/*` to the registered base URL, contributes no sidebar entries, synthesizes the instance route grant, creates no bundled roles, loads no OpenAPI spec, and treats `metadata.json` `200 OK` as healthy.
 
 ```json
 { "name": "Internal Wiki" }
@@ -374,7 +374,7 @@ Validation: unknown fields are ignored (forward compatible); a missing `name` or
 
 ### 2.2 `navigation`
 
-The `navigation` key returns the Docked App's sidebar Pages. If `navigation` is omitted, GateDock probes sibling `nav.json`. On sibling `404`, GateDock uses one default Page: label and category equal to the app `name`, path `/`, pointing at `/apps/<app-id>/`. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
+The `navigation` key returns the Docked App's sidebar Pages. If `navigation` is omitted, GateDock probes sibling `nav.json`. On sibling `404`, GateDock uses no navigation (sidebar) entries (`[]`). Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -557,7 +557,7 @@ Navigation is contributed by Docked Apps and is **many-to-many**, not one menu p
 
 How the sidebar is built:
 
-1. Collect every navigation Page from every Docked App instance in the inventory, including unhealthy instances. An instance whose `navigation` key and sibling `nav.json` are both absent contributes the default Page named after the app.
+1. Collect every navigation Page from every Docked App instance in the inventory, including unhealthy instances. An instance whose `navigation` key and sibling `nav.json` are both absent contributes no sidebar Pages.
 2. Apply per-instance registration settings: prepend `nav_prefix` to labels if set; replace `category` with `category_override` if set.
 3. Group Pages by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`.
 4. Sort Pages within a category by `order`, then label; categories alphabetically unless an admin order is set.
@@ -681,7 +681,7 @@ The UI Mode value is `mounted` because a mounted app is an ES module loaded with
 
 ## 9. `api-only`
 
-- Set `defaultUIMode` to `"api-only"`. No navigation Pages, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway. Omitting `defaultUIMode` selects the `server-rendered` default, which creates the default sidebar entry after a `navigation` sibling `404`.
+- Set `defaultUIMode` to `"api-only"`. No navigation Pages, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway. Omitting `defaultUIMode` selects the `server-rendered` default. Omitting `navigation` still contributes no sidebar entries after a `nav.json` sibling `404`.
 
 ## 10. Core Docked Apps
 
