@@ -139,7 +139,7 @@ Users ──► Groups ──► Roles ──► Permissions
 
 ### App-provided (bundled) roles
 
-A Docked App may declare bundled roles through the optional top-level `roles` key on `metadata.json` (inline JSON, a path string, or sibling `roles.json`; RFC 02 §2.6 and §6). Each advertised role lists a slug, display name, optional description, and a `permissions` array of single path strings.
+A Docked App may declare bundled roles through the optional top-level `roles` key on `metadata.json` (inline JSON or a path string; RFC 02 §2.6 and §6). Each advertised role lists a slug, display name, optional description, and a `permissions` array of single path strings.
 
 - **Immutable in the IAM Admin UI.** An admin cannot rename an app-provided role, edit its grants, or attach extra grants to it. The Docked App is the source of truth for that bundle.
 - **Live-synced** whenever GateDock refreshes that app's metadata (startup, periodic poll, or manual Refresh). An app upgrade that adds a new permission to e.g. `VoIP Admin` propagates automatically to every principal that holds or inherits that role.
@@ -170,7 +170,7 @@ IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom
 
 Each Docked App owns its permission tree and publishes it over HTTP `GET`, so the IAM UI always shows what can actually be assigned.
 
-- App Discovery uses the top-level `permissions` key on `metadata.json` (inline catalog, a path string such as `"permissions.json"` or `"/api/permissions.php"`, or sibling `permissions.json`). Tiny apps may inline a short catalog on `metadata.json` (RFC 02 §2). The catalog is an HTTP `GET` JSON document. A static file server and a dynamic app both satisfy that contract (RFC 02 §2).
+- App Discovery uses the top-level `permissions` key on `metadata.json` (inline catalog, or a path string such as `"permissions.json"` or `"/api/permissions.php"`). Tiny apps may inline a short catalog on `metadata.json` (RFC 02 §2). The catalog is an HTTP `GET` JSON document. A static file server and a dynamic app both satisfy that contract (RFC 02 §2).
 - The catalog returns concrete leaf paths only. Leaves include `/Routes/...` entries for Gateway-enforced URL routes as well as custom domain leaves. Nodes can be listed in static JSON (`/Networking/600101`) or generated from the Docked App's own data (account numbers, departments, folders, extensions). Docked Apps never report wildcards such as `/*` or `/Networking/*`. A catalog entry may also be a branch pointer with `childrenEndpoint`; that pointer is optional, is not a wildcard, and the children it returns are concrete leaves.
 - There is no separate `category` key and no separate `app_id` key alongside `path`. The first path segment is the type. Instance scoping, when needed, is the `{app-id}` sentinel inside the path.
 - Route leaves in the catalog use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf covering its whole UI; the IAM Admin UI still offers `/Routes/<app-id>/*`. Instance-scoped domain leaves use `{app-id}` in the path (e.g. `/Extensions/{app-id}/1001`). Org-wide domain leaves omit the sentinel (e.g. `/Accounting/800101`).

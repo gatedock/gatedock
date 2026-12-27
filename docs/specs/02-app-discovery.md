@@ -18,15 +18,15 @@ Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain i
 - **Single-string grants and `{app-id}` sentinel (Dec 26, v0.4):** a grant is one path string with no separate `app_id` column (RFC 01 §2). Docked Apps do not need to know their installed instance id. Routes are always instance-scoped and declared as `/Routes/{app-id}/...`. Instance-scoped domain permissions include the sentinel (e.g. `/Extensions/{app-id}/1001`); org-wide domain permissions omit it (e.g. `/Accounting/800101`). GateDock expands `{app-id}` during App Discovery ingestion (`routes[].requires`, navigation Page `requiredPermission`, app-provided role `permissions`), permission catalog ingestion, and IAM API queries made by a Docked App. The only allowed brace token in those inputs is the exact sentinel `{app-id}`; any other `{...}` or stray brace is rejected. After expansion, `/Routes/...` entries declared by a Docked App must resolve under `/Routes/<app-id>/...`. See §1–§2, §6 and RFC 01 §2, §4, §8.
 - **`metadata.json` and top-level hybrid keys (Dec 27, v0.5):** the discovery document is `metadata.json`. `self` is implicit. There is no nested `endpoints` object. `navigation`, `permissions`, `roles`, `openapi`, and `health` are top-level keys. `navigation`, `permissions`, `roles`, and `openapi` accept either inline JSON or a path string. See §2.
 - **Package inventory (Dec 27):** optional `packages` lets App Inventory answer fleet questions such as which Docked Apps still run PHP 7.4. See §2.
-- **Health default and unhealthy nav (Dec 27):** a successful `metadata.json` fetch (`200 OK`) means the Docked App is healthy unless a dedicated `health` path is advertised. `health` is opt-in and is never auto-probed. Unhealthy apps keep their sidebar Pages visible but disabled and red; App Inventory flags the app and every dependent that lists it in `requires`. See §2, §3.
+- **Health default and unhealthy nav (Dec 27):** a successful `metadata.json` fetch (`200 OK`) means the Docked App is healthy unless a dedicated `health` path is advertised. Omitted `health` uses `200 OK` on `metadata.json`. Unhealthy apps keep their sidebar Pages visible but disabled and red; App Inventory flags the app and every dependent that lists it in `requires`. See §2, §3.
 - **Per-Page UI Mode (Dec 27):** root `defaultUIMode` is `mounted`, `server-rendered`, or `api-only`. A navigation Page may override with its own `uiMode`. See §2, §3.
 - **Static or dynamic Docking Protocol (Dec 27):** every required discovery document is a plain HTTP `GET` that returns JSON. A static file web server can host those documents with zero backend code. A dynamic app serves the same URLs from live code. GateDock treats both the same. See §2.
 - **Sensible defaults / minimal manifest (Dec 27):** the Docking Protocol favors sensible defaults that an app can override. The absolute minimum valid metadata document is `{ "name": "…" }`. Only `name` is required. See §2.
-- **Path resolution and sibling fallback (Dec 27):** relative path strings resolve against the directory that holds `metadata.json`. Paths with a leading `/` resolve against the Docked App's registered base URL. Omitted `navigation`, `permissions`, `roles`, or `openapi` keys probe conventional sibling files; `404` applies the sensible default; `5xx` or timeout is a discovery error. See §2.
+- **Path resolution and omitted-key defaults (Dec 27):** relative path strings resolve against the directory that holds `metadata.json`. Paths with a leading `/` resolve against the Docked App's registered base URL. An omitted `navigation`, `permissions`, `roles`, or `openapi` key applies the sensible default immediately, with no extra HTTP probe. See §2.
 
 ## Summary
 
-Every Docked App publishes a JSON manifest that tells GateDock how to mount it. An admin registers the Docked App URL (for example `https://www.example.com/my_app`). If that URL does not directly return a JSON manifest, GateDock checks `<app-base-url>/.well-known/gatedock/metadata.json`. `metadata.json` itself is always JSON, whether a static file or a dynamic handler served it. Only `name` is required. GateDock then reads the top-level `navigation`, `permissions`, `roles`, and `openapi` keys when they are present, probes conventional sibling files when those keys are omitted, applies sensible defaults on `404`, and follows an optional `health` path. Advertised roles live-sync as immutable IAM objects scoped to the instance id. The Gateway mounts the app at `/apps/<id>/`, the Web Console builds the sidebar, and IAM Admin builds the permission tree.
+Every Docked App publishes a JSON manifest that tells GateDock how to mount it. An admin registers the Docked App URL (for example `https://www.example.com/my_app`). If that URL does not directly return a JSON manifest, GateDock checks `<app-base-url>/.well-known/gatedock/metadata.json`. `metadata.json` itself is always JSON, whether a static file or a dynamic handler served it. Only `name` is required. GateDock then reads the top-level `navigation`, `permissions`, `roles`, and `openapi` keys: inline JSON is used directly, a string path is fetched, and an omitted key applies the sensible default immediately with no extra HTTP probe. An optional `health` path is followed when present. Advertised roles live-sync as immutable IAM objects scoped to the instance id. The Gateway mounts the app at `/apps/<id>/`, the Web Console builds the sidebar, and IAM Admin builds the permission tree.
 
 The Docking Protocol is HTTP `GET` plus JSON. A Markdown wiki or other static site can publish those documents as plain files. A database-backed app can generate the same documents on each request. GateDock reads the URL and does not need to know which kind of host answered.
 
@@ -40,7 +40,7 @@ The protocol favors **sensible defaults** that can be overridden. A Docked App c
    - the **instance id** — a unique slug chosen at registration (e.g. `rc-east`);
    - optional **`nav_prefix`** (e.g. `"RC East"` → `Phones` becomes `RC East — Phones`);
    - optional **`category_override`** (e.g. force all its items under `"RingCentral (East)"`, or fix a `"Network"` vs. `"Networking"` mismatch).
-3. GateDock locates `metadata.json` (§2), validates it, resolves any hybrid path strings, probes omitted sibling files, shows a preview (name, default UI Mode, Pages, permissions, app-provided roles, `provides` / `requires`, packages), and the admin confirms.
+3. GateDock locates `metadata.json` (§2), validates it, resolves any hybrid path strings, applies defaults for omitted keys, shows a preview (name, default UI Mode, Pages, permissions, app-provided roles, `provides` / `requires`, packages), and the admin confirms.
 4. GateDock stores the last good documents in the inventory and wires routes and navigation under the instance id.
 5. If a refresh fails, GateDock keeps the last good documents, marks the Docked App stale, and applies the health rules in §2.
 
@@ -77,7 +77,7 @@ App Discovery is **cached in GateDock** and refreshed:
 - by a manual **Refresh** button in the admin UI,
 - plus a **live fetch** when an admin opens a permission branch that advertises `childrenEndpoint` (e.g. `/Accounting`, `/Folders`, `/Extensions/rc-east`) in the IAM UI, so newly created items appear immediately. A static catalog may publish those children as another JSON file, or list every leaf in the main permissions document and omit `childrenEndpoint`.
 
-Each refresh re-reads `metadata.json`, then resolves hybrid keys and sibling files. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered instance id, rejects any other brace token, and requires expanded `/Routes/...` permission paths to sit under `/Routes/<app-id>/...`. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6).
+Each refresh re-reads `metadata.json`, then resolves hybrid keys. Omitted keys apply defaults with no extra HTTP probe. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered instance id, rejects any other brace token, and requires expanded `/Routes/...` permission paths to sit under `/Routes/<app-id>/...`. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6).
 
 ## 2. `metadata.json` and top-level hybrid keys (v0.5)
 
@@ -92,11 +92,11 @@ The metadata document is required. Every discovery document, required or optiona
 | Document | Typical location | Required for docking |
 |---|---|---|
 | `metadata.json` | registered URL, or `<app-base-url>/.well-known/gatedock/metadata.json` | yes; only `name` is required inside it |
-| `navigation` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `nav.json`, then no sidebar entries (`[]`) |
-| `permissions` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `permissions.json`, then the default instance route grant |
-| `roles` | top-level key: inline array/object, or a path string | no; omitted key probes sibling `roles.json`, then no bundled roles |
-| `openapi` | top-level key: inline OpenAPI object, or a path string | no; omitted key probes sibling `openapi.json`, then no OpenAPI spec |
-| `health` | top-level path string only | no; omitted means `metadata.json` `200 OK`. Never auto-probed |
+| `navigation` | top-level key: inline array/object, or a path string | no; omitted key defaults to no sidebar entries (`[]`) |
+| `permissions` | top-level key: inline array/object, or a path string | no; omitted key defaults to the instance route grant `/Routes/{app-id}/*` |
+| `roles` | top-level key: inline array/object, or a path string | no; omitted key defaults to `[]` |
+| `openapi` | top-level key: inline OpenAPI object, or a path string | no; omitted key defaults to none |
+| `health` | top-level path string only | no; omitted means `metadata.json` `200 OK` |
 | permission children | `childrenEndpoint` | no; a static catalog may list every leaf up front |
 
 A simple static file web server can host this set. The minimum is one metadata file. Example: a Markdown wiki with zero backend code can publish only:
@@ -105,10 +105,10 @@ A simple static file web server can host this set. The minimum is one metadata f
 /.well-known/gatedock/metadata.json     { "name": "Internal Wiki" }
 ```
 
-A fuller static layout adds the conventional sibling files in the same directory as `metadata.json`:
+A fuller static layout can keep related JSON files next to `metadata.json`. Those files are loaded only when `metadata.json` names them as path strings:
 
 ```
-/.well-known/gatedock/metadata.json     manifest
+/.well-known/gatedock/metadata.json     manifest, with path strings such as "nav.json"
 /.well-known/gatedock/nav.json          sidebar Pages
 /.well-known/gatedock/permissions.json  assignable grants
 /.well-known/gatedock/roles.json        optional app-provided roles
@@ -123,42 +123,28 @@ The required protocol stays static-friendly:
 - JSON responses. GateDock expands `{app-id}`, builds the permission tree, and offers wildcards.
 - Optional discovery credential. Network trust is enough when the host cannot check a header.
 - Default health: `metadata.json` `GET` returns `200 OK`.
-- Optional features (`health`, `childrenEndpoint`, `openapi`, `roles`, `mcp_url`) are unused unless the app advertises them. `health` is never auto-probed.
+- Optional features (`health`, `childrenEndpoint`, `openapi`, `roles`, `mcp_url`) are unused unless the app advertises them.
 
 `{app-id}` stays in the static JSON. GateDock expands it after fetch, so one set of files can be docked as `rc-east` and again as `rc-west`.
 
-### Hybrid keys, path resolution, and sibling fallback
+### Hybrid keys and path resolution
 
-`navigation`, `permissions`, `roles`, and `openapi` are **hybrid keys**. Each accepts either:
+GateDock fetches `metadata.json` (either the registered URL if it returns JSON, or `<app-base-url>/.well-known/gatedock/metadata.json`).
 
-- **inline JSON** — the array or object directly inside `metadata.json`, or
-- **a path string** pointing to a static `.json` file or a dynamic endpoint, e.g. `"nav.json"`, `"/api/permissions.php"`, `"/api/gatedock/roles"`.
+`navigation`, `permissions`, `roles`, and `openapi` are **hybrid keys**. For each key:
 
-`health` is an optional path string. It is never inline JSON.
+- If the key is **inline JSON**, GateDock uses it directly.
+- If the key is a **string path**, GateDock fetches that path. Relative paths resolve against the directory holding `metadata.json`. A leading `/` resolves against the registered app base URL and stays same-origin.
+- If the key is **omitted**, GateDock applies the sensible default immediately, with **no extra HTTP probe**: `navigation` defaults to `[]`, `permissions` defaults to `/Routes/{app-id}/*`, `roles` defaults to `[]`, and `openapi` defaults to none.
 
-Path resolution:
+`health` is an optional path string. It is never inline JSON. When `health` is omitted, `200 OK` on `metadata.json` is the health check.
+
+Path resolution examples:
 
 - A relative string path with **no leading `/`** (e.g. `"nav.json"`) resolves relative to the directory that holds `metadata.json`. If the manifest is `https://www.example.com/my_app/.well-known/gatedock/metadata.json`, `"nav.json"` is `https://www.example.com/my_app/.well-known/gatedock/nav.json`.
 - A path with a **leading `/`** (e.g. `"/api/permissions.php"`) resolves relative to the Docked App's registered base URL and stays same-origin. For registered base `https://www.example.com/my_app`, that path is `https://www.example.com/my_app/api/permissions.php`.
 
-If `navigation`, `permissions`, `roles`, or `openapi` is **omitted** from `metadata.json`, GateDock automatically probes the conventional sibling file in the **same directory as `metadata.json`**:
-
-| Omitted key | Sibling file |
-|---|---|
-| `navigation` | `nav.json` |
-| `permissions` | `permissions.json` |
-| `roles` | `roles.json` |
-| `openapi` | `openapi.json` |
-
-Probe results:
-
-- **`200 OK`** → load that document.
-- **`404 Not Found`** → apply GateDock's sensible default: no navigation (sidebar) entries (`[]`), one `/Routes/{app-id}/*` grant, no bundled roles, no OpenAPI spec.
-- **`5xx` / timeout** → surface a discovery error. GateDock does not silently fall back.
-
-An explicit path string that returns `404`, `5xx`, or a timeout is also a discovery error. Sibling fallback runs only when the key is omitted.
-
-`health` is **not** auto-probed. It is opt-in only. When `health` is omitted, `200 OK` on `metadata.json` is the health check.
+An explicit path string that returns `404`, `5xx`, or a timeout is a discovery error.
 
 A linked `navigation`, `permissions`, or `roles` document may be the array itself, or an object whose matching key holds that array (`navigation` or `nav`; `permissions`; `roles`). A linked `openapi` document is the OpenAPI 3 object.
 
@@ -170,20 +156,22 @@ The Docking Protocol favors **sensible defaults** that can be easily overridden 
 { "name": "…" }
 ```
 
-Only `name` is required. Every other field is optional. When a hybrid key is omitted, GateDock first probes the sibling file above. After a sibling `404`, or when the key is omitted and the sibling is absent, GateDock applies these defaults:
+Only `name` is required. Every other field is optional. When a hybrid key is omitted, GateDock applies these defaults immediately, with no extra HTTP probe:
 
 | Omitted item | Default GateDock applies |
 |---|---|
 | `defaultUIMode` | `"server-rendered"` |
 | `routes` | Routes under `/apps/<app-id>/*` automatically proxy to the app's registered base URL |
 | `navigation` | No navigation (sidebar) entries (`[]`) |
-| `permissions` | A single route grant (`/{app-id}/*`) |
+| `permissions` | A single route grant (`/Routes/{app-id}/*`) |
+| `roles` | `[]` |
+| `openapi` | none |
 | `health` | Healthy when `metadata.json` returns `200 OK` |
-| `version`, `provides`, `requires`, `packages`, `openapi`, `roles` | All optional; omitted `roles` means no bundled roles; omitted `openapi` means no OpenAPI spec |
+| `version`, `provides`, `requires`, `packages` | All optional; omitted means none |
 
-The default permission `/{app-id}/*` is the instance-wide route grant. GateDock stores and enforces it in the v0.4 `/Routes/...` namespace as `/Routes/{app-id}/*`, which expands to `/Routes/<app-id>/*`. Users still need that grant. Allow-only, default deny remains in force: omitting `permissions` does not make the app public.
+The default permission `/Routes/{app-id}/*` is the instance-wide route grant. It expands to `/Routes/<app-id>/*`. Users still need that grant. Allow-only, default deny remains in force: omitting `permissions` does not make the app public.
 
-An app that wants sidebar Pages publishes `navigation` inline, as a path string, or as sibling `nav.json`. An app that wants `mounted`, `api-only`, finer grants, or a dedicated health check overrides the matching field.
+An app that wants sidebar Pages publishes `navigation` inline or as a path string. An app that wants `mounted`, `api-only`, finer grants, or a dedicated health check overrides the matching field.
 
 `discoveryVersion`, `routes`, and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`.
 
@@ -201,18 +189,18 @@ An app that wants sidebar Pages publishes `navigation` inline, as a path string,
 | `provides` | no | Capabilities this Docked App offers to others (see §5) |
 | `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
-| `navigation` | no | Inline Page array/object, or a path string. Omitted key probes sibling `nav.json`, then no sidebar entries (`[]`) |
-| `permissions` | no | Inline concrete-leaf catalog, or a path string. Omitted key probes sibling `permissions.json`, then the default instance route grant |
-| `roles` | no | Inline app-provided role list, or a path string. Omitted key probes sibling `roles.json`, then no bundled roles. See §2.6 |
-| `openapi` | no | Inline OpenAPI 3 object, or a path string. Omitted key probes sibling `openapi.json`, then no OpenAPI spec |
-| `health` | no | Optional path string for a dedicated health check. Never inline JSON. Never auto-probed. Omitted means `metadata.json` `200 OK` |
+| `navigation` | no | Inline Page array/object, or a path string. Omitted key defaults to `[]` with no extra HTTP probe |
+| `permissions` | no | Inline concrete-leaf catalog, or a path string. Omitted key defaults to `/Routes/{app-id}/*` with no extra HTTP probe |
+| `roles` | no | Inline app-provided role list, or a path string. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
+| `openapi` | no | Inline OpenAPI 3 object, or a path string. Omitted key defaults to none with no extra HTTP probe |
+| `health` | no | Optional path string for a dedicated health check. Never inline JSON. Omitted means `metadata.json` `200 OK` |
 | `routes` | no | Paths (relative to the Docked App) the Gateway will proxy, with optional `methods`, `requires` (a `/Routes/...` grant as a single path, typically `/Routes/{app-id}/...`), and `scripts` flag for API routes. If omitted, `/apps/<app-id>/*` proxies to the registered base URL. A simple app may advertise one catch-all proxy matcher `/*`. GateDock expands `{app-id}` on ingestion and requires the resolved permission path to sit under `/Routes/<app-id>/...` |
 | `entry` | `mounted` only | URL of the React bundle to load into the Web Console |
 | `mcp_url` | no | Optional Streamable HTTP MCP endpoint. GateDock fetches `tools/list` during discovery refresh, caches tools, and aggregates them under Gateway `POST /mcp` (RFC 04) |
 
 Root `requires` lists app-to-app capabilities. `routes[].requires` is a different field: the `/Routes/{app-id}/...` permission the Gateway enforces for that proxy path.
 
-Typical hybrid layout, mixing sibling files and app-base paths:
+Typical hybrid layout, mixing relative files and app-base paths:
 
 ```json
 {
@@ -244,7 +232,7 @@ Typical hybrid layout, mixing sibling files and app-base paths:
 
 Admins can then ask questions such as *which Docked Apps are still running PHP 7.4?*
 
-Example: the minimum valid metadata document. GateDock probes sibling `nav.json`, `permissions.json`, `roles.json`, and `openapi.json`. On `404`, it fills in `defaultUIMode: "server-rendered"`, proxies `/apps/<app-id>/*` to the registered base URL, contributes no sidebar entries, synthesizes the instance route grant, creates no bundled roles, loads no OpenAPI spec, and treats `metadata.json` `200 OK` as healthy.
+Example: the minimum valid metadata document. GateDock fills in `defaultUIMode: "server-rendered"`, proxies `/apps/<app-id>/*` to the registered base URL, contributes no sidebar entries, synthesizes the instance route grant, creates no bundled roles, loads no OpenAPI spec, and treats `metadata.json` `200 OK` as healthy. No extra HTTP probe is made for omitted keys.
 
 ```json
 { "name": "Internal Wiki" }
@@ -370,11 +358,11 @@ Example: a tiny calculator that inlines its short navigation and permission list
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): `instance id`, `nav_prefix`, `category_override`.
 
-Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. Hybrid keys live at the top level of `metadata.json`. Omitted optional fields use sibling fallback and then the sensible defaults above. Permission strings in `routes[].requires`, navigation Page `requiredPermission`, app-provided role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected.
+Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. Hybrid keys live at the top level of `metadata.json`. Omitted optional fields use the sensible defaults above, with no extra HTTP probe. Permission strings in `routes[].requires`, navigation Page `requiredPermission`, app-provided role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected.
 
 ### 2.2 `navigation`
 
-The `navigation` key returns the Docked App's sidebar Pages. If `navigation` is omitted, GateDock probes sibling `nav.json`. On sibling `404`, GateDock uses no navigation (sidebar) entries (`[]`). Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
+The `navigation` key returns the Docked App's sidebar Pages. If `navigation` is omitted, GateDock uses no navigation (sidebar) entries (`[]`) immediately, with no extra HTTP probe. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -433,7 +421,7 @@ Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the le
 
 ### 2.3 `permissions`
 
-The `permissions` key lists every assignable permission the Docked App advertises. If `permissions` is omitted, GateDock probes sibling `permissions.json`. On sibling `404`, GateDock synthesizes one instance route grant (`/{app-id}/*`), stored and enforced as `/Routes/{app-id}/*`. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4).
+The `permissions` key lists every assignable permission the Docked App advertises. If `permissions` is omitted, GateDock synthesizes one instance route grant (`/Routes/{app-id}/*`) immediately, with no extra HTTP probe. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4).
 
 - Concrete leaf paths only. Docked Apps never report wildcards such as `/*`, `/Networking/*`, or `/Routes/{app-id}/*`.
 - Route grants use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf such as `/Routes/{app-id}/App` covering its whole UI; the IAM Admin UI then offers `/Routes/<app-id>/*` so an admin can grant everything under that instance slug in one click.
@@ -492,7 +480,7 @@ The IAM Admin UI builds the tree from those leaves after sentinel expansion and 
 
 **Default:** if GateDock can successfully pull `metadata.json` (`200 OK`), the Docked App is considered healthy. A static JSON file that the web server can read satisfies this check. No health handler is required.
 
-**Optional dedicated health path:** a dynamic app may set top-level `health` to a path string that tests database connectivity, upstream dependencies, and similar internals. `health` is never inline JSON and is never auto-probed. GateDock polls that URL after a successful metadata fetch. A non-success response, timeout, or connection error marks the Docked App unhealthy. Static apps omit `health`.
+**Optional dedicated health path:** a dynamic app may set top-level `health` to a path string that tests database connectivity, upstream dependencies, and similar internals. `health` is never inline JSON. GateDock polls that URL after a successful metadata fetch. A non-success response, timeout, or connection error marks the Docked App unhealthy. Static apps omit `health`.
 
 **Unhealthy UX:**
 
@@ -504,12 +492,12 @@ A failed `metadata.json` refresh keeps the last good documents and marks the Doc
 
 ### 2.5 Optional `openapi`
 
-- Top-level **`openapi`** is an OpenAPI 3 JSON object, or a path string pointing at that document. The document may be a static `openapi.json` file or a dynamically generated spec. If the key is omitted, GateDock probes sibling `openapi.json`. GateDock uses a loaded spec for the API Docs catalog, the merged permission-filtered `/openapi.json` surface (`/api/openapi`), and future MCP tool synthesis (see §11 and RFC 04).
+- Top-level **`openapi`** is an OpenAPI 3 JSON object, or a path string pointing at that document. The document may be a static `openapi.json` file or a dynamically generated spec. If the key is omitted, GateDock loads no OpenAPI spec and makes no extra HTTP probe. GateDock uses a loaded spec for the API Docs catalog, the merged permission-filtered `/openapi.json` surface (`/api/openapi`), and future MCP tool synthesis (see §11 and RFC 04).
 - **`mcp_url`** is the optional MCP advertisement used by RFC 04. MCP `tools/list` is a live protocol and is outside the static-file docking set.
 
 ### 2.6 `roles`
 
-Top-level `roles` is optional. When present, it lists the Docked App's **app-provided (bundled) roles**, either inline or as a path string. A static file server may publish `roles.json`. If `roles` is omitted, GateDock probes sibling `roles.json`. On sibling `404`, GateDock creates no app-provided roles for that instance.
+Top-level `roles` is optional. When present, it lists the Docked App's **app-provided (bundled) roles**, either inline or as a path string. A static file server may publish `roles.json` when `metadata.json` names that path. If `roles` is omitted, GateDock creates no app-provided roles for that instance and makes no extra HTTP probe.
 
 Each role object:
 
@@ -557,7 +545,7 @@ Navigation is contributed by Docked Apps and is **many-to-many**, not one menu p
 
 How the sidebar is built:
 
-1. Collect every navigation Page from every Docked App instance in the inventory, including unhealthy instances. An instance whose `navigation` key and sibling `nav.json` are both absent contributes no sidebar Pages.
+1. Collect every navigation Page from every Docked App instance in the inventory, including unhealthy instances. An instance whose `navigation` key is omitted contributes no sidebar Pages.
 2. Apply per-instance registration settings: prepend `nav_prefix` to labels if set; replace `category` with `category_override` if set.
 3. Group Pages by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`.
 4. Sort Pages within a category by `order`, then label; categories alphabetically unless an admin order is set.
@@ -607,7 +595,7 @@ A user with only `/Routes/f5/LoadBalancers` sees **Networking** with just `Load 
 
 ## 6. App-provided roles (locked in)
 
-- Top-level `roles` (inline, a path string, or sibling `roles.json`) lets a Docked App ship bundled roles, e.g. `VoIP Admin` with its default permissions. The document schema is §2.6.
+- Top-level `roles` (inline or a path string) lets a Docked App ship bundled roles, e.g. `VoIP Admin` with its default permissions. The document schema is §2.6.
 - GateDock **live-syncs** advertised roles on every successful App Discovery refresh. The IAM Admin UI treats them as **immutable**: admins assign them, inherit them from custom roles, or **Clone to custom role**. Admins do not edit an app-provided role's name, description, or grants (RFC 01 §3).
 - Each synced role is scoped to the registered instance: `managed_by: <app-id>`, identifier `<app-id>:<slug>`, plus the advertised display `name`. Two Docked Apps declaring `"Admin"` or `"Viewer"` never collide.
 - Role `permissions` are single path strings. Instance-scoped entries use `{app-id}` (always for `/Routes/...`, and for domain paths that must stay per-install). Org-wide domain entries omit the sentinel so two apps can share the same grant.
@@ -640,7 +628,7 @@ After ingestion for instance `ipam`, those roles are `ipam:admin` and `ipam:view
 
 A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data access. It changes only these things:
 
-1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` (tiny apps may inline those lists; omitted keys may use sibling `nav.json` and `permissions.json`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, so a category-and-Page sidebar can be reproduced from what the app advertises.
+1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, so a category-and-Page sidebar can be reproduced from what the app advertises.
 2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read `X-GateDock-User` instead. Keep the old login working only for direct access during transition, or disable it.
 3. **Drop its own chrome when docked.** When `X-GateDock-Embedded: 1` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one `if` around the header/footer includes.
 
@@ -681,7 +669,7 @@ The UI Mode value is `mounted` because a mounted app is an ES module loaded with
 
 ## 9. `api-only`
 
-- Set `defaultUIMode` to `"api-only"`. No navigation Pages, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway. Omitting `defaultUIMode` selects the `server-rendered` default. Omitting `navigation` still contributes no sidebar entries after a `nav.json` sibling `404`.
+- Set `defaultUIMode` to `"api-only"`. No navigation Pages, no UI. Routes are proxied for scripts and other Docked Apps, with token auth and audit at the Gateway. Omitting `defaultUIMode` selects the `server-rendered` default. Omitting `navigation` contributes no sidebar entries.
 
 ## 10. Core Docked Apps
 
@@ -689,7 +677,7 @@ IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `ga
 
 ## 11. OpenAPI Docs Orchestration
 
-Docked Apps may advertise top-level `openapi` (inline, a path such as `"openapi.json"` or `"/openapi.json"`, or sibling `openapi.json`) pointing at an **OpenAPI 3 JSON** document. GateDock:
+Docked Apps may advertise top-level `openapi` (inline, or a path such as `"openapi.json"` or `"/openapi.json"`) pointing at an **OpenAPI 3 JSON** document. GateDock:
 
 1. Fetches the document during App Discovery refresh (startup, periodic poll, manual Refresh). The document may be a static JSON file or a dynamic handler. GateDock sends the optional discovery credential when the admin configured one and the URL is on the Docked App host.
 2. Rewrites `servers` to the Gateway mount `[{"url":"/apps/<instance-id>"}]` so paths stay relative to that base. The rewritten document is cached with discovery (last-good kept if a later OpenAPI fetch fails).
