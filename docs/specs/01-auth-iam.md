@@ -32,6 +32,8 @@ Docked Apps are **trusted, vetted internal apps**. An admin reviews and register
 
 Every one of these calls is linked in the central audit log (see §6, §9).
 
+**Blast radius:** Compromised or malicious code in a Docked App can take any action the signed-in user is permitted to take, but it cannot escalate beyond that user’s permissions.
+
 ## 1. Unified front door: sessions and tokens
 
 | Caller | Credential at the Gateway | How it gets there |
