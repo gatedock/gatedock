@@ -12,7 +12,7 @@ Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain i
 - **User-pinned quick-access shortcuts (Dec 22):** in the Web Console top bar, stored per user. See §3.
 - **Full-bleed same-origin iframe for `server-rendered` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
 - **Same-origin `/apps/<id>/` mounting (Dec 22):** for every Docked App's UI and API. See §4.
-- **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus live fetch for dynamic permission branches. See §1.
+- **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus fetch of any advertised `childrenEndpoint` permission branches. See §1.
 - **OpenAPI Docs Orchestration (refined Dec 27):** optional `endpoints.openapi`; GateDock caches rewritten specs and serves `/Routes/...`-filtered `/api/openapi` (see §11).
 - **Permission catalog (Dec 26):** permissions are a single normalized path (RFC 01 §2). Docked Apps report concrete leaf paths only — never wildcards — and omit a separate `category` key. Multiple Docked Apps may contribute leaves under the same top-level segment (e.g. `/Floorplan/...` or `/Networking/...`); the IAM Admin UI merges them into one tree, auto-generates `/*` grants at every branch, and may tag which Docked App instance(s) registered each leaf. See §2 and RFC 01 §4–§5.
 - **Single-string grants and `{app-id}` sentinel (Dec 26, v0.4):** a grant is one path string with no separate `app_id` column (RFC 01 §2). Docked Apps do not need to know their installed instance id. Routes are always instance-scoped and declared as `/Routes/{app-id}/...`. Instance-scoped domain permissions include the sentinel (e.g. `/Extensions/{app-id}/1001`); org-wide domain permissions omit it (e.g. `/Accounting/800101`). GateDock expands `{app-id}` during App Discovery ingestion (`routes[].requires`, `nav[].requiredPermission`, preset role `permissions`), permission catalog ingestion, and IAM API queries made by a Docked App. The only allowed brace token in those inputs is the exact sentinel `{app-id}`; any other `{...}` or stray brace is rejected. After expansion, `/Routes/...` entries declared by a Docked App must resolve under `/Routes/<app-id>/...`. See §1–§2, §6 and RFC 01 §2, §4, §8.
@@ -20,16 +20,19 @@ Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain i
 - **Package inventory (Dec 27):** optional `packages` lets App Inventory answer fleet questions such as which Docked Apps still run PHP 7.4. See §2.
 - **Health default and unhealthy nav (Dec 27):** a successful root metadata fetch (`200 OK`) means the Docked App is healthy unless a dedicated `endpoints.health` URL is advertised. Unhealthy apps keep their sidebar Pages visible but disabled and red; App Inventory flags the app and every dependent that lists it in `requires`. See §2, §3.
 - **Per-Page UI Mode (Dec 27):** root `defaultUIMode` is `mounted`, `server-rendered`, or `api-only`. A nav Page may override with its own `uiMode`. See §2, §3.
+- **Static or dynamic Docking Protocol (Dec 27):** every required discovery document is a plain HTTP `GET` that returns JSON. A static file web server can host those documents with zero backend code. A dynamic app serves the same URLs from live code. GateDock treats both the same. See §2.
 
 ## Summary
 
-Every Docked App exposes a live discovery URL that tells GateDock how to mount it. There are no static manifest files. An admin registers that URL (for example `https://myapp.internal/.well-known/gatedock`). The root document returns metadata: name, version, default UI Mode, capabilities, optional package inventory, and an `endpoints` map. GateDock then reads `nav` and `permissions`, plus any optional `health`, `openapi`, or `roles` links. The Gateway mounts the app at `/apps/<id>/`, the Web Console builds the sidebar, and IAM Admin builds the permission tree.
+Every Docked App exposes a discovery URL that tells GateDock how to mount it. An admin registers that URL (for example `https://myapp.internal/.well-known/gatedock`). The root document returns metadata: name, version, default UI Mode, capabilities, optional package inventory, and an `endpoints` map. GateDock then reads `nav` and `permissions`, plus any optional `health`, `openapi`, or `roles` links. The Gateway mounts the app at `/apps/<id>/`, the Web Console builds the sidebar, and IAM Admin builds the permission tree.
+
+The Docking Protocol is HTTP `GET` plus JSON. A Markdown wiki or other static site can publish those documents as plain files. A database-backed app can generate the same documents on each request. GateDock reads the URL and does not need to know which kind of host answered.
 
 ## 1. Admin workflow, instances, and refresh
 
-1. The Docked App team deploys its App Discovery endpoints and gives the admin the discovery URL plus a trust credential (shared secret or mTLS client cert).
+1. The Docked App team publishes its App Discovery documents and gives the admin the discovery URL. Trust can be network-only (private network or IP allowlist). A shared secret or mTLS client cert is optional, for hosts that can check it.
 2. In the Web Console, an admin opens **Docked Apps → Add**, enters:
-   - the discovery URL (default path `/.well-known/gatedock` on the app base URL), and the credential;
+   - the discovery URL (default path `/.well-known/gatedock` on the app base URL), and an optional credential;
    - the **instance id** — a unique slug chosen at registration (e.g. `rc-east`);
    - optional **`nav_prefix`** (e.g. `"RC East"` → `Phones` becomes `RC East — Phones`);
    - optional **`category_override`** (e.g. force all its items under `"RingCentral (East)"`, or fix a `"Network"` vs. `"Networking"` mismatch).
@@ -37,7 +40,7 @@ Every Docked App exposes a live discovery URL that tells GateDock how to mount i
 4. GateDock stores the last good documents in the inventory and wires routes and nav under the instance id.
 5. If a refresh fails, GateDock keeps the last good documents, marks the Docked App stale, and applies the health rules in §2.
 
-Discovery is authenticated (shared secret header such as `X-GateDock-Discovery-Key`, or mTLS) so the endpoints aren't exposed to anyone who can reach the Docked App. The same credential is used for every sub-endpoint on the Docked App host.
+Required discovery traffic is a plain HTTP `GET`. Trust is network-level (private network or IP allowlist) unless the admin configures an optional shared-secret header such as `X-GateDock-Discovery-Key`, or mTLS. GateDock may send that credential when configured. A static file server that ignores unknown headers still works. Hosts that can check the credential may reject requests that lack it. The same optional credential is used for every sub-endpoint on the Docked App host. Network trust is enough for a static wiki or other host with no backend code.
 
 ### Multi-instance Docked Apps (locked in)
 
@@ -56,7 +59,7 @@ App Discovery is **cached in GateDock** and refreshed:
 - on startup,
 - by a periodic background poll (default every 5 minutes),
 - by a manual **Refresh** button in the admin UI,
-- plus a **live fetch** when an admin opens a dynamic permission branch (e.g. `/Accounting`, `/Folders`, `/Extensions/rc-east`) in the IAM UI, so newly created items appear immediately.
+- plus a **live fetch** when an admin opens a permission branch that advertises `childrenEndpoint` (e.g. `/Accounting`, `/Folders`, `/Extensions/rc-east`) in the IAM UI, so newly created items appear immediately. A static catalog may publish those children as another JSON file, or list every leaf in the main permissions document and omit `childrenEndpoint`.
 
 Each refresh re-reads the root metadata, then the linked sub-endpoints. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered instance id, rejects any other brace token, and requires expanded `/Routes/...` permission paths to sit under `/Routes/<app-id>/...`.
 
@@ -65,6 +68,44 @@ Each refresh re-reads the root metadata, then the linked sub-endpoints. On each 
 The Docked App may report a suggested id, but the **instance id is assigned by GateDock at registration** and is what appears in URLs. Permission paths that need instance scoping use the sentinel `{app-id}`; GateDock expands it to that instance id. The Docked App does not embed the slug itself.
 
 `self` is implicit: the discovery URL the admin registered is the app's identity document. The root response does not need a `self` field.
+
+### Docking Protocol: static files or dynamic handlers
+
+Every required discovery document is fetched with HTTP `GET` and parsed as JSON:
+
+| Document | Typical URL | Required for docking |
+|---|---|---|
+| Root metadata | the registered discovery URL | yes |
+| `nav` | `endpoints.nav`, or inline `nav` | yes when the app has a UI |
+| `permissions` | `endpoints.permissions`, or inline `permissions` | yes when the app has assignable grants |
+| `roles` | `endpoints.roles`, or inline `roles` | no |
+| `openapi` | `endpoints.openapi` | no |
+| `health` | `endpoints.health` | no; default health is metadata `200 OK` |
+| permission children | `childrenEndpoint` | no; a static catalog may list every leaf up front |
+
+A simple static file web server can host this entire required set. Example: a Markdown wiki with zero backend code drops JSON files next to its pages:
+
+```
+/.well-known/gatedock                 root metadata
+/.well-known/gatedock/nav             sidebar Pages
+/.well-known/gatedock/permissions     assignable grants
+/.well-known/gatedock/roles           optional preset roles
+/openapi.json                         optional OpenAPI 3 JSON
+```
+
+If the static server needs a filename extension, the admin registers the exact file URL (for example `https://wiki.internal/gatedock.json`). GateDock follows whatever URLs the metadata document lists.
+
+A dynamic app serves the **same** `GET` URLs from code. It may compute live permission leaves, run a database health check, or refresh `packages` from the running process. GateDock uses the same client, cache, and validation for both.
+
+The required protocol stays static-friendly:
+
+- Plain `GET`. No required request body, cookies, or signed discovery payload.
+- JSON responses. GateDock expands `{app-id}`, builds the permission tree, and offers wildcards.
+- Optional discovery credential. Network trust is enough when the host cannot check a header.
+- Default health: metadata `GET` returns `200 OK`.
+- Optional features (`endpoints.health`, `childrenEndpoint`, `endpoints.openapi`, `endpoints.roles`, `endpoints.mcp`) are unused unless the app advertises them.
+
+`{app-id}` stays in the static JSON. GateDock expands it after fetch, so one set of files can be docked as `rc-east` and again as `rc-west`.
 
 ### 2.1 Root metadata endpoint
 
@@ -324,7 +365,7 @@ Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the le
 - Route grants use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf such as `/Routes/{app-id}/App` covering its whole UI; the IAM Admin UI then offers `/Routes/<app-id>/*` so an admin can grant everything under that instance slug in one click.
 - Custom and dynamic domain lists stay on the same path model, e.g. `/Accounting/800101`.
 - There is no separate `category` key and no separate `app_id` key alongside `path`. Sidebar `nav[].category` is UI grouping, unrelated to the permission path.
-- A catalog entry may be a branch pointer with `childrenEndpoint` for live loading. That pointer is not a wildcard; the children it returns are concrete leaves.
+- A catalog entry may be a branch pointer with `childrenEndpoint`. That pointer is optional. A static app may list every concrete leaf in the permissions document, or publish each branch as another static JSON file. A dynamic app may generate children from its database. The pointer is not a wildcard; the children it returns are concrete leaves.
 - Instance-scoped domain leaves include `{app-id}` (e.g. `/Extensions/{app-id}/1001`). Org-wide domain leaves omit it (e.g. `/Accounting/800101`).
 
 Example: IPAM permission catalog.
@@ -383,9 +424,9 @@ The IAM Admin UI builds the tree from those leaves after sentinel expansion and 
 
 ### 2.4 `health` sub-endpoint and unhealthy behavior
 
-**Default:** if GateDock can successfully pull the root metadata endpoint (`200 OK`), the Docked App is considered healthy.
+**Default:** if GateDock can successfully pull the root metadata endpoint (`200 OK`), the Docked App is considered healthy. A static JSON file that the web server can read satisfies this check. No health handler is required.
 
-**Optional dedicated health URL:** an app may link a deeper check in `endpoints.health` that tests database connectivity, upstream dependencies, and similar internals. GateDock polls that URL after a successful metadata fetch. A non-success response, timeout, or connection error marks the Docked App unhealthy.
+**Optional dedicated health URL:** a dynamic app may link a deeper check in `endpoints.health` that tests database connectivity, upstream dependencies, and similar internals. GateDock polls that URL after a successful metadata fetch. A non-success response, timeout, or connection error marks the Docked App unhealthy. Static apps omit `endpoints.health`.
 
 **Unhealthy UX:**
 
@@ -397,9 +438,9 @@ A failed root metadata refresh keeps the last good documents and marks the Docke
 
 ### 2.5 Optional `openapi` and `roles` sub-endpoints
 
-- **`endpoints.openapi`** points at an OpenAPI 3 JSON document. GateDock uses it for the API Docs catalog, the merged permission-filtered `/openapi.json` surface (`/api/openapi`), and future MCP tool synthesis (see §11 and RFC 04).
-- **`endpoints.roles`** returns preset role bundles (`name`, optional `label`, default `permissions` as concrete path strings). See §6.
-- **`endpoints.mcp`** is the optional MCP advertisement used by RFC 04. `mcp_url` on the root document remains accepted.
+- **`endpoints.openapi`** points at an OpenAPI 3 JSON document. That document may be a static `openapi.json` file or a dynamically generated spec. GateDock uses it for the API Docs catalog, the merged permission-filtered `/openapi.json` surface (`/api/openapi`), and future MCP tool synthesis (see §11 and RFC 04).
+- **`endpoints.roles`** returns preset role bundles (`name`, optional `label`, default `permissions` as concrete path strings). A static app may publish this as a JSON file. See §6.
+- **`endpoints.mcp`** is the optional MCP advertisement used by RFC 04. MCP `tools/list` is a live protocol and is outside the static-file docking set. `mcp_url` on the root document remains accepted.
 
 ## 3. Navigation (locked in)
 
@@ -488,7 +529,7 @@ Example `roles` response:
 
 A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data access. It changes only these things:
 
-1. **Add App Discovery.** A root metadata endpoint plus `nav` and `permissions` (tiny apps may inline those lists). In PHP this can be a handful of small files. `nav` lists the app's Pages with their categories, so a category-and-Page sidebar can be reproduced from what the app advertises.
+1. **Add App Discovery.** Publish root metadata plus `nav` and `permissions` (tiny apps may inline those lists). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `nav` lists the app's Pages with their categories, so a category-and-Page sidebar can be reproduced from what the app advertises.
 2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read `X-GateDock-User` instead. Keep the old login working only for direct access during transition, or disable it.
 3. **Drop its own chrome when docked.** When `X-GateDock-Embedded: 1` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one `if` around the header/footer includes.
 
@@ -539,7 +580,7 @@ IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `ga
 
 Docked Apps may advertise `endpoints.openapi` (e.g. `/openapi.json`) pointing at an **OpenAPI 3 JSON** document. GateDock:
 
-1. Fetches the document during App Discovery refresh (startup, periodic poll, manual Refresh), using the same discovery credential when the URL is on the Docked App host.
+1. Fetches the document during App Discovery refresh (startup, periodic poll, manual Refresh). The document may be a static JSON file or a dynamic handler. GateDock sends the optional discovery credential when the admin configured one and the URL is on the Docked App host.
 2. Rewrites `servers` to the Gateway mount `[{"url":"/apps/<instance-id>"}]` so paths stay relative to that base. The rewritten document is cached with discovery (last-good kept if a later OpenAPI fetch fails).
 3. Serves:
    - `GET /api/openapi` — catalog of Docked Apps and operations the signed-in caller may use
