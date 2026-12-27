@@ -687,7 +687,7 @@ func TestOpenAPIOrchestration(t *testing.T) {
 		case "/.well-known/gatedock":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.1", "name": "API Calculator", "version": "0.1.0",
-				"uiMode": "api-only",
+				"uiMode":      "api-only",
 				"openapi_url": "/openapi.json",
 				"routes": []map[string]any{
 					{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},

@@ -10,7 +10,7 @@ GateDock terminates SAML 2.0 at the Gateway (crewjam/saml). Docked Apps never se
 | `POST /auth/saml/acs` | Assertion Consumer Service (HTTP-POST binding) |
 | `GET /auth/saml/login` | SP-initiated login (redirect/POST to IdP) |
 
-ACS and metadata paths follow `saml.acs_url` and `saml.sp_metadata_url` (defaults above).
+ACS and metadata paths follow `saml.acs_url` and `saml.sp_metadata_url` (defaults above). Pending SAML request IDs are stored in the database so any Gateway replica can finish ACS.
 
 ## Configuration
 

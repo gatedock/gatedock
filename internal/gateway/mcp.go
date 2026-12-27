@@ -167,10 +167,10 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 		args = json.RawMessage(`{}`)
 	}
 	upstreamPayload := struct {
-		JSONRPC string          `json:"jsonrpc"`
-		ID      any             `json:"id"`
-		Method  string          `json:"method"`
-		Params  mcpCallParams   `json:"params"`
+		JSONRPC string        `json:"jsonrpc"`
+		ID      any           `json:"id"`
+		Method  string        `json:"method"`
+		Params  mcpCallParams `json:"params"`
 	}{
 		JSONRPC: "2.0",
 		ID:      jsonRawOrOne(msg.ID),

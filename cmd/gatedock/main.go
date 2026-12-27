@@ -16,7 +16,7 @@ import (
 	"github.com/gatedock/gatedock/internal/core"
 	"github.com/gatedock/gatedock/internal/gateway"
 	"github.com/gatedock/gatedock/internal/iam"
-	"github.com/gatedock/gatedock/internal/sqlite"
+	"github.com/gatedock/gatedock/internal/sqldb"
 )
 
 //go:embed all:console
@@ -35,7 +35,7 @@ func main() {
 		log.Printf("config warning: %s", w)
 	}
 
-	st, err := sqlite.Open(cfg.DBPath)
+	st, err := sqldb.Open(cfg.EffectiveDBURL())
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}

@@ -1,7 +1,14 @@
 # Precedence: defaults → this YAML (--config or GATEDOCK_CONFIG) → GATEDOCK_* env → CLI flags.
 # Secrets may also come from *_FILE env vars (e.g. GATEDOCK_OIDC_CLIENT_SECRET_FILE).
 listen: ":8080"
+# SQLite path (default). Also accepts sqlite:// URLs.
 db: "gatedock.db"
+# Optional full database URL. When set, db_url wins over db.
+# db_url: "sqlite:///data/gatedock.db"
+# db_url: "postgres://gatedock:secret@postgres:5432/gatedock?sslmode=disable"
+# db_url: "mysql://gatedock:secret@mysql:3306/gatedock"
+# Shared Ed25519 assertion key for multi-pod JWKS. Prefer a mounted file.
+# assertion_key_file: "/var/run/secrets/gatedock/assertion-key"
 public_url: "http://localhost:8080"
 dev: false
 local_auth: true

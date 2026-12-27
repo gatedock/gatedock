@@ -14,7 +14,7 @@ Aliases under `/api/auth/oidc/*` are registered for the same handlers. Prefer `/
 ## Flow
 
 1. Browser hits `/auth/oidc/login`.
-2. GateDock discovers the OP from `oidc.issuer`, generates PKCE (`S256`), `state`, and `nonce`, and redirects to the authorization endpoint.
+2. GateDock discovers the OP from `oidc.issuer`, generates PKCE (`S256`), `state`, and `nonce`, stores that handshake in the database, and redirects to the authorization endpoint.
 3. After consent, the OP redirects to `oidc.redirect_url` with `code` + `state`.
 4. GateDock verifies `state`, exchanges the code (with PKCE verifier), verifies the ID token (issuer, audience, signature, `nonce`), maps claims, provisions/syncs the user, and sets the session cookie.
 5. Browser is redirected to `/`.

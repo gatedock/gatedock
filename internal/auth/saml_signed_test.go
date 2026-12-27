@@ -62,10 +62,10 @@ func TestSAMLParseSignedAssertionAndProvision(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := &saml.Session{
-		ID:       "sess-1",
-		NameID:   "alice@example.edu",
-		UserName: "alice@example.edu",
-		Groups:   []string{"employee"},
+		ID:         "sess-1",
+		NameID:     "alice@example.edu",
+		UserName:   "alice@example.edu",
+		Groups:     []string{"employee"},
 		CreateTime: time.Now().UTC(),
 	}
 	if err := (saml.DefaultAssertionMaker{}).MakeAssertion(req, session); err != nil {
@@ -168,14 +168,14 @@ func TestSAMLProviderInitServesMetadata(t *testing.T) {
 	}
 	provider := &auth.SAMLProvider{
 		Cfg: config.SAMLConfig{
-			Enabled:      true,
-			MetadataFile: idpMetaPath,
-			EntityID:     "https://sp.example.com/auth/saml/metadata",
-			ACSURL:       "https://sp.example.com/auth/saml/acs",
+			Enabled:       true,
+			MetadataFile:  idpMetaPath,
+			EntityID:      "https://sp.example.com/auth/saml/metadata",
+			ACSURL:        "https://sp.example.com/auth/saml/acs",
 			SPMetadataURL: "https://sp.example.com/auth/saml/metadata",
-			CertFile:     filepath.Join(dir, "sp.crt"),
-			KeyFile:      filepath.Join(dir, "sp.key"),
-			SignRequests: true,
+			CertFile:      filepath.Join(dir, "sp.crt"),
+			KeyFile:       filepath.Join(dir, "sp.key"),
+			SignRequests:  true,
 		},
 		PublicURL:   "https://sp.example.com",
 		Sessions:    sessions,
@@ -254,4 +254,3 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	}
 	return u
 }
-

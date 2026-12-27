@@ -2,11 +2,16 @@
 package assertion
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,21 +33,121 @@ type Claims struct {
 
 // Signer holds an Ed25519 keypair and publishes JWKS.
 type Signer struct {
-	mu         sync.RWMutex
-	priv       ed25519.PrivateKey
-	pub        ed25519.PublicKey
-	kid        string
-	issuer     string
+	mu     sync.RWMutex
+	priv   ed25519.PrivateKey
+	pub    ed25519.PublicKey
+	kid    string
+	issuer string
 }
 
-// NewSigner creates a new Ed25519 signer.
+const metaAssertionKey = "assertion_ed25519"
+
+// KeyStore persists the shared assertion signing key.
+type KeyStore interface {
+	EnsureMeta(ctx context.Context, key, value string) (string, error)
+}
+
+// NewSigner creates a new Ed25519 signer with a freshly generated key.
 func NewSigner(issuer string) (*Signer, error) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
+	return NewSignerFromKey(issuer, priv)
+}
+
+// NewSignerFromKey builds a signer from an existing Ed25519 private key.
+func NewSignerFromKey(issuer string, priv ed25519.PrivateKey) (*Signer, error) {
+	if len(priv) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("invalid ed25519 private key length")
+	}
+	pub := priv.Public().(ed25519.PublicKey)
 	kid := base64.RawURLEncoding.EncodeToString(pub[:8])
 	return &Signer{priv: priv, pub: pub, kid: kid, issuer: issuer}, nil
+}
+
+// LoadOrCreateSigner loads a shared key from config, then the store, or generates one.
+// Config/file keys win so Kubernetes replicas can mount the same Secret.
+// When no key is configured, the generated key is stored in the database so
+// restarts and additional pods reuse it. Single-node SQLite keeps working with no extra setup.
+func LoadOrCreateSigner(ctx context.Context, issuer, keyMaterial, keyFile string, ks KeyStore) (*Signer, error) {
+	raw := strings.TrimSpace(keyMaterial)
+	if raw == "" && strings.TrimSpace(keyFile) != "" {
+		data, err := os.ReadFile(keyFile)
+		if err != nil {
+			return nil, fmt.Errorf("assertion_key_file: %w", err)
+		}
+		raw = strings.TrimSpace(string(data))
+	}
+	if raw != "" {
+		priv, err := ParsePrivateKey(raw)
+		if err != nil {
+			return nil, err
+		}
+		return NewSignerFromKey(issuer, priv)
+	}
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := EncodePrivateKey(priv)
+	if err != nil {
+		return nil, err
+	}
+	if ks != nil {
+		stored, err := ks.EnsureMeta(ctx, metaAssertionKey, encoded)
+		if err != nil {
+			return nil, err
+		}
+		priv, err = ParsePrivateKey(stored)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return NewSignerFromKey(issuer, priv)
+}
+
+// ParsePrivateKey accepts a PKCS#8 PEM block or base64-encoded Ed25519 key bytes.
+func ParsePrivateKey(raw string) (ed25519.PrivateKey, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, fmt.Errorf("empty assertion key")
+	}
+	if block, _ := pem.Decode([]byte(raw)); block != nil {
+		key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("assertion key PEM: %w", err)
+		}
+		priv, ok := key.(ed25519.PrivateKey)
+		if !ok {
+			return nil, fmt.Errorf("assertion key PEM is not Ed25519")
+		}
+		return priv, nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		decoded, err = base64.RawURLEncoding.DecodeString(raw)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("assertion key: expected PEM or base64")
+	}
+	switch len(decoded) {
+	case ed25519.PrivateKeySize:
+		return ed25519.PrivateKey(decoded), nil
+	case ed25519.SeedSize:
+		return ed25519.NewKeyFromSeed(decoded), nil
+	default:
+		return nil, fmt.Errorf("assertion key: invalid length %d", len(decoded))
+	}
+}
+
+// EncodePrivateKey returns a PKCS#8 PEM encoding of priv.
+func EncodePrivateKey(priv ed25519.PrivateKey) (string, error) {
+	der, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		return "", err
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), nil
 }
 
 // Sign creates a 60s audience-scoped assertion JWT.

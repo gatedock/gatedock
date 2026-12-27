@@ -1,9 +1,3 @@
-package sqlite
-
-const schemaSQL = `
-PRAGMA foreign_keys = ON;
-PRAGMA journal_mode = WAL;
-
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
@@ -174,4 +168,3 @@ CREATE TABLE IF NOT EXISTS service_accounts (
   disabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
-`

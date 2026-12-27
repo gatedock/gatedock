@@ -91,6 +91,22 @@ type Store interface {
 	GetServiceAccount(ctx context.Context, id string) (*ServiceAccount, error)
 	ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error)
 	UpdateServiceAccount(ctx context.Context, sa *ServiceAccount) error
+
+	// Policy snapshot invalidation (monotonic; starts at 1).
+	GetPolicyVersion(ctx context.Context) (int64, error)
+
+	// Short-lived OIDC/SAML login state (multi-pod safe).
+	PutLoginState(ctx context.Context, id, kind, payload string, expires time.Time) error
+	GetLoginState(ctx context.Context, id string) (*LoginState, error)
+	TakeLoginState(ctx context.Context, id string) (*LoginState, error)
+	DeleteLoginState(ctx context.Context, id string) error
+	ListLoginStates(ctx context.Context, kind string) ([]LoginState, error)
+	DeleteExpiredLoginStates(ctx context.Context, before time.Time) (int64, error)
+
+	// Gateway metadata (assertion signing key, etc.).
+	GetMeta(ctx context.Context, key string) (string, error)
+	PutMeta(ctx context.Context, key, value string) error
+	EnsureMeta(ctx context.Context, key, value string) (string, error)
 }
 
 // Principal types.
@@ -183,24 +199,24 @@ type Session struct {
 
 // APIToken is a hashed PAT or service token.
 type APIToken struct {
-	ID            string
-	Name          string
-	TokenHash     string
-	Prefix        string
-	OwnerType     string // user | service
-	OwnerID       string
-	ScopesJSON    string // JSON array of {app_id, category, path}
-	ExpiresAt     *time.Time
-	RevokedAt     *time.Time
-	LastUsedAt    *time.Time
-	CreatedAt     time.Time
-	CreatedBy     string
+	ID         string
+	Name       string
+	TokenHash  string
+	Prefix     string
+	OwnerType  string // user | service
+	OwnerID    string
+	ScopesJSON string // JSON array of {app_id, category, path}
+	ExpiresAt  *time.Time
+	RevokedAt  *time.Time
+	LastUsedAt *time.Time
+	CreatedAt  time.Time
+	CreatedBy  string
 }
 
 // TokenFilter narrows token queries.
 type TokenFilter struct {
-	OwnerType string
-	OwnerID   string
+	OwnerType      string
+	OwnerID        string
 	IncludeRevoked bool
 }
 
@@ -264,9 +280,9 @@ type Branding struct {
 
 // Deny reasons for request audit events (decision=deny).
 const (
-	DenyUnauthenticated    = "unauthenticated"
-	DenyMissingPermission  = "missing_permission"
-	DenyTokenRevoked       = "token_revoked"
+	DenyUnauthenticated   = "unauthenticated"
+	DenyMissingPermission = "missing_permission"
+	DenyTokenRevoked      = "token_revoked"
 )
 
 // AuditEvent is one SIEM-ready audit record.
@@ -311,4 +327,12 @@ type ServiceAccount struct {
 	Description string    `json:"description"`
 	Disabled    bool      `json:"disabled"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+// LoginState is short-lived SSO handshake state shared across Gateway pods.
+type LoginState struct {
+	ID        string
+	Kind      string
+	Payload   string
+	ExpiresAt time.Time
 }
