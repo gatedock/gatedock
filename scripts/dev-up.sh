@@ -3,26 +3,41 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-if [[ ! -f web/console/dist/index.html ]]; then
-  echo "Building Console…"
-  (cd web/console && npm install && npm run build)
-fi
+# Install npm deps only when node_modules is missing or lock/manifest is newer.
+# Compatible with macOS bash 3.2 and Linux bash.
+ensure_npm() {
+  local dir="$1"
+  if [[ ! -d "$dir/node_modules" || "$dir/package.json" -nt "$dir/node_modules" || ( -f "$dir/package-lock.json" && "$dir/package-lock.json" -nt "$dir/node_modules" ) ]]; then
+    echo "Installing npm dependencies in $dir…"
+    (cd "$dir" && npm install)
+    touch "$dir/node_modules"
+  fi
+}
+
+echo "Building Console…"
+ensure_npm web/console
+rm -rf web/console/dist
+(cd web/console && npm run build)
 rm -rf cmd/gatedock/console
 mkdir -p cmd/gatedock/console
 cp -R web/console/dist/. cmd/gatedock/console/
 
-if [[ ! -f internal/core/ui/iam.js ]]; then
-  echo "Building Core Docked Apps…"
-  (cd web/core-apps && npm install && npm run build)
-fi
+echo "Building Core Docked Apps…"
+ensure_npm web/core-apps
+# Vite writes web/core-apps/dist, then build.mjs copies ui/*.js into
+# internal/core/ui. Keep .gitkeep; do not touch Go sources.
+rm -rf web/core-apps/dist
+rm -f internal/core/ui/*.js internal/core/ui/*.css internal/core/ui/*.map
+(cd web/core-apps && npm run build)
+
+echo "Building calc-react UI…"
+ensure_npm examples/calc-react
+rm -rf examples/calc-react/dist
+(cd examples/calc-react && npm run build)
 
 echo "Building GateDock + calculator Docked Apps…"
 mkdir -p bin
-
-if [[ ! -d examples/calc-react/node_modules ]]; then
-  (cd examples/calc-react && npm install)
-fi
-(cd examples/calc-react && npm run build)
+# go build -o overwrites these binaries in place, so they stay fresh.
 go build -o gatedock ./cmd/gatedock
 # Each example is its own Go module (not part of the root module).
 (cd examples/calc-react && go build -o ../../bin/calc-react ./server)
@@ -30,7 +45,7 @@ go build -o gatedock ./cmd/gatedock
 
 pkill -f './bin/calc-react' 2>/dev/null || true
 pkill -f './bin/calc-api' 2>/dev/null || true
-pkill -f 'php -S 0.0.0.0:8092' 2>/dev/null || true
+pkill -f 'php -S .*8092' 2>/dev/null || true
 pkill -f './gatedock --dev' 2>/dev/null || true
 sleep 0.5
 
@@ -71,5 +86,5 @@ curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-api/
 echo ""
 echo "GateDock is up at http://127.0.0.1:8080"
 echo "Sign in: admin / admin"
-echo "PID $GD_PID — stop with: kill $GD_PID; pkill -f './bin/calc-react'; pkill -f './bin/calc-api'; pkill -f 'php -S 127.0.0.1:8092'"
+echo "PID $GD_PID — stop with: kill $GD_PID; pkill -f './bin/calc-react'; pkill -f './bin/calc-api'; pkill -f 'php -S .*8092'"
 wait "$GD_PID"
