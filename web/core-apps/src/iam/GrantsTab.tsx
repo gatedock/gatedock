@@ -1,31 +1,54 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import type {
   DockedApp,
+  EffectiveGrant,
   Grant,
+  Group,
   PermissionCategory,
   PermissionsCatalog,
   Role,
+  ServiceAccount,
+  User,
 } from "../types";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
 import { Select } from "../shared/Field";
 
+type PrincipalType = "role" | "group" | "user" | "service_account";
+
 type ListItem = {
   path: string;
   label: string;
   grantId?: string;
+  inherited?: boolean;
+  inheritedFrom?: string;
 };
 
+const PRINCIPAL_TYPES: { value: PrincipalType; label: string }[] = [
+  { value: "role", label: "Role" },
+  { value: "group", label: "Group" },
+  { value: "user", label: "User" },
+  { value: "service_account", label: "Service Account" },
+];
+
+function isManagedRole(role: Role | undefined): boolean {
+  return Boolean(role && (role.managed_by || role.app_id || role.is_preset));
+}
+
 /**
- * Dual-listbox permission assignment by app + role + category.
- * Inherited grants are not shown here: this tab edits grants on a role.
+ * Dual-listbox permission assignment for any principal type.
+ * Inherited grants are shown greyed and read-only.
  */
 export function GrantsTab() {
   const [apps, setApps] = useState<DockedApp[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [services, setServices] = useState<ServiceAccount[]>([]);
+  const [principalType, setPrincipalType] = useState<PrincipalType>("role");
+  const [principalId, setPrincipalId] = useState("");
   const [appId, setAppId] = useState("");
-  const [roleId, setRoleId] = useState("");
   const [categories, setCategories] = useState<PermissionCategory[]>([]);
   const [category, setCategory] = useState("Routes");
   const [available, setAvailable] = useState<ListItem[]>([]);
@@ -35,17 +58,58 @@ export function GrantsTab() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
+  const selectedRole = useMemo(
+    () => (principalType === "role" ? roles.find((r) => r.id === principalId) : undefined),
+    [principalType, roles, principalId],
+  );
+  const managed = isManagedRole(selectedRole);
+  const managedBy = selectedRole?.managed_by || selectedRole?.app_id || "";
+
+  const pickerLabel =
+    principalType === "role"
+      ? "Role"
+      : principalType === "group"
+        ? "Group"
+        : principalType === "user"
+          ? "User"
+          : "Service Account";
+
+  const pickerOptions = useMemo(() => {
+    if (principalType === "role") {
+      return roles.map((r) => ({
+        id: r.id,
+        label: `${r.label || r.name}${isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`,
+      }));
+    }
+    if (principalType === "group") {
+      return groups.map((g) => ({ id: g.id, label: g.name }));
+    }
+    if (principalType === "user") {
+      return users.map((u) => ({ id: u.id, label: u.username }));
+    }
+    return services.map((s) => ({ id: s.id, label: s.name }));
+  }, [principalType, roles, groups, users, services]);
+
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api<DockedApp[]>("/apps/inventory/api/apps"), api<Role[]>("/apps/iam/api/roles")])
-      .then(([appList, roleList]) => {
+    Promise.all([
+      api<DockedApp[]>("/apps/inventory/api/apps"),
+      api<Role[]>("/apps/iam/api/roles"),
+      api<Group[]>("/apps/iam/api/groups"),
+      api<User[]>("/apps/iam/api/users"),
+      api<ServiceAccount[]>("/apps/iam/api/service-accounts"),
+    ])
+      .then(([appList, roleList, groupList, userList, serviceList]) => {
         if (cancelled) return;
         const nextApps = appList ?? [];
         const nextRoles = roleList ?? [];
         setApps(nextApps);
         setRoles(nextRoles);
+        setGroups(groupList ?? []);
+        setUsers(userList ?? []);
+        setServices(serviceList ?? []);
         if (nextApps[0]) setAppId(nextApps[0].id);
-        if (nextRoles[0]) setRoleId(nextRoles[0].id);
+        if (nextRoles[0]) setPrincipalId(nextRoles[0].id);
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load grants UI");
@@ -56,7 +120,14 @@ export function GrantsTab() {
   }, []);
 
   useEffect(() => {
-    if (!appId || !roleId) return;
+    const first = pickerOptions[0]?.id ?? "";
+    if (!pickerOptions.some((o) => o.id === principalId)) {
+      setPrincipalId(first);
+    }
+  }, [pickerOptions, principalId]);
+
+  useEffect(() => {
+    if (!appId || !principalId) return;
     let cancelled = false;
 
     async function refresh() {
@@ -79,9 +150,14 @@ export function GrantsTab() {
           setCategory(activeName);
         }
         const nodes = active?.children ?? [{ path: "/*", label: "All" }];
-        const grants = await api<Grant[]>(
-          `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`,
-        );
+        const [direct, effective] = await Promise.all([
+          api<Grant[]>(
+            `/apps/iam/api/grants?principal_type=${encodeURIComponent(principalType)}&principal_id=${encodeURIComponent(principalId)}`,
+          ),
+          api<EffectiveGrant[]>(
+            `/apps/iam/api/grants?principal_id=${encodeURIComponent(principalId)}&effective=1`,
+          ),
+        ]);
         if (cancelled) return;
         const compose = (p: string) => {
           if (p.startsWith("/Routes/") || p === "/*") return p;
@@ -92,19 +168,39 @@ export function GrantsTab() {
           if (p.startsWith(`/${activeName}`)) return p;
           return `/${activeName}${p.startsWith("/") ? p : `/${p}`}`;
         };
-        const grantedPaths = new Set((grants ?? []).map((g) => g.path));
+        const inCategory = (path: string) => {
+          if (path === "/*") return true;
+          if (activeName === "Routes") return path.startsWith("/Routes/");
+          return path === `/${activeName}` || path.startsWith(`/${activeName}/`);
+        };
+        const directList = (direct ?? []).filter((g) => inCategory(g.path) || g.path === "/*");
+        const inheritedList = (effective ?? []).filter(
+          (g) => g.inherited && (inCategory(g.path) || g.path === "/*"),
+        );
+        const grantedPaths = new Set([
+          ...directList.map((g) => g.path),
+          ...inheritedList.map((g) => g.path),
+        ]);
         setAvailable(
           nodes
             .filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path))
             .map((n) => ({ path: compose(n.path), label: `${n.label} (${compose(n.path)})` })),
         );
-        setGranted(
-          (grants ?? []).map((g) => ({
+        setGranted([
+          ...directList.map((g) => ({
             path: g.path,
             label: g.path,
             grantId: g.id,
           })),
-        );
+          ...inheritedList
+            .filter((g) => !directList.some((d) => d.path === g.path))
+            .map((g) => ({
+              path: g.path,
+              label: `${g.path} (inherited from ${g.inherited_from || g.source_name})`,
+              inherited: true,
+              inheritedFrom: g.inherited_from || g.source_name,
+            })),
+        ]);
         setSelectedAvail([]);
         setSelectedGranted([]);
         setError(null);
@@ -117,36 +213,45 @@ export function GrantsTab() {
     return () => {
       cancelled = true;
     };
-  }, [appId, roleId, category, reload]);
+  }, [appId, principalId, principalType, category, reload]);
 
   function toggle(list: string[], path: string): string[] {
     return list.includes(path) ? list.filter((p) => p !== path) : [...list, path];
   }
 
   async function grantSelected() {
-    for (const path of selectedAvail) {
-      await api("/apps/iam/api/grants", {
-        method: "POST",
-        body: JSON.stringify({
-          principal_type: "role",
-          principal_id: roleId,
-          path,
-        }),
-      });
+    if (managed) return;
+    try {
+      for (const path of selectedAvail) {
+        await api("/apps/iam/api/grants", {
+          method: "POST",
+          body: JSON.stringify({
+            principal_type: principalType,
+            principal_id: principalId,
+            path,
+          }),
+        });
+      }
+      setReload((n) => n + 1);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to grant permission");
     }
-    setReload((n) => n + 1);
   }
 
   async function revokeSelected() {
-    for (const path of selectedGranted) {
-      const item = granted.find((g) => g.path === path);
-      if (item?.grantId) {
+    if (managed) return;
+    try {
+      for (const path of selectedGranted) {
+        const item = granted.find((g) => g.path === path);
+        if (item?.inherited || !item?.grantId) continue;
         await api(`/apps/iam/api/grants?id=${encodeURIComponent(item.grantId)}`, {
           method: "DELETE",
         });
       }
+      setReload((n) => n + 1);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to revoke permission");
     }
-    setReload((n) => n + 1);
   }
 
   if (error && apps.length === 0) return <ErrorState message={error} />;
@@ -157,23 +262,41 @@ export function GrantsTab() {
         Dual-listbox permission assignment by category. Inherited grants appear greyed.
       </p>
       {error ? <ErrorState message={error} /> : null}
+      {managed ? (
+        <p className="gd-muted">
+          Grants on this role are managed by {managedBy} and cannot be changed here.
+        </p>
+      ) : null}
       <div className="gd-toolbar">
+        <label>
+          Principal Type{" "}
+          <Select
+            value={principalType}
+            onChange={(e) => setPrincipalType(e.target.value as PrincipalType)}
+          >
+            {PRINCIPAL_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label>
+          {pickerLabel}{" "}
+          <Select value={principalId} onChange={(e) => setPrincipalId(e.target.value)}>
+            {pickerOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        </label>
         <label>
           App{" "}
           <Select value={appId} onChange={(e) => setAppId(e.target.value)}>
             {apps.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.id}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label>
-          Role{" "}
-          <Select value={roleId} onChange={(e) => setRoleId(e.target.value)}>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label || r.name}
               </option>
             ))}
           </Select>
@@ -199,6 +322,7 @@ export function GrantsTab() {
                 type="button"
                 className={selectedAvail.includes(item.path) ? "sel" : undefined}
                 onClick={() => setSelectedAvail((cur) => toggle(cur, item.path))}
+                disabled={managed}
               >
                 {item.label}
               </button>
@@ -213,20 +337,35 @@ export function GrantsTab() {
             justifyContent: "center",
           }}
         >
-          <Button variant="primary" onClick={() => void grantSelected()}>
+          <Button variant="primary" onClick={() => void grantSelected()} disabled={managed}>
             Grant →
           </Button>
-          <Button onClick={() => void revokeSelected()}>← Revoke</Button>
+          <Button onClick={() => void revokeSelected()} disabled={managed}>
+            ← Revoke
+          </Button>
         </div>
         <div className="gd-col">
           <h3>Granted</h3>
           <div className="gd-listbox">
             {granted.map((item) => (
               <button
-                key={item.grantId || item.path}
+                key={item.grantId || `${item.path}:${item.inherited ? "inh" : "dir"}`}
                 type="button"
-                className={selectedGranted.includes(item.path) ? "sel" : undefined}
-                onClick={() => setSelectedGranted((cur) => toggle(cur, item.path))}
+                className={[
+                  selectedGranted.includes(item.path) ? "sel" : "",
+                  item.inherited ? "inherited" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined}
+                title={
+                  item.inherited
+                    ? `Inherited from ${item.inheritedFrom || "another principal"}`
+                    : undefined
+                }
+                onClick={() => {
+                  if (item.inherited) return;
+                  setSelectedGranted((cur) => toggle(cur, item.path));
+                }}
               >
                 {item.label}
               </button>

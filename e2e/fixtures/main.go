@@ -86,9 +86,10 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				"order":              10,
 			}},
 			"permissions": []map[string]string{{"path": "/Routes/{app-id}/Use", "label": "Use fixture"}},
-			"roles": []map[string]any{{
-				"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}/Use"},
-			}},
+			"roles": []map[string]any{
+				{"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}/Use"}},
+				{"slug": "viewer", "name": "Fixture Viewer", "permissions": []string{"/Routes/{app-id}/Use"}},
+			},
 			"routes": []map[string]any{
 				{"path": "/api/*", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Use", "scripts": true},
 				{"path": "/ui/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Use"},

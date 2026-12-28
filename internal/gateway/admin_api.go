@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -11,6 +12,33 @@ import (
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
+
+func writeIAMError(w http.ResponseWriter, err error) {
+	if err == nil {
+		return
+	}
+	var managed store.ImmutableRoleError
+	switch {
+	case errors.As(err, &managed), errors.Is(err, store.ErrManaged):
+		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusForbidden)
+	case errors.Is(err, store.ErrCycle):
+		http.Error(w, `{"error":"this membership would create a cycle in the principal graph"}`, http.StatusBadRequest)
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+	case errors.Is(err, store.ErrInvalidPath):
+		http.Error(w, `{"error":"invalid permission path"}`, http.StatusBadRequest)
+	default:
+		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusBadRequest)
+	}
+}
+
+func jsonEscape(s string) string {
+	b, _ := json.Marshal(s)
+	if len(b) >= 2 {
+		return string(b[1 : len(b)-1])
+	}
+	return s
+}
 
 func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -87,7 +115,7 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
 				if err := s.Store.AddUserToGroup(r.Context(), userID, body.GroupID); err != nil {
-					http.Error(w, err.Error(), 400)
+					writeIAMError(w, err)
 					return
 				}
 				s.reloadPolicy(r.Context())
@@ -108,7 +136,7 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
 				if err := s.Store.AssignRole(r.Context(), store.PrincipalUser, userID, body.RoleID); err != nil {
-					http.Error(w, err.Error(), 400)
+					writeIAMError(w, err)
 					return
 				}
 				s.reloadPolicy(r.Context())
@@ -231,12 +259,20 @@ func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, roles)
 	case http.MethodPost:
 		var body struct {
-			Name, Label, Description, AppID string
+			Name        string `json:"name"`
+			Label       string `json:"label"`
+			Description string `json:"description"`
+			AppID       string `json:"app_id"`
+			ManagedBy   string `json:"managed_by"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		role := &store.Role{ID: iam.NewRoleID(), Name: body.Name, Label: body.Label, Description: body.Description, AppID: body.AppID}
+		if body.AppID != "" || body.ManagedBy != "" {
+			http.Error(w, `{"error":"app-provided roles are created by App Discovery, not the IAM API"}`, http.StatusBadRequest)
+			return
+		}
+		role := &store.Role{ID: iam.NewRoleID(), Name: body.Name, Label: body.Label, Description: body.Description}
 		if err := s.Store.CreateRole(r.Context(), role); err != nil {
-			http.Error(w, err.Error(), 500)
+			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
@@ -261,26 +297,143 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, grants)
 		return
 	}
-	if r.Method == http.MethodDelete {
-		_ = s.Store.DeleteRole(r.Context(), rid)
-		s.reloadPolicy(r.Context())
-		writeJSON(w, map[string]string{"status": "ok"})
+	if len(parts) > 1 && parts[1] == "inherits" {
+		s.handleRoleInherits(w, r, rid, parts[2:])
 		return
 	}
-	role, err := s.Store.GetRole(r.Context(), rid)
+	switch r.Method {
+	case http.MethodGet:
+		role, err := s.Store.GetRole(r.Context(), rid)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		writeJSON(w, role)
+	case http.MethodPatch:
+		role, err := s.Store.GetRole(r.Context(), rid)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		if role.ManagedBy != "" {
+			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit"})
+			return
+		}
+		var body struct {
+			Name        *string `json:"name"`
+			Label       *string `json:"label"`
+			Description *string `json:"description"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Name != nil {
+			role.Name = *body.Name
+		}
+		if body.Label != nil {
+			role.Label = *body.Label
+		}
+		if body.Description != nil {
+			role.Description = *body.Description
+		}
+		if err := s.Store.UpdateRole(r.Context(), role); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.update", map[string]string{"role": role.Name})
+		writeJSON(w, role)
+	case http.MethodDelete:
+		if err := s.Store.DeleteRole(r.Context(), rid); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		writeJSON(w, map[string]string{"status": "ok"})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, roleID string, rest []string) {
+	role, err := s.Store.GetRole(r.Context(), roleID)
 	if err != nil {
 		http.Error(w, "not found", 404)
 		return
 	}
-	writeJSON(w, role)
+	switch r.Method {
+	case http.MethodGet:
+		inherited, err := s.Store.ListPrincipalRoles(r.Context(), store.PrincipalRole, roleID)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		if inherited == nil {
+			inherited = []store.Role{}
+		}
+		writeJSON(w, inherited)
+	case http.MethodPost:
+		if role.ManagedBy != "" {
+			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
+			return
+		}
+		var body struct {
+			RoleID string `json:"role_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.RoleID == "" {
+			http.Error(w, `{"error":"role_id required"}`, 400)
+			return
+		}
+		if err := s.Store.AddRoleNesting(r.Context(), roleID, body.RoleID); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		id := auth.FromContext(r.Context())
+		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.inherit", map[string]string{"role": roleID, "inherits": body.RoleID})
+		writeJSON(w, map[string]string{"status": "ok"})
+	case http.MethodDelete:
+		if role.ManagedBy != "" {
+			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
+			return
+		}
+		childID := r.URL.Query().Get("role_id")
+		if childID == "" && len(rest) > 0 {
+			childID = rest[0]
+		}
+		if childID == "" {
+			http.Error(w, `{"error":"role_id required"}`, 400)
+			return
+		}
+		if err := s.Store.RemoveRoleNesting(r.Context(), roleID, childID); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		writeJSON(w, map[string]string{"status": "ok"})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
 }
 
 func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		principalID := r.URL.Query().Get("principal_id")
+		if r.URL.Query().Get("effective") == "1" && principalID != "" {
+			grants, err := s.IAM.EffectiveGrants(r.Context(), principalID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			if grants == nil {
+				grants = []iam.EffectiveGrant{}
+			}
+			writeJSON(w, grants)
+			return
+		}
 		filter := store.GrantFilter{
 			AppID: r.URL.Query().Get("app_id"), Category: r.URL.Query().Get("category"),
-			PrincipalType: r.URL.Query().Get("principal_type"), PrincipalID: r.URL.Query().Get("principal_id"),
+			PrincipalType: r.URL.Query().Get("principal_type"), PrincipalID: principalID,
 		}
 		grants, err := s.Store.ListGrants(r.Context(), filter)
 		if err != nil {
@@ -313,7 +466,7 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			Path: path,
 		}
 		if err := s.Store.CreateGrant(r.Context(), g); err != nil {
-			http.Error(w, err.Error(), 500)
+			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
@@ -322,7 +475,10 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, g)
 	case http.MethodDelete:
 		gid := r.URL.Query().Get("id")
-		_ = s.Store.DeleteGrant(r.Context(), gid)
+		if err := s.Store.DeleteGrant(r.Context(), gid); err != nil {
+			writeIAMError(w, err)
+			return
+		}
 		s.reloadPolicy(r.Context())
 		id := auth.FromContext(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.delete", map[string]string{"id": gid})

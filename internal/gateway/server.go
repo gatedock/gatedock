@@ -100,6 +100,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 			return nil, err
 		}
 	}
+	s.Registry.AfterRefresh = func() { s.reloadPolicy(context.Background()) }
 	s.routes()
 	return s, nil
 }
