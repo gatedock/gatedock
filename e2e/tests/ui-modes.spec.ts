@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, loginLocal, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, loginLocal, newLoggedInPage, openNav, uniqueRunId } from "../helpers";
 
 test.describe("UI Modes", () => {
   test.beforeEach(async ({ page }) => {
@@ -42,7 +42,7 @@ test.describe("UI Modes", () => {
     await expect(frame.getByText(`Echo: ${message}`)).toBeVisible();
   });
 
-  test("api-only fixture-api is reachable with a PAT and appears in API Docs", async ({ page }) => {
+  test("api-only fixture-api is reachable with a PAT and appears in API Docs", async ({ page, browser }) => {
     await openNav(page, "API Docs");
     await expect(page.getByRole("heading", { name: "Fixture API" })).toBeVisible();
     await expect(page.getByText("/apps/fixture-api/api/add").first()).toBeVisible();
@@ -52,25 +52,50 @@ test.describe("UI Modes", () => {
     });
     expect(mint.status()).toBe(200);
     const body = await mint.json();
-    const other = await page.request.post("/api/me/tokens", {
-      data: { name: `fixture-mounted-e2e-${uniqueRunId()}`, scopes: [{ path: "/Routes/fixture-mounted/*" }], expires_in_days: 1 },
-    });
-    expect(other.status()).toBe(200);
-    const otherBody = await other.json();
     try {
       const add = await page.request.get("/apps/fixture-api/api/add?a=12&b=30", {
         headers: { Authorization: `Bearer ${body.token}` },
       });
       expect(add.status()).toBe(200);
       expect(await add.json()).toMatchObject({ a: 12, b: 30, sum: 42 });
+    } finally {
+      await page.request.delete(`/api/me/tokens/${body.id}`);
+    }
 
-      const denied = await page.request.get("/apps/fixture-api/api/add?a=12&b=30", {
-        headers: { Authorization: `Bearer ${otherBody.token}` },
+    // PAT scopes intersect the owner's grants. The restricted user can call
+    // fixture-api with a matching scope and is denied with a mounted-only scope.
+    const restricted = await newLoggedInPage(browser, RESTRICTED.username, RESTRICTED.password);
+    const runId = uniqueRunId();
+    let allowed: { id: string; token: string } | undefined;
+    let deniedTok: { id: string; token: string } | undefined;
+    try {
+      const allowedMint = await restricted.page.request.post("/api/me/tokens", {
+        data: { name: `restricted-fixture-api-${runId}`, scopes: [{ path: "/Routes/fixture-api/*" }], expires_in_days: 1 },
+      });
+      expect(allowedMint.status()).toBe(200);
+      allowed = await allowedMint.json();
+      const add = await restricted.page.request.get("/apps/fixture-api/api/add?a=12&b=30", {
+        headers: { Authorization: `Bearer ${allowed!.token}` },
+      });
+      expect(add.status()).toBe(200);
+
+      const deniedMint = await restricted.page.request.post("/api/me/tokens", {
+        data: { name: `restricted-fixture-mounted-${runId}`, scopes: [{ path: "/Routes/fixture-mounted/*" }], expires_in_days: 1 },
+      });
+      expect(deniedMint.status()).toBe(200);
+      deniedTok = await deniedMint.json();
+      const denied = await restricted.page.request.get("/apps/fixture-api/api/add?a=12&b=30", {
+        headers: { Authorization: `Bearer ${deniedTok!.token}` },
       });
       expect(denied.status()).toBe(403);
     } finally {
-      await page.request.delete(`/api/me/tokens/${body.id}`);
-      await page.request.delete(`/api/me/tokens/${otherBody.id}`);
+      if (allowed?.id) {
+        await restricted.page.request.delete(`/api/me/tokens/${allowed.id}`);
+      }
+      if (deniedTok?.id) {
+        await restricted.page.request.delete(`/api/me/tokens/${deniedTok.id}`);
+      }
+      await restricted.context.close();
     }
   });
 });
