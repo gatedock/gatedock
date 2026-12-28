@@ -1,0 +1,31 @@
+# Ephemeral OIDC (Dex) and SAML 2.0 IdP containers for Playwright E2E.
+# Test-only credentials live in e2e/dex and e2e/saml — never production.
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "5556:5556"
+    volumes:
+      - ./dex/config.yaml:/etc/dex/config.yaml:ro
+    # The Dex image is distroless (no wget/curl). Readiness is polled from the host
+    # in scripts/e2e.sh against /.well-known/openid-configuration.
+
+  saml-idp:
+    image: kristophjunge/test-saml-idp:1.15
+    ports:
+      - "8088:8080"
+    environment:
+      SIMPLESAMLPHP_SP_ENTITY_ID: http://localhost:8080/auth/saml/metadata
+      SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE: http://localhost:8080/auth/saml/acs
+      SIMPLESAMLPHP_SP_SINGLE_LOGOUT_SERVICE: http://localhost:8080/auth/saml/metadata
+      SIMPLESAMLPHP_ADMIN_PASSWORD: e2e-saml-admin
+      SIMPLESAMLPHP_SECRET_SALT: e2e-saml-salt
+    volumes:
+      - ./saml/authsources.php:/var/www/simplesamlphp/config/authsources.php:ro
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/simplesaml/saml2/idp/metadata.php"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s

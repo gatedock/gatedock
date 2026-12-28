@@ -1,0 +1,60 @@
+# Playwright end-to-end tests
+
+GateDock ships a Chromium Playwright suite under [`e2e/`](../e2e/) that drives the
+real Gateway binary, the three example Docked Apps, and ephemeral OIDC/SAML IdP
+containers.
+
+Automated Shibboleth IdP coverage is out of scope; manual Shibboleth checks stay
+in issue #35.
+
+## Prerequisites
+
+- Go, Node.js 22, PHP CLI (`php-cli`)
+- Docker with Compose (Dex + SimpleSAMLphp test IdP)
+- Network access to pull `ghcr.io/dexidp/dex` and `kristophjunge/test-saml-idp`
+
+Test-only passwords, client secrets, and SP certificates live under `e2e/` and
+must not be reused in production.
+
+## Run locally
+
+```bash
+make e2e
+```
+
+Headed / UI debugging (starts the same stack, then Playwright):
+
+```bash
+make e2e E2E_HEADED=1
+make e2e E2E_UI=1
+```
+
+Or from `e2e/` after the stack is already up (`E2E_NO_CLEANUP=1 make e2e`):
+
+```bash
+cd e2e
+npx playwright test --headed
+npx playwright test --ui
+```
+
+The suite is headless by default. Failures keep traces and screenshots
+(`trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`). Open the HTML
+report with `cd e2e && npx playwright show-report`.
+
+Use **localhost** (not `127.0.0.1`) in the browser so the session cookie, OIDC
+redirect URI, and SAML ACS stay on one host.
+
+## What the suite covers
+
+- Local login/logout, Dex OIDC redirect + callback, SAML HTTP-POST ACS
+- Admin vs restricted browser contexts: sidebar grants, 403 on
+  `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
+- UI Modes: mounted Core Docked Apps + `calc-react`, `calc-php` iframe,
+  `calc-api` via PAT and API Docs
+- IAM Admin grant persistence and Audit Log Viewer notes
+
+## CI
+
+`.github/workflows/ci.yml` runs an `e2e` job on `ubuntu-latest`: build the
+embedded binary, install PHP, start IdP containers, wait for health, run
+`npx playwright test`, and upload the Playwright report/traces on failure.
