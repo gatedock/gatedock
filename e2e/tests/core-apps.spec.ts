@@ -89,6 +89,7 @@ test.describe("Core Docked App UI flows", () => {
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Last 15m" })).toHaveAttribute("aria-pressed", "true");
     await page.getByPlaceholder("audit note contains").fill(note);
     await page.getByRole("button", { name: "Filter" }).click();
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
@@ -107,10 +108,18 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.locator(".result strong")).toHaveText(String(sum));
 
+    const firstLoad = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return Boolean(new URL(req.url()).searchParams.get("since"));
+    });
     await openNav(page, "Audit Log");
+    const initial = await firstLoad;
+    expect(new URL(initial.url()).searchParams.get("since")).toBeTruthy();
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Last 15m" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByRole("button", { name: "Auto-refresh" })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
     await page.getByPlaceholder("audit note contains").fill(note);
     const last5m = page.waitForRequest(

@@ -149,7 +149,7 @@ const DEFAULT_QUERY = {
   decision: "",
   path: "",
   note: "",
-  preset: "all",
+  preset: "15m",
   customStart: "",
   customEnd: ""
 };
@@ -195,7 +195,7 @@ function AuditApp() {
   const [decision, setDecision] = useState("");
   const [path, setPath] = useState("");
   const [note, setNote] = useState("");
-  const [preset, setPreset] = useState("all");
+  const [preset, setPreset] = useState("15m");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(false);

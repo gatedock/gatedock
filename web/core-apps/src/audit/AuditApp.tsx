@@ -42,14 +42,14 @@ const RELATIVE_MS: Record<Exclude<TimePreset, "all" | "custom">, number> = {
 
 const REFRESH_MS = 5000;
 
-/** Default to All so the first load still shows the same recent events as before. */
+/** Default to Last 15m so the first load shows recent activity. */
 const DEFAULT_QUERY: AppliedQuery = {
   userId: "",
   appId: "",
   decision: "",
   path: "",
   note: "",
-  preset: "all",
+  preset: "15m",
   customStart: "",
   customEnd: "",
 };
@@ -106,7 +106,7 @@ export function AuditApp() {
   const [decision, setDecision] = useState("");
   const [path, setPath] = useState("");
   const [note, setNote] = useState("");
-  const [preset, setPreset] = useState<TimePreset>("all");
+  const [preset, setPreset] = useState<TimePreset>("15m");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(false);
@@ -169,7 +169,7 @@ export function AuditApp() {
     [fetchEvents],
   );
 
-  // Load the unfiltered log once when the page opens. Later loads use Filter,
+  // Load the last 15 minutes once when the page opens. Later loads use Filter,
   // a time-range preset, or the auto-refresh timer.
   useEffect(() => {
     applyQuery(DEFAULT_QUERY);
