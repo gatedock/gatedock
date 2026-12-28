@@ -12,17 +12,32 @@ mkdir -p "$RUN_DIR" "$LOG_DIR" "$PID_DIR"
 
 BASE_URL="${E2E_BASE_URL:-http://localhost:8080}"
 COMPOSE_FILE="$ROOT/e2e/docker-compose.yml"
+# Same override as scripts/dev.sh (e.g. COMPOSE_CMD="nerdctl compose").
+COMPOSE_CMD="${COMPOSE_CMD:-}"
 
-docker_cmd() {
-  if docker info >/dev/null 2>&1; then
-    docker "$@"
+detect_compose() {
+  if [[ -n "$COMPOSE_CMD" ]]; then
+    return 0
+  fi
+  # Prefer a reachable Docker daemon. `docker compose version` can succeed even
+  # when the daemon is unavailable (Rancher Desktop often exposes nerdctl instead).
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    COMPOSE_CMD="docker compose"
+  elif command -v nerdctl >/dev/null 2>&1; then
+    COMPOSE_CMD="nerdctl compose"
+  elif command -v docker >/dev/null 2>&1 && sudo docker info >/dev/null 2>&1; then
+    COMPOSE_CMD="sudo docker compose"
   else
-    sudo docker "$@"
+    echo "neither docker compose nor nerdctl found; set COMPOSE_CMD" >&2
+    exit 1
   fi
 }
 
 compose() {
-  docker_cmd compose -f "$COMPOSE_FILE" "$@"
+  detect_compose
+  # COMPOSE_CMD is a command plus subcommand, e.g. "docker compose".
+  # shellcheck disable=SC2086
+  $COMPOSE_CMD -f "$COMPOSE_FILE" "$@"
 }
 
 wait_http() {
@@ -87,7 +102,8 @@ if ! command -v php >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Starting Dex and SAML IdP containers…"
+detect_compose
+echo "Starting Dex and SAML IdP containers with: $COMPOSE_CMD"
 compose up -d
 wait_http "http://localhost:5556/dex/.well-known/openid-configuration" "Dex"
 wait_http "http://localhost:8088/simplesaml/saml2/idp/metadata.php" "SAML IdP"

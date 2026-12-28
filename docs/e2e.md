@@ -10,7 +10,7 @@ in issue #35.
 ## Prerequisites
 
 - Go, Node.js 22, PHP CLI (`php-cli`)
-- Docker with Compose (Dex + SimpleSAMLphp test IdP)
+- Docker with Compose, or `nerdctl` with Compose (Rancher Desktop), for the Dex and SimpleSAMLphp test IdP containers. `scripts/e2e.sh` prefers a reachable Docker daemon, then `nerdctl compose`. Override detection with `COMPOSE_CMD` (for example `COMPOSE_CMD="nerdctl compose"`), matching `scripts/dev.sh`.
 - Network access to pull `ghcr.io/dexidp/dex` and `kristophjunge/test-saml-idp`
 
 Test-only passwords, client secrets, and SP certificates live under `e2e/` and
