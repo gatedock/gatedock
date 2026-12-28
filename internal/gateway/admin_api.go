@@ -67,7 +67,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/api/admin/users/")
+	idStr := strings.TrimPrefix(r.URL.Path, "/api/users/")
 	parts := strings.Split(idStr, "/")
 	userID := parts[0]
 	if len(parts) > 1 {
@@ -194,7 +194,7 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/admin/groups/")
+	path := strings.TrimPrefix(r.URL.Path, "/api/groups/")
 	parts := strings.Split(path, "/")
 	gid := parts[0]
 	if len(parts) > 1 && parts[1] == "members" && r.Method == http.MethodGet {
@@ -249,7 +249,7 @@ func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/admin/roles/")
+	path := strings.TrimPrefix(r.URL.Path, "/api/roles/")
 	parts := strings.Split(path, "/")
 	rid := parts[0]
 	if len(parts) > 1 && parts[1] == "grants" {
@@ -451,7 +451,7 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
-	tid := strings.TrimPrefix(r.URL.Path, "/api/admin/tokens/")
+	tid := strings.TrimPrefix(r.URL.Path, "/api/tokens/")
 	if r.Method == http.MethodDelete {
 		id := auth.FromContext(r.Context())
 		if err := s.Store.RevokeToken(r.Context(), tid); err != nil {
@@ -536,7 +536,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/admin/apps/")
+	path := strings.TrimPrefix(r.URL.Path, "/api/apps/")
 	parts := strings.Split(path, "/")
 	appID := parts[0]
 	if len(parts) > 1 && parts[1] == "refresh" {
@@ -624,8 +624,8 @@ func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request) {
-	// /api/admin/permissions/{appID}[/{category}]
-	path := strings.TrimPrefix(r.URL.Path, "/api/admin/permissions/")
+	// /api/permissions/{appID}[/{category}]
+	path := strings.TrimPrefix(r.URL.Path, "/api/permissions/")
 	parts := strings.Split(path, "/")
 	appID := parts[0]
 	snap, ok := s.Registry.Get(appID)

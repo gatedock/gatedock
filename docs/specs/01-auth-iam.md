@@ -312,7 +312,7 @@ POST /api/iam/check   { "userId": …, "path": "/Accounting/800101" }  → { "al
 POST /api/iam/check   { "userId": …, "path": "/Extensions/{app-id}/1001" }  → GateDock expands {app-id} from the calling Docked App, then checks
 ```
 
-The IAM API is reachable by Docked Apps on the internal network (service-authenticated) and is itself audited. Request paths follow the braces rule in §2: the only allowed brace token is `{app-id}`. URL templates such as `{userId}` in the IAM API route itself are unrelated to permission paths.
+The IAM API is reachable by signed-in callers and is itself audited. A caller may query only their own identity (`me` or their `userId`) unless they have IAM admin access matching `/Routes/iam/*`. Request paths follow the braces rule in §2: the only allowed brace token is `{app-id}`. URL templates such as `{userId}` in the IAM API route itself are unrelated to permission paths. Core Docked App admin APIs live under `/apps/iam/api/*`, `/apps/inventory/api/*`, and `/apps/audit/api/*` and inherit Gateway `/Routes/<app-id>/*` enforcement. Signed-in users manage their own PATs at `/api/me/tokens`.
 
 ## 9. Central SIEM-ready audit log
 

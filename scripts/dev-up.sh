@@ -71,17 +71,17 @@ curl -sf -c "$COOKIE_JAR" -H 'Content-Type: application/json' \
 
 curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"id":"calc-react","base_url":"http://127.0.0.1:8091","discovery_key":"dev-secret"}' \
-  http://127.0.0.1:8080/api/admin/apps >/dev/null || true
+  http://127.0.0.1:8080/apps/inventory/api/apps >/dev/null || true
 curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"id":"calc-php","base_url":"http://127.0.0.1:8092","discovery_key":"dev-secret"}' \
-  http://127.0.0.1:8080/api/admin/apps >/dev/null || true
+  http://127.0.0.1:8080/apps/inventory/api/apps >/dev/null || true
 curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"id":"calc-api","base_url":"http://127.0.0.1:8093","discovery_key":"dev-secret"}' \
-  http://127.0.0.1:8080/api/admin/apps >/dev/null || true
+  http://127.0.0.1:8080/apps/inventory/api/apps >/dev/null || true
 
-curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-react/refresh >/dev/null || true
-curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-php/refresh >/dev/null || true
-curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/api/admin/apps/calc-api/refresh >/dev/null || true
+curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/apps/inventory/api/apps/calc-react/refresh >/dev/null || true
+curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/apps/inventory/api/apps/calc-php/refresh >/dev/null || true
+curl -sf -b "$COOKIE_JAR" -X POST http://127.0.0.1:8080/apps/inventory/api/apps/calc-api/refresh >/dev/null || true
 
 echo ""
 echo "GateDock is up at http://127.0.0.1:8080"

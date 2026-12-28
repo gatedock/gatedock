@@ -14,7 +14,7 @@ export function UsersTab() {
 
   useEffect(() => {
     let cancelled = false;
-    api<User[]>("/api/admin/users")
+    api<User[]>("/apps/iam/api/users")
       .then((list) => {
         if (!cancelled) setUsers(list ?? []);
       })
@@ -31,7 +31,7 @@ export function UsersTab() {
     setGrants(null);
     setGrantError(null);
     try {
-      const list = await api<EffectiveGrant[]>(`/api/admin/users/${user.id}/grants`);
+      const list = await api<EffectiveGrant[]>(`/apps/iam/api/users/${user.id}/grants`);
       setGrants(list ?? []);
     } catch (e: unknown) {
       setGrantError(e instanceof Error ? e.message : "Failed to load grants");

@@ -11,7 +11,7 @@ export function RolesTab() {
 
   useEffect(() => {
     let cancelled = false;
-    api<Role[]>("/api/admin/roles")
+    api<Role[]>("/apps/iam/api/roles")
       .then((list) => {
         if (!cancelled) setRoles(list ?? []);
       })

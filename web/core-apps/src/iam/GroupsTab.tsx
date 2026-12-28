@@ -11,7 +11,7 @@ export function GroupsTab() {
 
   useEffect(() => {
     let cancelled = false;
-    api<Group[]>("/api/admin/groups")
+    api<Group[]>("/apps/iam/api/groups")
       .then((list) => {
         if (!cancelled) setGroups(list ?? []);
       })

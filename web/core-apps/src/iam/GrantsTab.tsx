@@ -37,7 +37,7 @@ export function GrantsTab() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api<DockedApp[]>("/api/admin/apps"), api<Role[]>("/api/admin/roles")])
+    Promise.all([api<DockedApp[]>("/apps/inventory/api/apps"), api<Role[]>("/apps/iam/api/roles")])
       .then(([appList, roleList]) => {
         if (cancelled) return;
         const nextApps = appList ?? [];
@@ -63,7 +63,7 @@ export function GrantsTab() {
       try {
         let catalog: PermissionsCatalog = { categories: [] };
         try {
-          catalog = await api<PermissionsCatalog>(`/api/admin/permissions/${appId}`);
+          catalog = await api<PermissionsCatalog>(`/apps/iam/api/permissions/${appId}`);
         } catch {
           catalog = { categories: [] };
         }
@@ -80,7 +80,7 @@ export function GrantsTab() {
         }
         const nodes = active?.children ?? [{ path: "/*", label: "All" }];
         const grants = await api<Grant[]>(
-          `/api/admin/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`,
+          `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`,
         );
         if (cancelled) return;
         const compose = (p: string) => {
@@ -125,7 +125,7 @@ export function GrantsTab() {
 
   async function grantSelected() {
     for (const path of selectedAvail) {
-      await api("/api/admin/grants", {
+      await api("/apps/iam/api/grants", {
         method: "POST",
         body: JSON.stringify({
           principal_type: "role",
@@ -141,7 +141,7 @@ export function GrantsTab() {
     for (const path of selectedGranted) {
       const item = granted.find((g) => g.path === path);
       if (item?.grantId) {
-        await api(`/api/admin/grants?id=${encodeURIComponent(item.grantId)}`, {
+        await api(`/apps/iam/api/grants?id=${encodeURIComponent(item.grantId)}`, {
           method: "DELETE",
         });
       }

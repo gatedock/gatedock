@@ -159,16 +159,16 @@ register_apps() {
     "$base/api/auth/login" >/dev/null
   curl -sf -b "$jar" -H 'Content-Type: application/json' \
     -d "{\"id\":\"calc-react\",\"base_url\":\"$react_url\",\"discovery_key\":\"$DISCOVERY_KEY\"}" \
-    "$base/api/admin/apps" >/dev/null || true
+    "$base/apps/inventory/api/apps" >/dev/null || true
   curl -sf -b "$jar" -H 'Content-Type: application/json' \
     -d "{\"id\":\"calc-php\",\"base_url\":\"$php_url\",\"discovery_key\":\"$DISCOVERY_KEY\"}" \
-    "$base/api/admin/apps" >/dev/null || true
+    "$base/apps/inventory/api/apps" >/dev/null || true
   curl -sf -b "$jar" -H 'Content-Type: application/json' \
     -d "{\"id\":\"calc-api\",\"base_url\":\"$api_url\",\"discovery_key\":\"$DISCOVERY_KEY\"}" \
-    "$base/api/admin/apps" >/dev/null || true
-  curl -sf -b "$jar" -X POST "$base/api/admin/apps/calc-react/refresh" >/dev/null || true
-  curl -sf -b "$jar" -X POST "$base/api/admin/apps/calc-php/refresh" >/dev/null || true
-  curl -sf -b "$jar" -X POST "$base/api/admin/apps/calc-api/refresh" >/dev/null || true
+    "$base/apps/inventory/api/apps" >/dev/null || true
+  curl -sf -b "$jar" -X POST "$base/apps/inventory/api/apps/calc-react/refresh" >/dev/null || true
+  curl -sf -b "$jar" -X POST "$base/apps/inventory/api/apps/calc-php/refresh" >/dev/null || true
+  curl -sf -b "$jar" -X POST "$base/apps/inventory/api/apps/calc-api/refresh" >/dev/null || true
   rm -f "$jar"
 }
 

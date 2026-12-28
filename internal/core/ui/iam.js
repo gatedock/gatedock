@@ -127,7 +127,7 @@ function UsersTab() {
   const [grantError, setGrantError] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    api("/api/admin/users").then((list) => {
+    api("/apps/iam/api/users").then((list) => {
       if (!cancelled) setUsers(list ?? []);
     }).catch((e) => {
       if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load users");
@@ -141,7 +141,7 @@ function UsersTab() {
     setGrants(null);
     setGrantError(null);
     try {
-      const list = await api(`/api/admin/users/${user.id}/grants`);
+      const list = await api(`/apps/iam/api/users/${user.id}/grants`);
       setGrants(list ?? []);
     } catch (e) {
       setGrantError(e instanceof Error ? e.message : "Failed to load grants");
@@ -205,7 +205,7 @@ function GroupsTab() {
   const [error, setError] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    api("/api/admin/groups").then((list) => {
+    api("/apps/iam/api/groups").then((list) => {
       if (!cancelled) setGroups(list ?? []);
     }).catch((e) => {
       if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load groups");
@@ -233,7 +233,7 @@ function RolesTab() {
   const [error, setError] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    api("/api/admin/roles").then((list) => {
+    api("/apps/iam/api/roles").then((list) => {
       if (!cancelled) setRoles(list ?? []);
     }).catch((e) => {
       if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load roles");
@@ -286,7 +286,7 @@ function GrantsTab() {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api("/api/admin/apps"), api("/api/admin/roles")]).then(([appList, roleList]) => {
+    Promise.all([api("/apps/inventory/api/apps"), api("/apps/iam/api/roles")]).then(([appList, roleList]) => {
       if (cancelled) return;
       const nextApps = appList ?? [];
       const nextRoles = roleList ?? [];
@@ -309,7 +309,7 @@ function GrantsTab() {
       try {
         let catalog = { categories: [] };
         try {
-          catalog = await api(`/api/admin/permissions/${appId}`);
+          catalog = await api(`/apps/iam/api/permissions/${appId}`);
         } catch {
           catalog = { categories: [] };
         }
@@ -323,7 +323,7 @@ function GrantsTab() {
         }
         const nodes = (active == null ? void 0 : active.children) ?? [{ path: "/*", label: "All" }];
         const grants = await api(
-          `/api/admin/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`
+          `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`
         );
         if (cancelled) return;
         const compose = (p) => {
@@ -363,7 +363,7 @@ function GrantsTab() {
   }
   async function grantSelected() {
     for (const path of selectedAvail) {
-      await api("/api/admin/grants", {
+      await api("/apps/iam/api/grants", {
         method: "POST",
         body: JSON.stringify({
           principal_type: "role",
@@ -378,7 +378,7 @@ function GrantsTab() {
     for (const path of selectedGranted) {
       const item = granted.find((g) => g.path === path);
       if (item == null ? void 0 : item.grantId) {
-        await api(`/api/admin/grants?id=${encodeURIComponent(item.grantId)}`, {
+        await api(`/apps/iam/api/grants?id=${encodeURIComponent(item.grantId)}`, {
           method: "DELETE"
         });
       }
@@ -461,7 +461,7 @@ function WhoHasTab() {
     setError(null);
     try {
       const q = new URLSearchParams({ app: app2, category, path });
-      const res = await api(`/api/admin/who?${q.toString()}`);
+      const res = await api(`/apps/iam/api/who?${q.toString()}`);
       setRows(res ?? []);
     } catch (e) {
       setRows(null);
@@ -518,7 +518,7 @@ function TokensTab() {
   const [error, setError] = useState(null);
   const [shownOnce, setShownOnce] = useState(null);
   async function load() {
-    const list = await api("/api/admin/tokens?owner_type=user");
+    const list = await api("/apps/iam/api/tokens?owner_type=user");
     setTokens(list ?? []);
   }
   useEffect(() => {
@@ -530,7 +530,7 @@ function TokensTab() {
     const name = window.prompt("Token name", "demo-pat");
     if (!name) return;
     try {
-      const res = await api("/api/admin/tokens", {
+      const res = await api("/apps/iam/api/tokens", {
         method: "POST",
         body: JSON.stringify({
           name,
@@ -547,7 +547,7 @@ function TokensTab() {
   }
   async function revoke(id) {
     try {
-      await api(`/api/admin/tokens/${id}`, { method: "DELETE" });
+      await api(`/apps/iam/api/tokens/${id}`, { method: "DELETE" });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to revoke token");

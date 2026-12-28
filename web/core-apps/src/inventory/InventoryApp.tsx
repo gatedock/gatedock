@@ -29,7 +29,7 @@ export function InventoryApp() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const list = await api<DockedApp[]>("/api/admin/apps");
+    const list = await api<DockedApp[]>("/apps/inventory/api/apps");
     setApps(list ?? []);
   }, []);
 
@@ -42,7 +42,7 @@ export function InventoryApp() {
   async function refreshOne(id: string) {
     setBusy(true);
     try {
-      await api(`/api/admin/apps/${id}/refresh`, { method: "POST" });
+      await api(`/apps/inventory/api/apps/${id}/refresh`, { method: "POST" });
       await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Refresh failed");
@@ -56,7 +56,7 @@ export function InventoryApp() {
     try {
       for (const app of apps) {
         try {
-          await api(`/api/admin/apps/${app.id}/refresh`, { method: "POST" });
+          await api(`/apps/inventory/api/apps/${app.id}/refresh`, { method: "POST" });
         } catch {
           /* keep going so one bad app does not block the rest */
         }
@@ -71,7 +71,7 @@ export function InventoryApp() {
     if (!newId || !newBase) return;
     setBusy(true);
     try {
-      await api("/api/admin/apps", {
+      await api("/apps/inventory/api/apps", {
         method: "POST",
         body: JSON.stringify({
           id: newId,
@@ -92,7 +92,7 @@ export function InventoryApp() {
     if (!window.confirm("Remove?")) return;
     setBusy(true);
     try {
-      await api(`/api/admin/apps/${id}`, { method: "DELETE" });
+      await api(`/apps/inventory/api/apps/${id}`, { method: "DELETE" });
       await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to remove Docked App");

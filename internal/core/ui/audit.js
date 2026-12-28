@@ -132,7 +132,7 @@ function AuditApp() {
     if (decision) q.set("decision", decision);
     if (path) q.set("path", path);
     if (note) q.set("audit_note", note);
-    const list = await api(`/api/admin/audit?${q.toString()}`);
+    const list = await api(`/apps/audit/api/events?${q.toString()}`);
     setEvents(list ?? []);
   }, [userId, appId, decision, path, note]);
   useEffect(() => {

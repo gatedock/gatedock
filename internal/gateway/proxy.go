@@ -108,13 +108,13 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Inject identity into request for core handlers.
-		// Strip /apps/<id> so the handler sees the Docked App path (/ui/iam.js, /healthz).
+		// Strip /apps/<id> so the handler sees the Docked App path (/ui/iam.js, /healthz, /api/*).
 		rr := r.Clone(r.Context())
 		rr.URL.Path = rest
 		rr.URL.RawPath = rest
 		s.injectIdentity(rr, id, appID, requestID, isEmbedded(r))
 		cap := &statusCapture{ResponseWriter: w, status: 200}
-		handler.ServeHTTP(cap, rr)
+		s.withCoreAPI(appID, handler).ServeHTTP(cap, rr)
 		s.auditRequest(r, requestID, parentID, id, appID, cap.status, "allow", "", cap.note, start)
 		return
 	}

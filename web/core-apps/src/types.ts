@@ -1,4 +1,4 @@
-/** JSON shapes returned by GateDock `/api/admin/*` and related endpoints. */
+/** JSON shapes returned by GateDock Core Docked App `/apps/{iam,inventory,audit}/api/*` endpoints. */
 
 export type User = {
   id: string;
