@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { AuditEvent } from "../types";
 import { PageHeader } from "../shared/PageHeader";
@@ -6,8 +6,98 @@ import { Button } from "../shared/Button";
 import { Table } from "../shared/Table";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
-import { Select } from "../shared/Field";
+import { Field, Select } from "../shared/Field";
 import { Panel } from "../shared/Panel";
+
+type TimePreset = "5m" | "15m" | "1h" | "24h" | "7d" | "all" | "custom";
+
+type AppliedQuery = {
+  userId: string;
+  appId: string;
+  decision: string;
+  path: string;
+  note: string;
+  preset: TimePreset;
+  customStart: string;
+  customEnd: string;
+};
+
+const PRESETS: { id: TimePreset; label: string }[] = [
+  { id: "5m", label: "Last 5m" },
+  { id: "15m", label: "Last 15m" },
+  { id: "1h", label: "Last 1h" },
+  { id: "24h", label: "Last 24h" },
+  { id: "7d", label: "Last 7d" },
+  { id: "all", label: "All" },
+  { id: "custom", label: "Custom" },
+];
+
+const RELATIVE_MS: Record<Exclude<TimePreset, "all" | "custom">, number> = {
+  "5m": 5 * 60 * 1000,
+  "15m": 15 * 60 * 1000,
+  "1h": 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+};
+
+const REFRESH_MS = 5000;
+
+/** Default to Last 15m so the first load shows recent activity. */
+const DEFAULT_QUERY: AppliedQuery = {
+  userId: "",
+  appId: "",
+  decision: "",
+  path: "",
+  note: "",
+  preset: "15m",
+  customStart: "",
+  customEnd: "",
+};
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+/** Convert a datetime-local value (browser local time) to UTC RFC 3339. */
+function localDatetimeToRFC3339(value: string): string | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+function timeBounds(
+  query: AppliedQuery,
+  now: Date,
+): { since?: string; until?: string; error?: string } {
+  if (query.preset === "all") return {};
+  if (query.preset === "custom") {
+    const since = localDatetimeToRFC3339(query.customStart) ?? undefined;
+    const until = localDatetimeToRFC3339(query.customEnd) ?? undefined;
+    if (query.customStart && !since) return { error: "Invalid start time" };
+    if (query.customEnd && !until) return { error: "Invalid end time" };
+    if (since && until && since > until) {
+      return { error: "Start time must be before or equal to end time" };
+    }
+    return { since, until };
+  }
+  // Relative windows slide forward: since = now - duration, until stays open.
+  return { since: new Date(now.getTime() - RELATIVE_MS[query.preset]).toISOString() };
+}
+
+function buildEventsPath(query: AppliedQuery, now: Date): { path?: string; error?: string } {
+  const bounds = timeBounds(query, now);
+  if (bounds.error) return { error: bounds.error };
+  const q = new URLSearchParams();
+  if (query.userId) q.set("user_id", query.userId);
+  if (query.appId) q.set("app_id", query.appId);
+  if (query.decision) q.set("decision", query.decision);
+  if (query.path) q.set("path", query.path);
+  if (query.note) q.set("audit_note", query.note);
+  if (bounds.since) q.set("since", bounds.since);
+  if (bounds.until) q.set("until", bounds.until);
+  return { path: `/apps/audit/api/events?${q.toString()}` };
+}
 
 /** Audit Log Viewer with the same filters as the previous server-rendered page. */
 export function AuditApp() {
@@ -16,32 +106,136 @@ export function AuditApp() {
   const [decision, setDecision] = useState("");
   const [path, setPath] = useState("");
   const [note, setNote] = useState("");
+  const [preset, setPreset] = useState<TimePreset>("15m");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
+  const [autoRefresh, setAutoRefresh] = useState(false);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const run = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (userId) q.set("user_id", userId);
-    if (appId) q.set("app_id", appId);
-    if (decision) q.set("decision", decision);
-    if (path) q.set("path", path);
-    if (note) q.set("audit_note", note);
-    const list = await api<AuditEvent[]>(`/apps/audit/api/events?${q.toString()}`);
-    setEvents(list ?? []);
-  }, [userId, appId, decision, path, note]);
+  const appliedRef = useRef<AppliedQuery>(DEFAULT_QUERY);
+  const abortRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef(false);
 
-  // Load the unfiltered log once when the page opens. Later loads use Filter.
-  useEffect(() => {
-    run().catch((e: unknown) => {
+  const draftQuery = useCallback(
+    (nextPreset: TimePreset = preset): AppliedQuery => ({
+      userId,
+      appId,
+      decision,
+      path,
+      note,
+      preset: nextPreset,
+      customStart,
+      customEnd,
+    }),
+    [userId, appId, decision, path, note, preset, customStart, customEnd],
+  );
+
+  const fetchEvents = useCallback(async (query: AppliedQuery, replaceInFlight: boolean) => {
+    if (inFlightRef.current && !replaceInFlight) {
+      return;
+    }
+    const built = buildEventsPath(query, new Date());
+    if (built.error || !built.path) {
+      setError(built.error ?? "Invalid time range");
+      return;
+    }
+    if (replaceInFlight) {
+      abortRef.current?.abort();
+    }
+    const ac = new AbortController();
+    abortRef.current = ac;
+    inFlightRef.current = true;
+    try {
+      const list = await api<AuditEvent[]>(built.path, { signal: ac.signal });
+      if (ac.signal.aborted) return;
+      setEvents(list ?? []);
+      setError(null);
+    } catch (e: unknown) {
+      if (isAbortError(e) || ac.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Failed to load audit log");
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
+    } finally {
+      if (abortRef.current === ac) {
+        inFlightRef.current = false;
+      }
+    }
   }, []);
+
+  const applyQuery = useCallback(
+    (query: AppliedQuery) => {
+      appliedRef.current = query;
+      void fetchEvents(query, true);
+    },
+    [fetchEvents],
+  );
+
+  // Load the last 15 minutes once when the page opens. Later loads use Filter,
+  // a time-range preset, or the auto-refresh timer.
+  useEffect(() => {
+    applyQuery(DEFAULT_QUERY);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [applyQuery]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const id = window.setInterval(() => {
+      void fetchEvents(appliedRef.current, false);
+    }, REFRESH_MS);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [autoRefresh, fetchEvents]);
 
   return (
     <div className="gd-app">
       <PageHeader title="Audit Log" />
       <Panel>
+        <div className="gd-time-range" role="group" aria-label="Time range">
+          {PRESETS.map((p) => (
+            <Button
+              key={p.id}
+              className={preset === p.id ? "active" : undefined}
+              aria-pressed={preset === p.id}
+              onClick={() => {
+                setPreset(p.id);
+                if (p.id !== "custom") {
+                  applyQuery(draftQuery(p.id));
+                }
+              }}
+            >
+              {p.label}
+            </Button>
+          ))}
+          <Button
+            className={autoRefresh ? "active" : undefined}
+            aria-pressed={autoRefresh}
+            onClick={() => setAutoRefresh((on) => !on)}
+          >
+            {autoRefresh ? "Auto-refresh on" : "Auto-refresh"}
+          </Button>
+        </div>
+        {preset === "custom" ? (
+          <div className="gd-inline-form">
+            <Field label="Start">
+              <input
+                type="datetime-local"
+                step={1}
+                value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)}
+              />
+            </Field>
+            <Field label="End">
+              <input
+                type="datetime-local"
+                step={1}
+                value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)}
+              />
+            </Field>
+          </div>
+        ) : null}
         <div className="gd-toolbar">
           <input
             placeholder="user id"
@@ -71,10 +265,7 @@ export function AuditApp() {
           <Button
             variant="primary"
             onClick={() => {
-              setError(null);
-              run().catch((e: unknown) => {
-                setError(e instanceof Error ? e.message : "Filter failed");
-              });
+              applyQuery(draftQuery());
             }}
           >
             Filter

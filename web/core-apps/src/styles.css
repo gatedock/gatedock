@@ -126,6 +126,21 @@
   border-color: var(--gd-sky-dim);
 }
 
+.gd-btn.active,
+.gd-btn.active:hover:not(:disabled) {
+  background: var(--gd-slate);
+  color: #fff;
+  border-color: var(--gd-slate);
+}
+
+.gd-time-range {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
 .gd-field {
   display: grid;
   gap: 0.2rem;

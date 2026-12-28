@@ -405,6 +405,8 @@ type AuditFilter struct {
 	Decision  string
 	Path      string
 	AuditNote string
+	Since     time.Time // inclusive lower bound; zero means unbounded
+	Until     time.Time // inclusive upper bound; zero means unbounded
 	Limit     int
 	Offset    int
 }
