@@ -12,7 +12,7 @@ export function TokensTab() {
   const [shownOnce, setShownOnce] = useState<string | null>(null);
 
   async function load() {
-    const list = await api<Token[]>("/api/admin/tokens?owner_type=user");
+    const list = await api<Token[]>("/apps/iam/api/tokens?owner_type=user");
     setTokens(list ?? []);
   }
 
@@ -26,7 +26,7 @@ export function TokensTab() {
     const name = window.prompt("Token name", "demo-pat");
     if (!name) return;
     try {
-      const res = await api<MintedToken>("/api/admin/tokens", {
+      const res = await api<MintedToken>("/apps/iam/api/tokens", {
         method: "POST",
         body: JSON.stringify({
           name,
@@ -44,7 +44,7 @@ export function TokensTab() {
 
   async function revoke(id: string) {
     try {
-      await api(`/api/admin/tokens/${id}`, { method: "DELETE" });
+      await api(`/apps/iam/api/tokens/${id}`, { method: "DELETE" });
       await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to revoke token");

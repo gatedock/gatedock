@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gatedock/gatedock/internal/assertion"
+	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/config"
 	"github.com/gatedock/gatedock/internal/core"
 	"github.com/gatedock/gatedock/internal/discovery"
@@ -47,9 +48,7 @@ func setup(t *testing.T) (*gateway.Server, *iam.Service, store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, h := range handlers {
-		srv.CoreHandlers[id] = h
-	}
+	srv.MountCoreHandlers(handlers)
 	_ = srv.Registry.LoadFromStore(context.Background())
 	_ = srv.Engine.Reload(context.Background())
 	return srv, svc, st
@@ -103,13 +102,18 @@ var _ io.ReadSeeker = (*memFile)(nil)
 
 func login(t *testing.T, h http.Handler) *http.Cookie {
 	t.Helper()
-	body := bytes.NewBufferString(`{"username":"admin","password":"admin"}`)
+	return loginAs(t, h, "admin", "admin")
+}
+
+func loginAs(t *testing.T, h http.Handler, username, password string) *http.Cookie {
+	t.Helper()
+	body := bytes.NewBufferString(`{"username":"` + username + `","password":"` + password + `"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 200 {
-		t.Fatalf("login: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("login %s: %d %s", username, rr.Code, rr.Body.String())
 	}
 	for _, c := range rr.Result().Cookies() {
 		if c.Name == "gatedock_session" {
@@ -118,6 +122,36 @@ func login(t *testing.T, h http.Handler) *http.Cookie {
 	}
 	t.Fatal("no session cookie")
 	return nil
+}
+
+func doJSON(t *testing.T, h http.Handler, method, path string, cookie *http.Cookie, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	var rdr io.Reader
+	if body != "" {
+		rdr = bytes.NewBufferString(body)
+	}
+	req := httptest.NewRequest(method, path, rdr)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+func seedLocalUser(t *testing.T, st store.Store, username, password string) *store.User {
+	t.Helper()
+	u := &store.User{
+		ID: iam.NewID(), Username: username, Email: username + "@example.test",
+		DisplayName: username, IsLocal: true, PasswordHash: mustHash(t, password),
+	}
+	if err := st.CreateUser(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	return u
 }
 
 func TestLoginAndNav(t *testing.T) {
@@ -176,8 +210,8 @@ func TestTokenAuthAndRevocation(t *testing.T) {
 	h := srv.Handler()
 	c := login(t, h)
 
-	body := bytes.NewBufferString(`{"name":"t1","owner_type":"user","scopes":[{"app_id":"iam","category":"Routes","path":"/*"}]}`)
-	req := httptest.NewRequest(http.MethodPost, "/api/admin/tokens", body)
+	body := bytes.NewBufferString(`{"name":"t1","scopes":[{"app_id":"iam","category":"Routes","path":"/*"}]}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/me/tokens", body)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(c)
 	rr := httptest.NewRecorder()
@@ -202,7 +236,7 @@ func TestTokenAuthAndRevocation(t *testing.T) {
 		t.Fatalf("bearer me: %d %s", rr.Code, rr.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodDelete, "/api/admin/tokens/"+created.ID, nil)
+	req = httptest.NewRequest(http.MethodDelete, "/api/me/tokens/"+created.ID, nil)
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -844,8 +878,8 @@ func mustHash(t *testing.T, pw string) string {
 
 func mintPAT(t *testing.T, h http.Handler, cookie *http.Cookie, scopesJSON string) (token, id string) {
 	t.Helper()
-	body := bytes.NewBufferString(`{"name":"mcp-test","owner_type":"user","scopes":` + scopesJSON + `}`)
-	req := httptest.NewRequest(http.MethodPost, "/api/admin/tokens", body)
+	body := bytes.NewBufferString(`{"name":"mcp-test","scopes":` + scopesJSON + `}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/me/tokens", body)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(cookie)
 	rr := httptest.NewRecorder()
@@ -1126,8 +1160,6 @@ func TestDisabledSSORoutesReturn404NotSPA(t *testing.T) {
 		"/auth/saml/acs",
 		"/auth/oidc/login",
 		"/auth/oidc/callback",
-		"/api/auth/saml/login",
-		"/api/auth/oidc/login",
 	} {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
@@ -1240,5 +1272,253 @@ func TestAPIDocsTryItUsesRealNewline(t *testing.T) {
 	}
 	if !strings.Contains(body, "${res.status} ${res.statusText}") {
 		t.Fatal("Try it missing status line in response rendering")
+	}
+}
+
+func TestCoreAppAdminAPIsRequireRouteRBAC(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	adminCookie := login(t, h)
+	user := seedLocalUser(t, st, "alice", "alice-pw")
+	reloadPolicy(t, srv)
+	userCookie := loginAs(t, h, "alice", "alice-pw")
+
+	adminOK := []struct {
+		method, path, body string
+	}{
+		{http.MethodGet, "/apps/iam/api/users", ""},
+		{http.MethodGet, "/apps/iam/api/groups", ""},
+		{http.MethodGet, "/apps/iam/api/roles", ""},
+		{http.MethodGet, "/apps/iam/api/grants", ""},
+		{http.MethodGet, "/apps/inventory/api/apps", ""},
+		{http.MethodGet, "/apps/audit/api/events", ""},
+	}
+	for _, tc := range adminOK {
+		rr := doJSON(t, h, tc.method, tc.path, adminCookie, tc.body)
+		if rr.Code != 200 {
+			t.Fatalf("admin %s %s: %d %s", tc.method, tc.path, rr.Code, rr.Body.String())
+		}
+	}
+
+	deny := []struct {
+		method, path, body string
+	}{
+		{http.MethodGet, "/apps/iam/api/users", ""},
+		{http.MethodPost, "/apps/iam/api/grants", `{"principal_type":"user","principal_id":"` + user.ID + `","path":"/*"}`},
+		{http.MethodGet, "/apps/inventory/api/apps", ""},
+		{http.MethodPost, "/apps/inventory/api/apps", `{"id":"x","base_url":"http://127.0.0.1:9"}`},
+		{http.MethodGet, "/apps/audit/api/events", ""},
+	}
+	for _, tc := range deny {
+		rr := doJSON(t, h, tc.method, tc.path, userCookie, tc.body)
+		if rr.Code != http.StatusForbidden {
+			t.Fatalf("non-admin %s %s: want 403, got %d %s", tc.method, tc.path, rr.Code, rr.Body.String())
+		}
+	}
+
+	rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", adminCookie,
+		`{"principal_type":"user","principal_id":"`+user.ID+`","path":"/Routes/iam/*"}`)
+	if rr.Code != 200 {
+		t.Fatalf("admin grant: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestCoreHandlersServeUIAndAPI(t *testing.T) {
+	srv, _, st := setup(t)
+	admin, err := st.GetUserByUsername(context.Background(), "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := &auth.Identity{UserID: admin.ID, Username: admin.Username, CallerType: store.CallerUser}
+
+	for _, appID := range []string{"iam", "inventory", "audit"} {
+		h := srv.CoreHandlers[appID]
+		if h == nil {
+			t.Fatalf("missing CoreHandlers[%s]", appID)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != 200 || rr.Body.String() != "ok" {
+			t.Fatalf("%s healthz: %d %q", appID, rr.Code, rr.Body.String())
+		}
+		req = httptest.NewRequest(http.MethodGet, "/ui/"+appID+".js", nil)
+		rr = httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != 200 {
+			t.Fatalf("%s bundle: %d %s", appID, rr.Code, rr.Body.String())
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
+	req = req.WithContext(auth.WithIdentity(req.Context(), id))
+	rr := httptest.NewRecorder()
+	srv.CoreHandlers["iam"].ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("iam CoreHandlers /api/users: %d %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/apps", nil)
+	req = req.WithContext(auth.WithIdentity(req.Context(), id))
+	rr = httptest.NewRecorder()
+	srv.CoreHandlers["inventory"].ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("inventory CoreHandlers /api/apps: %d %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/events", nil)
+	req = req.WithContext(auth.WithIdentity(req.Context(), id))
+	rr = httptest.NewRecorder()
+	srv.CoreHandlers["audit"].ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("audit CoreHandlers /api/events: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestIAMRuntimeQueriesSelfOnly(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	adminCookie := login(t, h)
+	alice := seedLocalUser(t, st, "alice", "alice-pw")
+	bob := seedLocalUser(t, st, "bob", "bob-pw")
+	reloadPolicy(t, srv)
+	aliceCookie := loginAs(t, h, "alice", "alice-pw")
+
+	selfChecks := []struct {
+		method, path, body string
+	}{
+		{http.MethodPost, "/api/iam/check", `{"path":"/Routes/iam/*"}`},
+		{http.MethodPost, "/api/iam/check", `{"userId":"me","path":"/Routes/iam/*"}`},
+		{http.MethodPost, "/api/iam/check", `{"userId":"` + alice.ID + `","path":"/Routes/iam/*"}`},
+		{http.MethodGet, "/api/iam/explain?path=/Routes/iam/*", ""},
+		{http.MethodGet, "/api/iam/explain?principal_id=me&path=/Routes/iam/*", ""},
+		{http.MethodPost, "/api/iam/explain", `{"principal_id":"` + alice.ID + `","path":"/Routes/iam/*"}`},
+		{http.MethodGet, "/api/iam/users/me/grants", ""},
+		{http.MethodGet, "/api/iam/users/" + alice.ID + "/grants", ""},
+	}
+	for _, tc := range selfChecks {
+		rr := doJSON(t, h, tc.method, tc.path, aliceCookie, tc.body)
+		if rr.Code != 200 {
+			t.Fatalf("self %s %s: %d %s", tc.method, tc.path, rr.Code, rr.Body.String())
+		}
+	}
+
+	cross := []struct {
+		method, path, body string
+	}{
+		{http.MethodPost, "/api/iam/check", `{"userId":"` + bob.ID + `","path":"/Routes/iam/*"}`},
+		{http.MethodGet, "/api/iam/explain?principal_id=" + bob.ID + "&path=/Routes/iam/*", ""},
+		{http.MethodPost, "/api/iam/explain", `{"principal_id":"` + bob.ID + `","path":"/Routes/iam/*"}`},
+		{http.MethodGet, "/api/iam/users/" + bob.ID + "/grants", ""},
+	}
+	for _, tc := range cross {
+		rr := doJSON(t, h, tc.method, tc.path, aliceCookie, tc.body)
+		if rr.Code != http.StatusForbidden {
+			t.Fatalf("cross-user %s %s: want 403, got %d %s", tc.method, tc.path, rr.Code, rr.Body.String())
+		}
+	}
+
+	for _, tc := range cross {
+		rr := doJSON(t, h, tc.method, tc.path, adminCookie, tc.body)
+		if rr.Code != 200 {
+			t.Fatalf("admin cross-user %s %s: %d %s", tc.method, tc.path, rr.Code, rr.Body.String())
+		}
+	}
+}
+
+func TestMeTokensSelfService(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	alice := seedLocalUser(t, st, "alice", "alice-pw")
+	bob := seedLocalUser(t, st, "bob", "bob-pw")
+	reloadPolicy(t, srv)
+	aliceCookie := loginAs(t, h, "alice", "alice-pw")
+	bobCookie := loginAs(t, h, "bob", "bob-pw")
+
+	rr := doJSON(t, h, http.MethodGet, "/api/me/tokens", aliceCookie, "")
+	if rr.Code != 200 {
+		t.Fatalf("list empty: %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = doJSON(t, h, http.MethodPost, "/api/me/tokens", aliceCookie,
+		`{"name":"alice-pat","owner_type":"user","owner_id":"`+bob.ID+`","scopes":[{"path":"/Routes/calc-api/*"}]}`)
+	if rr.Code != 200 {
+		t.Fatalf("mint: %d %s", rr.Code, rr.Body.String())
+	}
+	var created struct {
+		ID    string `json:"id"`
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &created)
+	if created.ID == "" || !strings.HasPrefix(created.Token, "gd_") {
+		t.Fatalf("minted: %+v", created)
+	}
+	tok, err := st.GetToken(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok.OwnerID != alice.ID || tok.OwnerType != store.PrincipalUser {
+		t.Fatalf("token owner forced to caller: %+v", tok)
+	}
+
+	rr = doJSON(t, h, http.MethodGet, "/api/me/tokens", aliceCookie, "")
+	if rr.Code != 200 {
+		t.Fatalf("list: %d %s", rr.Code, rr.Body.String())
+	}
+	var listed []map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &listed)
+	if len(listed) != 1 || listed[0]["id"] != created.ID {
+		t.Fatalf("alice tokens: %+v", listed)
+	}
+
+	rr = doJSON(t, h, http.MethodGet, "/api/me/tokens", bobCookie, "")
+	_ = json.Unmarshal(rr.Body.Bytes(), &listed)
+	if rr.Code != 200 || len(listed) != 0 {
+		t.Fatalf("bob must not see alice tokens: %d %+v", rr.Code, listed)
+	}
+
+	rr = doJSON(t, h, http.MethodDelete, "/api/me/tokens/"+created.ID, bobCookie, "")
+	if rr.Code != http.StatusForbidden && rr.Code != http.StatusNotFound {
+		t.Fatalf("bob revoke alice token: want 403/404, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = doJSON(t, h, http.MethodDelete, "/api/me/tokens/"+created.ID, aliceCookie, "")
+	if rr.Code != 200 {
+		t.Fatalf("alice revoke: %d %s", rr.Code, rr.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/console/me", nil)
+	req.Header.Set("Authorization", "Bearer "+created.Token)
+	denied := httptest.NewRecorder()
+	h.ServeHTTP(denied, req)
+	if denied.Code != 401 {
+		t.Fatalf("revoked PAT: want 401, got %d", denied.Code)
+	}
+
+	rr = doJSON(t, h, http.MethodGet, "/apps/iam/api/tokens", aliceCookie, "")
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("non-admin iam tokens: want 403, got %d", rr.Code)
+	}
+}
+
+func TestRemovedAdminAndAuthAliases404(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+	for _, path := range []string{
+		"/api/admin/users",
+		"/api/admin/grants",
+		"/api/admin/apps",
+		"/api/admin/audit",
+		"/api/admin/explain",
+		"/api/admin/tokens",
+		"/api/auth/oidc/login",
+		"/api/auth/oidc/callback",
+		"/api/auth/saml/login",
+	} {
+		rr := doJSON(t, h, http.MethodGet, path, c, "")
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("%s: want 404, got %d %s", path, rr.Code, rr.Body.String())
+		}
 	}
 }

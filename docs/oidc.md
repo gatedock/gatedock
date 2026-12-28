@@ -9,7 +9,7 @@ GateDock terminates OIDC at the Gateway (`coreos/go-oidc` + `golang.org/x/oauth2
 | `GET /auth/oidc/login` | Start authorization-code login (PKCE + `state` + `nonce`) |
 | `GET /auth/oidc/callback` | OAuth redirect URI (code exchange, ID token verify, session) |
 
-Aliases under `/api/auth/oidc/*` are registered for the same handlers. Prefer `/auth/oidc/callback` as `redirect_url`.
+Prefer `/auth/oidc/callback` as `redirect_url`.
 
 ## Flow
 

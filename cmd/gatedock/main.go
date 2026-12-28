@@ -88,9 +88,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("gateway: %v", err)
 	}
-	for id, h := range handlers {
-		srv.CoreHandlers[id] = h
-	}
+	srv.MountCoreHandlers(handlers)
 
 	go func() {
 		for {

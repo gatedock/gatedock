@@ -117,10 +117,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
 	// Always register SSO routes so disabled providers return 404 instead of the Console SPA.
 	s.Mux.HandleFunc("/auth/oidc/login", s.handleOIDCLogin)
-	s.Mux.HandleFunc("/api/auth/oidc/login", s.handleOIDCLogin)
 	s.Mux.HandleFunc("/auth/oidc/callback", s.handleOIDCCallback)
-	s.Mux.HandleFunc("/api/auth/oidc/callback", s.handleOIDCCallback)
-	s.Mux.HandleFunc("/api/auth/saml/login", s.handleSAMLLogin)
 	s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
 	samlMetaPath := "/auth/saml/metadata"
 	samlACSPath := "/auth/saml/acs"
@@ -141,28 +138,12 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
 	s.Mux.HandleFunc("/api/console/branding/logo", s.handleBrandingLogo)
 	s.Mux.HandleFunc("/api/me/preferences", s.requireAuth(s.handlePreferences))
+	s.Mux.HandleFunc("/api/me/tokens", s.requireAuth(s.handleMeTokens))
+	s.Mux.HandleFunc("/api/me/tokens/", s.requireAuth(s.handleMeToken))
 
 	s.Mux.HandleFunc("/api/iam/check", s.requireAuth(s.handleIAMCheck))
 	s.Mux.HandleFunc("/api/iam/explain", s.requireAuth(s.handleIAMExplain))
 	s.Mux.HandleFunc("/api/iam/users/", s.requireAuth(s.handleIAMUsersAPI))
-	s.Mux.HandleFunc("/api/admin/explain", s.requireAuth(s.handleIAMExplain))
-
-	// Admin / core REST used by Core Docked Apps and Console
-	s.Mux.HandleFunc("/api/admin/users", s.requireAuth(s.handleAdminUsers))
-	s.Mux.HandleFunc("/api/admin/users/", s.requireAuth(s.handleAdminUser))
-	s.Mux.HandleFunc("/api/admin/groups", s.requireAuth(s.handleAdminGroups))
-	s.Mux.HandleFunc("/api/admin/groups/", s.requireAuth(s.handleAdminGroup))
-	s.Mux.HandleFunc("/api/admin/roles", s.requireAuth(s.handleAdminRoles))
-	s.Mux.HandleFunc("/api/admin/roles/", s.requireAuth(s.handleAdminRole))
-	s.Mux.HandleFunc("/api/admin/grants", s.requireAuth(s.handleAdminGrants))
-	s.Mux.HandleFunc("/api/admin/who", s.requireAuth(s.handleWhoHas))
-	s.Mux.HandleFunc("/api/admin/tokens", s.requireAuth(s.handleAdminTokens))
-	s.Mux.HandleFunc("/api/admin/tokens/", s.requireAuth(s.handleAdminToken))
-	s.Mux.HandleFunc("/api/admin/service-accounts", s.requireAuth(s.handleServiceAccounts))
-	s.Mux.HandleFunc("/api/admin/apps", s.requireAuth(s.handleAdminApps))
-	s.Mux.HandleFunc("/api/admin/apps/", s.requireAuth(s.handleAdminApp))
-	s.Mux.HandleFunc("/api/admin/audit", s.requireAuth(s.handleAdminAudit))
-	s.Mux.HandleFunc("/api/admin/permissions/", s.requireAuth(s.handlePermissionsCatalog))
 
 	s.Mux.HandleFunc("/api/openapi", s.requireAuth(s.handleOpenAPI))
 	s.Mux.HandleFunc("/api/openapi/", s.requireAuth(s.handleOpenAPI))
@@ -636,8 +617,12 @@ func (s *Server) handleIAMCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	id := auth.FromContext(r.Context())
 	userID := body.UserID
-	if userID == "" {
+	if userID == "" || userID == "me" {
 		userID = id.UserID
+	}
+	if !s.allowIAMQuery(id, userID) {
+		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+		return
 	}
 	ok, err := s.IAM.Check(r.Context(), store.PrincipalUser, userID, body.App, body.Category, body.Path)
 	if err != nil {
@@ -675,8 +660,13 @@ func (s *Server) handleIAMExplain(w http.ResponseWriter, r *http.Request) {
 			path = iam.ComposePath(body.App, body.Category, path)
 		}
 	}
-	if principalID == "" {
-		principalID = auth.FromContext(r.Context()).UserID
+	id := auth.FromContext(r.Context())
+	if principalID == "" || principalID == "me" {
+		principalID = id.UserID
+	}
+	if !s.allowIAMQuery(id, principalID) {
+		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+		return
 	}
 	if path == "" {
 		http.Error(w, `{"error":"path required"}`, http.StatusBadRequest)
@@ -697,8 +687,13 @@ func (s *Server) handleIAMUsersAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := parts[0]
-	if userID == "me" {
-		userID = auth.FromContext(r.Context()).UserID
+	id := auth.FromContext(r.Context())
+	if userID == "" || userID == "me" {
+		userID = id.UserID
+	}
+	if !s.allowIAMQuery(id, userID) {
+		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+		return
 	}
 	grants, err := s.IAM.EffectiveGrants(r.Context(), userID)
 	if err != nil {
@@ -708,6 +703,18 @@ func (s *Server) handleIAMUsersAPI(w http.ResponseWriter, r *http.Request) {
 	app := r.URL.Query().Get("app")
 	cat := r.URL.Query().Get("category")
 	writeJSON(w, iam.FilterGrantsByCategory(grants, app, cat))
+}
+
+// allowIAMQuery lets a signed-in caller inspect their own IAM state.
+// Querying another principal requires IAM admin access matching /Routes/iam/*.
+func (s *Server) allowIAMQuery(id *auth.Identity, principalID string) bool {
+	if id == nil {
+		return false
+	}
+	if principalID == "" || principalID == "me" || principalID == id.UserID {
+		return true
+	}
+	return s.identityAllows(id, "/Routes/iam/*")
 }
 
 func (s *Server) consoleHandler() http.Handler {

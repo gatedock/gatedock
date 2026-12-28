@@ -17,7 +17,7 @@ export function WhoHasTab() {
     setError(null);
     try {
       const q = new URLSearchParams({ app, category, path });
-      const res = await api<WhoHasRow[]>(`/api/admin/who?${q.toString()}`);
+      const res = await api<WhoHasRow[]>(`/apps/iam/api/who?${q.toString()}`);
       setRows(res ?? []);
     } catch (e: unknown) {
       setRows(null);
