@@ -1,15 +1,15 @@
 # Playwright end-to-end tests
 
 GateDock ships a Chromium Playwright suite under [`e2e/`](../e2e/) that drives the
-real Gateway binary, the three example Docked Apps, and ephemeral OIDC/SAML IdP
-containers.
+real Gateway binary, self-contained fixture Docked Apps in [`e2e/fixtures/`](../e2e/fixtures/),
+and ephemeral OIDC/SAML IdP containers.
 
 Automated Shibboleth IdP coverage is out of scope; manual Shibboleth checks stay
 in issue #35.
 
 ## Prerequisites
 
-- Go, Node.js 22, PHP CLI (`php-cli`)
+- Go and Node.js 22
 - Docker with Compose, or `nerdctl` with Compose (Rancher Desktop), for the Dex and SimpleSAMLphp test IdP containers. `scripts/e2e.sh` prefers a reachable Docker daemon, then `nerdctl compose`. Override detection with `COMPOSE_CMD` (for example `COMPOSE_CMD="nerdctl compose"`), matching `scripts/dev.sh`.
 - Network access to pull `ghcr.io/dexidp/dex` and `kristophjunge/test-saml-idp`
 
@@ -37,7 +37,7 @@ npx playwright test --headed
 npx playwright test --ui
 ```
 
-The specs use unique per-run role names, PAT names, and calculator operands, and
+The specs use unique per-run role names, PAT names, and fixture operands, and
 they revoke leftover tokens/roles in `finally` blocks. Re-running a test in
 `--ui` mode against the same live SQLite DB is supported.
 
@@ -53,12 +53,12 @@ redirect URI, and SAML ACS stay on one host.
 - Local login/logout, Dex OIDC redirect + callback, SAML HTTP-POST ACS
 - Admin vs restricted browser contexts: sidebar grants, 403 on
   `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
-- UI Modes: mounted Core Docked Apps + `calc-react`, `calc-php` iframe,
-  `calc-api` via PAT and API Docs
+- UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,
+  `fixture-api` via PAT and API Docs
 - IAM Admin grant persistence and Audit Log Viewer notes
 
 ## CI
 
 `.github/workflows/ci.yml` runs an `e2e` job on `ubuntu-latest`: build the
-embedded binary, install PHP, start IdP containers, wait for health, run
+embedded binary and fixture server, start IdP containers, wait for health, run
 `npx playwright test`, and upload the Playwright report/traces on failure.

@@ -21,16 +21,16 @@ test.describe("Core Docked App UI flows", () => {
       const appSelect = page.getByRole("combobox", { name: "App" });
       await expect(roleSelect).toBeVisible();
       await roleSelect.selectOption({ label: roleName });
-      await appSelect.selectOption("calc-react");
+      await appSelect.selectOption("fixture-mounted");
 
       const available = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Available" }) });
-      const calcGrant = available.getByRole("button", { name: /\/Routes\/calc-react\/Calc/ });
-      await expect(calcGrant).toBeVisible();
-      await calcGrant.click();
+      const fixtureGrant = available.getByRole("button", { name: /\/Routes\/fixture-mounted\/Use/ });
+      await expect(fixtureGrant).toBeVisible();
+      await fixtureGrant.click();
       await page.getByRole("button", { name: "Grant →" }).click();
 
       const granted = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Granted" }) });
-      await expect(granted.getByRole("button", { name: "/Routes/calc-react/Calc" })).toBeVisible();
+      await expect(granted.getByRole("button", { name: "/Routes/fixture-mounted/Use" })).toBeVisible();
 
       await page.reload();
       await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
@@ -38,12 +38,12 @@ test.describe("Core Docked App UI flows", () => {
       await page.getByRole("button", { name: "Grants" }).click();
       await expect(page.getByRole("combobox", { name: "Role" })).toBeVisible();
       await page.getByRole("combobox", { name: "Role" }).selectOption({ label: roleName });
-      await page.getByRole("combobox", { name: "App" }).selectOption("calc-react");
+      await page.getByRole("combobox", { name: "App" }).selectOption("fixture-mounted");
       await expect(
         page
           .locator(".gd-col")
           .filter({ has: page.getByRole("heading", { name: "Granted" }) })
-          .getByRole("button", { name: "/Routes/calc-react/Calc" }),
+          .getByRole("button", { name: "/Routes/fixture-mounted/Use" }),
       ).toBeVisible();
 
       const grants = await page.request.get(
@@ -51,7 +51,7 @@ test.describe("Core Docked App UI flows", () => {
       );
       expect(grants.status()).toBe(200);
       const list = (await grants.json()) as Array<{ path: string }>;
-      expect(list.some((g) => g.path === "/Routes/calc-react/Calc")).toBeTruthy();
+      expect(list.some((g) => g.path === "/Routes/fixture-mounted/Use")).toBeTruthy();
     } finally {
       await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(role.id)}`);
     }
@@ -62,13 +62,13 @@ test.describe("Core Docked App UI flows", () => {
     const a = 1000 + (Date.now() % 8000);
     const b = 1 + Math.floor(Math.random() * 90);
     const sum = a + b;
-    const note = `added ${a} + ${b} = ${sum}`;
+    const note = `fixture added ${a} + ${b} = ${sum}`;
 
-    await openNav(page, "React Calculator");
+    await openNav(page, "Mounted Fixture");
     await page.getByLabel("A", { exact: true }).fill(String(a));
     await page.getByLabel("B", { exact: true }).fill(String(b));
     await page.getByRole("button", { name: "Add" }).click();
-    await expect(page.locator(".sum strong")).toHaveText(String(sum));
+    await expect(page.locator(".result strong")).toHaveText(String(sum));
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();

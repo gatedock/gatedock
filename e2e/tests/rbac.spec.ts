@@ -10,11 +10,11 @@ test.describe("multi-context RBAC", () => {
     await expect(adminNav.getByRole("link", { name: "Users & Permissions" })).toBeVisible();
     await expect(adminNav.getByRole("link", { name: "Docked Apps" })).toBeVisible();
     await expect(adminNav.getByRole("link", { name: "Audit Log" })).toBeVisible();
-    await expect(adminNav.getByRole("link", { name: "React Calculator" })).toBeVisible();
+    await expect(adminNav.getByRole("link", { name: "Mounted Fixture" })).toBeVisible();
 
     const restrictedNav = consoleNav(restricted.page);
-    await expect(restrictedNav.getByRole("link", { name: "React Calculator" })).toBeVisible();
-    await expect(restrictedNav.getByRole("link", { name: "PHP Calculator" })).toBeVisible();
+    await expect(restrictedNav.getByRole("link", { name: "Mounted Fixture" })).toBeVisible();
+    await expect(restrictedNav.getByRole("link", { name: "SSR Fixture" })).toBeVisible();
     await expect(restrictedNav.getByRole("link", { name: "Users & Permissions" })).toHaveCount(0);
     await expect(restrictedNav.getByRole("link", { name: "Docked Apps" })).toHaveCount(0);
     await expect(restrictedNav.getByRole("link", { name: "Audit Log" })).toHaveCount(0);
@@ -52,13 +52,13 @@ test.describe("multi-context RBAC", () => {
     let mine: { id: string; token: string } | undefined;
     try {
       const adminMint = await admin.page.request.post("/api/me/tokens", {
-        data: { name: `admin-e2e-pat-${runId}`, scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
+        data: { name: `admin-e2e-pat-${runId}`, scopes: [{ path: "/Routes/fixture-api/*" }], expires_in_days: 1 },
       });
       expect(adminMint.status()).toBe(200);
       adminTok = await adminMint.json();
 
       const created = await restricted.page.request.post("/api/me/tokens", {
-        data: { name: `restricted-e2e-pat-${runId}`, scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
+        data: { name: `restricted-e2e-pat-${runId}`, scopes: [{ path: "/Routes/fixture-api/*" }], expires_in_days: 1 },
       });
       expect(created.status()).toBe(200);
       mine = await created.json();

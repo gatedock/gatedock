@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build GateDock, start example Docked Apps + ephemeral OIDC/SAML IdPs, run Playwright.
+# Build GateDock, start E2E fixture Docked Apps + ephemeral OIDC/SAML IdPs, run Playwright.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -71,9 +71,9 @@ stop_pidfile() {
 
 cleanup() {
   stop_pidfile "$PID_DIR/gatedock.pid"
-  stop_pidfile "$PID_DIR/calc-react.pid"
-  stop_pidfile "$PID_DIR/calc-api.pid"
-  stop_pidfile "$PID_DIR/calc-php.pid"
+  stop_pidfile "$PID_DIR/fixture-mounted.pid"
+  stop_pidfile "$PID_DIR/fixture-ssr.pid"
+  stop_pidfile "$PID_DIR/fixture-api.pid"
   if [[ "${E2E_KEEP_IDPS:-}" != "1" ]]; then
     compose down --remove-orphans >/dev/null 2>&1 || true
   fi
@@ -90,17 +90,11 @@ if [[ "${E2E_SKIP_BUILD:-}" != "1" ]]; then
   rm -rf cmd/gatedock/console
   mkdir -p cmd/gatedock/console
   cp -R web/console/dist/. cmd/gatedock/console/
-  (cd examples/calc-react && npm ci && npm run build)
   mkdir -p bin
   go build -o gatedock ./cmd/gatedock
-  (cd examples/calc-react && go build -o ../../bin/calc-react ./server)
-  (cd examples/calc-api && go build -o ../../bin/calc-api .)
 fi
-
-if ! command -v php >/dev/null 2>&1; then
-  echo "php is required to run calc-php for E2E (install php-cli)" >&2
-  exit 1
-fi
+mkdir -p bin
+go build -o bin/e2e-fixture ./e2e/fixtures
 
 detect_compose
 echo "Starting Dex and SAML IdP containers with: $COMPOSE_CMD"
@@ -108,22 +102,20 @@ compose up -d
 wait_http "http://localhost:5556/dex/.well-known/openid-configuration" "Dex"
 wait_http "http://localhost:8088/simplesaml/saml2/idp/metadata.php" "SAML IdP"
 
-echo "Starting example Docked Apps…"
-./bin/calc-react --listen :8091 --discovery-key dev-secret --static examples/calc-react/dist \
-  >"$LOG_DIR/calc-react.log" 2>&1 &
-echo $! >"$PID_DIR/calc-react.pid"
-./bin/calc-api --listen :8093 --discovery-key dev-secret \
-  >"$LOG_DIR/calc-api.log" 2>&1 &
-echo $! >"$PID_DIR/calc-api.pid"
-(
-  cd examples/calc-php
-  GATEDOCK_DISCOVERY_KEY=dev-secret php -S 127.0.0.1:8092 router.php
-) >"$LOG_DIR/calc-php.log" 2>&1 &
-echo $! >"$PID_DIR/calc-php.pid"
+echo "Starting E2E fixture Docked Apps…"
+./bin/e2e-fixture --mode mounted --listen :8091 --discovery-key dev-secret \
+  >"$LOG_DIR/fixture-mounted.log" 2>&1 &
+echo $! >"$PID_DIR/fixture-mounted.pid"
+./bin/e2e-fixture --mode server-rendered --listen :8092 --discovery-key dev-secret \
+  >"$LOG_DIR/fixture-ssr.log" 2>&1 &
+echo $! >"$PID_DIR/fixture-ssr.pid"
+./bin/e2e-fixture --mode api-only --listen :8093 --discovery-key dev-secret \
+  >"$LOG_DIR/fixture-api.log" 2>&1 &
+echo $! >"$PID_DIR/fixture-api.pid"
 
-wait_http "http://127.0.0.1:8091/healthz" "calc-react"
-wait_http "http://127.0.0.1:8092/healthz" "calc-php"
-wait_http "http://127.0.0.1:8093/healthz" "calc-api"
+wait_http "http://127.0.0.1:8091/healthz" "fixture-mounted"
+wait_http "http://127.0.0.1:8092/healthz" "fixture-ssr"
+wait_http "http://127.0.0.1:8093/healthz" "fixture-api"
 
 echo "Starting GateDock…"
 rm -f "$RUN_DIR/gatedock.db" "$RUN_DIR/gatedock.db-shm" "$RUN_DIR/gatedock.db-wal"
@@ -147,15 +139,15 @@ register_app() {
   curl -sf -b "$COOKIE_JAR" -X POST "$BASE_URL/apps/inventory/api/apps/$id/refresh" >/dev/null
 }
 
-register_app calc-react "http://127.0.0.1:8091"
-register_app calc-php "http://127.0.0.1:8092"
-register_app calc-api "http://127.0.0.1:8093"
+register_app fixture-mounted "http://127.0.0.1:8091"
+register_app fixture-ssr "http://127.0.0.1:8092"
+register_app fixture-api "http://127.0.0.1:8093"
 
 USER_JSON="$(curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"username":"restricted","email":"restricted@example.com","display_name":"Restricted User","password":"restricted-e2e"}' \
   "$BASE_URL/apps/iam/api/users")"
 USER_ID="$(printf '%s' "$USER_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
-for path in /Routes/calc-react/Calc /Routes/calc-php/Calc /Routes/calc-api/Calc; do
+for path in /Routes/fixture-mounted/Use /Routes/fixture-ssr/Use /Routes/fixture-api/Use; do
   curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
     -d "{\"principal_type\":\"user\",\"principal_id\":\"$USER_ID\",\"path\":\"$path\"}" \
     "$BASE_URL/apps/iam/api/grants" >/dev/null

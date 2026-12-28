@@ -26,7 +26,7 @@ embed: console core-apps
 test:
 	go test ./...
 
-# Playwright E2E against the built binary, example Docked Apps, and Dex/SAML IdPs.
+# Playwright E2E against the built binary, E2E fixture Docked Apps, and Dex/SAML IdPs.
 e2e:
 	./scripts/e2e.sh
 

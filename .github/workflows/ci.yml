@@ -161,11 +161,7 @@ jobs:
           cache-dependency-path: |
             web/console/package-lock.json
             web/core-apps/package-lock.json
-            examples/calc-react/package-lock.json
             e2e/package-lock.json
-
-      - name: Install PHP
-        run: sudo apt-get update && sudo apt-get install -y php-cli
 
       - name: Install Playwright Chromium
         working-directory: e2e
