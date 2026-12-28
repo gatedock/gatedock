@@ -175,6 +175,51 @@ func TestPolicyVersionBumpsOnIAMAndApps(t *testing.T) {
 	}
 }
 
+func TestDockedAppMetadataPersistence(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	now := time.Now().UTC()
+	app := &store.DockedApp{
+		ID: "ipam", BaseURL: "http://127.0.0.1:9", Enabled: true,
+		AppVersion: "1.2.0", DefaultUIMode: "mounted",
+		ProvidesJSON: `["ipam.allocate"]`, RequiresJSON: `[{"capability":"dns.lookup","optional":true}]`,
+		PackagesJSON: `[{"name":"go","version":"1.23.0"}]`, HealthURL: "http://127.0.0.1:9/.well-known/gatedock/metadata.json",
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := st.CreateDockedApp(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetDockedApp(ctx, "ipam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AppVersion != "1.2.0" || got.DefaultUIMode != "mounted" {
+		t.Fatalf("version/mode: %+v", got)
+	}
+	if got.ProvidesJSON != `["ipam.allocate"]` || got.PackagesJSON != `[{"name":"go","version":"1.23.0"}]` {
+		t.Fatalf("provides/packages: %+v", got)
+	}
+	if got.HealthURL == "" {
+		t.Fatal("expected health_url")
+	}
+	got.AppVersion = "1.2.1"
+	got.RequiresJSON = `[]`
+	if err := st.UpdateDockedApp(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	again, err := st.GetDockedApp(ctx, "ipam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.AppVersion != "1.2.1" || again.RequiresJSON != `[]` {
+		t.Fatalf("update: %+v", again)
+	}
+}
+
 func TestLoginStateRoundTripAndExpiry(t *testing.T) {
 	st, err := Open(":memory:")
 	if err != nil {

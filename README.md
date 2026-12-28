@@ -2,7 +2,7 @@
 
 **GateDock** is a single-binary portal Gateway: SSO + IAM, App Discovery, same-origin `/apps/<id>/` mounting, central audit, and an embedded React Console.
 
-This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the RFC 01/02 **v0.4** permission model (single-string path grants).
+This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the RFC 01/02 **v0.5** Docking Protocol (`metadata.json` and top-level hybrid keys) and the **v0.4** permission model (single-string path grants).
 
 ## Quickstart (dev binary)
 
@@ -129,7 +129,7 @@ All three are real two-number addition calculators (not infrastructure stubs):
 |---|---|---|---|
 | `calc-react` | `mounted` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
 | `calc-php` | `server-rendered` | PHP 8.3 built-in server | Hides chrome when `X-GateDock-Embedded: 1`; same **Calculators** category as React |
-| `calc-api` | `api-only` | Go | No nav items; advertises `openapi_url` + `mcp_url`; call via Gateway HTTP or `POST /mcp` |
+| `calc-api` | `api-only` | Go | No nav items; advertises top-level `openapi` + `mcp_url`; call via Gateway HTTP or `POST /mcp` |
 
 Call the headless API through the Gateway (create a PAT in **IAM Admin** first):
 
@@ -156,8 +156,8 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - Opaque DB-backed session cookies + scoped revocable `gd_…` Bearer tokens
 - URL-level `/Routes/...` enforcement on `/apps/<id>/` with header strip/inject + Ed25519 `X-GateDock-Assertion` + `/.well-known/jwks.json`
 - IAM API for fine-grained single-string path checks (e.g. `/Accounting/800101`, `/Extensions/{app-id}/1001`)
-- App Discovery (startup + 5m poll + manual Refresh) with merged `Category → Page` nav
-- OpenAPI orchestration: optional `openapi_url`, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
+- App Discovery (startup + 5m poll + manual Refresh) via `metadata.json` and merged `Category → Page` nav
+- OpenAPI orchestration: optional top-level `openapi` key, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
 - Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with `/Routes/...` RBAC + audit
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (mounted React, loaded by the Console with no iframe)
 - Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`

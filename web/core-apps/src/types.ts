@@ -47,10 +47,18 @@ export type DockedApp = {
   healthy: boolean;
   stale: boolean;
   core: boolean;
+  version?: string;
+  default_ui_mode?: string;
+  provides_json?: string;
+  requires_json?: string;
+  packages_json?: string;
+  health_url?: string;
 };
 
 export type DiscoveryDoc = {
   name?: string;
+  version?: string;
+  defaultUIMode?: string;
   uiMode?: string;
 };
 

@@ -36,8 +36,8 @@ func TestRegisterMountedDiscovery(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s discovery: %v", id, err)
 		}
-		if doc.UIMode != "mounted" {
-			t.Fatalf("%s uiMode=%q", id, doc.UIMode)
+		if doc.DefaultUIMode != "mounted" {
+			t.Fatalf("%s defaultUIMode=%q", id, doc.DefaultUIMode)
 		}
 		if doc.Entry != "/ui/"+id+".js" {
 			t.Fatalf("%s entry=%q", id, doc.Entry)
@@ -151,7 +151,7 @@ func TestDiscoveryJSONIsMounted(t *testing.T) {
 	if err := json.Unmarshal([]byte(app.DiscoveryJSON), &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw["uiMode"] != "mounted" {
-		t.Fatalf("uiMode=%v", raw["uiMode"])
+	if raw["defaultUIMode"] != "mounted" {
+		t.Fatalf("defaultUIMode=%v", raw["defaultUIMode"])
 	}
 }

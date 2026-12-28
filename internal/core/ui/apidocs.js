@@ -364,7 +364,7 @@ function ApiDocsApp() {
     ),
     /* @__PURE__ */ jsxs(Panel, { children: [
       error ? /* @__PURE__ */ jsx(ErrorState, { message: `Failed to load catalog: ${error}` }) : null,
-      !error && catalog && apps.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No OpenAPI docs available for your permissions. Docked Apps advertise openapi_url via App Discovery." }) : null,
+      !error && catalog && apps.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No OpenAPI docs available for your permissions. Docked Apps advertise the openapi key via App Discovery." }) : null,
       apps.map((app2) => /* @__PURE__ */ jsx(AppBlock, { app: app2 }, app2.id))
     ] })
   ] });

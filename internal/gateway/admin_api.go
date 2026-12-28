@@ -514,7 +514,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if body.DiscoveryPath == "" {
-			body.DiscoveryPath = "/.well-known/gatedock"
+			body.DiscoveryPath = "/.well-known/gatedock/metadata.json"
 		}
 		a := &store.DockedApp{
 			ID: body.ID, BaseURL: body.BaseURL, DiscoveryPath: body.DiscoveryPath,
@@ -635,15 +635,15 @@ func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request
 			http.Error(w, "not found", 404)
 			return
 		}
-		var cat discovery.PermissionsCatalog
-		if a.PermissionsJSON != "" {
-			_ = json.Unmarshal([]byte(a.PermissionsJSON), &cat)
+		cat, err := discovery.ParsePermissionsJSON([]byte(a.PermissionsJSON))
+		if err != nil || cat == nil {
+			cat = discovery.CatalogFromLeaves(nil)
 		}
 		writeJSON(w, cat)
 		return
 	}
 	if len(parts) > 1 && snap.Doc != nil && snap.Permissions != nil {
-		// Live fetch dynamic category
+		// Live fetch dynamic category or childrenEndpoint branch.
 		catName := parts[1]
 		for _, c := range snap.Permissions.Categories {
 			if c.Category == catName && c.ChildrenEndpoint != "" {
@@ -655,6 +655,18 @@ func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request
 				}
 				writeJSON(w, nodes)
 				return
+			}
+			for _, child := range c.Children {
+				if child.ChildrenEndpoint != "" && (c.Category == catName || child.Path == "/"+catName || child.Path == catName) {
+					app, _ := s.Store.GetDockedApp(r.Context(), appID)
+					nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, child.ChildrenEndpoint, app.DiscoveryKey)
+					if err != nil {
+						http.Error(w, err.Error(), 502)
+						return
+					}
+					writeJSON(w, nodes)
+					return
+				}
 			}
 		}
 	}

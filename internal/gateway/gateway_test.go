@@ -294,11 +294,14 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 
 	var seen http.Header
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/.well-known/gatedock" {
+		if r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.1", "name": "Demo", "uiMode": "server-rendered",
-				"routes": []map[string]any{{"path": "/*", "methods": []string{"GET"}, "requires": "/*"}},
-				"nav":    []any{},
+				"discoveryVersion": "0.5", "name": "Demo", "defaultUIMode": "server-rendered",
+				"routes":     []map[string]any{{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/App"}},
+				"navigation": []any{},
+				"permissions": []map[string]string{
+					{"path": "/Routes/{app-id}/App", "label": "App"},
+				},
 			})
 			return
 		}
@@ -311,7 +314,7 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "demo", BaseURL: upstream.URL, Enabled: true, DiscoveryKey: "",
-		DiscoveryPath: "/.well-known/gatedock",
+		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -463,10 +466,10 @@ func TestRBACInheritance(t *testing.T) {
 
 func TestDiscoveryMergeInRegistry(t *testing.T) {
 	items := discovery.MergeNav([]discovery.AppSnapshot{
-		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{UIMode: "mounted", Entry: "/ui/calc-react.js", Nav: []discovery.NavItem{
+		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", Entry: "/ui/calc-react.js", Navigation: []discovery.NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		}}},
-		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{UIMode: "server-rendered", Nav: []discovery.NavItem{
+		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "server-rendered", Navigation: []discovery.NavItem{
 			{Category: "Calculators", Label: "PHP Calculator", Path: "/", Order: 20},
 		}}},
 	})
@@ -727,14 +730,18 @@ func TestOpenAPIOrchestration(t *testing.T) {
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/.well-known/gatedock":
+		case "/.well-known/gatedock/metadata.json", "/.well-known/gatedock":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.1", "name": "API Calculator", "version": "0.1.0",
-				"uiMode":      "api-only",
-				"openapi_url": "/openapi.json",
+				"discoveryVersion": "0.5", "name": "API Calculator", "version": "0.1.0",
+				"defaultUIMode": "api-only",
+				"openapi":       "/openapi.json",
+				"permissions": []map[string]string{
+					{"path": "/Routes/{app-id}/Calc", "label": "Calc"},
+					{"path": "/Routes/{app-id}/Admin", "label": "Admin"},
+				},
 				"routes": []map[string]any{
-					{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},
-					{"path": "/api/admin", "methods": []string{"GET"}, "requires": "/Admin/*"},
+					{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
+					{"path": "/api/admin", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Admin"},
 				},
 			})
 		case "/openapi.json":
@@ -760,7 +767,7 @@ func TestOpenAPIOrchestration(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock",
+		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -820,7 +827,7 @@ func TestOpenAPIOrchestration(t *testing.T) {
 	_ = st.CreateUser(ctx, u)
 	_ = st.CreateGrant(ctx, &store.Grant{
 		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
-		AppID: "calc-api", Category: "Routes", Path: "/Calc/*",
+		Path: "/Routes/calc-api/Calc",
 	})
 	reloadPolicy(t, srv)
 	body := bytes.NewBufferString(`{"username":"calcuser","password":"calc"}`)
@@ -923,15 +930,19 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	var seenCallBody []byte
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/.well-known/gatedock":
+		case r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.1", "name": "API Calculator", "uiMode": "api-only",
+				"discoveryVersion": "0.5", "name": "API Calculator", "defaultUIMode": "api-only",
 				"mcp_url": "/mcp",
-				"routes": []map[string]any{
-					{"path": "/api/add", "methods": []string{"POST"}, "requires": "/Calc/*", "scripts": true},
-					{"path": "/api/admin", "methods": []string{"POST"}, "requires": "/Admin/*"},
+				"permissions": []map[string]string{
+					{"path": "/Routes/{app-id}/Calc", "label": "Calc"},
+					{"path": "/Routes/{app-id}/Admin", "label": "Admin"},
 				},
-				"health": map[string]string{"path": "/healthz"},
+				"routes": []map[string]any{
+					{"path": "/api/add", "methods": []string{"POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
+					{"path": "/api/admin", "methods": []string{"POST"}, "requires": "/Routes/{app-id}/Admin"},
+				},
+				"health": "/healthz",
 			})
 		case r.URL.Path == "/healthz":
 			w.WriteHeader(200)
@@ -950,12 +961,12 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 							{
 								"name": "add", "description": "Add two numbers",
 								"inputSchema": map[string]any{"type": "object"},
-								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Calc/*"}},
+								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Routes/{app-id}/Calc"}},
 							},
 							{
 								"name": "admin_reset", "description": "Admin only",
 								"inputSchema": map[string]any{"type": "object"},
-								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Admin/*"}},
+								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Routes/{app-id}/Admin"}},
 							},
 						},
 					},
@@ -984,7 +995,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock",
+		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -1009,7 +1020,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	_ = st.CreateUser(ctx, u)
 	_ = st.CreateGrant(ctx, &store.Grant{
 		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
-		AppID: "calc-api", Category: "Routes", Path: "/Calc/*",
+		Path: "/Routes/calc-api/Calc",
 	})
 	reloadPolicy(t, srv)
 	// Mint PAT as admin on behalf of... tokens are owner_type user for the logged-in user.
@@ -1036,7 +1047,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	tok := &store.APIToken{
 		ID: iam.NewID(), Name: "mcp-pat", TokenHash: iam.HashToken(raw), Prefix: "gd_tes",
 		OwnerType: "user", OwnerID: u.ID,
-		ScopesJSON: `[{"app_id":"calc-api","category":"Routes","path":"/Calc/*"}]`,
+		ScopesJSON: `[{"path":"/Routes/calc-api/Calc"}]`,
 		CreatedAt:  time.Now().UTC(),
 	}
 	if err := st.CreateToken(ctx, tok); err != nil {

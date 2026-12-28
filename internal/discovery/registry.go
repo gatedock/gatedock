@@ -46,6 +46,27 @@ func (r *Registry) Get(id string) (AppSnapshot, bool) {
 	return a, ok
 }
 
+func snapshotFromApp(a store.DockedApp) AppSnapshot {
+	snap := AppSnapshot{
+		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
+		CategoryOverride: a.CategoryOverride, Healthy: a.Healthy, Stale: a.Stale,
+	}
+	if a.DiscoveryJSON != "" {
+		if doc, err := ParseDocument([]byte(a.DiscoveryJSON)); err == nil {
+			snap.Doc = doc
+		}
+	}
+	if a.PermissionsJSON != "" {
+		if cat, err := ParsePermissionsJSON([]byte(a.PermissionsJSON)); err == nil {
+			snap.Permissions = cat
+		}
+	}
+	if a.OpenAPIJSON != "" {
+		snap.OpenAPI = []byte(a.OpenAPIJSON)
+	}
+	return snap
+}
+
 // LoadFromStore hydrates cache from DB without network calls.
 func (r *Registry) LoadFromStore(ctx context.Context) error {
 	apps, err := r.Store.ListDockedApps(ctx)
@@ -56,25 +77,7 @@ func (r *Registry) LoadFromStore(ctx context.Context) error {
 	defer r.mu.Unlock()
 	r.cache = map[string]AppSnapshot{}
 	for _, a := range apps {
-		snap := AppSnapshot{
-			ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
-			CategoryOverride: a.CategoryOverride, Healthy: a.Healthy, Stale: a.Stale,
-		}
-		if a.DiscoveryJSON != "" {
-			if doc, err := ParseDocument([]byte(a.DiscoveryJSON)); err == nil {
-				snap.Doc = doc
-			}
-		}
-		if a.PermissionsJSON != "" {
-			var cat PermissionsCatalog
-			if json.Unmarshal([]byte(a.PermissionsJSON), &cat) == nil {
-				snap.Permissions = &cat
-			}
-		}
-		if a.OpenAPIJSON != "" {
-			snap.OpenAPI = []byte(a.OpenAPIJSON)
-		}
-		r.cache[a.ID] = snap
+		r.cache[a.ID] = snapshotFromApp(a)
 	}
 	return nil
 }
@@ -96,6 +99,33 @@ func (r *Registry) RefreshAll(ctx context.Context) {
 	}
 }
 
+func applyResolvedInventory(a *store.DockedApp, doc *Document, healthURL string) {
+	a.AppVersion = doc.Version
+	a.DefaultUIMode = doc.EffectiveUIMode()
+	a.HealthURL = healthURL
+	if b, err := json.Marshal(doc.Provides); err == nil {
+		if doc.Provides == nil {
+			a.ProvidesJSON = "[]"
+		} else {
+			a.ProvidesJSON = string(b)
+		}
+	}
+	if b, err := json.Marshal(doc.Requires); err == nil {
+		if doc.Requires == nil {
+			a.RequiresJSON = "[]"
+		} else {
+			a.RequiresJSON = string(b)
+		}
+	}
+	if b, err := json.Marshal(doc.Packages); err == nil {
+		if doc.Packages == nil {
+			a.PackagesJSON = "[]"
+		} else {
+			a.PackagesJSON = string(b)
+		}
+	}
+}
+
 // RefreshOne refreshes a single Docked App.
 func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	a, err := r.Store.GetDockedApp(ctx, id)
@@ -105,34 +135,22 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	if a.Core {
 		// Core apps are served in-process; discovery JSON is already set.
 		r.mu.Lock()
-		snap := AppSnapshot{
-			ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
-			CategoryOverride: a.CategoryOverride, Healthy: true, Stale: false,
-		}
-		if a.DiscoveryJSON != "" {
-			if doc, err := ParseDocument([]byte(a.DiscoveryJSON)); err == nil {
-				snap.Doc = doc
-			}
-		}
-		if a.PermissionsJSON != "" {
-			var cat PermissionsCatalog
-			if json.Unmarshal([]byte(a.PermissionsJSON), &cat) == nil {
-				snap.Permissions = &cat
-			}
-		}
-		if a.OpenAPIJSON != "" {
-			snap.OpenAPI = []byte(a.OpenAPIJSON)
-		}
+		snap := snapshotFromApp(*a)
+		snap.Healthy = true
+		snap.Stale = false
 		r.cache[id] = snap
 		r.mu.Unlock()
 		a.Healthy = true
 		a.Stale = false
 		now := time.Now().UTC()
 		a.LastDiscoveryAt = &now
+		if snap.Doc != nil {
+			applyResolvedInventory(a, snap.Doc, snap.Doc.HealthURL)
+		}
 		return r.Store.UpdateDockedApp(ctx, a)
 	}
 
-	doc, raw, err := r.Client.FetchDiscovery(ctx, a.BaseURL, a.DiscoveryPath, a.DiscoveryKey)
+	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.DiscoveryPath, a.DiscoveryKey, a.ID)
 	if err != nil {
 		a.Stale = true
 		a.Healthy = false
@@ -140,34 +158,30 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		_ = r.Store.UpdateDockedApp(ctx, a)
 		return err
 	}
-	a.DiscoveryJSON = string(raw)
+	doc := resolved.Doc
+	a.DiscoveryJSON = string(resolved.Raw)
 	a.Stale = false
 	now := time.Now().UTC()
 	a.LastDiscoveryAt = &now
+	applyResolvedInventory(a, doc, resolved.HealthURL)
 
-	var perms *PermissionsCatalog
-	if doc.PermissionsEndpoint != "" {
-		if cat, praw, err := r.Client.FetchPermissions(ctx, a.BaseURL, doc.PermissionsEndpoint, a.DiscoveryKey); err == nil {
-			a.PermissionsJSON = string(praw)
-			perms = cat
+	perms := resolved.Permissions
+	if perms != nil {
+		if b, err := json.Marshal(doc.Permissions); err == nil {
+			a.PermissionsJSON = string(b)
 		}
 	}
 
 	var openAPI []byte
-	if doc.OpenAPIURL != "" {
-		if body, err := r.Client.FetchOpenAPI(ctx, a.BaseURL, doc.OpenAPIURL, a.DiscoveryKey); err == nil {
-			if rewritten, err := RewriteOpenAPIForGateway(body, a.ID); err == nil {
-				a.OpenAPIJSON = string(rewritten)
-				openAPI = rewritten
-			} else {
-				log.Printf("discovery: rewrite openapi %s: %v", a.ID, err)
-			}
+	if len(resolved.OpenAPI) > 0 {
+		if rewritten, err := RewriteOpenAPIForGateway(resolved.OpenAPI, a.ID); err == nil {
+			a.OpenAPIJSON = string(rewritten)
+			openAPI = rewritten
 		} else {
-			log.Printf("discovery: fetch openapi %s: %v", a.ID, err)
-			// Keep last good OpenAPI on transient fetch failure.
-			if a.OpenAPIJSON != "" {
-				openAPI = []byte(a.OpenAPIJSON)
-			}
+			a.Stale = true
+			a.HealthMessage = err.Error()
+			_ = r.Store.UpdateDockedApp(ctx, a)
+			return err
 		}
 	} else {
 		a.OpenAPIJSON = ""
@@ -178,8 +192,8 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	prev, hadPrev := r.cache[id]
 	r.mu.RUnlock()
 	if doc.MCPURL != "" {
-		if tools, err := r.Client.FetchMCPTools(ctx, a.BaseURL, doc.MCPURL, a.DiscoveryKey); err == nil {
-			mcpTools = tools
+		if tools, err := r.Client.FetchMCPTools(ctx, resolved.BaseURL, doc.MCPURL, a.DiscoveryKey); err == nil {
+			mcpTools = expandMCPTools(tools, a.ID)
 		} else {
 			log.Printf("discovery: fetch mcp tools %s: %v", a.ID, err)
 			// Keep last good MCP catalog on transient fetch failure.
@@ -189,13 +203,13 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		}
 	}
 
-	healthPath := ""
-	if doc.Health != nil {
-		healthPath = doc.Health.Path
+	ok, msg := true, "ok"
+	if doc.Health != "" {
+		ok, msg = r.Client.CheckHealth(ctx, resolved.HealthURL)
 	}
-	ok, msg := r.Client.CheckHealth(ctx, a.BaseURL, healthPath)
 	a.Healthy = ok
 	a.HealthMessage = msg
+	a.HealthURL = resolved.HealthURL
 
 	r.mu.Lock()
 	r.cache[id] = AppSnapshot{
@@ -227,13 +241,32 @@ func (r *Registry) StartPoller(ctx context.Context, every time.Duration) {
 	}()
 }
 
+func expandMCPTools(tools []MCPTool, appID string) []MCPTool {
+	for i := range tools {
+		g := gatedockMeta(tools[i].Meta)
+		if g == nil {
+			continue
+		}
+		if req, ok := g["requires"].(string); ok && req != "" {
+			if exp, err := ExpandAppID(req, appID); err == nil {
+				g["requires"] = exp
+			}
+		}
+	}
+	return tools
+}
+
 // FindRoute finds the matching discovery route for a request path/method.
 func FindRoute(doc *Document, path, method string) *Route {
 	if doc == nil {
 		return nil
 	}
-	for i := range doc.Routes {
-		rt := &doc.Routes[i]
+	routes := doc.Routes
+	if len(routes) == 0 {
+		routes = []Route{{Path: "/*"}}
+	}
+	for i := range routes {
+		rt := &routes[i]
 		if !RoutePatternMatch(rt.Path, path) {
 			continue
 		}

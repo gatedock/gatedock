@@ -280,7 +280,7 @@ export function ApiDocsApp() {
         {!error && catalog && apps.length === 0 ? (
           <EmptyState>
             No OpenAPI docs available for your permissions. Docked Apps advertise
-            openapi_url via App Discovery.
+            the openapi key via App Discovery.
           </EmptyState>
         ) : null}
         {apps.map((app) => (

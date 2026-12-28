@@ -7,15 +7,15 @@ import (
 
 func TestMergeNav(t *testing.T) {
 	react := &Document{
-		UIMode: "mounted",
-		Entry:  "/ui/calc-react.js",
-		Nav: []NavItem{
+		DefaultUIMode: "mounted",
+		Entry:         "/ui/calc-react.js",
+		Navigation: []NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		},
 	}
 	php := &Document{
-		UIMode: "server-rendered",
-		Nav: []NavItem{
+		DefaultUIMode: "server-rendered",
+		Navigation: []NavItem{
 			{Category: "Calculators", Label: "PHP Calculator", Path: "/", Order: 20},
 		},
 	}
@@ -47,20 +47,20 @@ func TestMergeNav(t *testing.T) {
 }
 
 func TestParseDocumentRejectsUnknownUIMode(t *testing.T) {
-	_, err := ParseDocument([]byte(`{"discoveryVersion":"0.1","name":"x","uiMode":"weird","routes":[]}`))
+	_, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"weird"}`))
 	if err == nil {
 		t.Fatal("expected error")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "unknown uiMode") || !strings.Contains(msg, "mounted") || !strings.Contains(msg, "server-rendered") || !strings.Contains(msg, "api-only") {
-		t.Fatalf("error should name valid uiMode values, got %q", msg)
+	if !strings.Contains(msg, "unknown defaultUIMode") || !strings.Contains(msg, "mounted") || !strings.Contains(msg, "server-rendered") || !strings.Contains(msg, "api-only") {
+		t.Fatalf("error should name valid UI Mode values, got %q", msg)
 	}
 }
 
 func TestParseDocumentRejectsFederatedUIMode(t *testing.T) {
-	_, err := ParseDocument([]byte(`{"discoveryVersion":"0.1","name":"x","uiMode":"federated","routes":[]}`))
+	_, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"federated"}`))
 	if err == nil {
-		t.Fatal("expected federated uiMode to be rejected")
+		t.Fatal("expected federated UI Mode to be rejected")
 	}
 	if !strings.Contains(err.Error(), "mounted") {
 		t.Fatalf("error should mention mounted, got %q", err.Error())
@@ -68,12 +68,34 @@ func TestParseDocumentRejectsFederatedUIMode(t *testing.T) {
 }
 
 func TestParseDocumentAcceptsMountedUIMode(t *testing.T) {
-	doc, err := ParseDocument([]byte(`{"discoveryVersion":"0.1","name":"x","uiMode":"mounted","routes":[]}`))
+	doc, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"mounted","entry":"/ui/x.js"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.UIMode != UIModeMounted {
-		t.Fatalf("uiMode=%q", doc.UIMode)
+	if doc.DefaultUIMode != UIModeMounted {
+		t.Fatalf("defaultUIMode=%q", doc.DefaultUIMode)
+	}
+}
+
+func TestParseDocumentMinimalDefaults(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{"name":"Foo"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.DefaultUIMode != UIModeServerRendered {
+		t.Fatalf("defaultUIMode=%q", doc.DefaultUIMode)
+	}
+	if len(doc.Navigation) != 0 {
+		t.Fatalf("navigation=%v", doc.Navigation)
+	}
+	if len(doc.Roles) != 0 {
+		t.Fatalf("roles=%v", doc.Roles)
+	}
+	if len(doc.Routes) != 1 || doc.Routes[0].Path != "/*" {
+		t.Fatalf("routes=%v", doc.Routes)
+	}
+	if len(doc.Permissions) != 1 || doc.Permissions[0].Path != "/Routes/{app-id}/*" {
+		t.Fatalf("permissions=%v", doc.Permissions)
 	}
 }
 

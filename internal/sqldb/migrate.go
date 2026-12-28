@@ -358,10 +358,14 @@ func rewriteMountedUIMode(raw string) (string, bool, error) {
 		return raw, false, err
 	}
 	mode, _ := doc["uiMode"].(string)
+	if mode == "" {
+		mode, _ = doc["defaultUIMode"].(string)
+	}
 	if mode != "federated" {
 		return raw, false, nil
 	}
 	doc["uiMode"] = "mounted"
+	doc["defaultUIMode"] = "mounted"
 	out, err := json.Marshal(doc)
 	if err != nil {
 		return raw, false, err

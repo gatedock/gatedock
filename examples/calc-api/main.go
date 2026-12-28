@@ -18,8 +18,8 @@ func main() {
 
 	app := &API{Key: *key}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/gatedock", app.requireKey(app.discovery))
-	mux.HandleFunc("/.well-known/gatedock/permissions", app.requireKey(app.permissions))
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireKey(app.discovery))
+	mux.HandleFunc("/.well-known/gatedock/permissions.json", app.requireKey(app.permissions))
 	mux.HandleFunc("/openapi.json", app.openapi)
 	mux.HandleFunc("/mcp", app.mcp)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -49,37 +49,34 @@ func (a *API) requireKey(next http.HandlerFunc) http.HandlerFunc {
 
 func (a *API) discovery(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
-		"discoveryVersion": "0.1",
+		"discoveryVersion": "0.5",
 		"name":             "API Calculator",
 		"version":          "0.1.0",
-		"uiMode":           "api-only",
+		"defaultUIMode":    "api-only",
+		"packages":         map[string]string{"go": "1.22"},
+		"permissions":      "/.well-known/gatedock/permissions.json",
+		"openapi":          "/openapi.json",
+		"mcp_url":          "/mcp",
+		"roles": []map[string]any{
+			{
+				"slug":        "user",
+				"name":        "Calculator API User",
+				"permissions": []string{"/Routes/{app-id}/Calc"},
+			},
+		},
 		"routes": []map[string]any{
-			{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},
-			{"path": "/mcp", "methods": []string{"POST"}, "requires": "/Calc/*", "scripts": true},
-			{"path": "/healthz", "methods": []string{"GET"}, "requires": "/Calc/*"},
-			{"path": "/openapi.json", "methods": []string{"GET"}, "requires": "/Calc/*"},
+			{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
+			{"path": "/mcp", "methods": []string{"POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
+			{"path": "/healthz", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
+			{"path": "/openapi.json", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
 		},
-		"health":              map[string]string{"path": "/healthz"},
-		"permissionsEndpoint": "/.well-known/gatedock/permissions",
-		"openapi_url":         "/openapi.json",
-		"mcp_url":             "/mcp",
-		"presetRoles": []map[string]any{
-			{"name": "Calc_API_User", "label": "Calculator API User", "permissions": []string{"/Calc/*"}},
-		},
-		"dependencies": []any{},
+		"health": "/healthz",
 	})
 }
 
 func (a *API) permissions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{
-		"categories": []map[string]any{
-			{
-				"category": "Routes", "path": "/Calc", "label": "Calculator Routes",
-				"children": []map[string]string{
-					{"path": "/Calc/*", "label": "All calculator routes"},
-				},
-			},
-		},
+	writeJSON(w, []map[string]string{
+		{"path": "/Routes/{app-id}/Calc", "label": "Calculator"},
 	})
 }
 
@@ -204,7 +201,7 @@ func (a *API) mcp(w http.ResponseWriter, r *http.Request) {
 						},
 					},
 					"_meta": map[string]any{
-						"gatedock": map[string]any{"requires": "/Calc/*", "path": "/api/add"},
+						"gatedock": map[string]any{"requires": "/Routes/{app-id}/Calc", "path": "/api/add"},
 					},
 				},
 			},

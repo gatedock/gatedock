@@ -53,102 +53,106 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		"apidocs":   serveCoreApp("apidocs"),
 	}
 	defs := []struct {
-		id   string
-		doc  discovery.Document
-		perm discovery.PermissionsCatalog
+		id    string
+		doc   discovery.Document
+		label string
+		leaf  string
 	}{
 		{
 			id: "iam",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.1", Name: "IAM Admin", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("iam", devURL),
-				Nav: []discovery.NavItem{
-					{Category: "Admin", Label: "Users & Permissions", Path: "/", RequiredPermission: "/iam/*", Order: 10, Icon: "users"},
+				DiscoveryVersion: "0.5", Name: "IAM Admin", Version: "0.1.0",
+				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("iam", devURL),
+				Navigation: []discovery.NavItem{
+					{Category: "Admin", Label: "Users & Permissions", Path: "/", RequiredPermission: "/Routes/{app-id}/Admin", Order: 10, Icon: "users"},
 				},
 				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/iam/*")},
-					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/iam/*")},
+					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/Routes/{app-id}/Admin")},
 				},
-				Health: &discovery.Health{Path: "/healthz"},
+				Health:    "/healthz",
+				HealthURL: "/healthz",
 			},
-			perm: discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{
-				{Category: "Routes", Path: "/iam", Label: "IAM Admin", Children: []discovery.PermissionNode{
-					{Path: "/iam/*", Label: "Full IAM Admin"},
-				}},
-			}},
+			label: "IAM Admin",
+			leaf:  "/Routes/{app-id}/Admin",
 		},
 		{
 			id: "inventory",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.1", Name: "App Inventory", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("inventory", devURL),
-				Nav: []discovery.NavItem{
-					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/inventory/*", Order: 20, Icon: "boxes"},
+				DiscoveryVersion: "0.5", Name: "App Inventory", Version: "0.1.0",
+				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("inventory", devURL),
+				Navigation: []discovery.NavItem{
+					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/Routes/{app-id}/Admin", Order: 20, Icon: "boxes"},
 				},
 				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/inventory/*")},
-					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/inventory/*")},
+					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/Routes/{app-id}/Admin")},
 				},
-				Health: &discovery.Health{Path: "/healthz"},
+				Health:    "/healthz",
+				HealthURL: "/healthz",
 			},
-			perm: discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{
-				{Category: "Routes", Path: "/inventory", Label: "App Inventory", Children: []discovery.PermissionNode{
-					{Path: "/inventory/*", Label: "Manage Docked Apps"},
-				}},
-			}},
+			label: "App Inventory",
+			leaf:  "/Routes/{app-id}/Admin",
 		},
 		{
 			id: "audit",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.1", Name: "Audit Log Viewer", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("audit", devURL),
-				Nav: []discovery.NavItem{
-					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/audit/*", Order: 30, Icon: "scroll-text"},
+				DiscoveryVersion: "0.5", Name: "Audit Log Viewer", Version: "0.1.0",
+				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("audit", devURL),
+				Navigation: []discovery.NavItem{
+					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/Routes/{app-id}/Admin", Order: 30, Icon: "scroll-text"},
 				},
 				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/audit/*")},
-					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/audit/*")},
+					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
 				},
-				Health: &discovery.Health{Path: "/healthz"},
+				Health:    "/healthz",
+				HealthURL: "/healthz",
 			},
-			perm: discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{
-				{Category: "Routes", Path: "/audit", Label: "Audit Log", Children: []discovery.PermissionNode{
-					{Path: "/audit/*", Label: "View Audit Log"},
-				}},
-			}},
+			label: "Audit Log",
+			leaf:  "/Routes/{app-id}/Admin",
 		},
 		{
 			id: "apidocs",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.1", Name: "API Docs", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("apidocs", devURL),
-				Nav: []discovery.NavItem{
+				DiscoveryVersion: "0.5", Name: "API Docs", Version: "0.1.0",
+				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("apidocs", devURL),
+				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
 				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/apidocs/*")},
-					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/apidocs/*")},
+					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
 				},
-				Health: &discovery.Health{Path: "/healthz"},
+				Health:    "/healthz",
+				HealthURL: "/healthz",
 			},
-			perm: discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{
-				{Category: "Routes", Path: "/apidocs", Label: "API Docs", Children: []discovery.PermissionNode{
-					{Path: "/apidocs/*", Label: "View API Docs"},
-				}},
-			}},
+			label: "API Docs",
+			leaf:  "/Routes/{app-id}/Admin",
 		},
 	}
 
 	for _, d := range defs {
-		docJSON, _ := json.Marshal(d.doc)
-		permJSON, _ := json.Marshal(d.perm)
+		doc := d.doc
+		doc.Permissions = []discovery.PermissionLeaf{{Path: d.leaf, Label: d.label}}
+		doc.Roles = []discovery.AppRole{}
+		if err := expandCoreDocument(&doc, d.id); err != nil {
+			return nil, err
+		}
+		docJSON, _ := json.Marshal(doc)
+		permJSON, _ := json.Marshal(doc.Permissions)
+		providesJSON, _ := json.Marshal(doc.Provides)
+		requiresJSON, _ := json.Marshal(doc.Requires)
+		packagesJSON, _ := json.Marshal(doc.Packages)
 		existing, err := st.GetDockedApp(ctx, d.id)
 		now := time.Now().UTC()
 		if err == store.ErrNotFound {
 			a := &store.DockedApp{
-				ID: d.id, BaseURL: "core://" + d.id, DiscoveryPath: "/.well-known/gatedock",
+				ID: d.id, BaseURL: "core://" + d.id, DiscoveryPath: discovery.WellKnownMetadataPath,
 				Core: true, Enabled: true, DiscoveryJSON: string(docJSON), PermissionsJSON: string(permJSON),
-				Healthy: true, LastDiscoveryAt: &now,
+				AppVersion: doc.Version, DefaultUIMode: doc.DefaultUIMode,
+				ProvidesJSON: string(providesJSON), RequiresJSON: string(requiresJSON), PackagesJSON: string(packagesJSON),
+				HealthURL: doc.HealthURL, Healthy: true, LastDiscoveryAt: &now,
 			}
 			if err := st.CreateDockedApp(ctx, a); err != nil {
 				return nil, err
@@ -163,11 +167,58 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		existing.Core = true
 		existing.Healthy = true
 		existing.LastDiscoveryAt = &now
+		existing.AppVersion = doc.Version
+		existing.DefaultUIMode = doc.DefaultUIMode
+		existing.ProvidesJSON = string(providesJSON)
+		existing.RequiresJSON = string(requiresJSON)
+		existing.PackagesJSON = string(packagesJSON)
+		existing.HealthURL = doc.HealthURL
+		existing.DiscoveryPath = discovery.WellKnownMetadataPath
 		if err := st.UpdateDockedApp(ctx, existing); err != nil {
 			return nil, err
 		}
 	}
 	return handlers, nil
+}
+
+func expandCoreDocument(doc *discovery.Document, appID string) error {
+	parsed, err := discovery.ParseDocument(mustJSON(doc))
+	if err != nil {
+		return err
+	}
+	*doc = *parsed
+	for i := range doc.Navigation {
+		exp, err := discovery.ExpandAppID(doc.Navigation[i].RequiredPermission, appID)
+		if err != nil {
+			return err
+		}
+		doc.Navigation[i].RequiredPermission = exp
+	}
+	doc.Nav = doc.Navigation
+	for i := range doc.Routes {
+		if doc.Routes[i].Requires == nil {
+			continue
+		}
+		exp, err := discovery.ExpandAppID(*doc.Routes[i].Requires, appID)
+		if err != nil {
+			return err
+		}
+		doc.Routes[i].Requires = &exp
+	}
+	for i := range doc.Permissions {
+		exp, err := discovery.ExpandAppID(doc.Permissions[i].Path, appID)
+		if err != nil {
+			return err
+		}
+		doc.Permissions[i].Path = exp
+	}
+	doc.UIMode = doc.DefaultUIMode
+	return nil
+}
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 func strPtr(s string) *string { return &s }
