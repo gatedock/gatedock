@@ -5,6 +5,11 @@ export const RESTRICTED = { username: "restricted", password: "restricted-e2e" }
 export const OIDC_USER = { email: "oidc-user@example.com", password: "e2e-oidc-password" };
 export const SAML_USER = { username: "samluser", password: "samlpass" };
 
+/** Unique suffix so UI-mode re-runs against a live DB do not collide. */
+export function uniqueRunId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /** Sidebar landmark is an aside, not the inner nav. */
 export function consoleNav(page: Page) {
   return page.getByRole("complementary", { name: "Console navigation" });

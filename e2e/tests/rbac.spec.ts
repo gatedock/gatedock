@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, RESTRICTED, consoleNav, newLoggedInPage } from "../helpers";
+import { ADMIN, RESTRICTED, consoleNav, newLoggedInPage, uniqueRunId } from "../helpers";
 
 test.describe("multi-context RBAC", () => {
   test("sidebar is filtered by grants for admin vs restricted", async ({ browser }) => {
@@ -47,37 +47,47 @@ test.describe("multi-context RBAC", () => {
     const admin = await newLoggedInPage(browser, ADMIN.username, ADMIN.password);
     const restricted = await newLoggedInPage(browser, RESTRICTED.username, RESTRICTED.password);
 
-    const adminMint = await admin.page.request.post("/api/me/tokens", {
-      data: { name: "admin-e2e-pat", scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
-    });
-    expect(adminMint.status()).toBe(200);
-    const adminTok = await adminMint.json();
+    const runId = uniqueRunId();
+    let adminTok: { id: string } | undefined;
+    let mine: { id: string; token: string } | undefined;
+    try {
+      const adminMint = await admin.page.request.post("/api/me/tokens", {
+        data: { name: `admin-e2e-pat-${runId}`, scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
+      });
+      expect(adminMint.status()).toBe(200);
+      adminTok = await adminMint.json();
 
-    const created = await restricted.page.request.post("/api/me/tokens", {
-      data: { name: "restricted-e2e-pat", scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
-    });
-    expect(created.status()).toBe(200);
-    const mine = await created.json();
-    expect(mine.token).toMatch(/^gd_/);
+      const created = await restricted.page.request.post("/api/me/tokens", {
+        data: { name: `restricted-e2e-pat-${runId}`, scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
+      });
+      expect(created.status()).toBe(200);
+      mine = await created.json();
+      expect(mine.token).toMatch(/^gd_/);
 
-    const listed = await restricted.page.request.get("/api/me/tokens");
-    expect(listed.status()).toBe(200);
-    const tokens = (await listed.json()) as Array<{ id: string; name: string }>;
-    expect(tokens.some((t) => t.id === mine.id)).toBeTruthy();
-    expect(tokens.some((t) => t.id === adminTok.id)).toBeFalsy();
+      const listed = await restricted.page.request.get("/api/me/tokens");
+      expect(listed.status()).toBe(200);
+      const tokens = (await listed.json()) as Array<{ id: string; name: string }>;
+      expect(tokens.some((t) => t.id === mine!.id)).toBeTruthy();
+      expect(tokens.some((t) => t.id === adminTok!.id)).toBeFalsy();
 
-    const steal = await restricted.page.request.delete(`/api/me/tokens/${adminTok.id}`);
-    expect(steal.status()).toBe(403);
+      const steal = await restricted.page.request.delete(`/api/me/tokens/${adminTok.id}`);
+      expect(steal.status()).toBe(403);
 
-    const revoke = await restricted.page.request.delete(`/api/me/tokens/${mine.id}`);
-    expect(revoke.status()).toBe(200);
+      const revoke = await restricted.page.request.delete(`/api/me/tokens/${mine.id}`);
+      expect(revoke.status()).toBe(200);
 
-    const after = await restricted.page.request.get("/api/me/tokens");
-    const remaining = (await after.json()) as Array<{ id: string }>;
-    expect(remaining.some((t) => t.id === mine.id)).toBeFalsy();
-
-    await admin.page.request.delete(`/api/me/tokens/${adminTok.id}`);
-    await admin.context.close();
-    await restricted.context.close();
+      const after = await restricted.page.request.get("/api/me/tokens");
+      const remaining = (await after.json()) as Array<{ id: string }>;
+      expect(remaining.some((t) => t.id === mine!.id)).toBeFalsy();
+    } finally {
+      if (adminTok?.id) {
+        await admin.page.request.delete(`/api/me/tokens/${adminTok.id}`);
+      }
+      if (mine?.id) {
+        await restricted.page.request.delete(`/api/me/tokens/${mine.id}`);
+      }
+      await admin.context.close();
+      await restricted.context.close();
+    }
   });
 });

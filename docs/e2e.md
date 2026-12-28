@@ -37,6 +37,10 @@ npx playwright test --headed
 npx playwright test --ui
 ```
 
+The specs use unique per-run role names, PAT names, and calculator operands, and
+they revoke leftover tokens/roles in `finally` blocks. Re-running a test in
+`--ui` mode against the same live SQLite DB is supported.
+
 The suite is headless by default. Failures keep traces and screenshots
 (`trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`). Open the HTML
 report with `cd e2e && npx playwright show-report`.

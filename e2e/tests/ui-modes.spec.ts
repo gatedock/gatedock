@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, loginLocal, openNav } from "../helpers";
+import { ADMIN, loginLocal, openNav, uniqueRunId } from "../helpers";
 
 test.describe("UI Modes", () => {
   test.beforeEach(async ({ page }) => {
@@ -13,7 +13,7 @@ test.describe("UI Modes", () => {
 
     await openNav(page, "Docked Apps");
     await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "calc-react" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "calc-react", exact: true })).toHaveCount(1);
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
@@ -47,15 +47,18 @@ test.describe("UI Modes", () => {
     await expect(page.getByText("/apps/calc-api/api/add").first()).toBeVisible();
 
     const mint = await page.request.post("/api/me/tokens", {
-      data: { name: "calc-api-e2e", scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
+      data: { name: `calc-api-e2e-${uniqueRunId()}`, scopes: [{ path: "/Routes/calc-api/*" }], expires_in_days: 1 },
     });
     expect(mint.status()).toBe(200);
     const body = await mint.json();
-    const add = await page.request.get("/apps/calc-api/api/add?a=12&b=30", {
-      headers: { Authorization: `Bearer ${body.token}` },
-    });
-    expect(add.status()).toBe(200);
-    expect(await add.json()).toMatchObject({ a: 12, b: 30, sum: 42 });
-    await page.request.delete(`/api/me/tokens/${body.id}`);
+    try {
+      const add = await page.request.get("/apps/calc-api/api/add?a=12&b=30", {
+        headers: { Authorization: `Bearer ${body.token}` },
+      });
+      expect(add.status()).toBe(200);
+      expect(await add.json()).toMatchObject({ a: 12, b: 30, sum: 42 });
+    } finally {
+      await page.request.delete(`/api/me/tokens/${body.id}`);
+    }
   });
 });
