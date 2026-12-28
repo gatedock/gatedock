@@ -159,7 +159,10 @@ func (s *DB) Migrate(ctx context.Context) error {
 	if err := s.ensurePolicyMeta(ctx, conn); err != nil {
 		return err
 	}
-	return s.migrateMountedUIMode(ctx, conn)
+	if err := s.migrateMountedUIMode(ctx, conn); err != nil {
+		return err
+	}
+	return s.migrateTokenScopePaths(ctx, conn)
 }
 
 func (s *DB) upgradeLegacySQLite(ctx context.Context, conn *sql.Conn) error {
@@ -233,6 +236,117 @@ func (s *DB) migrateMountedUIMode(ctx context.Context, q sqlQueryExec) error {
 		}
 	}
 	return nil
+}
+
+func (s *DB) migrateTokenScopePaths(ctx context.Context, q sqlQueryExec) error {
+	rows, err := q.QueryContext(ctx, `SELECT id, scopes_json FROM api_tokens WHERE scopes_json IS NOT NULL AND scopes_json <> ''`)
+	if err != nil {
+		// Table may not exist on a partial legacy DB before 0003; ignore.
+		return nil
+	}
+	defer rows.Close()
+	type row struct {
+		id, raw string
+	}
+	var pending []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.raw); err != nil {
+			return err
+		}
+		pending = append(pending, r)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_ = rows.Close()
+	for _, r := range pending {
+		converted, changed := rewriteTokenScopes(r.raw)
+		if !changed {
+			continue
+		}
+		if _, err := q.ExecContext(ctx, s.rebind(`UPDATE api_tokens SET scopes_json=? WHERE id=?`), converted, r.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rewriteTokenScopes(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "null" || raw == "[]" {
+		return raw, false
+	}
+	var paths []string
+	if err := json.Unmarshal([]byte(raw), &paths); err == nil {
+		return raw, false
+	}
+	var objs []map[string]any
+	if err := json.Unmarshal([]byte(raw), &objs); err != nil {
+		return raw, false
+	}
+	out := make([]string, 0, len(objs))
+	for _, o := range objs {
+		path, _ := o["path"].(string)
+		app, _ := o["app_id"].(string)
+		cat, _ := o["category"].(string)
+		composed := path
+		if app != "" || cat != "" {
+			composed = composeLegacyPath(app, cat, path)
+		}
+		if composed != "" {
+			out = append(out, composed)
+		}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return raw, false
+	}
+	return string(b), true
+}
+
+func composeLegacyPath(appID, category, path string) string {
+	path = strings.TrimSpace(path)
+	if category == "*" || category == "" {
+		if path == "" || path == "/*" || path == "*" {
+			if appID == "" || appID == "*" {
+				return "/*"
+			}
+			return "/Routes/" + appID + "/*"
+		}
+		if strings.HasPrefix(path, "/") {
+			return path
+		}
+		return "/" + path
+	}
+	if category == "Routes" {
+		if appID == "" || appID == "*" {
+			if path == "" || path == "/*" || path == "*" {
+				return "/Routes/*"
+			}
+			if strings.HasPrefix(path, "/") {
+				return "/Routes" + path
+			}
+			return "/Routes/" + path
+		}
+		if path == "" || path == "/*" || path == "*" {
+			return "/Routes/" + appID + "/*"
+		}
+		if strings.HasPrefix(path, "/") {
+			return "/Routes/" + appID + path
+		}
+		return "/Routes/" + appID + "/" + path
+	}
+	if path == "" || path == "/*" || path == "*" {
+		return "/" + category + "/*"
+	}
+	if strings.HasPrefix(path, "/"+category) {
+		return path
+	}
+	if strings.HasPrefix(path, "/") {
+		return "/" + category + path
+	}
+	return "/" + category + "/" + path
 }
 
 func rewriteMountedUIMode(raw string) (string, bool, error) {

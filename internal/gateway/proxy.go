@@ -42,7 +42,7 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 	}
 	token, err := s.Signer.Sign(appID, assertion.Claims{
 		UserID: id.UserID, Username: id.Username, Email: id.Email,
-		Name: id.Name, CallerType: id.CallerType, RequestID: requestID,
+		Name: id.Name, CallerType: id.CallerType, PrincipalType: id.PrincipalType, RequestID: requestID,
 	})
 	if err == nil {
 		req.Header.Set("X-GateDock-Assertion", token)
@@ -100,7 +100,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		allowed := s.allowRoute(id, appID, rest, r.Method)
 		if !allowed && appID == "apidocs" {
 			// Page itself is visible when the user has any OpenAPI operations; content is filtered by /api/openapi.
-			allowed = userSeesOpenAPIDocs(id.Grants, s.Registry.Snapshot()) || hasAnyAppRoute(id.Grants, "apidocs")
+			allowed = userSeesOpenAPIDocs(id.Grants, s.Registry.Snapshot()) || s.hasAnyAppRoute(id, "apidocs")
 		}
 		if !allowed {
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
@@ -133,7 +133,11 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rt.Requires != nil && *rt.Requires != "" {
-		if !iam.MatchAnyRoutes(id.Grants, appID, *rt.Requires) {
+		need := *rt.Requires
+		if !strings.HasPrefix(need, "/Routes/") && need != "/*" {
+			need = iam.RoutePermissionPath(appID, need)
+		}
+		if !s.identityAllows(id, need) && !iam.MatchAnyRoutes(id.Grants, appID, *rt.Requires) {
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -141,14 +145,14 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	} else if !s.allowRoute(id, appID, rest, r.Method) {
 		// Default: require some Routes grant covering the path if no explicit requires.
 		// When requires is null, allow any authenticated caller with any Routes grant to the app, or /*
-		if !hasAnyAppRoute(id.Grants, appID) {
+		if !s.hasAnyAppRoute(id, appID) {
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 	}
 
-	app, err := s.Store.GetDockedApp(r.Context(), appID)
+	app, err := s.lookupDockedApp(r, appID)
 	if err != nil {
 		http.Error(w, "app unavailable", http.StatusBadGateway)
 		return
@@ -205,16 +209,37 @@ func isEmbedded(r *http.Request) bool {
 
 func (s *Server) allowRoute(id *auth.Identity, appID, path, method string) bool {
 	_ = method
+	need := iam.RoutePermissionPath(appID, path)
+	if s.identityAllows(id, need) {
+		return true
+	}
 	return iam.MatchAnyRoutes(id.Grants, appID, path)
 }
 
 func hasAnyAppRoute(grants []iam.EffectiveGrant, appID string) bool {
+	need := "/Routes/" + appID
 	for _, g := range grants {
+		if g.Path == "/*" || iam.MatchPath(g.Path, need) || iam.MatchPath(g.Path, need+"/x") {
+			return true
+		}
 		if (g.Category == "Routes" || g.Category == "*") && (g.AppID == appID || g.AppID == "*") {
 			return true
 		}
 	}
 	return false
+}
+
+func (s *Server) lookupDockedApp(r *http.Request, appID string) (*store.DockedApp, error) {
+	app, err := s.Store.GetDockedApp(r.Context(), appID)
+	if err == nil {
+		return app, nil
+	}
+	if snap := s.snapshot(); snap != nil {
+		if a, ok := snap.Apps[appID]; ok {
+			return &a, nil
+		}
+	}
+	return nil, err
 }
 
 // resolveAppCaller authenticates /apps/ callers without the shared requireAuth redirect.

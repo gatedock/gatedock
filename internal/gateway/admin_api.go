@@ -57,6 +57,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.reloadPolicy(r.Context())
 		id := auth.FromContext(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "user.create", map[string]string{"user": user.Username})
 		writeJSON(w, user)
@@ -85,7 +86,11 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					GroupID string `json:"group_id"`
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
-				_ = s.Store.AddUserToGroup(r.Context(), userID, body.GroupID)
+				if err := s.Store.AddUserToGroup(r.Context(), userID, body.GroupID); err != nil {
+					http.Error(w, err.Error(), 400)
+					return
+				}
+				s.reloadPolicy(r.Context())
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
 			}
@@ -102,7 +107,11 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					RoleID string `json:"role_id"`
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
-				_ = s.Store.AssignRole(r.Context(), store.PrincipalUser, userID, body.RoleID)
+				if err := s.Store.AssignRole(r.Context(), store.PrincipalUser, userID, body.RoleID); err != nil {
+					http.Error(w, err.Error(), 400)
+					return
+				}
+				s.reloadPolicy(r.Context())
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
 			}
@@ -145,9 +154,11 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 			u.Disabled = *body.Disabled
 			if u.Disabled {
 				_ = s.Store.DeleteUserSessions(r.Context(), u.ID)
+				s.Sessions.InvalidateUser(u.ID)
 			}
 		}
 		_ = s.Store.UpdateUser(r.Context(), u)
+		s.reloadPolicy(r.Context())
 		writeJSON(w, u)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -173,6 +184,7 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.reloadPolicy(r.Context())
 		id := auth.FromContext(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "group.create", map[string]string{"group": g.Name})
 		writeJSON(w, g)
@@ -196,6 +208,7 @@ func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		_ = s.Store.DeleteGroup(r.Context(), gid)
+		s.reloadPolicy(r.Context())
 		writeJSON(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -226,6 +239,7 @@ func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.reloadPolicy(r.Context())
 		id := auth.FromContext(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.create", map[string]string{"role": role.Name})
 		writeJSON(w, role)
@@ -249,6 +263,7 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		_ = s.Store.DeleteRole(r.Context(), rid)
+		s.reloadPolicy(r.Context())
 		writeJSON(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -285,20 +300,30 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad request", 400)
 			return
 		}
+		path := body.Path
+		if body.AppID != "" || body.Category != "" {
+			path = iam.ComposePath(body.AppID, body.Category, body.Path)
+		}
+		if err := iam.ValidateResolvedPath(path); err != nil {
+			http.Error(w, `{"error":"invalid permission path"}`, 400)
+			return
+		}
 		g := &store.Grant{
 			ID: iam.NewID(), PrincipalType: body.PrincipalType, PrincipalID: body.PrincipalID,
-			AppID: body.AppID, Category: body.Category, Path: body.Path,
+			Path: path,
 		}
 		if err := s.Store.CreateGrant(r.Context(), g); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.reloadPolicy(r.Context())
 		id := auth.FromContext(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.create", g)
 		writeJSON(w, g)
 	case http.MethodDelete:
 		gid := r.URL.Query().Get("id")
 		_ = s.Store.DeleteGrant(r.Context(), gid)
+		s.reloadPolicy(r.Context())
 		id := auth.FromContext(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.delete", map[string]string{"id": gid})
 		writeJSON(w, map[string]string{"status": "ok"})
@@ -311,6 +336,18 @@ func (s *Server) handleWhoHas(w http.ResponseWriter, r *http.Request) {
 	app := r.URL.Query().Get("app")
 	cat := r.URL.Query().Get("category")
 	path := r.URL.Query().Get("path")
+	if path != "" && strings.HasPrefix(path, "/") && app == "" && cat == "" {
+		results, err := s.IAM.WhoHasPermission(r.Context(), "", "", path)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		if results == nil {
+			results = []map[string]any{}
+		}
+		writeJSON(w, results)
+		return
+	}
 	results, err := s.IAM.WhoHasPermission(r.Context(), app, cat, path)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -374,11 +411,22 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		scopesJSON, _ := json.Marshal(body.Scopes)
+		var scopesJSON string
+		if len(body.Scopes) > 0 {
+			paths := iam.ScopePaths(body.Scopes)
+			for _, p := range paths {
+				if err := iam.ValidateResolvedPath(p); err != nil {
+					http.Error(w, `{"error":"invalid token scope path"}`, 400)
+					return
+				}
+			}
+			b, _ := json.Marshal(paths)
+			scopesJSON = string(b)
+		}
 		tok := &store.APIToken{
 			ID: iam.NewID(), Name: body.Name, TokenHash: hash, Prefix: prefix,
-			OwnerType: body.OwnerType, OwnerID: body.OwnerID, ScopesJSON: string(scopesJSON),
-			CreatedAt: time.Now().UTC(), CreatedBy: id.UserID,
+			OwnerType: iam.NormalizeOwnerType(body.OwnerType), OwnerID: body.OwnerID, PrincipalID: body.OwnerID,
+			ScopesJSON: scopesJSON, CreatedAt: time.Now().UTC(), CreatedBy: id.UserID,
 		}
 		if body.ExpiresIn > 0 {
 			exp := time.Now().UTC().Add(time.Duration(body.ExpiresIn) * 24 * time.Hour)
@@ -391,6 +439,7 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.reloadPolicy(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.create", map[string]string{"token_id": tok.ID, "name": tok.Name})
 		writeJSON(w, map[string]any{
 			"id": tok.ID, "name": tok.Name, "prefix": tok.Prefix, "token": raw,
@@ -409,6 +458,8 @@ func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", 404)
 			return
 		}
+		s.Sessions.InvalidateToken(tid)
+		s.reloadPolicy(r.Context())
 		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.revoke", map[string]string{"token_id": tid})
 		writeJSON(w, map[string]string{"status": "revoked"})
 		return
@@ -433,6 +484,7 @@ func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.reloadPolicy(r.Context())
 		writeJSON(w, sa)
 	default:
 		http.Error(w, "method not allowed", 405)

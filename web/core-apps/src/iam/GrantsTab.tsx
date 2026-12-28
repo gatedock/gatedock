@@ -83,11 +83,20 @@ export function GrantsTab() {
           `/api/admin/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`,
         );
         if (cancelled) return;
+        const compose = (p: string) => {
+          if (p.startsWith("/Routes/") || p === "/*") return p;
+          if (activeName === "Routes") {
+            if (p === "/*" || p === "*") return `/Routes/${appId}/*`;
+            return `/Routes/${appId}${p.startsWith("/") ? p : `/${p}`}`;
+          }
+          if (p.startsWith(`/${activeName}`)) return p;
+          return `/${activeName}${p.startsWith("/") ? p : `/${p}`}`;
+        };
         const grantedPaths = new Set((grants ?? []).map((g) => g.path));
         setAvailable(
           nodes
-            .filter((n) => !grantedPaths.has(n.path))
-            .map((n) => ({ path: n.path, label: `${n.label} (${n.path})` })),
+            .filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path))
+            .map((n) => ({ path: compose(n.path), label: `${n.label} (${compose(n.path)})` })),
         );
         setGranted(
           (grants ?? []).map((g) => ({
@@ -121,8 +130,6 @@ export function GrantsTab() {
         body: JSON.stringify({
           principal_type: "role",
           principal_id: roleId,
-          app_id: appId,
-          category,
           path,
         }),
       });

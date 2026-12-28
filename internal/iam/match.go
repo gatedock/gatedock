@@ -34,27 +34,30 @@ func MatchPath(grantPath, requestPath string) bool {
 	return false
 }
 
-// MatchGrant reports whether a grant (app, category, path) covers a check.
+// MatchGrant reports whether a grant covers a check.
+// grantPath is a resolved single-string path. app/category/path may be a legacy
+// triple; they are composed before matching.
 func MatchGrant(grantApp, grantCat, grantPath, app, category, path string) bool {
-	if grantApp != "" && grantApp != "*" && grantApp != app {
-		return false
-	}
-	if grantCat != "" && grantCat != "*" && !strings.EqualFold(grantCat, category) {
-		// Routes category is case-sensitive match preferred; categories are compared as stored.
-		if grantCat != category {
-			return false
+	resolvedGrant := grantPath
+	if grantCat != "" || grantApp != "" {
+		if composed := ComposePath(grantApp, grantCat, grantPath); composed != "" {
+			resolvedGrant = composed
 		}
 	}
-	return MatchPath(grantPath, path)
+	need := path
+	if category != "" || app != "" {
+		if composed := ComposePath(app, category, path); composed != "" {
+			need = composed
+		}
+	}
+	return MatchPath(resolvedGrant, need)
 }
 
-// MatchAnyRoutes reports whether any Routes grant covers requestPath for appID.
+// MatchAnyRoutes reports whether any grant covers the app request path.
 func MatchAnyRoutes(grants []EffectiveGrant, appID, requestPath string) bool {
+	need := RoutePermissionPath(appID, requestPath)
 	for _, g := range grants {
-		if g.Category != "Routes" && g.Category != "*" {
-			continue
-		}
-		if MatchGrant(g.AppID, g.Category, g.Path, appID, "Routes", requestPath) {
+		if MatchPath(g.Path, need) {
 			return true
 		}
 	}

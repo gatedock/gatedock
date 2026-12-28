@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -27,6 +28,7 @@ type Provider interface {
 type SessionManager struct {
 	Store      store.Store
 	IAM        *iam.Service
+	Cache      *AuthCache
 	CookieName string
 	Secure     bool
 	IdleTTL    time.Duration
@@ -36,15 +38,16 @@ type SessionManager struct {
 
 // Identity is the authenticated caller.
 type Identity struct {
-	UserID     string
-	Username   string
-	Email      string
-	Name       string
-	CallerType string
-	TokenID    string
-	SessionID  string
-	Grants     []iam.EffectiveGrant
-	Scopes     []store.TokenScope
+	UserID        string
+	Username      string
+	Email         string
+	Name          string
+	PrincipalType string
+	CallerType    string
+	TokenID       string
+	SessionID     string
+	Grants        []iam.EffectiveGrant
+	Scopes        []store.TokenScope
 }
 
 type ctxKey int
@@ -60,6 +63,13 @@ func WithIdentity(ctx context.Context, id *Identity) context.Context {
 func FromContext(ctx context.Context) *Identity {
 	id, _ := ctx.Value(identityKey).(*Identity)
 	return id
+}
+
+func isDBOutage(err error) bool {
+	if err == nil || errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrTokenRevoked) {
+		return false
+	}
+	return true
 }
 
 // CreateSession persists a new session and sets the cookie.
@@ -92,11 +102,48 @@ func (m *SessionManager) CreateSession(w http.ResponseWriter, r *http.Request, u
 func (m *SessionManager) DestroySession(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(m.CookieName); err == nil && c.Value != "" {
 		_ = m.Store.DeleteSession(r.Context(), c.Value)
+		m.Cache.dropSession(c.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: m.CookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: m.Secure, SameSite: http.SameSiteLaxMode,
 	})
+}
+
+// InvalidateUser drops cached sessions and tokens after disable/revoke.
+func (m *SessionManager) InvalidateUser(userID string) {
+	m.Cache.dropUserSessions(userID)
+	m.Cache.dropPrincipalTokens(userID)
+}
+
+// InvalidateToken drops a cached token after revoke.
+func (m *SessionManager) InvalidateToken(tokenID string) {
+	m.Cache.dropTokenID(tokenID)
+}
+
+func (m *SessionManager) snapshot() *iam.PolicySnapshot {
+	if m.IAM != nil && m.IAM.Engine != nil {
+		return m.IAM.Engine.Snapshot()
+	}
+	return nil
+}
+
+func (m *SessionManager) grantsFor(principalID string) []iam.EffectiveGrant {
+	if snap := m.snapshot(); snap != nil {
+		return snap.EffectiveGrants(principalID)
+	}
+	return nil
+}
+
+func (m *SessionManager) principalDisabled(principalID string) bool {
+	if snap := m.snapshot(); snap != nil {
+		p, ok := snap.Principals[principalID]
+		if !ok {
+			return false
+		}
+		return p.Status == store.PrincipalDisabled
+	}
+	return false
 }
 
 // Resolve authenticates via session cookie or Bearer token.
@@ -108,34 +155,61 @@ func (m *SessionManager) Resolve(r *http.Request) (*Identity, error) {
 	if err != nil || c.Value == "" {
 		return nil, store.ErrNotFound
 	}
-	sess, err := m.Store.GetSession(r.Context(), c.Value)
+	return m.resolveSession(r, c.Value)
+}
+
+func (m *SessionManager) resolveSession(r *http.Request, sid string) (*Identity, error) {
+	now := time.Now().UTC()
+	sess, err := m.Store.GetSession(r.Context(), sid)
 	if err != nil {
+		if isDBOutage(err) {
+			if cached, ok := m.Cache.getSession(sid); ok {
+				return m.identityFromSession(cached.sess, cached.user, now)
+			}
+		}
 		return nil, err
 	}
-	now := time.Now().UTC()
 	if now.After(sess.ExpiresAt) {
 		_ = m.Store.DeleteSession(r.Context(), sess.ID)
+		m.Cache.dropSession(sess.ID)
 		return nil, store.ErrNotFound
 	}
 	if m.IdleTTL > 0 && now.Sub(sess.LastSeen) > m.IdleTTL {
 		_ = m.Store.DeleteSession(r.Context(), sess.ID)
+		m.Cache.dropSession(sess.ID)
 		return nil, store.ErrNotFound
 	}
 	user, err := m.Store.GetUser(r.Context(), sess.UserID)
 	if err != nil {
+		if isDBOutage(err) {
+			if cached, ok := m.Cache.getSession(sid); ok {
+				return m.identityFromSession(cached.sess, cached.user, now)
+			}
+		}
 		return nil, err
 	}
-	if user.Disabled {
+	if user.Disabled || m.principalDisabled(user.ID) {
+		m.Cache.dropSession(sess.ID)
 		return nil, store.ErrNotFound
 	}
-	_ = m.Store.TouchSession(r.Context(), sess.ID, now)
-	grants, err := m.IAM.EffectiveGrants(r.Context(), user.ID)
-	if err != nil {
-		return nil, err
+	if m.Cache.shouldTouch("sess:"+sess.ID, 30*time.Second) {
+		_ = m.Store.TouchSession(r.Context(), sess.ID, now)
+	}
+	m.Cache.putSession(*sess, *user)
+	return m.identityFromSession(*sess, *user, now)
+}
+
+func (m *SessionManager) identityFromSession(sess store.Session, user store.User, now time.Time) (*Identity, error) {
+	if now.After(sess.ExpiresAt) {
+		return nil, store.ErrNotFound
+	}
+	if user.Disabled || m.principalDisabled(user.ID) {
+		return nil, store.ErrNotFound
 	}
 	return &Identity{
 		UserID: user.ID, Username: user.Username, Email: user.Email, Name: user.DisplayName,
-		CallerType: store.CallerUser, SessionID: sess.ID, Grants: grants,
+		PrincipalType: store.PrincipalUser, CallerType: store.CallerUser, SessionID: sess.ID,
+		Grants: m.grantsFor(user.ID),
 	}, nil
 }
 
@@ -146,53 +220,73 @@ func (m *SessionManager) resolveToken(r *http.Request, raw string) (*Identity, e
 	hash := iam.HashToken(raw)
 	tok, err := m.Store.GetTokenByHash(r.Context(), hash)
 	if err != nil {
+		if isDBOutage(err) {
+			if cached, ok := m.Cache.getToken(hash); ok {
+				return m.identityFromToken(cached.tok)
+			}
+		}
 		return nil, err
 	}
 	if tok.RevokedAt != nil {
+		m.Cache.dropTokenHash(hash)
 		return nil, store.ErrTokenRevoked
 	}
 	if tok.ExpiresAt != nil && time.Now().UTC().After(*tok.ExpiresAt) {
 		return nil, store.ErrNotFound
 	}
+	if m.principalDisabled(tok.PrincipalID) {
+		return nil, store.ErrNotFound
+	}
+	if m.Cache.shouldTouch("tok:"+tok.ID, 30*time.Second) {
+		go func(id string) {
+			_ = m.Store.TouchToken(context.Background(), id, time.Now().UTC())
+		}(tok.ID)
+	}
+	m.Cache.putToken(hash, *tok)
+	return m.identityFromToken(*tok)
+}
+
+func (m *SessionManager) identityFromToken(tok store.APIToken) (*Identity, error) {
 	scopes, err := iam.ParseScopesJSON(tok.ScopesJSON)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
-	_ = m.Store.TouchToken(r.Context(), tok.ID, now)
-
-	switch tok.OwnerType {
-	case "user":
-		user, err := m.Store.GetUser(r.Context(), tok.OwnerID)
-		if err != nil || user.Disabled {
-			return nil, store.ErrNotFound
+	ownerType := iam.NormalizeOwnerType(tok.OwnerType)
+	principalID := tok.PrincipalID
+	if principalID == "" {
+		principalID = tok.OwnerID
+	}
+	if m.principalDisabled(principalID) {
+		return nil, store.ErrNotFound
+	}
+	owner := m.grantsFor(principalID)
+	grants := iam.IntersectScopes(owner, scopes)
+	id := &Identity{
+		UserID: principalID, TokenID: tok.ID, Grants: grants, Scopes: scopes,
+		PrincipalType: ownerType,
+	}
+	switch ownerType {
+	case store.PrincipalUser:
+		id.CallerType = store.CallerPAT
+		if snap := m.snapshot(); snap != nil {
+			if p, ok := snap.Principals[principalID]; ok {
+				id.Username = p.Slug
+				id.Email = p.Email
+				id.Name = p.DisplayName
+			}
 		}
-		owner, err := m.IAM.EffectiveGrants(r.Context(), user.ID)
-		if err != nil {
-			return nil, err
+	case store.PrincipalService:
+		id.CallerType = store.CallerService
+		if snap := m.snapshot(); snap != nil {
+			if p, ok := snap.Principals[principalID]; ok {
+				id.Username = p.Slug
+				id.Name = p.DisplayName
+			}
 		}
-		grants := iam.IntersectScopes(owner, scopes)
-		return &Identity{
-			UserID: user.ID, Username: user.Username, Email: user.Email, Name: user.DisplayName,
-			CallerType: store.CallerPAT, TokenID: tok.ID, Grants: grants, Scopes: scopes,
-		}, nil
-	case "service":
-		sa, err := m.Store.GetServiceAccount(r.Context(), tok.OwnerID)
-		if err != nil || sa.Disabled {
-			return nil, store.ErrNotFound
-		}
-		owner, err := m.IAM.ServiceEffectiveGrants(r.Context(), sa.ID)
-		if err != nil {
-			return nil, err
-		}
-		grants := iam.IntersectScopes(owner, scopes)
-		return &Identity{
-			UserID: sa.ID, Username: sa.Name, Name: sa.Name,
-			CallerType: store.CallerService, TokenID: tok.ID, Grants: grants, Scopes: scopes,
-		}, nil
 	default:
 		return nil, store.ErrNotFound
 	}
+	return id, nil
 }
 
 // ClientIP returns the best-effort client address (X-Forwarded-For or RemoteAddr).

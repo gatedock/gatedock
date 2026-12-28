@@ -17,6 +17,10 @@ cookie_name: gatedock_session
 session_idle: 12h
 session_max: 168h
 discovery_poll: 5m
+# How often each Gateway pod polls policy_version and reloads PolicySnapshot.
+policy_poll: 3s
+# Short TTL for validated sessions and API tokens.
+auth_cache_ttl: 20s
 
 # OIDC (optional) — authorization code + PKCE; see docs/oidc.md
 oidc:
