@@ -38,12 +38,37 @@ type CheckResult struct {
 	Allowed bool `json:"allowed"`
 }
 
-// NewID returns a random URL-safe id.
+// NewID returns a random 128-bit hex id.
 func NewID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+const (
+	PrefixUser           = "usr"
+	PrefixGroup          = "grp"
+	PrefixRole           = "rol"
+	PrefixServiceAccount = "sa"
+	PrefixGrant          = "grt"
+	PrefixEdge           = "edg"
+	PrefixToken          = "tok"
+	PrefixIdentity       = "uid"
+)
+
+// NewPrefixedID returns prefix_ plus a full 128-bit NewID().
+func NewPrefixedID(prefix string) string {
+	return prefix + "_" + NewID()
+}
+
+func NewUserID() string           { return NewPrefixedID(PrefixUser) }
+func NewGroupID() string          { return NewPrefixedID(PrefixGroup) }
+func NewRoleID() string           { return NewPrefixedID(PrefixRole) }
+func NewServiceAccountID() string { return NewPrefixedID(PrefixServiceAccount) }
+func NewGrantID() string          { return NewPrefixedID(PrefixGrant) }
+func NewEdgeID() string           { return NewPrefixedID(PrefixEdge) }
+func NewTokenID() string          { return NewPrefixedID(PrefixToken) }
+func NewIdentityID() string       { return NewPrefixedID(PrefixIdentity) }
 
 // HashPassword hashes a local-user password.
 func HashPassword(pw string) (string, error) {
@@ -284,13 +309,13 @@ func (s *Service) SeedAdmin(ctx context.Context, username, password string) (*st
 		return nil, err
 	}
 	u := &store.User{
-		ID: NewID(), Username: username, Email: username + "@localhost",
+		ID: NewUserID(), Username: username, Email: username + "@localhost",
 		DisplayName: "Administrator", PasswordHash: hash, IsLocal: true,
 	}
 	if err := s.Store.CreateUser(ctx, u); err != nil {
 		return nil, err
 	}
-	role := &store.Role{ID: NewID(), Name: "GateDock_Admin", Label: "GateDock Administrator", Description: "Full access"}
+	role := &store.Role{ID: NewRoleID(), Name: "GateDock_Admin", Label: "GateDock Administrator", Description: "Full access"}
 	if err := s.Store.CreateRole(ctx, role); err != nil {
 		return nil, err
 	}
@@ -298,7 +323,7 @@ func (s *Service) SeedAdmin(ctx context.Context, username, password string) (*st
 		return nil, err
 	}
 	for _, path := range []string{"/Routes/iam/*", "/Routes/inventory/*", "/Routes/audit/*", "/Routes/apidocs/*", "/Routes/*", "/*"} {
-		g := &store.Grant{ID: NewID(), PrincipalID: role.ID, Path: path}
+		g := &store.Grant{ID: NewGrantID(), PrincipalID: role.ID, Path: path}
 		if err := s.Store.CreateGrant(ctx, g); err != nil {
 			return nil, err
 		}

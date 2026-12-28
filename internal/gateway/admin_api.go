@@ -50,7 +50,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		user := &store.User{
-			ID: iam.NewID(), Username: body.Username, Email: body.Email,
+			ID: iam.NewUserID(), Username: body.Username, Email: body.Email,
 			DisplayName: body.DisplayName, PasswordHash: hash, IsLocal: true,
 		}
 		if err := s.Store.CreateUser(r.Context(), user); err != nil {
@@ -179,7 +179,7 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 			Name, Description string
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		g := &store.Group{ID: iam.NewID(), Name: body.Name, Description: body.Description}
+		g := &store.Group{ID: iam.NewGroupID(), Name: body.Name, Description: body.Description}
 		if err := s.Store.CreateGroup(r.Context(), g); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -234,7 +234,7 @@ func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 			Name, Label, Description, AppID string
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		role := &store.Role{ID: iam.NewID(), Name: body.Name, Label: body.Label, Description: body.Description, AppID: body.AppID}
+		role := &store.Role{ID: iam.NewRoleID(), Name: body.Name, Label: body.Label, Description: body.Description, AppID: body.AppID}
 		if err := s.Store.CreateRole(r.Context(), role); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -309,7 +309,7 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g := &store.Grant{
-			ID: iam.NewID(), PrincipalType: body.PrincipalType, PrincipalID: body.PrincipalID,
+			ID: iam.NewGrantID(), PrincipalType: body.PrincipalType, PrincipalID: body.PrincipalID,
 			Path: path,
 		}
 		if err := s.Store.CreateGrant(r.Context(), g); err != nil {
@@ -424,7 +424,7 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 			scopesJSON = string(b)
 		}
 		tok := &store.APIToken{
-			ID: iam.NewID(), Name: body.Name, TokenHash: hash, Prefix: prefix,
+			ID: iam.NewTokenID(), Name: body.Name, TokenHash: hash, Prefix: prefix,
 			OwnerType: iam.NormalizeOwnerType(body.OwnerType), OwnerID: body.OwnerID, PrincipalID: body.OwnerID,
 			ScopesJSON: scopesJSON, CreatedAt: time.Now().UTC(), CreatedBy: id.UserID,
 		}
@@ -479,7 +479,7 @@ func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var body struct{ Name, Description string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		sa := &store.ServiceAccount{ID: iam.NewID(), Name: body.Name, Description: body.Description}
+		sa := &store.ServiceAccount{ID: iam.NewServiceAccountID(), Name: body.Name, Description: body.Description}
 		if err := s.Store.CreateServiceAccount(r.Context(), sa); err != nil {
 			http.Error(w, err.Error(), 500)
 			return

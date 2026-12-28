@@ -117,6 +117,9 @@ SELECT provider, subject, password_hash FROM user_identities WHERE principal_id=
 }
 
 func (s *DB) CreateUser(ctx context.Context, u *store.User) error {
+	if u.ID == "" {
+		u.ID = iam.NewUserID()
+	}
 	if u.CreatedAt.IsZero() {
 		u.CreatedAt = now()
 	}
@@ -134,7 +137,7 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
 			_, err = s.txExec(ctx, tx, `
 INSERT INTO user_identities (id, principal_id, provider, subject, password_hash, email, created_at, last_used_at)
 VALUES (?, ?, 'local', ?, ?, ?, ?, NULL)`,
-				u.ID+":local", u.ID, u.Username, nullStr(u.PasswordHash), nullStr(u.Email), fmtTime(u.CreatedAt))
+				iam.NewIdentityID(), u.ID, u.Username, nullStr(u.PasswordHash), nullStr(u.Email), fmtTime(u.CreatedAt))
 			if err != nil {
 				return err
 			}
@@ -147,7 +150,7 @@ VALUES (?, ?, 'local', ?, ?, ?, ?, NULL)`,
 			_, err = s.txExec(ctx, tx, `
 INSERT INTO user_identities (id, principal_id, provider, subject, password_hash, email, created_at, last_used_at)
 VALUES (?, ?, ?, ?, NULL, ?, ?, NULL)`,
-				u.ID+":sso", u.ID, provider, u.OIDCSubject, nullStr(u.Email), fmtTime(u.CreatedAt))
+				iam.NewIdentityID(), u.ID, provider, u.OIDCSubject, nullStr(u.Email), fmtTime(u.CreatedAt))
 			if err != nil {
 				return err
 			}
@@ -252,7 +255,7 @@ UPDATE principals SET slug=?, display_name=?, email=?, status=?, updated_at=? WH
 			}
 			q := s.dialect.InsertIgnore("user_identities", "id, principal_id, provider, subject, password_hash, email, created_at, last_used_at",
 				"?, ?, ?, ?, NULL, ?, ?, NULL", "provider, subject")
-			_, err = s.txExec(ctx, tx, q, u.ID+":sso", u.ID, provider, u.OIDCSubject, nullStr(u.Email), fmtTime(now()))
+			_, err = s.txExec(ctx, tx, q, iam.NewIdentityID(), u.ID, provider, u.OIDCSubject, nullStr(u.Email), fmtTime(now()))
 		}
 		return err
 	})
@@ -269,7 +272,7 @@ func (s *DB) SetUserPassword(ctx context.Context, userID, passwordHash string) e
 			_, err = s.txExec(ctx, tx, `
 INSERT INTO user_identities (id, principal_id, provider, subject, password_hash, email, created_at, last_used_at)
 SELECT ?, id, 'local', slug, ?, email, ?, NULL FROM principals WHERE id=? AND type=?`,
-				userID+":local", passwordHash, fmtTime(now()), userID, store.PrincipalUser)
+				iam.NewIdentityID(), passwordHash, fmtTime(now()), userID, store.PrincipalUser)
 			if err != nil {
 				return err
 			}
@@ -280,6 +283,9 @@ SELECT ?, id, 'local', slug, ?, email, ?, NULL FROM principals WHERE id=? AND ty
 }
 
 func (s *DB) CreateGroup(ctx context.Context, g *store.Group) error {
+	if g.ID == "" {
+		g.ID = iam.NewGroupID()
+	}
 	if g.CreatedAt.IsZero() {
 		g.CreatedAt = now()
 	}
@@ -386,7 +392,7 @@ func (s *DB) AddUserToGroup(ctx context.Context, userID, groupID string) error {
 		source = store.EdgeSourceIdP
 	}
 	return s.CreatePrincipalEdge(ctx, &store.PrincipalEdge{
-		ID: "gm:" + userID + ":" + groupID + ":" + source, SubjectID: userID, InheritsFromID: groupID, Source: source,
+		ID: iam.NewEdgeID(), SubjectID: userID, InheritsFromID: groupID, Source: source,
 	})
 }
 
@@ -478,6 +484,9 @@ func (s *DB) roleFromPrincipal(p *store.Principal) store.Role {
 }
 
 func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
+	if r.ID == "" {
+		r.ID = iam.NewRoleID()
+	}
 	if r.CreatedAt.IsZero() {
 		r.CreatedAt = now()
 	}
@@ -557,7 +566,7 @@ func (s *DB) DeleteRole(ctx context.Context, id string) error {
 func (s *DB) AssignRole(ctx context.Context, principalType, principalID, roleID string) error {
 	_ = principalType
 	return s.CreatePrincipalEdge(ctx, &store.PrincipalEdge{
-		ID: "ra:" + principalID + ":" + roleID, SubjectID: principalID, InheritsFromID: roleID, Source: store.EdgeSourceManual,
+		ID: iam.NewEdgeID(), SubjectID: principalID, InheritsFromID: roleID, Source: store.EdgeSourceManual,
 	})
 }
 
@@ -612,7 +621,7 @@ WHERE e.inherits_from_id=?`, roleID)
 
 func (s *DB) AddRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error {
 	return s.CreatePrincipalEdge(ctx, &store.PrincipalEdge{
-		ID: "rn:" + parentRoleID + ":" + childRoleID, SubjectID: parentRoleID, InheritsFromID: childRoleID, Source: store.EdgeSourceManual,
+		ID: iam.NewEdgeID(), SubjectID: parentRoleID, InheritsFromID: childRoleID, Source: store.EdgeSourceManual,
 	})
 }
 
@@ -684,7 +693,7 @@ func (s *DB) CreatePrincipalEdge(ctx context.Context, e *store.PrincipalEdge) er
 		e.CreatedAt = now()
 	}
 	if e.ID == "" {
-		e.ID = iam.NewID()
+		e.ID = iam.NewEdgeID()
 	}
 	cycle, err := s.wouldCycle(ctx, e.SubjectID, e.InheritsFromID)
 	if err != nil {
@@ -722,6 +731,9 @@ func fillGrantDerived(g *store.Grant) {
 }
 
 func (s *DB) CreateGrant(ctx context.Context, g *store.Grant) error {
+	if g.ID == "" {
+		g.ID = iam.NewGrantID()
+	}
 	if g.CreatedAt.IsZero() {
 		g.CreatedAt = now()
 	}
@@ -818,6 +830,9 @@ func (s *DB) ListPrincipalGrants(ctx context.Context, principalType, principalID
 }
 
 func (s *DB) CreateServiceAccount(ctx context.Context, sa *store.ServiceAccount) error {
+	if sa.ID == "" {
+		sa.ID = iam.NewServiceAccountID()
+	}
 	if sa.CreatedAt.IsZero() {
 		sa.CreatedAt = now()
 	}

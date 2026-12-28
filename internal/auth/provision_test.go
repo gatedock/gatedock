@@ -3,6 +3,7 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/gatedock/gatedock/internal/auth"
@@ -57,6 +58,9 @@ func TestUpsertFromSSOProvisionsAndSyncsGroups(t *testing.T) {
 	if user.IsLocal || user.OIDCSubject != "saml:alice@example.edu" {
 		t.Fatalf("unexpected user: %+v", user)
 	}
+	if !strings.HasPrefix(user.ID, "usr_") {
+		t.Fatalf("SSO user id %q missing usr_ prefix", user.ID)
+	}
 	if err := st.AddUserToGroup(ctx, user.ID, manual.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +79,9 @@ func TestUpsertFromSSOProvisionsAndSyncsGroups(t *testing.T) {
 		if g.Name == "Employee" || g.Name == "IT-Admins" {
 			if !g.IdPMapped {
 				t.Fatalf("%s should be IdP-mapped", g.Name)
+			}
+			if !strings.HasPrefix(g.ID, "grp_") {
+				t.Fatalf("IdP group %s id %q missing grp_ prefix", g.Name, g.ID)
 			}
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 	"github.com/jmoiron/sqlx"
 )
@@ -62,6 +63,9 @@ func (s *DB) CreateToken(ctx context.Context, t *store.APIToken) error {
 	}
 	if t.OwnerID == "" {
 		t.OwnerID = t.PrincipalID
+	}
+	if t.ID == "" {
+		t.ID = iam.NewTokenID()
 	}
 	var exp, rev, used, scopes any
 	if t.ExpiresAt != nil {
