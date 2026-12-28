@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 
@@ -31,21 +31,49 @@ function coreAppsPort(): number {
   return Number(process.env.GATEDOCK_CORE_APPS_PORT || 5175);
 }
 
+/** Inject the :5175 Fast Refresh preamble before mounted entries load. */
+function refreshPreamble(): Plugin {
+  return {
+    name: "gatedock-refresh-preamble",
+    enforce: "pre",
+    transform(code, id) {
+      const file = id.split("?")[0]?.replace(/\\/g, "/") ?? "";
+      if (!file.endsWith("/src/gatedock.tsx")) return;
+      return {
+        code: `import "/src/refresh-preamble.ts";\n${code}`,
+        map: null,
+      };
+    },
+  };
+}
+
+/** Cross-origin HMR: Console (:5173) imports modules from this origin. */
+function mountedDevServer(port: number) {
+  const origin = `http://localhost:${port}`;
+  return {
+    port,
+    strictPort: true,
+    cors: true,
+    origin,
+    hmr: {
+      protocol: "ws" as const,
+      host: "localhost",
+      port,
+      clientPort: port,
+    },
+  };
+}
+
 export default defineConfig(({ command }) => {
   const isServe = command === "serve";
 
   if (isServe) {
     return {
-      plugins: [react()],
+      plugins: [refreshPreamble(), react()],
       define: {
         "process.env.NODE_ENV": JSON.stringify("development"),
       },
-      server: {
-        port: coreAppsPort(),
-        strictPort: true,
-        // Console on :5173 dynamic-imports this origin for mounted live reload.
-        cors: true,
-      },
+      server: mountedDevServer(coreAppsPort()),
       optimizeDeps: {
         entries: APPS.map((app) => `src/${app}/entry.tsx`),
       },

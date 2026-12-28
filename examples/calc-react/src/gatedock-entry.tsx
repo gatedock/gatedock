@@ -9,8 +9,24 @@ export type GateDockContext = {
   navigate?: (path: string) => void;
 };
 
-const roots = new WeakMap<HTMLElement, Root>();
-const styles = new WeakMap<HTMLElement, HTMLStyleElement>();
+type MountedInstance = {
+  root: Root;
+  context: GateDockContext;
+  style: HTMLStyleElement;
+};
+
+const mounted = new Map<HTMLElement, MountedInstance>();
+
+function paint(instance: MountedInstance): void {
+  instance.style.textContent = css;
+  instance.root.render(<App mountPrefix={instance.context.mountPrefix} />);
+}
+
+function refreshMountedApps(): void {
+  for (const instance of mounted.values()) {
+    paint(instance);
+  }
+}
 
 export function mount(element: HTMLElement, context: GateDockContext): void {
   unmount(element);
@@ -18,23 +34,26 @@ export function mount(element: HTMLElement, context: GateDockContext): void {
   style.setAttribute("data-gatedock-app", "calc-react");
   style.textContent = css;
   document.head.appendChild(style);
-  styles.set(element, style);
 
   const root = createRoot(element);
-  roots.set(element, root);
-  root.render(<App mountPrefix={context.mountPrefix} />);
+  const instance = { root, context, style };
+  mounted.set(element, instance);
+  paint(instance);
 }
 
 export function unmount(element: HTMLElement): void {
-  const root = roots.get(element);
-  if (root) {
-    root.unmount();
-    roots.delete(element);
-  }
-  const style = styles.get(element);
-  if (style) {
-    style.remove();
-    styles.delete(element);
+  const instance = mounted.get(element);
+  if (instance) {
+    instance.root.unmount();
+    instance.style.remove();
+    mounted.delete(element);
   }
   element.replaceChildren();
+}
+
+if (import.meta.hot) {
+  import.meta.hot.accept();
+  import.meta.hot.on("vite:afterUpdate", () => {
+    refreshMountedApps();
+  });
 }

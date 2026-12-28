@@ -13,7 +13,25 @@ export type GateDockContext = {
   navigate?: (path: string) => void;
 };
 
-const roots = new WeakMap<HTMLElement, Root>();
+type MountedInstance = {
+  root: Root;
+  context: GateDockContext;
+  render: (context: GateDockContext) => ReactNode;
+  style: HTMLStyleElement;
+};
+
+const mounted = new Map<HTMLElement, MountedInstance>();
+
+function paint(instance: MountedInstance): void {
+  instance.style.textContent = css;
+  instance.root.render(instance.render(instance.context));
+}
+
+function refreshMountedApps(): void {
+  for (const instance of mounted.values()) {
+    paint(instance);
+  }
+}
 
 /**
  * Build the `mount` / `unmount` pair MountedApp expects.
@@ -21,6 +39,9 @@ const roots = new WeakMap<HTMLElement, Root>();
  *
  * The app renders into a shadow root so Console React (shared singleton) does
  * not try to unmount the mounted DOM as if it had created those nodes.
+ *
+ * In Vite dev, HMR updates from :5175 are accepted here and active roots are
+ * re-rendered in place so the Console page on :5173 does not need a refresh.
  */
 export function createMountedApp(
   appId: string,
@@ -30,10 +51,10 @@ export function createMountedApp(
   unmount: (element: HTMLElement) => void;
 } {
   function unmount(element: HTMLElement): void {
-    const root = roots.get(element);
-    if (root) {
-      root.unmount();
-      roots.delete(element);
+    const instance = mounted.get(element);
+    if (instance) {
+      instance.root.unmount();
+      mounted.delete(element);
     }
     if (element.shadowRoot) {
       element.shadowRoot.replaceChildren();
@@ -51,9 +72,17 @@ export function createMountedApp(
     shadow.replaceChildren(style, host);
 
     const root = createRoot(host);
-    roots.set(element, root);
-    root.render(render(context));
+    const instance = { root, context, render, style };
+    mounted.set(element, instance);
+    paint(instance);
   }
 
   return { mount, unmount };
+}
+
+if (import.meta.hot) {
+  import.meta.hot.accept();
+  import.meta.hot.on("vite:afterUpdate", () => {
+    refreshMountedApps();
+  });
 }

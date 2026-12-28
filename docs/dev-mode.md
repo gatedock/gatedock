@@ -64,9 +64,9 @@ Mounted Docked Apps load via dynamic `import()` of an ESM entry. A **relative** 
 
 **Supported approach (local `make dev`):**
 
-1. calc-react Vite serves source on `:5174` with CORS.
+1. calc-react Vite serves source on `:5174` with CORS. `server.origin` and `server.hmr` pin asset URLs and the HMR websocket to `localhost:5174`.
 2. The calc-react Go server advertises an **absolute** entry when `GATEDOCK_MOUNTED_ENTRY` is set (default in `scripts/dev.sh`: `http://localhost:5174/src/gatedock-entry.tsx`).
-3. The Console imports that URL directly; HMR talks to `:5174`. API calls still go to `/apps/calc-react/api/…` through the Gateway (session cookie intact).
+3. The Console imports that URL directly; HMR talks to `:5174` and re-renders the mounted calculator in place. API calls still go to `/apps/calc-react/api/…` through the Gateway (session cookie intact).
 
 **Compose / container limitation:** with calc-react only inside Compose, the entry stays the built relative `/ui/calc-react.js`. Edit → rebuild the image (or run calc-react on the host as in local mode). Absolute-entry HMR from a host Vite while the Gateway runs in a container is possible but awkward on Rancher/nerdctl networking; local mode is the path of least friction.
 
@@ -84,9 +84,9 @@ IAM Admin, App Inventory, Audit Log Viewer, and API Docs use the same mounted `i
 
 **Supported approach (local `make dev`):**
 
-1. `web/core-apps` Vite serves source on `:5175` with CORS (`GATEDOCK_CORE_APPS_PORT` overrides the port).
+1. `web/core-apps` Vite serves source on `:5175` with CORS (`GATEDOCK_CORE_APPS_PORT` overrides the port). `server.origin` and `server.hmr` pin asset URLs and the HMR websocket to `localhost:5175`.
 2. GateDock advertises an **absolute** entry for each Core Docked App when `GATEDOCK_CORE_APPS_DEV_URL` is set **and** the Gateway is running with `--dev` (default in `scripts/dev.sh`: `http://localhost:5175`, entries such as `http://localhost:5175/src/iam/entry.tsx`).
-3. The Console imports those URLs directly; HMR talks to `:5175`. Core API calls still go to `/apps/<id>/…` through the Gateway (session cookie intact).
+3. The Console imports those URLs directly; HMR talks to `:5175` and re-renders the mounted Core App in place. Core API calls still go to `/apps/<id>/…` through the Gateway (session cookie intact).
 
 Production binaries ignore `GATEDOCK_CORE_APPS_DEV_URL` unless `--dev` (or `GATEDOCK_DEV=true`) is set, so a stray env var cannot rewrite embedded entries.
 
