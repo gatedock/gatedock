@@ -29,8 +29,8 @@ func main() {
 
 	app := &server{key: *key, static: abs}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/gatedock", app.requireKey(app.discovery))
-	mux.HandleFunc("/.well-known/gatedock/permissions", app.requireKey(app.permissions))
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireKey(app.discovery))
+	mux.HandleFunc("/.well-known/gatedock/permissions.json", app.requireKey(app.permissions))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -66,45 +66,42 @@ func (s *server) discovery(w http.ResponseWriter, r *http.Request) {
 		entry = "/ui/calc-react.js"
 	}
 	writeJSON(w, map[string]any{
-		"discoveryVersion": "0.1",
+		"discoveryVersion": "0.5",
 		"name":             "React Calculator",
 		"version":          "0.1.0",
-		"uiMode":           "mounted",
+		"defaultUIMode":    "mounted",
 		"entry":            entry,
-		"nav": []map[string]any{
+		"packages":         map[string]string{"go": "1.22", "react": "19.0.0"},
+		"navigation": []map[string]any{
 			{
 				"category":           "Calculators",
 				"label":              "React Calculator",
 				"path":               "/",
-				"requiredPermission": "/Calc/*",
+				"requiredPermission": "/Routes/{app-id}/Calc",
 				"order":              10,
 				"icon":               "calculator",
 			},
 		},
+		"permissions": "permissions.json",
+		"roles": []map[string]any{
+			{
+				"slug":        "user",
+				"name":        "Calculator User",
+				"permissions": []string{"/Routes/{app-id}/Calc"},
+			},
+		},
 		"routes": []map[string]any{
-			{"path": "/api/*", "methods": []string{"GET", "POST"}, "requires": "/Calc/*", "scripts": true},
-			{"path": "/ui/*", "methods": []string{"GET"}, "requires": "/Calc/*"},
-			{"path": "/*", "methods": []string{"GET"}, "requires": "/Calc/*"},
+			{"path": "/api/*", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
+			{"path": "/ui/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
+			{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
 		},
-		"health":              map[string]string{"path": "/healthz"},
-		"permissionsEndpoint": "/.well-known/gatedock/permissions",
-		"presetRoles": []map[string]any{
-			{"name": "Calc_User", "label": "Calculator User", "permissions": []string{"/Calc/*"}},
-		},
-		"dependencies": []any{},
+		"health": "/healthz",
 	})
 }
 
 func (s *server) permissions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{
-		"categories": []map[string]any{
-			{
-				"category": "Routes", "path": "/Calc", "label": "Calculator Routes",
-				"children": []map[string]string{
-					{"path": "/Calc/*", "label": "All calculator routes"},
-				},
-			},
-		},
+	writeJSON(w, []map[string]string{
+		{"path": "/Routes/{app-id}/Calc", "label": "Calculator"},
 	})
 }
 

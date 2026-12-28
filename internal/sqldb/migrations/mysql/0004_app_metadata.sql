@@ -1,0 +1,12 @@
+ALTER TABLE docked_apps ADD COLUMN app_version VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE docked_apps ADD COLUMN default_ui_mode VARCHAR(32) NOT NULL DEFAULT 'server-rendered';
+ALTER TABLE docked_apps ADD COLUMN provides_json LONGTEXT NULL;
+ALTER TABLE docked_apps ADD COLUMN requires_json LONGTEXT NULL;
+ALTER TABLE docked_apps ADD COLUMN packages_json LONGTEXT NULL;
+ALTER TABLE docked_apps ADD COLUMN health_url VARCHAR(512) NOT NULL DEFAULT '';
+UPDATE docked_apps SET provides_json = '[]' WHERE provides_json IS NULL;
+UPDATE docked_apps SET requires_json = '[]' WHERE requires_json IS NULL;
+UPDATE docked_apps SET packages_json = '[]' WHERE packages_json IS NULL;
+ALTER TABLE docked_apps MODIFY provides_json LONGTEXT NOT NULL;
+ALTER TABLE docked_apps MODIFY requires_json LONGTEXT NOT NULL;
+ALTER TABLE docked_apps MODIFY packages_json LONGTEXT NOT NULL;

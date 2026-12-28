@@ -235,8 +235,12 @@ function InventoryApp() {
               cell: (a) => parseDiscovery(a.discovery_json).name || a.id
             },
             {
+              header: "Version",
+              cell: (a) => a.version || parseDiscovery(a.discovery_json).version || "—"
+            },
+            {
               header: "UI Mode",
-              cell: (a) => parseDiscovery(a.discovery_json).uiMode || "—"
+              cell: (a) => a.default_ui_mode || parseDiscovery(a.discovery_json).defaultUIMode || parseDiscovery(a.discovery_json).uiMode || "—"
             },
             {
               header: "Health",

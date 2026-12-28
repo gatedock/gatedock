@@ -308,6 +308,12 @@ type DockedApp struct {
 	DiscoveryJSON    string     `json:"discovery_json"`
 	PermissionsJSON  string     `json:"permissions_json"`
 	OpenAPIJSON      string     `json:"openapi_json,omitempty"`
+	AppVersion       string     `json:"version,omitempty"`
+	DefaultUIMode    string     `json:"default_ui_mode,omitempty"`
+	ProvidesJSON     string     `json:"provides_json,omitempty"`
+	RequiresJSON     string     `json:"requires_json,omitempty"`
+	PackagesJSON     string     `json:"packages_json,omitempty"`
+	HealthURL        string     `json:"health_url,omitempty"`
 	LastDiscoveryAt  *time.Time `json:"last_discovery_at,omitempty"`
 	Stale            bool       `json:"stale"`
 	Healthy          bool       `json:"healthy"`

@@ -60,15 +60,15 @@ func TestAddInvalid(t *testing.T) {
 func TestDiscoveryRequiresKey(t *testing.T) {
 	app := &API{Key: "secret"}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/gatedock", app.requireKey(app.discovery))
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireKey(app.discovery))
 
 	rr := httptest.NewRecorder()
-	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/.well-known/gatedock", nil))
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/.well-known/gatedock/metadata.json", nil))
 	if rr.Code != 403 {
 		t.Fatalf("expected 403, got %d", rr.Code)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/.well-known/gatedock", nil)
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/gatedock/metadata.json", nil)
 	req.Header.Set("X-GateDock-Discovery-Key", "secret")
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
@@ -79,11 +79,11 @@ func TestDiscoveryRequiresKey(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc["uiMode"] != "api-only" {
-		t.Fatalf("uiMode: %v", doc["uiMode"])
+	if doc["defaultUIMode"] != "api-only" {
+		t.Fatalf("defaultUIMode: %v", doc["defaultUIMode"])
 	}
-	if doc["openapi_url"] != "/openapi.json" {
-		t.Fatalf("openapi_url: %v", doc["openapi_url"])
+	if doc["openapi"] != "/openapi.json" {
+		t.Fatalf("openapi: %v", doc["openapi"])
 	}
 	if doc["mcp_url"] != "/mcp" {
 		t.Fatalf("mcp_url: %v", doc["mcp_url"])

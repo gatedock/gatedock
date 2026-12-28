@@ -27,54 +27,67 @@ if ($path === '/healthz') {
     exit;
 }
 
-if ($path === '/.well-known/gatedock') {
+if ($path === '/.well-known/gatedock/metadata.json') {
     if (!discovery_authorized($key)) {
         http_response_code(403);
         echo 'forbidden';
         exit;
     }
     send_json([
-        'discoveryVersion' => '0.1',
+        'discoveryVersion' => '0.5',
         'name' => 'PHP Calculator',
         'version' => '0.1.0',
-        'uiMode' => 'server-rendered',
-        'nav' => [[
-            'category' => 'Calculators',
-            'label' => 'PHP Calculator',
-            'path' => '/',
-            'requiredPermission' => '/Calc/*',
-            'order' => 20,
-            'icon' => 'calculator',
-        ]],
-        'routes' => [
-            ['path' => '/*', 'methods' => ['GET', 'POST'], 'requires' => '/Calc/*'],
+        'defaultUIMode' => 'server-rendered',
+        'packages' => [
+            ['name' => 'php', 'version' => PHP_VERSION],
         ],
-        'health' => ['path' => '/healthz'],
-        'permissionsEndpoint' => '/.well-known/gatedock/permissions',
-        'presetRoles' => [[
-            'name' => 'Calc_User',
-            'label' => 'Calculator User',
-            'permissions' => ['/Calc/*'],
-        ]],
-        'dependencies' => [],
+        'navigation' => 'nav.json',
+        'permissions' => '/api/permissions.php',
+        'roles' => 'roles.json',
+        'routes' => [
+            ['path' => '/*', 'methods' => ['GET', 'POST'], 'requires' => '/Routes/{app-id}/Calc'],
+        ],
+        'health' => '/healthz',
     ]);
 }
 
-if ($path === '/.well-known/gatedock/permissions') {
+if ($path === '/.well-known/gatedock/nav.json') {
+    if (!discovery_authorized($key)) {
+        http_response_code(403);
+        echo 'forbidden';
+        exit;
+    }
+    send_json([[
+        'category' => 'Calculators',
+        'label' => 'PHP Calculator',
+        'path' => '/',
+        'requiredPermission' => '/Routes/{app-id}/Calc',
+        'order' => 20,
+        'icon' => 'calculator',
+    ]]);
+}
+
+if ($path === '/.well-known/gatedock/roles.json') {
+    if (!discovery_authorized($key)) {
+        http_response_code(403);
+        echo 'forbidden';
+        exit;
+    }
+    send_json([[
+        'slug' => 'user',
+        'name' => 'Calculator User',
+        'permissions' => ['/Routes/{app-id}/Calc'],
+    ]]);
+}
+
+if ($path === '/api/permissions.php' || $path === '/.well-known/gatedock/permissions.json') {
     if (!discovery_authorized($key)) {
         http_response_code(403);
         echo 'forbidden';
         exit;
     }
     send_json([
-        'categories' => [[
-            'category' => 'Routes',
-            'path' => '/Calc',
-            'label' => 'Calculator Routes',
-            'children' => [
-                ['path' => '/Calc/*', 'label' => 'All calculator routes'],
-            ],
-        ]],
+        ['path' => '/Routes/{app-id}/Calc', 'label' => 'Calculator'],
     ]);
 }
 
