@@ -37,6 +37,7 @@ func setup(t *testing.T) (*gateway.Server, *iam.Service, store.Store) {
 	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv(core.CoreAppsDevURLEnv, "")
 	handlers, err := core.Register(context.Background(), st)
 	if err != nil {
 		t.Fatal(err)

@@ -45,14 +45,14 @@ Or use the helper (embedded Console, no Vite HMR):
 For Console live reload while developing on a Mac (Rancher Desktop / nerdctl compose or plain local Go):
 
 ```bash
-make dev                 # Gateway + calculators + Console Vite + calc-react HMR
+make dev                 # Gateway + calculators + Console Vite + calc-react / Core Apps HMR
 make dev AIR=1           # optional Go auto-reload via Air (never required)
 make dev-compose         # backend in Compose; Console Vite on the host
 ```
 
 Open **[http://localhost:5173](http://localhost:5173)** (`admin` / `admin`). Prefer `localhost` over `127.0.0.1` so the session cookie stays on one host.
 
-Full commands, nerdctl `depends_on` / `service_healthy` notes, and calc-react mounted HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
+Full commands, nerdctl `depends_on` / `service_healthy` notes, and calc-react / Core Docked Apps mounted HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
 
 ## Quickstart (Docker)
 

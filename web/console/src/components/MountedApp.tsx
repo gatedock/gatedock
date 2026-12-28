@@ -25,6 +25,8 @@ type MountedAppProps = {
 
 function entryURL(item: NavItem): string {
   const entry = item.entry || "";
+  // Absolute URLs are used for Vite HMR (calc-react :5174, Core Docked Apps :5175).
+  // Production Core Docked Apps keep a relative /ui/<id>.js entry.
   if (entry.startsWith("http://") || entry.startsWith("https://")) {
     return entry;
   }
