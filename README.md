@@ -68,7 +68,7 @@ docker run --rm -p 8080:8080 \
 
 Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`** when `GATEDOCK_DEV=true`. SQLite lives at `/data/gatedock.db` inside the volume. The image runs as UID `65532` (non-root).
 
-Tags: `edge` and short SHA on `main`; semver (`1.2.3`, `1.2`, `1`) plus `latest` on `v*` releases.
+Tags: `edge` on `main`; semver (`1.2.3`, `1.2`, `1`) plus `latest` on `v*` releases.
 
 ## Quickstart (Docker Compose)
 
