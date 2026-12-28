@@ -65,7 +65,16 @@ func main() {
 		}
 	}
 
-	handlers, err := core.Register(ctx, st)
+	coreDevURL := ""
+	if cfg.Dev {
+		coreDevURL = core.DevAppsURLFromEnv()
+		if coreDevURL != "" {
+			log.Printf("dev mode: Core Docked Apps HMR entries from %s", coreDevURL)
+		}
+	} else if url := core.DevAppsURLFromEnv(); url != "" {
+		log.Printf("ignoring %s=%s (Core Docked Apps HMR requires --dev)", core.CoreAppsDevURLEnv, url)
+	}
+	handlers, err := core.RegisterWithDevURL(ctx, st, coreDevURL)
 	if err != nil {
 		log.Fatalf("core apps: %v", err)
 	}

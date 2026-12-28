@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Frictionless GateDock development: Gateway + calculators + Vite Console HMR.
+# Frictionless GateDock development: Gateway + calculators + Vite Console HMR
+# + Core Docked Apps HMR.
 # See docs/dev-mode.md.
 set -euo pipefail
 
@@ -11,8 +12,11 @@ USE_AIR=0
 BACKEND="${GATEDOCK_DEV_BACKEND:-http://localhost:8080}"
 CONSOLE_PORT="${GATEDOCK_CONSOLE_PORT:-5173}"
 CALC_REACT_PORT="${GATEDOCK_CALC_REACT_PORT:-5174}"
+CORE_APPS_PORT="${GATEDOCK_CORE_APPS_PORT:-5175}"
 # Absolute mounted entry so Console can HMR calc-react via its Vite server.
 MOUNTED_ENTRY="${GATEDOCK_MOUNTED_ENTRY:-http://localhost:${CALC_REACT_PORT}/src/gatedock-entry.tsx}"
+# Absolute Vite origin so GateDock can advertise Core Docked App HMR entries.
+CORE_APPS_DEV_URL="${GATEDOCK_CORE_APPS_DEV_URL:-http://localhost:${CORE_APPS_PORT}}"
 DISCOVERY_KEY="${GATEDOCK_DISCOVERY_KEY:-dev-secret}"
 COMPOSE_CMD="${COMPOSE_CMD:-}"
 
@@ -24,7 +28,8 @@ usage() {
 Usage: ./scripts/dev.sh [options]
 
   (default)     Start local Go Gateway, calculator Docked Apps, calc-react Vite,
-                and Console Vite. Open http://localhost:5173 (admin / admin).
+                Core Docked Apps Vite, and Console Vite.
+                Open http://localhost:5173 (admin / admin).
 
   --compose     Start backend via docker/nerdctl compose; run Console Vite on the host.
   --air         Opt-in Go auto-reload with Air (.air.toml). Local mode only.
@@ -34,7 +39,9 @@ Environment:
   GATEDOCK_DEV_BACKEND      Gateway URL for the Console proxy (default http://localhost:8080)
   GATEDOCK_CONSOLE_PORT     Console Vite port (default 5173)
   GATEDOCK_CALC_REACT_PORT  calc-react Vite port (default 5174)
+  GATEDOCK_CORE_APPS_PORT   Core Docked Apps Vite port (default 5175)
   GATEDOCK_MOUNTED_ENTRY    Absolute ESM entry for calc-react HMR
+  GATEDOCK_CORE_APPS_DEV_URL  Vite origin for Core Docked Apps HMR
   COMPOSE_CMD               Override compose binary (e.g. "nerdctl compose")
 EOF
 }
@@ -69,7 +76,7 @@ cleanup() {
   # Vite processes for this repo (ports may still be held briefly).
   # Avoid GNU-only `xargs -r` — macOS / BSD xargs has no -r.
   if command -v lsof >/dev/null 2>&1; then
-    for port in "$CONSOLE_PORT" "$CALC_REACT_PORT"; do
+    for port in "$CONSOLE_PORT" "$CALC_REACT_PORT" "$CORE_APPS_PORT"; do
       pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null || true)"
       if [[ -n "$pids" ]]; then
         # shellcheck disable=SC2086
@@ -196,7 +203,8 @@ GateDock (compose) is up.
   Gateway:        $BACKEND
   Sign in:        admin / admin
 
-calc-react UI HMR is not wired in compose mode (Docked App stays container-built).
+calc-react and Core Docked Apps UI HMR are not wired in compose mode
+(those apps stay container-built / embedded).
 For mounted live reload, use local mode: ./scripts/dev.sh
 
 Ctrl+C stops Vite; compose stack keeps running (use: $COMPOSE_CMD down).
@@ -208,6 +216,7 @@ fi
 # --- local mode ---
 ensure_console_embed
 ensure_npm examples/calc-react
+ensure_npm web/core-apps
 
 if [[ ! -f examples/calc-react/dist/ui/calc-react.js ]]; then
   log "Building calc-react (initial dist for Go static server)…"
@@ -243,6 +252,14 @@ log "Starting calc-react Vite HMR on :${CALC_REACT_PORT}"
 ) &
 track $!
 
+log "Starting Core Docked Apps Vite HMR on :${CORE_APPS_PORT}"
+(
+  cd web/core-apps
+  export GATEDOCK_CORE_APPS_PORT="$CORE_APPS_PORT"
+  npm run dev -- --port "$CORE_APPS_PORT" --strictPort
+) &
+track $!
+
 log "Starting calc-api on :8093"
 ./bin/calc-api --listen :8093 --discovery-key "$DISCOVERY_KEY" &
 track $!
@@ -257,6 +274,8 @@ fi
 
 rm -f gatedock-dev.db gatedock-dev.db-wal gatedock-dev.db-shm
 
+export GATEDOCK_CORE_APPS_DEV_URL="$CORE_APPS_DEV_URL"
+
 if [[ "$USE_AIR" -eq 1 ]]; then
   if command -v air >/dev/null 2>&1; then
     log "Starting GateDock with Air (opt-in Go auto-reload)"
@@ -269,11 +288,13 @@ if [[ "$USE_AIR" -eq 1 ]]; then
   fi
 else
   log "Starting GateDock on :8080"
-  ./gatedock --dev --listen :8080 --db gatedock-dev.db --public-url http://localhost:8080 &
+  GATEDOCK_CORE_APPS_DEV_URL="$CORE_APPS_DEV_URL" \
+    ./gatedock --dev --listen :8080 --db gatedock-dev.db --public-url http://localhost:8080 &
   track $!
 fi
 
 wait_http "$BACKEND/healthz" "GateDock"
+wait_http "http://localhost:${CORE_APPS_PORT}/src/apidocs/entry.tsx" "Core Docked Apps Vite"
 register_apps "$BACKEND" \
   "http://localhost:8091" \
   "http://localhost:8092" \
@@ -286,6 +307,7 @@ cat <<EOF
 GateDock dev mode is up.
   Console (HMR):     http://localhost:${CONSOLE_PORT}
   calc-react (HMR):  http://localhost:${CALC_REACT_PORT}  (mounted entry loaded by Console)
+  Core Apps (HMR):   http://localhost:${CORE_APPS_PORT}  (iam / inventory / audit / apidocs)
   Gateway:           $BACKEND
   Sign in:           admin / admin
 

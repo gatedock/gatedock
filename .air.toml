@@ -3,6 +3,9 @@
 #   make dev AIR=1
 #   ./scripts/dev.sh --air
 #
+# scripts/dev.sh exports GATEDOCK_CORE_APPS_DEV_URL (default http://localhost:5175)
+# so Air-restarted Gateway processes keep advertising Core Docked App Vite entries.
+#
 # Install: go install github.com/air-verse/air@latest
 # Or:      go run github.com/air-verse/air@latest
 

@@ -26,7 +26,7 @@ embed: console core-apps
 test:
 	go test ./...
 
-# Local Go Gateway + calculators + Console Vite (+ calc-react Vite HMR).
+# Local Go Gateway + calculators + Console Vite + calc-react / Core Docked Apps HMR.
 # Optional: AIR=1 for Go auto-reload via Air (.air.toml).
 dev:
 	./scripts/dev.sh $(if $(AIR),--air,)
@@ -38,7 +38,7 @@ dev-compose:
 help:
 	@echo "make              - build Console + core-apps, then gatedock binary"
 	@echo "make test         - go test ./..."
-	@echo "make dev          - local Go + calculators + Vite Console (+ calc-react HMR)"
+	@echo "make dev          - local Go + calculators + Vite Console (+ calc-react / Core Apps HMR)"
 	@echo "make dev AIR=1    - same, with optional Air Go auto-reload"
 	@echo "make dev-compose  - compose backend + host Vite Console"
 	@echo "See docs/dev-mode.md for details."

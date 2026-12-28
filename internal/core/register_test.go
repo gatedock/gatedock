@@ -13,6 +13,7 @@ import (
 )
 
 func TestRegisterMountedDiscovery(t *testing.T) {
+	t.Setenv(CoreAppsDevURLEnv, "")
 	st, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +45,59 @@ func TestRegisterMountedDiscovery(t *testing.T) {
 	}
 }
 
+func TestRegisterDevOverrideEntry(t *testing.T) {
+	t.Setenv(CoreAppsDevURLEnv, "http://localhost:5175/")
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	if _, err := Register(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"iam", "inventory", "audit", "apidocs"} {
+		app, err := st.GetDockedApp(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := discovery.ParseDocument([]byte(app.DiscoveryJSON))
+		if err != nil {
+			t.Fatalf("%s discovery: %v", id, err)
+		}
+		want := "http://localhost:5175/src/" + id + "/entry.tsx"
+		if doc.Entry != want {
+			t.Fatalf("%s entry=%q, want %q", id, doc.Entry, want)
+		}
+	}
+}
+
+func TestRegisterWithDevURLEmptyKeepsEmbeddedEntry(t *testing.T) {
+	t.Setenv(CoreAppsDevURLEnv, "http://localhost:5175")
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	if _, err := RegisterWithDevURL(context.Background(), st, ""); err != nil {
+		t.Fatal(err)
+	}
+	app, err := st.GetDockedApp(context.Background(), "iam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := discovery.ParseDocument([]byte(app.DiscoveryJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Entry != "/ui/iam.js" {
+		t.Fatalf("entry=%q, want embedded bundle path", doc.Entry)
+	}
+}
+
 func TestServeMountedBundle(t *testing.T) {
+	t.Setenv(CoreAppsDevURLEnv, "")
 	st, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +134,7 @@ func TestServeMountedBundle(t *testing.T) {
 }
 
 func TestDiscoveryJSONIsMounted(t *testing.T) {
+	t.Setenv(CoreAppsDevURLEnv, "")
 	st, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

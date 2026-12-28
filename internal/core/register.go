@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -18,13 +19,33 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
+// CoreAppsDevURLEnv is the Vite origin for Core Docked App HMR
+// (for example http://localhost:5175). Honored only when the Gateway
+// starts in --dev mode; see RegisterWithDevURL.
+const CoreAppsDevURLEnv = "GATEDOCK_CORE_APPS_DEV_URL"
+
 // Built mounted ESM bundles (one file per Core Docked App).
 //
 //go:embed ui/*.js
 var uiFS embed.FS
 
+// DevAppsURLFromEnv returns the trimmed Core Docked Apps Vite origin, or "".
+func DevAppsURLFromEnv() string {
+	return strings.TrimRight(strings.TrimSpace(os.Getenv(CoreAppsDevURLEnv)), "/")
+}
+
 // Register installs core Docked Apps into the inventory and returns HTTP handlers keyed by instance id.
+// When GATEDOCK_CORE_APPS_DEV_URL is set, each app's discovery Entry points at
+// the matching Vite module so the Console can HMR Core Docked Apps in local dev.
 func Register(ctx context.Context, st store.Store) (map[string]http.Handler, error) {
+	return RegisterWithDevURL(ctx, st, DevAppsURLFromEnv())
+}
+
+// RegisterWithDevURL is Register with an explicit HMR origin. Pass "" to keep
+// the embedded /ui/<id>.js entries. cmd/gatedock only forwards the env value
+// when running with --dev so production binaries keep the embedded bundles.
+func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map[string]http.Handler, error) {
+	devURL = strings.TrimRight(strings.TrimSpace(devURL), "/")
 	handlers := map[string]http.Handler{
 		"iam":       serveCoreApp("iam"),
 		"inventory": serveCoreApp("inventory"),
@@ -40,7 +61,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "iam",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "IAM Admin", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: "/ui/iam.js",
+				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("iam", devURL),
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "Users & Permissions", Path: "/", RequiredPermission: "/iam/*", Order: 10, Icon: "users"},
 				},
@@ -60,7 +81,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "inventory",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "App Inventory", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: "/ui/inventory.js",
+				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("inventory", devURL),
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/inventory/*", Order: 20, Icon: "boxes"},
 				},
@@ -80,7 +101,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "audit",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "Audit Log Viewer", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: "/ui/audit.js",
+				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("audit", devURL),
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/audit/*", Order: 30, Icon: "scroll-text"},
 				},
@@ -100,7 +121,7 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 			id: "apidocs",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.1", Name: "API Docs", Version: "0.1.0",
-				UIMode: discovery.UIModeMounted, Entry: "/ui/apidocs.js",
+				UIMode: discovery.UIModeMounted, Entry: coreAppEntry("apidocs", devURL),
 				Nav: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
@@ -150,6 +171,15 @@ func Register(ctx context.Context, st store.Store) (map[string]http.Handler, err
 }
 
 func strPtr(s string) *string { return &s }
+
+// coreAppEntry is the discovery module URL for one Core Docked App.
+// Production uses the embedded bundle path; local HMR uses the Vite source entry.
+func coreAppEntry(id, devURL string) string {
+	if devURL == "" {
+		return "/ui/" + id + ".js"
+	}
+	return devURL + "/src/" + id + "/entry.tsx"
+}
 
 // serveCoreApp serves /healthz and the mounted ESM bundle for one Core Docked App.
 func serveCoreApp(app string) http.Handler {

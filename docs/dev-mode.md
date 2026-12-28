@@ -22,6 +22,7 @@ This starts:
 | GateDock Gateway | `http://localhost:8080` | Auth, APIs, `/apps/<id>/` proxy |
 | Console Vite | `http://localhost:5173` | Console source + HMR; proxies backend paths |
 | calc-react Vite | `http://localhost:5174` | Mounted Docked App HMR |
+| Core Docked Apps Vite | `http://localhost:5175` | IAM / Inventory / Audit / API Docs HMR |
 | calc-react Go | `:8091` | Discovery + `POST /api/add` |
 | calc-php / calc-api | `:8092` / `:8093` | Other demo Docked Apps |
 
@@ -63,9 +64,9 @@ Mounted Docked Apps load via dynamic `import()` of an ESM entry. A **relative** 
 
 **Supported approach (local `make dev`):**
 
-1. calc-react Vite serves source on `:5174` with CORS.
+1. calc-react Vite serves source on `:5174` with CORS. `server.origin` and `server.hmr` pin asset URLs and the HMR websocket to `localhost:5174`.
 2. The calc-react Go server advertises an **absolute** entry when `GATEDOCK_MOUNTED_ENTRY` is set (default in `scripts/dev.sh`: `http://localhost:5174/src/gatedock-entry.tsx`).
-3. The Console imports that URL directly; HMR talks to `:5174`. API calls still go to `/apps/calc-react/api/…` through the Gateway (session cookie intact).
+3. The Console imports that URL directly; HMR talks to `:5174` and re-renders the mounted calculator in place. API calls still go to `/apps/calc-react/api/…` through the Gateway (session cookie intact).
 
 **Compose / container limitation:** with calc-react only inside Compose, the entry stays the built relative `/ui/calc-react.js`. Edit → rebuild the image (or run calc-react on the host as in local mode). Absolute-entry HMR from a host Vite while the Gateway runs in a container is possible but awkward on Rancher/nerdctl networking; local mode is the path of least friction.
 
@@ -74,6 +75,28 @@ Mounted Docked Apps load via dynamic `import()` of an ESM entry. A **relative** 
 ```bash
 cd examples/calc-react && npx vite build --watch
 # keep calc-react Go serving examples/calc-react/dist
+# re-select the nav item in the Console after a rebuild
+```
+
+## Core Docked Apps live reload (mounted)
+
+IAM Admin, App Inventory, Audit Log Viewer, and API Docs use the same mounted `import()` contract as calc-react. Production binaries serve the embedded `/ui/<id>.js` bundles. Local `make dev` points discovery at Vite instead.
+
+**Supported approach (local `make dev`):**
+
+1. `web/core-apps` Vite serves source on `:5175` with CORS (`GATEDOCK_CORE_APPS_PORT` overrides the port). `server.origin` and `server.hmr` pin asset URLs and the HMR websocket to `localhost:5175`.
+2. GateDock advertises an **absolute** entry for each Core Docked App when `GATEDOCK_CORE_APPS_DEV_URL` is set **and** the Gateway is running with `--dev` (default in `scripts/dev.sh`: `http://localhost:5175`, entries such as `http://localhost:5175/src/iam/entry.tsx`).
+3. The Console imports those URLs directly; HMR talks to `:5175` and re-renders the mounted Core App in place. Core API calls still go to `/apps/<id>/…` through the Gateway (session cookie intact).
+
+Production binaries ignore `GATEDOCK_CORE_APPS_DEV_URL` unless `--dev` (or `GATEDOCK_DEV=true`) is set, so a stray env var cannot rewrite embedded entries.
+
+**Compose / container limitation:** Core Docked Apps stay the embedded `/ui/<id>.js` bundles. Use local mode for Core Docked Apps HMR.
+
+**Watch-rebuild alternative** (no absolute entry):
+
+```bash
+cd web/core-apps && npm run build
+# restart GateDock (or rely on Air) so go:embed picks up internal/core/ui/*.js
 # re-select the nav item in the Console after a rebuild
 ```
 
@@ -135,10 +158,14 @@ GATEDOCK_MOUNTED_ENTRY=http://localhost:5174/src/gatedock-entry.tsx \
 
 # Terminal — Gateway
 go build -o gatedock ./cmd/gatedock
-./gatedock --dev --listen :8080 --db gatedock-dev.db --public-url http://localhost:8080
+GATEDOCK_CORE_APPS_DEV_URL=http://localhost:5175 \
+  ./gatedock --dev --listen :8080 --db gatedock-dev.db --public-url http://localhost:8080
 
 # Terminal — calc-react Vite
 cd examples/calc-react && npm run dev   # :5174
+
+# Terminal — Core Docked Apps Vite
+cd web/core-apps && npm run dev   # :5175
 
 # Terminal — Console Vite
 cd web/console && GATEDOCK_DEV_BACKEND=http://localhost:8080 npm run dev
@@ -154,12 +181,12 @@ cd web/console && GATEDOCK_DEV_BACKEND=http://localhost:8080 npm run dev
 | Enable | `make dev AIR=1` or `./scripts/dev.sh --air` |
 | Required? | **No** — plain `go build` / `./gatedock` is enough |
 
-Air rebuilds `./cmd/gatedock` into `./tmp/gatedock` and restarts with `--dev`. Console UI reload still comes from Vite, not Air.
+Air rebuilds `./cmd/gatedock` into `./tmp/gatedock` and restarts with `--dev`. Console, calc-react, and Core Docked Apps UI reload still come from Vite, not Air. `scripts/dev.sh --air` exports `GATEDOCK_CORE_APPS_DEV_URL` so restarted Gateway processes keep the Core Docked Apps HMR entries.
 
 ## What to verify
 
 1. **Login cookies** — sign in at `:5173`; `/api/console/me` succeeds; cookie host is `localhost`.
-2. **Mounted Core Docked Apps** — open IAM Admin / App Inventory / Audit / API Docs; each mounts as a mounted React app (no iframe). calc-php still uses a same-origin iframe.
+2. **Mounted Core Docked Apps** — open IAM Admin / App Inventory / Audit / API Docs; each mounts as a mounted React app (no iframe). calc-php still uses a same-origin iframe. Edit a file under `web/core-apps/src/` (for example `web/core-apps/src/apidocs/ApiDocsApp.tsx`) and confirm HMR updates without a full Gateway restart.
 3. **Mounted calc-react** — React Calculator mounts; add numbers; audit note appears. Edit `examples/calc-react/src/App.tsx` and confirm HMR updates without a full Gateway restart.
 
 ## Related
