@@ -57,6 +57,19 @@ test.describe("IAM app-provided and custom roles", () => {
       await expect(page.getByRole("heading", { name: "Inherited roles" })).toBeVisible();
       await expect(page.getByRole("cell", { name: "fixture-mounted:viewer" }).first()).toBeVisible();
 
+      const inheritEvents = await page.request.get(
+        `/apps/audit/api/events?audit_note=${encodeURIComponent(customName)}`,
+      );
+      expect(inheritEvents.status()).toBe(200);
+      const inheritNotes = ((await inheritEvents.json()) as Array<{ path: string; audit_note?: string }>).map(
+        (e) => `${e.path} ${e.audit_note ?? ""}`,
+      );
+      expect(
+        inheritNotes.some(
+          (n) => n.includes("role.inherit") && n.includes(customName) && n.includes("fixture-mounted:viewer"),
+        ),
+      ).toBeTruthy();
+
       const createdUser = await page.request.post("/apps/iam/api/users", {
         data: {
           username,

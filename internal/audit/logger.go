@@ -221,8 +221,12 @@ func marshalEvent(e *store.AuditEvent) ([]byte, error) {
 }
 
 // IAM records an IAM mutation (event_type=iam).
-func (l *Logger) IAM(ctx context.Context, actorUserID, actorUsername, action string, detail any) {
+// note is the human-readable audit_note shown in the Audit Log; action stays on Path.
+func (l *Logger) IAM(ctx context.Context, actorUserID, actorUsername, action, note string, detail any) {
 	dj, _ := json.Marshal(detail)
+	if note == "" {
+		note = action
+	}
 	l.Record(ctx, &store.AuditEvent{
 		ActorUserID:   actorUserID,
 		ActorUsername: actorUsername,
@@ -234,7 +238,7 @@ func (l *Logger) IAM(ctx context.Context, actorUserID, actorUsername, action str
 		Decision:      "allow",
 		EventType:     "iam",
 		DetailJSON:    string(dj),
-		AuditNote:     action,
+		AuditNote:     note,
 	})
 }
 

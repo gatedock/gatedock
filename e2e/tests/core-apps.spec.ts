@@ -52,6 +52,23 @@ test.describe("Core Docked App UI flows", () => {
       expect(grants.status()).toBe(200);
       const list = (await grants.json()) as Array<{ path: string }>;
       expect(list.some((g) => g.path === "/Routes/fixture-mounted/Use")).toBeTruthy();
+
+      const grantEvents = await page.request.get(
+        `/apps/audit/api/events?audit_note=${encodeURIComponent(roleName)}`,
+      );
+      expect(grantEvents.status()).toBe(200);
+      const grantNotes = ((await grantEvents.json()) as Array<{ path: string; audit_note?: string }>).map(
+        (e) => `${e.path} ${e.audit_note ?? ""}`,
+      );
+      expect(
+        grantNotes.some(
+          (n) =>
+            n.includes("grant.create") &&
+            n.includes("/Routes/fixture-mounted/Use") &&
+            n.includes(roleName) &&
+            n.includes(role.id),
+        ),
+      ).toBeTruthy();
     } finally {
       await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(role.id)}`);
     }

@@ -171,17 +171,25 @@ func TestAuthAndIAMEvents(t *testing.T) {
 	l := audit.New(audit.Options{Store: st})
 	l.Auth(context.Background(), "u1", "admin", "login", "127.0.0.1", map[string]string{"method": "local"})
 	l.Auth(context.Background(), "", "nobody", "login.failed", "127.0.0.1", nil)
-	l.IAM(context.Background(), "u1", "admin", "token.create", map[string]string{"token_id": "t1"})
+	l.IAM(context.Background(), "u1", "admin", "token.create", `created token "ci" (tok_1)`, map[string]string{"token_id": "t1"})
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	types := map[string]bool{}
+	var iamNote, iamPath string
 	for _, e := range events {
 		types[e.EventType] = true
+		if e.EventType == "iam" {
+			iamNote = e.AuditNote
+			iamPath = e.Path
+		}
 	}
 	if !types["auth"] || !types["iam"] {
 		t.Fatalf("%+v", events)
+	}
+	if iamPath != "token.create" || iamNote != `created token "ci" (tok_1)` {
+		t.Fatalf("iam path=%q note=%q", iamPath, iamNote)
 	}
 }
 

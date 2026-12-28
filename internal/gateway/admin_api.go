@@ -86,8 +86,9 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "user.create", map[string]string{"user": user.Username})
+		s.auditIAM(r, "user.create", "created "+userAuditRef(user), map[string]string{
+			"user": user.Username, "user_id": user.ID,
+		})
 		writeJSON(w, user)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -119,6 +120,20 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				s.reloadPolicy(r.Context())
+				user, _ := s.Store.GetUser(r.Context(), userID)
+				group, _ := s.Store.GetGroup(r.Context(), body.GroupID)
+				userRef := userAuditRef(user)
+				if user == nil {
+					userRef = s.principalAuditRef(r.Context(), store.PrincipalUser, userID)
+				}
+				groupRef := groupAuditRef(group)
+				if group == nil {
+					groupRef = s.principalAuditRef(r.Context(), store.PrincipalGroup, body.GroupID)
+				}
+				note := "added " + userRef + " to " + groupRef
+				s.auditIAM(r, "member.add", note, map[string]string{
+					"user_id": userID, "group_id": body.GroupID,
+				})
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
 			}
@@ -140,6 +155,15 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				s.reloadPolicy(r.Context())
+				user, _ := s.Store.GetUser(r.Context(), userID)
+				role, _ := s.Store.GetRole(r.Context(), body.RoleID)
+				userRef := userAuditRef(user)
+				if user == nil {
+					userRef = s.principalAuditRef(r.Context(), store.PrincipalUser, userID)
+				}
+				s.auditIAM(r, "role.assign", "assigned "+roleAuditRef(role)+" to "+userRef, map[string]string{
+					"user_id": userID, "role_id": body.RoleID,
+				})
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
 			}
@@ -187,6 +211,15 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Store.UpdateUser(r.Context(), u)
 		s.reloadPolicy(r.Context())
+		note := "updated " + userAuditRef(u)
+		if body.Disabled != nil {
+			if *body.Disabled {
+				note = "disabled " + userAuditRef(u)
+			} else {
+				note = "enabled " + userAuditRef(u)
+			}
+		}
+		s.auditIAM(r, "user.update", note, map[string]string{"user": u.Username, "user_id": u.ID})
 		writeJSON(w, u)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -213,8 +246,7 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "group.create", map[string]string{"group": g.Name})
+		s.auditIAM(r, "group.create", "created "+groupAuditRef(g), map[string]string{"group": g.Name, "group_id": g.ID})
 		writeJSON(w, g)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -235,8 +267,14 @@ func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodDelete {
+		g, _ := s.Store.GetGroup(r.Context(), gid)
 		_ = s.Store.DeleteGroup(r.Context(), gid)
 		s.reloadPolicy(r.Context())
+		note := "deleted group " + gid
+		if g != nil {
+			note = "deleted " + groupAuditRef(g)
+		}
+		s.auditIAM(r, "group.delete", note, map[string]string{"group_id": gid})
 		writeJSON(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -276,8 +314,9 @@ func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.create", map[string]string{"role": role.Name})
+		s.auditIAM(r, "role.create", "created "+roleAuditRef(role), map[string]string{
+			"role": role.Name, "role_id": role.ID, "label": role.Label,
+		})
 		writeJSON(w, role)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -339,15 +378,24 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.update", map[string]string{"role": role.Name})
+		s.auditIAM(r, "role.update", "updated "+roleAuditRef(role), map[string]string{
+			"role": role.Name, "role_id": role.ID, "label": role.Label,
+		})
 		writeJSON(w, role)
 	case http.MethodDelete:
+		role, err := s.Store.GetRole(r.Context(), rid)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
 		if err := s.Store.DeleteRole(r.Context(), rid); err != nil {
 			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "role.delete", "deleted "+roleAuditRef(role), map[string]string{
+			"role": role.Name, "role_id": role.ID, "label": role.Label,
+		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -383,13 +431,19 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 			http.Error(w, `{"error":"role_id required"}`, 400)
 			return
 		}
+		inherited, err := s.Store.GetRole(r.Context(), body.RoleID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
 		if err := s.Store.AddRoleNesting(r.Context(), roleID, body.RoleID); err != nil {
 			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "role.inherit", map[string]string{"role": roleID, "inherits": body.RoleID})
+		s.auditIAM(r, "role.inherit", roleAuditRef(role)+" inherited "+quotedAuditRef("", roleAuditName(inherited), inherited.ID), map[string]string{
+			"role": role.Name, "role_id": role.ID, "inherits": inherited.ID, "inherits_name": roleAuditName(inherited),
+		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
 		if role.ManagedBy != "" {
@@ -404,11 +458,19 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 			http.Error(w, `{"error":"role_id required"}`, 400)
 			return
 		}
+		inherited, err := s.Store.GetRole(r.Context(), childID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
 		if err := s.Store.RemoveRoleNesting(r.Context(), roleID, childID); err != nil {
 			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "role.uninherit", roleAuditRef(role)+" removed inheritance of "+quotedAuditRef("", roleAuditName(inherited), inherited.ID), map[string]string{
+			"role": role.Name, "role_id": role.ID, "inherits": inherited.ID, "inherits_name": roleAuditName(inherited),
+		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -470,18 +532,21 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.create", g)
+		s.auditIAM(r, "grant.create", s.grantAuditNote(r.Context(), "granted", g), g)
 		writeJSON(w, g)
 	case http.MethodDelete:
 		gid := r.URL.Query().Get("id")
+		g, err := s.Store.GetGrant(r.Context(), gid)
+		if err != nil {
+			writeIAMError(w, err)
+			return
+		}
 		if err := s.Store.DeleteGrant(r.Context(), gid); err != nil {
 			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "grant.delete", map[string]string{"id": gid})
+		s.auditIAM(r, "grant.delete", s.grantAuditNote(r.Context(), "revoked", g), g)
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -596,7 +661,9 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.create", map[string]string{"token_id": tok.ID, "name": tok.Name})
+		s.auditIAM(r, "token.create", "created token "+quotedAuditRef("token", tok.Name, tok.ID)+" for "+s.tokenOwnerAuditRef(r.Context(), tok), map[string]string{
+			"token_id": tok.ID, "name": tok.Name, "owner_type": tok.OwnerType, "owner_id": tok.OwnerID,
+		})
 		writeJSON(w, map[string]any{
 			"id": tok.ID, "name": tok.Name, "prefix": tok.Prefix, "token": raw,
 			"expires_at": tok.ExpiresAt, "warning": "Store this token now; it will not be shown again.",
@@ -609,14 +676,20 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
 	tid := strings.TrimPrefix(r.URL.Path, "/api/tokens/")
 	if r.Method == http.MethodDelete {
-		id := auth.FromContext(r.Context())
+		tok, err := s.Store.GetToken(r.Context(), tid)
+		if err != nil || tok == nil {
+			http.Error(w, "not found", 404)
+			return
+		}
 		if err := s.Store.RevokeToken(r.Context(), tid); err != nil {
 			http.Error(w, "not found", 404)
 			return
 		}
 		s.Sessions.InvalidateToken(tid)
 		s.reloadPolicy(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.revoke", map[string]string{"token_id": tid})
+		s.auditIAM(r, "token.revoke", "revoked "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
+			"token_id": tok.ID, "name": tok.Name,
+		})
 		writeJSON(w, map[string]string{"status": "revoked"})
 		return
 	}
@@ -641,6 +714,9 @@ func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "service_account.create", "created "+quotedAuditRef("service account", sa.Name, sa.ID), map[string]string{
+			"service_account": sa.Name, "service_account_id": sa.ID,
+		})
 		writeJSON(w, sa)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -682,8 +758,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = s.Registry.RefreshOne(r.Context(), a.ID)
-		id := auth.FromContext(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "app.create", map[string]string{"app": a.ID})
+		s.auditIAM(r, "app.create", "registered Docked App "+quotedAuditRef("", a.ID, ""), map[string]string{"app": a.ID})
 		a2, _ := s.Store.GetDockedApp(r.Context(), a.ID)
 		writeJSON(w, a2)
 	default:
