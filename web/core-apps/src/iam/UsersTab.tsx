@@ -74,9 +74,9 @@ export function UsersTab() {
           {grants && grants.length > 0 ? (
             <Table
               columns={[
-                { header: "App", cell: (g) => g.app_id },
-                { header: "Category", cell: (g) => g.category },
                 { header: "Path", cell: (g) => g.path },
+                { header: "Category", cell: (g) => g.category },
+                { header: "App", cell: (g) => g.app_id },
                 {
                   header: "Source",
                   cell: (g) =>

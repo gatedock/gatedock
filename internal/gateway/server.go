@@ -29,6 +29,7 @@ type Server struct {
 	Cfg          config.Config
 	Store        store.Store
 	IAM          *iam.Service
+	Engine       *iam.Engine
 	Sessions     *auth.SessionManager
 	Local        *auth.LocalProvider
 	OIDC         *auth.OIDCProvider
@@ -43,9 +44,11 @@ type Server struct {
 
 // New builds a Server.
 func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
-	iamSvc := &iam.Service{Store: st}
+	engine := iam.NewEngine(st, cfg.PolicyPoll)
+	_ = engine.Reload(context.Background())
+	iamSvc := &iam.Service{Store: st, Engine: engine}
 	sessions := &auth.SessionManager{
-		Store: st, IAM: iamSvc, CookieName: cfg.CookieName,
+		Store: st, IAM: iamSvc, Cache: auth.NewAuthCache(cfg.AuthCacheTTL), CookieName: cfg.CookieName,
 		Secure: cfg.CookieSecure, IdleTTL: cfg.SessionIdle, MaxTTL: cfg.SessionMax,
 		PublicURL: cfg.PublicURL,
 	}
@@ -69,7 +72,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		Stdout: cfg.Audit.Stdout,
 	})
 	s := &Server{
-		Cfg: cfg, Store: st, IAM: iamSvc, Sessions: sessions,
+		Cfg: cfg, Store: st, IAM: iamSvc, Engine: engine, Sessions: sessions,
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
 		OIDC: &auth.OIDCProvider{
 			Cfg: cfg.OIDC, Sessions: sessions, Provisioner: provisioner,
@@ -140,7 +143,9 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/me/preferences", s.requireAuth(s.handlePreferences))
 
 	s.Mux.HandleFunc("/api/iam/check", s.requireAuth(s.handleIAMCheck))
+	s.Mux.HandleFunc("/api/iam/explain", s.requireAuth(s.handleIAMExplain))
 	s.Mux.HandleFunc("/api/iam/users/", s.requireAuth(s.handleIAMUsersAPI))
+	s.Mux.HandleFunc("/api/admin/explain", s.requireAuth(s.handleIAMExplain))
 
 	// Admin / core REST used by Core Docked Apps and Console
 	s.Mux.HandleFunc("/api/admin/users", s.requireAuth(s.handleAdminUsers))
@@ -396,26 +401,69 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if it.RequiredPermission == "" {
-			if hasAnyAppRoute(id.Grants, it.AppID) {
+			if s.hasAnyAppRoute(id, it.AppID) {
 				filtered = append(filtered, it)
 			}
 			continue
 		}
-		if iam.MatchAnyRoutes(id.Grants, it.AppID, it.RequiredPermission) ||
-			grantCovers(id.Grants, it.AppID, "Routes", it.RequiredPermission) {
+		need := it.RequiredPermission
+		if !strings.HasPrefix(need, "/Routes/") && need != "/*" {
+			need = iam.RoutePermissionPath(it.AppID, need)
+		}
+		if s.identityAllows(id, need) || iam.MatchAnyRoutes(id.Grants, it.AppID, it.RequiredPermission) {
 			filtered = append(filtered, it)
 		}
 	}
 	writeJSON(w, filtered)
 }
 
-func grantCovers(grants []iam.EffectiveGrant, app, cat, path string) bool {
-	for _, g := range grants {
-		if iam.MatchGrant(g.AppID, g.Category, g.Path, app, cat, path) {
+func (s *Server) identityAllows(id *auth.Identity, path string) bool {
+	if id == nil {
+		return false
+	}
+	if snap := s.snapshot(); snap != nil {
+		if !snap.Allows(id.UserID, path) {
+			return false
+		}
+		if id.TokenID != "" {
+			return iam.ScopesAllow(iam.ScopePaths(id.Scopes), path)
+		}
+		return true
+	}
+	for _, g := range id.Grants {
+		if iam.MatchPath(g.Path, path) {
 			return true
 		}
 	}
 	return false
+}
+
+func (s *Server) snapshot() *iam.PolicySnapshot {
+	if s.Engine != nil {
+		return s.Engine.Snapshot()
+	}
+	return nil
+}
+
+func (s *Server) hasAnyAppRoute(id *auth.Identity, appID string) bool {
+	if snap := s.snapshot(); snap != nil && id != nil {
+		if !snap.HasAnyAppRoute(id.UserID, appID) {
+			return false
+		}
+		if id.TokenID != "" {
+			return iam.ScopesAllow(iam.ScopePaths(id.Scopes), "/Routes/"+appID) ||
+				iam.ScopesAllow(iam.ScopePaths(id.Scopes), "/Routes/"+appID+"/x") ||
+				iam.ScopesAllow(iam.ScopePaths(id.Scopes), "/*")
+		}
+		return true
+	}
+	return hasAnyAppRoute(id.Grants, appID)
+}
+
+func (s *Server) reloadPolicy(ctx context.Context) {
+	if s.Engine != nil {
+		_ = s.Engine.Reload(ctx)
+	}
 }
 
 func (s *Server) handlePins(w http.ResponseWriter, r *http.Request) {
@@ -599,6 +647,47 @@ func (s *Server) handleIAMCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, iam.CheckResult{Allowed: ok})
 }
 
+func (s *Server) handleIAMExplain(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	principalID := r.URL.Query().Get("principal_id")
+	path := r.URL.Query().Get("path")
+	if r.Method == http.MethodPost {
+		var body struct {
+			PrincipalID string `json:"principal_id"`
+			Path        string `json:"path"`
+			App         string `json:"app"`
+			Category    string `json:"category"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		if body.PrincipalID != "" {
+			principalID = body.PrincipalID
+		}
+		if body.Path != "" {
+			path = body.Path
+		}
+		if path != "" && (body.App != "" || body.Category != "") {
+			path = iam.ComposePath(body.App, body.Category, path)
+		}
+	}
+	if principalID == "" {
+		principalID = auth.FromContext(r.Context()).UserID
+	}
+	if path == "" {
+		http.Error(w, `{"error":"path required"}`, http.StatusBadRequest)
+		return
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	writeJSON(w, s.IAM.Explain(r.Context(), principalID, path))
+}
+
 func (s *Server) handleIAMUsersAPI(w http.ResponseWriter, r *http.Request) {
 	// GET /api/iam/users/{userId}/grants?app=&category=
 	path := strings.TrimPrefix(r.URL.Path, "/api/iam/users/")
@@ -682,6 +771,10 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.Registry.RefreshAll(ctx)
 	s.Registry.StartPoller(ctx, s.Cfg.DiscoveryPoll)
+	if s.Engine != nil {
+		_ = s.Engine.Reload(ctx)
+		s.Engine.StartPoller(ctx)
+	}
 	s.Audit.Start(ctx)
 	s.startAuditRetention(ctx)
 	s.startLoginStateCleanup(ctx)

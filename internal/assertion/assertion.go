@@ -22,12 +22,13 @@ const TTL = 60 * time.Second
 
 // Claims carried in X-GateDock-Assertion.
 type Claims struct {
-	UserID     string `json:"uid"`
-	Username   string `json:"username"`
-	Email      string `json:"email"`
-	Name       string `json:"name"`
-	CallerType string `json:"caller_type"`
-	RequestID  string `json:"request_id"`
+	UserID        string `json:"uid"`
+	Username      string `json:"username"`
+	Email         string `json:"email"`
+	Name          string `json:"name"`
+	CallerType    string `json:"caller_type"`
+	PrincipalType string `json:"principal_type,omitempty"`
+	RequestID     string `json:"request_id"`
 	jwt.RegisteredClaims
 }
 

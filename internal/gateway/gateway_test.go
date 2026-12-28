@@ -50,7 +50,15 @@ func setup(t *testing.T) (*gateway.Server, *iam.Service, store.Store) {
 		srv.CoreHandlers[id] = h
 	}
 	_ = srv.Registry.LoadFromStore(context.Background())
+	_ = srv.Engine.Reload(context.Background())
 	return srv, svc, st
+}
+
+func reloadPolicy(t *testing.T, srv *gateway.Server) {
+	t.Helper()
+	if err := srv.Engine.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 type mapFS struct{ files map[string]string }
@@ -405,7 +413,7 @@ func TestRBACInheritance(t *testing.T) {
 	}
 	ok := false
 	for _, eg := range grants {
-		if eg.Path == "/IPAM/Networks/*" && eg.Inherited && strings.Contains(eg.InheritedFrom, "role:") {
+		if (eg.Path == "/Routes/ipam/IPAM/Networks/*" || eg.Path == "/IPAM/Networks/*") && eg.Inherited && strings.Contains(eg.InheritedFrom, "role:") {
 			ok = true
 		}
 	}
@@ -779,6 +787,7 @@ func TestOpenAPIOrchestration(t *testing.T) {
 		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
 		AppID: "calc-api", Category: "Routes", Path: "/Calc/*",
 	})
+	reloadPolicy(t, srv)
 	body := bytes.NewBufferString(`{"username":"calcuser","password":"calc"}`)
 	req = httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
 	req.Header.Set("Content-Type", "application/json")
@@ -967,6 +976,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
 		AppID: "calc-api", Category: "Routes", Path: "/Calc/*",
 	})
+	reloadPolicy(t, srv)
 	// Mint PAT as admin on behalf of... tokens are owner_type user for the logged-in user.
 	// Create token while logged in as mcpuser.
 	body := bytes.NewBufferString(`{"username":"mcpuser","password":"mcp"}`)
@@ -997,6 +1007,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	if err := st.CreateToken(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
+	reloadPolicy(t, srv)
 
 	rr = postMCP(t, h, raw, nil, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
 	if rr.Code != 200 {

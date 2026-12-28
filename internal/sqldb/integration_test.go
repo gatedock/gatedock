@@ -61,4 +61,22 @@ func runExternalStoreSuite(t *testing.T, url string) {
 	if _, err := st.TakeLoginState(ctx, "st-"+id); err != nil {
 		t.Fatal(err)
 	}
+
+	roleID := "r-" + id
+	if err := st.CreateRole(ctx, &store.Role{ID: roleID, Name: roleID, Label: roleID, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateGrant(ctx, &store.Grant{ID: "g-" + id, PrincipalID: roleID, Path: "/Routes/iam/*", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteRole(ctx, roleID); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := st.ListPrincipalGrants(ctx, store.PrincipalRole, roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(grants) != 0 {
+		t.Fatalf("expected cascade delete of grants, got %+v", grants)
+	}
 }

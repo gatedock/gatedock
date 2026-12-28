@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 	"github.com/jmoiron/sqlx"
 )
@@ -56,7 +58,16 @@ func (s *DB) DeleteUserSessions(ctx context.Context, userID string) error {
 // --- Tokens ---
 
 func (s *DB) CreateToken(ctx context.Context, t *store.APIToken) error {
-	var exp, rev, used any
+	if t.PrincipalID == "" {
+		t.PrincipalID = t.OwnerID
+	}
+	if t.OwnerID == "" {
+		t.OwnerID = t.PrincipalID
+	}
+	if t.ID == "" {
+		t.ID = iam.NewTokenID()
+	}
+	var exp, rev, used, scopes any
 	if t.ExpiresAt != nil {
 		exp = fmtTime(*t.ExpiresAt)
 	}
@@ -66,38 +77,47 @@ func (s *DB) CreateToken(ctx context.Context, t *store.APIToken) error {
 	if t.LastUsedAt != nil {
 		used = fmtTime(*t.LastUsedAt)
 	}
+	if strings.TrimSpace(t.ScopesJSON) != "" && t.ScopesJSON != "null" {
+		scopes = t.ScopesJSON
+	}
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = now()
+	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
-INSERT INTO api_tokens (id, name, token_hash, prefix, owner_type, owner_id, scopes_json, expires_at, revoked_at, last_used_at, created_at, created_by)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.ID, t.Name, t.TokenHash, t.Prefix, t.OwnerType, t.OwnerID, t.ScopesJSON, exp, rev, used, fmtTime(t.CreatedAt), t.CreatedBy)
+INSERT INTO api_tokens (id, principal_id, name, token_prefix, token_hash, scopes_json, expires_at, revoked_at, last_used_at, created_by, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, t.PrincipalID, t.Name, t.Prefix, t.TokenHash, scopes, exp, rev, used, nullStr(t.CreatedBy), fmtTime(t.CreatedAt))
 		return err
 	})
 }
 
 func (s *DB) GetTokenByHash(ctx context.Context, hash string) (*store.APIToken, error) {
 	return s.scanToken(s.queryRow(ctx, `
-SELECT id, name, token_hash, prefix, owner_type, owner_id, scopes_json, expires_at, revoked_at, last_used_at, created_at, created_by
-FROM api_tokens WHERE token_hash=?`, hash))
+SELECT t.id, t.name, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
+FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE t.token_hash=?`, hash))
 }
 
 func (s *DB) GetToken(ctx context.Context, id string) (*store.APIToken, error) {
 	return s.scanToken(s.queryRow(ctx, `
-SELECT id, name, token_hash, prefix, owner_type, owner_id, scopes_json, expires_at, revoked_at, last_used_at, created_at, created_by
-FROM api_tokens WHERE id=?`, id))
+SELECT t.id, t.name, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
+FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE t.id=?`, id))
 }
 
 func (s *DB) scanToken(row *sql.Row) (*store.APIToken, error) {
 	var t store.APIToken
-	var exp, rev, used sql.NullString
+	var exp, rev, used, scopes, createdBy sql.NullString
 	var created string
-	err := row.Scan(&t.ID, &t.Name, &t.TokenHash, &t.Prefix, &t.OwnerType, &t.OwnerID, &t.ScopesJSON, &exp, &rev, &used, &created, &t.CreatedBy)
+	err := row.Scan(&t.ID, &t.Name, &t.TokenHash, &t.Prefix, &t.PrincipalID, &scopes, &exp, &rev, &used, &created, &createdBy, &t.OwnerType)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	t.OwnerID = t.PrincipalID
+	t.ScopesJSON = deref(scopes)
+	t.CreatedBy = deref(createdBy)
 	t.ExpiresAt = parseTimePtr(exp)
 	t.RevokedAt = parseTimePtr(rev)
 	t.LastUsedAt = parseTimePtr(used)
@@ -106,20 +126,21 @@ func (s *DB) scanToken(row *sql.Row) (*store.APIToken, error) {
 }
 
 func (s *DB) ListTokens(ctx context.Context, filter store.TokenFilter) ([]store.APIToken, error) {
-	q := `SELECT id, name, token_hash, prefix, owner_type, owner_id, scopes_json, expires_at, revoked_at, last_used_at, created_at, created_by FROM api_tokens WHERE 1=1`
+	q := `SELECT t.id, t.name, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
+FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE 1=1`
 	var args []any
 	if filter.OwnerType != "" {
-		q += ` AND owner_type=?`
-		args = append(args, filter.OwnerType)
+		q += ` AND p.type=?`
+		args = append(args, normalizePrincipalType(filter.OwnerType))
 	}
 	if filter.OwnerID != "" {
-		q += ` AND owner_id=?`
+		q += ` AND t.principal_id=?`
 		args = append(args, filter.OwnerID)
 	}
 	if !filter.IncludeRevoked {
-		q += ` AND revoked_at IS NULL`
+		q += ` AND t.revoked_at IS NULL`
 	}
-	q += ` ORDER BY created_at DESC`
+	q += ` ORDER BY t.created_at DESC`
 	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -128,11 +149,14 @@ func (s *DB) ListTokens(ctx context.Context, filter store.TokenFilter) ([]store.
 	var out []store.APIToken
 	for rows.Next() {
 		var t store.APIToken
-		var exp, rev, used sql.NullString
+		var exp, rev, used, scopes, createdBy sql.NullString
 		var created string
-		if err := rows.Scan(&t.ID, &t.Name, &t.TokenHash, &t.Prefix, &t.OwnerType, &t.OwnerID, &t.ScopesJSON, &exp, &rev, &used, &created, &t.CreatedBy); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.TokenHash, &t.Prefix, &t.PrincipalID, &scopes, &exp, &rev, &used, &created, &createdBy, &t.OwnerType); err != nil {
 			return nil, err
 		}
+		t.OwnerID = t.PrincipalID
+		t.ScopesJSON = deref(scopes)
+		t.CreatedBy = deref(createdBy)
 		t.ExpiresAt = parseTimePtr(exp)
 		t.RevokedAt = parseTimePtr(rev)
 		t.LastUsedAt = parseTimePtr(used)
@@ -475,70 +499,4 @@ func (s *DB) DeleteAuditBefore(ctx context.Context, before time.Time) (int64, er
 		return 0, err
 	}
 	return res.RowsAffected()
-}
-
-// --- Service accounts ---
-
-func (s *DB) CreateServiceAccount(ctx context.Context, sa *store.ServiceAccount) error {
-	if sa.CreatedAt.IsZero() {
-		sa.CreatedAt = now()
-	}
-	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
-		_, err := s.txExec(ctx, tx, `INSERT INTO service_accounts (id, name, description, disabled, created_at) VALUES (?, ?, ?, ?, ?)`,
-			sa.ID, sa.Name, sa.Description, boolInt(sa.Disabled), fmtTime(sa.CreatedAt))
-		return err
-	})
-}
-
-func (s *DB) GetServiceAccount(ctx context.Context, id string) (*store.ServiceAccount, error) {
-	var sa store.ServiceAccount
-	var disabled int
-	var created string
-	err := s.queryRow(ctx, `SELECT id, name, description, disabled, created_at FROM service_accounts WHERE id=?`, id).
-		Scan(&sa.ID, &sa.Name, &sa.Description, &disabled, &created)
-	if err == sql.ErrNoRows {
-		return nil, store.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	sa.Disabled = disabled != 0
-	sa.CreatedAt = parseTime(created)
-	return &sa, nil
-}
-
-func (s *DB) ListServiceAccounts(ctx context.Context) ([]store.ServiceAccount, error) {
-	rows, err := s.query(ctx, `SELECT id, name, description, disabled, created_at FROM service_accounts ORDER BY name`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []store.ServiceAccount
-	for rows.Next() {
-		var sa store.ServiceAccount
-		var disabled int
-		var created string
-		if err := rows.Scan(&sa.ID, &sa.Name, &sa.Description, &disabled, &created); err != nil {
-			return nil, err
-		}
-		sa.Disabled = disabled != 0
-		sa.CreatedAt = parseTime(created)
-		out = append(out, sa)
-	}
-	return out, rows.Err()
-}
-
-func (s *DB) UpdateServiceAccount(ctx context.Context, sa *store.ServiceAccount) error {
-	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
-		res, err := s.txExec(ctx, tx, `UPDATE service_accounts SET name=?, description=?, disabled=? WHERE id=?`,
-			sa.Name, sa.Description, boolInt(sa.Disabled), sa.ID)
-		if err != nil {
-			return err
-		}
-		n, _ := res.RowsAffected()
-		if n == 0 {
-			return store.ErrNotFound
-		}
-		return nil
-	})
 }

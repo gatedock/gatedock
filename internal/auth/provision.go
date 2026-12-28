@@ -86,7 +86,7 @@ func (p *Provisioner) createSSOUser(ctx context.Context, claims SSOClaims) (*sto
 	}
 
 	user := &store.User{
-		ID:          iam.NewID(),
+		ID:          iam.NewUserID(),
 		Username:    claims.Username,
 		Email:       claims.Email,
 		DisplayName: claims.DisplayName,
@@ -159,7 +159,7 @@ func (p *Provisioner) ensureMappedGroup(ctx context.Context, name string) (*stor
 		return nil, err
 	}
 	g = &store.Group{
-		ID:          iam.NewID(),
+		ID:          iam.NewGroupID(),
 		Name:        name,
 		Description: "Synced from IdP",
 		IdPMapped:   true,

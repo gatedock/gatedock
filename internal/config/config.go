@@ -24,6 +24,8 @@ type Config struct {
 	SessionIdle      time.Duration `yaml:"session_idle"`
 	SessionMax       time.Duration `yaml:"session_max"`
 	DiscoveryPoll    time.Duration `yaml:"discovery_poll"`
+	PolicyPoll       time.Duration `yaml:"policy_poll"`
+	AuthCacheTTL     time.Duration `yaml:"auth_cache_ttl"`
 	CookieSecure     bool          `yaml:"cookie_secure"`
 	CookieName       string        `yaml:"cookie_name"`
 	LocalAuth        bool          `yaml:"local_auth"`
@@ -171,6 +173,8 @@ func Defaults() Config {
 		SessionIdle:   12 * time.Hour,
 		SessionMax:    7 * 24 * time.Hour,
 		DiscoveryPoll: 5 * time.Minute,
+		PolicyPoll:    3 * time.Second,
+		AuthCacheTTL:  20 * time.Second,
 		CookieName:    "gatedock_session",
 		LocalAuth:     true,
 	}

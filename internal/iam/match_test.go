@@ -19,6 +19,7 @@ func TestMatchPath(t *testing.T) {
 		{"/IPAM/Networks/*", "/IPAM/Networks/list", true},
 		{"/IPAM/Networks/*", "/IPAM/MACPools/1", false},
 		{"*", "/foo", true},
+		{"/Routes/ipam/*", "/Routes/ipam/IPAM/Networks/foo", true},
 	}
 	for _, tc := range cases {
 		if got := MatchPath(tc.grant, tc.req); got != tc.want {
@@ -29,8 +30,8 @@ func TestMatchPath(t *testing.T) {
 
 func TestMatchAnyRoutes(t *testing.T) {
 	grants := []EffectiveGrant{
-		{AppID: "ipam", Category: "Routes", Path: "/IPAM/Networks/*"},
-		{AppID: "*", Category: "Routes", Path: "/audit/*"},
+		{Path: "/Routes/ipam/IPAM/Networks/*", AppID: "ipam", Category: "Routes"},
+		{Path: "/Routes/audit/*", AppID: "audit", Category: "Routes"},
 	}
 	if !MatchAnyRoutes(grants, "ipam", "/IPAM/Networks/foo") {
 		t.Fatal("expected networks access")
@@ -39,6 +40,33 @@ func TestMatchAnyRoutes(t *testing.T) {
 		t.Fatal("did not expect mac pools access")
 	}
 	if !MatchAnyRoutes(grants, "audit", "/audit/events") {
-		t.Fatal("expected wildcard app match")
+		t.Fatal("expected audit match")
+	}
+}
+
+func TestComposeAndValidatePath(t *testing.T) {
+	if got := ComposePath("iam", "Routes", "/*"); got != "/Routes/iam/*" {
+		t.Fatalf("compose routes: %s", got)
+	}
+	if got := ComposePath("*", "*", "/*"); got != "/*" {
+		t.Fatalf("compose star: %s", got)
+	}
+	if err := ValidateResolvedPath("/Accounting/{id}"); err == nil {
+		t.Fatal("expected brace rejection")
+	}
+	if err := ValidateResolvedPath("/Accounting/800101"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScopesAllowIntersection(t *testing.T) {
+	if !ScopesAllow(nil, "/Routes/iam") {
+		t.Fatal("nil scopes are unscoped")
+	}
+	if ScopesAllow([]string{"/Routes/calc-api/Calc/*"}, "/Routes/iam") {
+		t.Fatal("scope ceiling should deny iam")
+	}
+	if !ScopesAllow([]string{"/Routes/calc-api/*"}, "/Routes/calc-api/Calc/x") {
+		t.Fatal("scope should allow calc")
 	}
 }

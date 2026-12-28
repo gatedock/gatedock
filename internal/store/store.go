@@ -45,6 +45,14 @@ type Store interface {
 	ListRoleAssignees(ctx context.Context, roleID string) ([]RoleAssignment, error)
 	AddRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error
 
+	// Unified principals / inheritance graph
+	GetPrincipal(ctx context.Context, id string) (*Principal, error)
+	ListPrincipals(ctx context.Context) ([]Principal, error)
+	CreatePrincipalEdge(ctx context.Context, e *PrincipalEdge) error
+	DeletePrincipalEdge(ctx context.Context, subjectID, inheritsFromID, source string) error
+	ListPrincipalEdges(ctx context.Context) ([]PrincipalEdge, error)
+	ListAllGrants(ctx context.Context) ([]Grant, error)
+
 	// Grants
 	CreateGrant(ctx context.Context, g *Grant) error
 	DeleteGrant(ctx context.Context, id string) error
@@ -114,7 +122,21 @@ const (
 	PrincipalUser    = "user"
 	PrincipalGroup   = "group"
 	PrincipalRole    = "role"
-	PrincipalService = "service"
+	PrincipalService = "service_account"
+)
+
+// Principal statuses.
+const (
+	PrincipalActive   = "active"
+	PrincipalDisabled = "disabled"
+)
+
+// Edge sources.
+const (
+	EdgeSourceManual = "manual"
+	EdgeSourceIdP    = "idp"
+	EdgeSourceApp    = "app"
+	EdgeSourceSCIM   = "scim"
 )
 
 // Caller types.
@@ -147,6 +169,45 @@ type Group struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// Principal is a unified IAM actor or grouping.
+type Principal struct {
+	ID          string     `json:"id"`
+	Type        string     `json:"type"`
+	Slug        string     `json:"slug"`
+	DisplayName string     `json:"display_name"`
+	Email       string     `json:"email,omitempty"`
+	Status      string     `json:"status"`
+	ManagedBy   string     `json:"managed_by,omitempty"`
+	Description string     `json:"description,omitempty"`
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+// UserIdentity maps a login method onto a user principal.
+type UserIdentity struct {
+	ID           string     `json:"id"`
+	PrincipalID  string     `json:"principal_id"`
+	Provider     string     `json:"provider"`
+	Subject      string     `json:"subject"`
+	PasswordHash string     `json:"-"`
+	Email        string     `json:"email,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastUsedAt   *time.Time `json:"last_used_at,omitempty"`
+}
+
+// PrincipalEdge is one inheritance hop: subject inherits from another principal.
+type PrincipalEdge struct {
+	ID             string     `json:"id"`
+	SubjectID      string     `json:"subject_id"`
+	InheritsFromID string     `json:"inherits_from_id"`
+	Source         string     `json:"source"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	CreatedBy      string     `json:"created_by,omitempty"`
+	Note           string     `json:"note,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
 // Role is a named bundle of permissions.
 type Role struct {
 	ID          string    `json:"id"`
@@ -166,15 +227,19 @@ type RoleAssignment struct {
 	RoleID        string
 }
 
-// Grant is an allow-only (app_id, category, path) permission.
+// Grant is an allow-only single-string path permission.
 type Grant struct {
-	ID            string    `json:"id"`
-	PrincipalType string    `json:"principal_type"`
-	PrincipalID   string    `json:"principal_id"`
-	AppID         string    `json:"app_id"`
-	Category      string    `json:"category"`
-	Path          string    `json:"path"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID            string     `json:"id"`
+	PrincipalType string     `json:"principal_type,omitempty"`
+	PrincipalID   string     `json:"principal_id"`
+	Path          string     `json:"path"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	CreatedBy     string     `json:"created_by,omitempty"`
+	Note          string     `json:"note,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	// Derived from Path for older Console callers.
+	AppID    string `json:"app_id,omitempty"`
+	Category string `json:"category,omitempty"`
 }
 
 // GrantFilter narrows grant queries.
@@ -199,18 +264,19 @@ type Session struct {
 
 // APIToken is a hashed PAT or service token.
 type APIToken struct {
-	ID         string
-	Name       string
-	TokenHash  string
-	Prefix     string
-	OwnerType  string // user | service
-	OwnerID    string
-	ScopesJSON string // JSON array of {app_id, category, path}
-	ExpiresAt  *time.Time
-	RevokedAt  *time.Time
-	LastUsedAt *time.Time
-	CreatedAt  time.Time
-	CreatedBy  string
+	ID          string
+	Name        string
+	TokenHash   string
+	Prefix      string
+	PrincipalID string
+	OwnerType   string // user | service_account (legacy: service)
+	OwnerID     string
+	ScopesJSON  string // JSON array of wildcard path strings; empty/NULL = unscoped
+	ExpiresAt   *time.Time
+	RevokedAt   *time.Time
+	LastUsedAt  *time.Time
+	CreatedAt   time.Time
+	CreatedBy   string
 }
 
 // TokenFilter narrows token queries.
@@ -221,10 +287,12 @@ type TokenFilter struct {
 }
 
 // TokenScope is one scoped permission on a token.
+// Path is the resolved single-string grant path. AppID/Category are accepted
+// on write for older callers and composed into Path.
 type TokenScope struct {
-	AppID    string `json:"app_id"`
-	Category string `json:"category"`
 	Path     string `json:"path"`
+	AppID    string `json:"app_id,omitempty"`
+	Category string `json:"category,omitempty"`
 }
 
 // DockedApp is an inventory registration.

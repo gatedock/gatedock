@@ -36,9 +36,9 @@ export type Grant = {
   id: string;
   principal_type: string;
   principal_id: string;
-  app_id: string;
-  category: string;
   path: string;
+  app_id?: string;
+  category?: string;
 };
 
 export type DockedApp = {
