@@ -79,4 +79,5 @@ func runExternalStoreSuite(t *testing.T, url string) {
 	if len(grants) != 0 {
 		t.Fatalf("expected cascade delete of grants, got %+v", grants)
 	}
+	assertListAuditTimeRange(t, st)
 }

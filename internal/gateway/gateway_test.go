@@ -1533,3 +1533,93 @@ func TestRemovedAdminAndAuthAliases404(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditEventsTimeRangeFilter(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+	ctx := context.Background()
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	note := "api-timerange-" + time.Now().UTC().Format("150405.000000000")
+
+	insert := func(ts time.Time, user, app, decision, path, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: ts, ActorUserID: user, ActorUsername: user, AppID: app,
+			Decision: decision, Path: path, AuditNote: note + suffix, EventType: "request",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(base.Add(-2*time.Hour), "u-old", "app-a", "allow", "/old", "-old")
+	insert(base.Add(-20*time.Minute), "u-mid", "app-a", "deny", "/mid", "-mid")
+	insert(base, "u-new", "app-b", "allow", "/new", "-new")
+
+	decode := func(rr *httptest.ResponseRecorder) []store.AuditEvent {
+		t.Helper()
+		if rr.Code != 200 {
+			t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+		}
+		var events []store.AuditEvent
+		if err := json.Unmarshal(rr.Body.Bytes(), &events); err != nil {
+			t.Fatal(err)
+		}
+		return events
+	}
+	matching := func(events []store.AuditEvent) []store.AuditEvent {
+		var out []store.AuditEvent
+		for _, e := range events {
+			if strings.HasPrefix(e.AuditNote, note) {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+
+	since := base.Add(-30 * time.Minute).Format(time.RFC3339)
+	until := base.Format(time.RFC3339)
+	rr := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&since="+since+"&until="+until, c, "")
+	got := matching(decode(rr))
+	if len(got) != 2 {
+		t.Fatalf("window events=%+v", got)
+	}
+
+	rr = doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&app_id=app-a&decision=deny&since="+since+"&until="+until, c, "")
+	got = matching(decode(rr))
+	if len(got) != 1 || got[0].Path != "/mid" {
+		t.Fatalf("composed events=%+v", got)
+	}
+
+	rr = doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&since="+base.Format(time.RFC3339Nano), c, "")
+	got = matching(decode(rr))
+	if len(got) != 1 || got[0].Path != "/new" {
+		t.Fatalf("since-only events=%+v", got)
+	}
+}
+
+func TestAuditEventsTimeRangeValidation(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	c := login(t, h)
+
+	cases := []string{
+		"/apps/audit/api/events?since=not-a-time",
+		"/apps/audit/api/events?until=yesterday",
+		"/apps/audit/api/events?since=2026-06-01T12:00:00Z&until=2026-06-01T11:00:00Z",
+		"/apps/audit/api/events?since=2026-06-01",
+	}
+	for _, path := range cases {
+		rr := doJSON(t, h, http.MethodGet, path, c, "")
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("%s: want 400, got %d %s", path, rr.Code, rr.Body.String())
+		}
+		if strings.TrimSpace(rr.Body.String()) == "" {
+			t.Fatalf("%s: empty 400 body", path)
+		}
+	}
+
+	ok := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?since=2026-06-01T11:00:00Z&until=2026-06-01T12:00:00.000Z", c, "")
+	if ok.Code != 200 {
+		t.Fatalf("valid range: %d %s", ok.Code, ok.Body.String())
+	}
+}

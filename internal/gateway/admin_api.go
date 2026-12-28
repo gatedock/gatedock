@@ -841,10 +841,16 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	since, until, err := parseAuditTimeRange(q.Get("since"), q.Get("until"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	filter := store.AuditFilter{
-		UserID: r.URL.Query().Get("user_id"), AppID: r.URL.Query().Get("app_id"),
-		Decision: r.URL.Query().Get("decision"), Path: r.URL.Query().Get("path"),
-		AuditNote: r.URL.Query().Get("audit_note"), Limit: 200,
+		UserID: q.Get("user_id"), AppID: q.Get("app_id"),
+		Decision: q.Get("decision"), Path: q.Get("path"),
+		AuditNote: q.Get("audit_note"), Since: since, Until: until, Limit: 200,
 	}
 	events, err := s.Store.ListAudit(r.Context(), filter)
 	if err != nil {
@@ -852,6 +858,38 @@ func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, events)
+}
+
+// parseAuditTimeRange parses optional since/until query values as RFC 3339 /
+// ISO 8601 timestamps. Empty values leave that bound unset.
+func parseAuditTimeRange(sinceRaw, untilRaw string) (time.Time, time.Time, error) {
+	since, err := parseAuditQueryTime(sinceRaw, "since")
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	until, err := parseAuditQueryTime(untilRaw, "until")
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if !since.IsZero() && !until.IsZero() && since.After(until) {
+		return time.Time{}, time.Time{}, errors.New("since must be before or equal to until")
+	}
+	return since, until, nil
+}
+
+func parseAuditQueryTime(raw, name string) (time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, raw)
+	}
+	if err != nil {
+		return time.Time{}, errors.New("invalid " + name + ": must be RFC 3339 / ISO 8601")
+	}
+	return t.UTC(), nil
 }
 
 func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request) {

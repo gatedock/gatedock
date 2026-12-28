@@ -476,6 +476,16 @@ FROM audit_events WHERE 1=1`
 		q += ` AND audit_note LIKE ?`
 		args = append(args, "%"+filter.AuditNote+"%")
 	}
+	// Timestamps are stored as UTC RFC 3339 text on every dialect, so the same
+	// string comparison used by retention also applies the time-range window.
+	if !filter.Since.IsZero() {
+		q += ` AND timestamp>=?`
+		args = append(args, fmtTime(filter.Since))
+	}
+	if !filter.Until.IsZero() {
+		q += ` AND timestamp<=?`
+		args = append(args, fmtTime(filter.Until))
+	}
 	q += ` ORDER BY id DESC`
 	limit := filter.Limit
 	if limit <= 0 {
