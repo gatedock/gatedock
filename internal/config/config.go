@@ -15,21 +15,24 @@ import (
 
 // Config is startup-only configuration.
 type Config struct {
-	ListenAddr    string        `yaml:"listen"`
-	DBPath        string        `yaml:"db"`
-	PublicURL     string        `yaml:"public_url"`
-	ConsoleDir    string        `yaml:"console_dir"`
-	Dev           bool          `yaml:"dev"`
-	SessionIdle   time.Duration `yaml:"session_idle"`
-	SessionMax    time.Duration `yaml:"session_max"`
-	DiscoveryPoll time.Duration `yaml:"discovery_poll"`
-	CookieSecure  bool          `yaml:"cookie_secure"`
-	CookieName    string        `yaml:"cookie_name"`
-	LocalAuth     bool          `yaml:"local_auth"`
-	OIDC          OIDCConfig    `yaml:"oidc"`
-	SAML          SAMLConfig    `yaml:"saml"`
-	Branding      Branding      `yaml:"branding"`
-	Audit         AuditConfig   `yaml:"audit"`
+	ListenAddr       string        `yaml:"listen"`
+	DBPath           string        `yaml:"db"`
+	DBURL            string        `yaml:"db_url"`
+	PublicURL        string        `yaml:"public_url"`
+	ConsoleDir       string        `yaml:"console_dir"`
+	Dev              bool          `yaml:"dev"`
+	SessionIdle      time.Duration `yaml:"session_idle"`
+	SessionMax       time.Duration `yaml:"session_max"`
+	DiscoveryPoll    time.Duration `yaml:"discovery_poll"`
+	CookieSecure     bool          `yaml:"cookie_secure"`
+	CookieName       string        `yaml:"cookie_name"`
+	LocalAuth        bool          `yaml:"local_auth"`
+	AssertionKey     string        `yaml:"assertion_key"`
+	AssertionKeyFile string        `yaml:"assertion_key_file"`
+	OIDC             OIDCConfig    `yaml:"oidc"`
+	SAML             SAMLConfig    `yaml:"saml"`
+	Branding         Branding      `yaml:"branding"`
+	Audit            AuditConfig   `yaml:"audit"`
 }
 
 // AuditConfig controls optional SIEM sinks and SQLite retention.
@@ -42,12 +45,12 @@ type AuditConfig struct {
 
 // OIDCConfig wires an OpenID Connect provider (authorization code + PKCE).
 type OIDCConfig struct {
-	Enabled      bool              `yaml:"enabled"`
-	Issuer       string            `yaml:"issuer"`
-	ClientID     string            `yaml:"client_id"`
-	ClientSecret string            `yaml:"client_secret"`
-	RedirectURL  string            `yaml:"redirect_url"`
-	Claims       OIDCClaimMapping  `yaml:"claims"`
+	Enabled      bool             `yaml:"enabled"`
+	Issuer       string           `yaml:"issuer"`
+	ClientID     string           `yaml:"client_id"`
+	ClientSecret string           `yaml:"client_secret"`
+	RedirectURL  string           `yaml:"redirect_url"`
+	Claims       OIDCClaimMapping `yaml:"claims"`
 	// GroupMapping maps IdP group/affiliation values to GateDock group names.
 	// Unmapped values are used as GateDock group names as-is.
 	GroupMapping map[string]string `yaml:"group_mapping"`
@@ -55,11 +58,11 @@ type OIDCConfig struct {
 
 // OIDCClaimMapping selects ID token / UserInfo claim names.
 type OIDCClaimMapping struct {
-	UserID      string `yaml:"user_id"`      // stable account link; default: sub
-	Email       string `yaml:"email"`        // default: email
-	Name        string `yaml:"name"`         // display name; default: name
-	Groups      string `yaml:"groups"`       // default: groups
-	Affiliation string `yaml:"affiliation"`  // default: affiliation
+	UserID      string `yaml:"user_id"`     // stable account link; default: sub
+	Email       string `yaml:"email"`       // default: email
+	Name        string `yaml:"name"`        // display name; default: name
+	Groups      string `yaml:"groups"`      // default: groups
+	Affiliation string `yaml:"affiliation"` // default: affiliation
 }
 
 // Effective returns claim names with OIDC defaults.
@@ -163,6 +166,7 @@ func Defaults() Config {
 	return Config{
 		ListenAddr:    ":8080",
 		DBPath:        "gatedock.db",
+		DBURL:         "",
 		PublicURL:     "http://localhost:8080",
 		SessionIdle:   12 * time.Hour,
 		SessionMax:    7 * 24 * time.Hour,
@@ -192,7 +196,8 @@ func ParseFlags(args []string) (Config, error) {
 	fs := flag.NewFlagSet("gatedock", flag.ContinueOnError)
 	configPath := fs.String("config", "", "path to YAML config")
 	listen := fs.String("listen", "", "listen address")
-	db := fs.String("db", "", "SQLite database path")
+	db := fs.String("db", "", "SQLite database path or database URL")
+	dbURL := fs.String("db-url", "", "database connection URL (sqlite://, postgres://, mysql://)")
 	publicURL := fs.String("public-url", "", "public base URL")
 	consoleDir := fs.String("console-dir", "", "override embedded Console with a static directory")
 	dev := fs.Bool("dev", false, "development mode (seed admin/admin, local auth)")
@@ -224,6 +229,10 @@ func ParseFlags(args []string) (Config, error) {
 	}
 	if setFlags["db"] && *db != "" {
 		cfg.DBPath = *db
+		cfg.DBURL = ""
+	}
+	if setFlags["db-url"] && *dbURL != "" {
+		cfg.DBURL = *dbURL
 	}
 	if setFlags["public-url"] && *publicURL != "" {
 		cfg.PublicURL = *publicURL
@@ -244,6 +253,15 @@ func applyEnv(cfg *Config) error {
 	}
 	if v, ok := lookupEnv("GATEDOCK_DB"); ok {
 		cfg.DBPath = v
+	}
+	if err := applySecret(&cfg.DBURL, "GATEDOCK_DB_URL", "GATEDOCK_DB_URL_FILE"); err != nil {
+		return err
+	}
+	if err := applySecret(&cfg.AssertionKey, "GATEDOCK_ASSERTION_KEY", "GATEDOCK_ASSERTION_KEY_FILE"); err != nil {
+		return err
+	}
+	if v, ok := lookupEnv("GATEDOCK_ASSERTION_KEY_FILE"); ok {
+		cfg.AssertionKeyFile = v
 	}
 	if v, ok := lookupEnv("GATEDOCK_PUBLIC_URL"); ok {
 		cfg.PublicURL = v
@@ -485,6 +503,20 @@ func parseBool(v string) (bool, error) {
 	}
 }
 
+// EffectiveDBURL returns db_url when set, otherwise the SQLite db path.
+func (c Config) EffectiveDBURL() string {
+	if strings.TrimSpace(c.DBURL) != "" {
+		return strings.TrimSpace(c.DBURL)
+	}
+	return strings.TrimSpace(c.DBPath)
+}
+
+// UsesSQLite reports whether the configured database is SQLite (default).
+func (c Config) UsesSQLite() bool {
+	u := strings.ToLower(c.EffectiveDBURL())
+	return u != "" && !strings.HasPrefix(u, "postgres://") && !strings.HasPrefix(u, "postgresql://") && !strings.HasPrefix(u, "mysql://")
+}
+
 // Validate checks startup settings and returns hard errors.
 // Warnings are returned separately for the caller to log.
 func (c Config) Validate() (warnings []string, err error) {
@@ -549,8 +581,18 @@ func (c Config) Validate() (warnings []string, err error) {
 	if c.ListenAddr == "" {
 		return warnings, fmt.Errorf("config: listen address is required")
 	}
-	if c.DBPath == "" {
-		return warnings, fmt.Errorf("config: db path is required")
+	if strings.TrimSpace(c.EffectiveDBURL()) == "" {
+		return warnings, fmt.Errorf("config: db path or db_url is required")
+	}
+	if keyFile := strings.TrimSpace(c.AssertionKeyFile); keyFile != "" {
+		cleaned := filepath.Clean(keyFile)
+		st, err := os.Stat(cleaned)
+		if err != nil {
+			return warnings, fmt.Errorf("config: assertion_key_file: %w", err)
+		}
+		if st.IsDir() {
+			return warnings, fmt.Errorf("config: assertion_key_file must be a file, not a directory")
+		}
 	}
 
 	logoFile := strings.TrimSpace(c.Branding.LogoFile)

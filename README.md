@@ -173,6 +173,8 @@ See [`config.example.yaml`](config.example.yaml).
 | `--dev` / `GATEDOCK_DEV` | Seed `admin`/`admin`, enable local auth |
 | `--console-dir` / `GATEDOCK_CONSOLE_DIR` | Serve Console from a directory instead of the embed |
 | `--db` / `GATEDOCK_DB` | SQLite path (pure Go `modernc.org/sqlite`, no CGO) |
+| `--db-url` / `GATEDOCK_DB_URL` | Database URL: `sqlite://…` (default), `postgres://…`, or `mysql://…` |
+| `GATEDOCK_ASSERTION_KEY` / `GATEDOCK_ASSERTION_KEY_FILE` | Shared Ed25519 assertion key (PEM or base64). Auto-generated and stored in the DB when unset |
 | `--listen` / `GATEDOCK_LISTEN` | Listen address |
 | `--public-url` / `GATEDOCK_PUBLIC_URL` | Public base URL |
 | `--config` / `GATEDOCK_CONFIG` | YAML config path |
@@ -223,6 +225,10 @@ Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked Ap
 
 SQLite audit logging is always on. Optional Alloy/SIEM JSONL sinks and retention are documented in [docs/audit-sinks.md](docs/audit-sinks.md).
 
+## Database
+
+SQLite is the default. Postgres and MySQL/MariaDB are supported through `db_url` / `GATEDOCK_DB_URL`. Embedded migrations run automatically on startup. See [docs/database.md](docs/database.md).
+
 ## WAF
 
 Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
@@ -236,6 +242,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 - [RFC 03 — Core Stack](docs/specs/03-core-stack.md)
 - [RFC 04 — MCP Front Door](docs/specs/04-mcp-front-door.md)
 - [Audit sinks (Alloy / SIEM)](docs/audit-sinks.md)
+- [Database (SQLite, Postgres, MySQL)](docs/database.md)
 
 ## License
 

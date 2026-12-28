@@ -10,6 +10,25 @@ import (
 	"github.com/gatedock/gatedock/internal/config"
 )
 
+func TestEffectiveDBURLPrefersDBURL(t *testing.T) {
+	cfg := config.Defaults()
+	if cfg.EffectiveDBURL() != "gatedock.db" {
+		t.Fatalf("default db=%q", cfg.EffectiveDBURL())
+	}
+	t.Setenv("GATEDOCK_DB", "from-env.db")
+	t.Setenv("GATEDOCK_DB_URL", "postgres://gatedock:gatedock@127.0.0.1:5432/gatedock?sslmode=disable")
+	cfg, err := config.ParseFlags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.EffectiveDBURL() != "postgres://gatedock:gatedock@127.0.0.1:5432/gatedock?sslmode=disable" {
+		t.Fatalf("db url=%q", cfg.EffectiveDBURL())
+	}
+	if cfg.UsesSQLite() {
+		t.Fatal("postgres URL should not report sqlite")
+	}
+}
+
 func TestDefaultsValidate(t *testing.T) {
 	cfg := config.Defaults()
 	warnings, err := cfg.Validate()

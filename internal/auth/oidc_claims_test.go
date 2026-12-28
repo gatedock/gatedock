@@ -43,9 +43,9 @@ func TestClaimsFromOIDCMapping(t *testing.T) {
 
 func TestClaimsFromOIDCCustomUserID(t *testing.T) {
 	raw := map[string]any{
-		"sub":               "transient-ish",
+		"sub":                    "transient-ish",
 		"eduPersonPrincipalName": "user12345@example.edu",
-		"email":             "user12345@example.edu",
+		"email":                  "user12345@example.edu",
 	}
 	claims, err := auth.ClaimsFromOIDC(raw, "https://oidc.example.edu", config.OIDCClaimMapping{
 		UserID: "eduPersonPrincipalName",
@@ -88,9 +88,9 @@ func TestClaimsFromOIDCGroupsAsString(t *testing.T) {
 
 func TestClaimsFromOIDCPreferredUsernameFallback(t *testing.T) {
 	claims, err := auth.ClaimsFromOIDC(map[string]any{
-		"sub":                 "u1",
-		"preferred_username":  "alice",
-		"name":                "Alice",
+		"sub":                "u1",
+		"preferred_username": "alice",
+		"name":               "Alice",
 	}, "https://idp.example", config.OIDCClaimMapping{}, nil)
 	if err != nil {
 		t.Fatal(err)

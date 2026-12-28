@@ -25,13 +25,13 @@ type Provider interface {
 
 // SessionManager creates and validates opaque DB sessions.
 type SessionManager struct {
-	Store       store.Store
-	IAM         *iam.Service
-	CookieName  string
-	Secure      bool
-	IdleTTL     time.Duration
-	MaxTTL      time.Duration
-	PublicURL   string
+	Store      store.Store
+	IAM        *iam.Service
+	CookieName string
+	Secure     bool
+	IdleTTL    time.Duration
+	MaxTTL     time.Duration
+	PublicURL  string
 }
 
 // Identity is the authenticated caller.
@@ -256,4 +256,3 @@ func (p *LocalProvider) LoginLocal(w http.ResponseWriter, r *http.Request, usern
 	_, err = p.Sessions.CreateSession(w, r, u.ID)
 	return err
 }
-

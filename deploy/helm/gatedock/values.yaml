@@ -81,6 +81,7 @@ persistence:
 config:
   listen: ":8080"
   db: "/data/gatedock.db"
+  # db_url: "postgres://gatedock:secret@postgres:5432/gatedock?sslmode=disable"
   public_url: "http://localhost:8080"
   dev: false
   local_auth: true

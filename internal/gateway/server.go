@@ -58,7 +58,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 	if sessions.MaxTTL == 0 {
 		sessions.MaxTTL = 7 * 24 * time.Hour
 	}
-	signer, err := assertion.NewSigner(cfg.PublicURL)
+	signer, err := assertion.LoadOrCreateSigner(context.Background(), cfg.PublicURL, cfg.AssertionKey, cfg.AssertionKeyFile, st)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +270,6 @@ func (s *Server) handleLoggedOutPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("logged-out page: %v", err)
 	}
 }
-
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -685,6 +684,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.Registry.StartPoller(ctx, s.Cfg.DiscoveryPoll)
 	s.Audit.Start(ctx)
 	s.startAuditRetention(ctx)
+	s.startLoginStateCleanup(ctx)
 	log.Printf("GateDock listening on %s", s.Cfg.ListenAddr)
 	srv := &http.Server{Addr: s.Cfg.ListenAddr, Handler: s.Handler()}
 	go func() {
@@ -729,6 +729,27 @@ func (s *Server) startAuditRetention(ctx context.Context) {
 // ReopenAuditFile reopens the optional audit file sink (SIGHUP / logrotate).
 func (s *Server) ReopenAuditFile() {
 	s.Audit.ReopenFile()
+}
+
+func (s *Server) startLoginStateCleanup(ctx context.Context) {
+	run := func() {
+		if _, err := s.Store.DeleteExpiredLoginStates(context.Background(), time.Now().UTC()); err != nil {
+			log.Printf("login state cleanup: %v", err)
+		}
+	}
+	run()
+	go func() {
+		t := time.NewTicker(5 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				run()
+			}
+		}
+	}()
 }
 
 type loginPageData struct {

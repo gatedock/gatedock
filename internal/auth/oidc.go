@@ -30,7 +30,6 @@ type OIDCProvider struct {
 	verifier *oidc.IDTokenVerifier
 	oauth2   oauth2.Config
 	init     bool
-	states   sync.Map // state → oidcPending
 }
 
 type oidcPending struct {
@@ -108,11 +107,20 @@ func (p *OIDCProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	verifier := oauth2.GenerateVerifier()
-	p.states.Store(state, oidcPending{
+	if p.Sessions == nil || p.Sessions.Store == nil {
+		return fmt.Errorf("OIDC provider missing Sessions")
+	}
+	payload, err := json.Marshal(oidcPending{
 		Verifier: verifier,
 		Nonce:    nonce,
 		Expires:  time.Now().Add(10 * time.Minute),
 	})
+	if err != nil {
+		return err
+	}
+	if err := p.Sessions.Store.PutLoginState(r.Context(), state, "oidc", string(payload), time.Now().Add(10*time.Minute)); err != nil {
+		return err
+	}
 
 	authURL := oauthCfg.AuthCodeURL(state,
 		oidc.Nonce(nonce),
@@ -173,13 +181,17 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "OIDC callback missing state or code", "invalid_callback", nil)
 		return
 	}
-	pendingRaw, ok := p.states.LoadAndDelete(state)
-	if !ok {
+	if p.Sessions == nil || p.Sessions.Store == nil {
+		fail(http.StatusInternalServerError, "OIDC session store missing", "invalid_state", nil)
+		return
+	}
+	st, err := p.Sessions.Store.TakeLoginState(r.Context(), state)
+	if err != nil {
 		fail(http.StatusForbidden, "OIDC state mismatch or expired", "invalid_state", nil)
 		return
 	}
-	pending, ok := pendingRaw.(oidcPending)
-	if !ok || time.Now().After(pending.Expires) {
+	var pending oidcPending
+	if err := json.Unmarshal([]byte(st.Payload), &pending); err != nil || time.Now().After(pending.Expires) {
 		fail(http.StatusForbidden, "OIDC state mismatch or expired", "invalid_state", nil)
 		return
 	}

@@ -109,6 +109,7 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 	mw.ServiceProvider.AcsURL = *acsURL
 	mw.ServiceProvider.MetadataURL = *metadataURL
 	mw.ServiceProvider.EntityID = p.Cfg.EntityID
+	mw.RequestTracker = dbSAMLRequestTracker{Store: p.Sessions.Store}
 	mw.Session = &gateDockSAMLSession{
 		Sessions:     p.Sessions,
 		Provisioner:  p.Provisioner,
