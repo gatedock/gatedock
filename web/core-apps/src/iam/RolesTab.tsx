@@ -1,19 +1,55 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import type { Role } from "../types";
-import { Table } from "../shared/Table";
+import { Badge } from "../shared/Badge";
+import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
+import { Field, Select, TextInput } from "../shared/Field";
+import { Table } from "../shared/Table";
+
+function isManaged(role: Role): boolean {
+  return Boolean(role.managed_by || role.app_id || role.is_preset);
+}
+
+function managedBy(role: Role): string {
+  return role.managed_by || role.app_id || "";
+}
+
+function roleLabel(role: Role): string {
+  return role.label || role.name;
+}
 
 export function RolesTab() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState("");
+  const [inherited, setInherited] = useState<Role[]>([]);
+  const [inheritId, setInheritId] = useState("");
+  const [name, setName] = useState("");
+  const [label, setLabel] = useState("");
+  const [description, setDescription] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editLabel, setEditLabel] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [reload, setReload] = useState(0);
+
+  const selected = useMemo(
+    () => roles.find((r) => r.id === selectedId) ?? null,
+    [roles, selectedId],
+  );
 
   useEffect(() => {
     let cancelled = false;
     api<Role[]>("/apps/iam/api/roles")
       .then((list) => {
-        if (!cancelled) setRoles(list ?? []);
+        if (cancelled) return;
+        const next = list ?? [];
+        setRoles(next);
+        setError(null);
+        if (selectedId && !next.some((r) => r.id === selectedId)) {
+          setSelectedId("");
+        }
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load roles");
@@ -21,21 +57,248 @@ export function RolesTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload, selectedId]);
 
-  if (error) return <ErrorState message={error} />;
-  if (roles.length === 0) return <EmptyState>No roles yet.</EmptyState>;
+  useEffect(() => {
+    if (!selected) {
+      setInherited([]);
+      return;
+    }
+    setEditName(selected.name);
+    setEditLabel(selected.label);
+    setEditDescription(selected.description ?? "");
+    let cancelled = false;
+    api<Role[]>(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`)
+      .then((list) => {
+        if (!cancelled) setInherited(list ?? []);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load inherited roles");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, reload]);
+
+  async function createRole() {
+    try {
+      const created = await api<Role>("/apps/iam/api/roles", {
+        method: "POST",
+        body: JSON.stringify({ name, label: label || name, description }),
+      });
+      setName("");
+      setLabel("");
+      setDescription("");
+      setSelectedId(created.id);
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to create role");
+    }
+  }
+
+  async function saveRole() {
+    if (!selected || isManaged(selected)) return;
+    try {
+      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editName,
+          label: editLabel,
+          description: editDescription,
+        }),
+      });
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to update role");
+    }
+  }
+
+  async function deleteRole() {
+    if (!selected || isManaged(selected)) return;
+    try {
+      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
+        method: "DELETE",
+      });
+      setSelectedId("");
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to delete role");
+    }
+  }
+
+  async function addInheritance() {
+    if (!selected || isManaged(selected) || !inheritId) return;
+    try {
+      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`, {
+        method: "POST",
+        body: JSON.stringify({ role_id: inheritId }),
+      });
+      setInheritId("");
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to add inherited role");
+    }
+  }
+
+  async function removeInheritance(roleId: string) {
+    if (!selected || isManaged(selected)) return;
+    try {
+      await api(
+        `/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits?role_id=${encodeURIComponent(roleId)}`,
+        { method: "DELETE" },
+      );
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to remove inherited role");
+    }
+  }
+
+  const inheritChoices = roles.filter(
+    (r) => r.id !== selectedId && !inherited.some((inh) => inh.id === r.id),
+  );
 
   return (
-    <Table
-      columns={[
-        { header: "Name", cell: (r) => r.name },
-        { header: "Label", cell: (r) => r.label },
-        { header: "App", cell: (r) => r.app_id || "—" },
-        { header: "Preset", cell: (r) => (r.is_preset ? "yes" : "no") },
-      ]}
-      rows={roles}
-      rowKey={(r) => r.id}
-    />
+    <div className="gd-stack">
+      <p className="gd-muted">
+        App-provided roles are live-synced from Docked Apps and cannot be edited.
+        Custom roles can inherit one or more roles and hold extra grants.
+      </p>
+      {error ? <ErrorState message={error} /> : null}
+      <div className="gd-inline-form">
+        <Field label="Name">
+          <TextInput
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="helpdesk-tier-1"
+          />
+        </Field>
+        <Field label="Label">
+          <TextInput
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="Helpdesk Tier 1"
+          />
+        </Field>
+        <Field label="Description">
+          <TextInput
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </Field>
+        <Button variant="primary" onClick={() => void createRole()} disabled={!name.trim()}>
+          Create custom role
+        </Button>
+      </div>
+      {roles.length === 0 ? (
+        <EmptyState>No roles yet.</EmptyState>
+      ) : (
+        <Table
+          columns={[
+            { header: "Name", cell: (r) => r.slug || r.name },
+            { header: "Label", cell: (r) => r.label },
+            {
+              header: "Kind",
+              cell: (r) =>
+                isManaged(r) ? (
+                  <Badge tone="warn">managed by {managedBy(r)}</Badge>
+                ) : (
+                  <Badge>custom</Badge>
+                ),
+            },
+            {
+              header: "Access",
+              cell: (r) => (isManaged(r) ? "read-only" : "editable"),
+            },
+          ]}
+          rows={roles}
+          rowKey={(r) => r.id}
+          onRowClick={(r) => setSelectedId(r.id)}
+          rowClassName={(r) => (r.id === selectedId ? "gd-selected" : undefined)}
+        />
+      )}
+      {selected ? (
+        <div className="gd-stack">
+          <h3>
+            {roleLabel(selected)}{" "}
+            {isManaged(selected) ? (
+              <Badge tone="warn">managed by {managedBy(selected)} · read-only</Badge>
+            ) : (
+              <Badge>custom</Badge>
+            )}
+          </h3>
+          {isManaged(selected) ? (
+            <p className="gd-muted">
+              This role is provided by {managedBy(selected)}. Name, grants, and
+              inheritance are managed by that Docked App.
+            </p>
+          ) : (
+            <>
+              <div className="gd-inline-form">
+                <Field label="Name">
+                  <TextInput value={editName} onChange={(e) => setEditName(e.target.value)} />
+                </Field>
+                <Field label="Label">
+                  <TextInput value={editLabel} onChange={(e) => setEditLabel(e.target.value)} />
+                </Field>
+                <Field label="Description">
+                  <TextInput
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                  />
+                </Field>
+                <Button onClick={() => void saveRole()}>Save</Button>
+                <Button onClick={() => void deleteRole()}>Delete custom role</Button>
+              </div>
+              <div className="gd-inline-form">
+                <Field label="Inherit role">
+                  <Select value={inheritId} onChange={(e) => setInheritId(e.target.value)}>
+                    <option value="">Select a role…</option>
+                    {inheritChoices.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.slug || r.name} ({roleLabel(r)})
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Button variant="primary" onClick={() => void addInheritance()} disabled={!inheritId}>
+                  Add inheritance
+                </Button>
+              </div>
+            </>
+          )}
+          <h4>Inherited roles</h4>
+          {inherited.length === 0 ? (
+            <EmptyState>This role does not inherit another role.</EmptyState>
+          ) : (
+            <Table
+              columns={[
+                { header: "Name", cell: (r) => r.slug || r.name },
+                { header: "Label", cell: (r) => r.label },
+                {
+                  header: "Kind",
+                  cell: (r) => (isManaged(r) ? `managed by ${managedBy(r)}` : "custom"),
+                },
+                {
+                  header: "Actions",
+                  cell: (r) =>
+                    isManaged(selected) ? (
+                      "—"
+                    ) : (
+                      <Button onClick={() => void removeInheritance(r.id)}>Remove</Button>
+                    ),
+                },
+              ]}
+              rows={inherited}
+              rowKey={(r) => r.id}
+            />
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }

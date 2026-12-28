@@ -596,12 +596,12 @@ A user with only `/Routes/f5/LoadBalancers` sees **Networking** with just `Load 
 ## 6. App-provided roles (locked in)
 
 - Top-level `roles` (inline or a path string) lets a Docked App ship bundled roles, e.g. `VoIP Admin` with its default permissions. The document schema is §2.6.
-- GateDock **live-syncs** advertised roles on every successful App Discovery refresh. The IAM Admin UI treats them as **immutable**: admins assign them, inherit them from custom roles, or **Clone to custom role**. Admins do not edit an app-provided role's name, description, or grants (RFC 01 §3).
+- GateDock **live-syncs** advertised roles on every successful App Discovery refresh. The IAM Admin UI treats them as **immutable**: admins assign them or inherit them from custom roles. Admins do not edit an app-provided role's name, description, or grants (RFC 01 §3).
 - Each synced role is scoped to the registered instance: `managed_by: <app-id>`, identifier `<app-id>:<slug>`, plus the advertised display `name`. Two Docked Apps declaring `"Admin"` or `"Viewer"` never collide.
 - Role `permissions` are single path strings. Instance-scoped entries use `{app-id}` (always for `/Routes/...`, and for domain paths that must stay per-install). Org-wide domain entries omit the sentinel so two apps can share the same grant.
 - GateDock expands `{app-id}` when the role is ingested. The synced role stores resolved paths such as `/Routes/ipam/Networks` or `/Extensions/rc-east/1001`.
-- Docked Apps advertise concrete leaves only. An admin who wants IAM-generated wildcards such as `/Routes/ipam/*` or `/*` puts those grants on a custom role that inherits the app-provided role, or on a cloned custom role.
-- An app upgrade that adds or removes a permission on an advertised role propagates on the next metadata refresh. A cloned custom role never follows later app-role changes.
+- Docked Apps advertise concrete leaves only. An admin who wants IAM-generated wildcards such as `/Routes/ipam/*` or `/*` puts those grants on a custom role that inherits the app-provided role.
+- An app upgrade that adds or removes a permission on an advertised role propagates on the next metadata refresh. Custom roles that inherit the app-provided role pick up those changes automatically.
 
 Example: IPAM `roles.json`.
 

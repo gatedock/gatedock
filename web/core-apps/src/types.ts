@@ -15,7 +15,9 @@ export type EffectiveGrant = {
   inherited: boolean;
   inherited_from?: string;
   source_type: string;
+  source_id?: string;
   source_name: string;
+  grant_id?: string;
 };
 
 export type Group = {
@@ -28,8 +30,18 @@ export type Role = {
   id: string;
   name: string;
   label: string;
+  description?: string;
   app_id: string;
+  managed_by?: string;
+  slug?: string;
   is_preset: boolean;
+};
+
+export type ServiceAccount = {
+  id: string;
+  name: string;
+  description: string;
+  disabled: boolean;
 };
 
 export type Grant = {

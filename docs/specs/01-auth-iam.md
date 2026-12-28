@@ -154,7 +154,6 @@ IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom
 - A custom role **inherits** one or more app-provided roles, or other custom roles, through the existing `principal_members` DAG. Examples: `CustomRole → AppRole`, and `Helpdesk Tier 1 → [ipam:viewer, voip:viewer, audit:viewer]`.
 - A custom role may also hold **additional direct permission grants**.
 - Because GateDock is allow-only, inheritance is **purely additive**. Inheriting `voip:admin` grants everything that role currently holds, plus any extra grants on the custom role.
-- When an admin wants *fewer* permissions than an app-provided role, IAM Admin provides a **"Clone to custom role"** action. Clone copies the app role's **current** grants into a standalone editable custom role. The clone is not `managed_by` the Docked App, does not live-sync, and does not follow later changes to the app-provided role.
 - Custom roles are assigned to users, groups, or service accounts the same way as app-provided roles.
 
 ### Assignment, effective grants, and the principal DAG
@@ -230,7 +229,7 @@ Permission administration is itself a Docked App inside the portal. **IAM Admin*
 
 Features:
 
-- Manage users, groups, custom roles, app-provided roles (view, assign, inherit, and **Clone to custom role**), grants, PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance.
+- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), grants, PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance.
 - Map IdP groups to GateDock Groups and Roles.
 - Delegated administration: a grant like `/IAM/Grants/billing/*` lets a billing-app owner manage that app's grants without being a global admin.
 - Every IAM change is audited in the same central stream as requests (§9).
@@ -242,7 +241,6 @@ IAM Admin UI must-haves:
 - **One unified permission tree** built from the concrete leaves Docked Apps reported, after `{app-id}` expansion. Top-level segments such as `/Routes`, `/Accounting`, `/Networking`, `/Floorplan`, and `/Extensions` appear as branches. Leaves from several Docked Apps under the same top-level segment are merged; each leaf may be tagged with the Docked App instance(s) that registered it. Org-wide leaves such as `/Accounting/800101` appear once. Instance-scoped leaves such as `/Routes/rc-east/users` and `/Routes/rc-west/users` appear as separate nodes.
 - **Auto-generated wildcard grants** at every branch tier (`/*`, `/Floorplan/*`, `/Floorplan/MainCampus/*`, `/Floorplan/MainCampus/BellBuilding/*`, `/Routes/rc-east/*`), offered in the dual-listbox layout (available vs. granted). Docked Apps do not advertise those wildcards.
 - **Greyed-out inherited grants** with an `Inherited from …` tooltip showing the group or role the permission came through, including grants that arrived because a custom role inherits an app-provided role. This is useful for debugging access.
-- **Clone to custom role** on an app-provided role, copying that role's current grants into a standalone editable custom role when an admin needs a smaller or otherwise different bundle.
 - **`Who Has Permission`** reverse lookup for audits and troubleshooting.
 
 ## 6. App-to-app API calls (locked in)

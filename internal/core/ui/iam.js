@@ -1,10 +1,10 @@
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-import { jsxs, jsx } from "react/jsx-runtime";
+import { jsxs, jsx, Fragment } from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
-import { useState, useEffect } from "react";
-const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n';
+import { useState, useEffect, useMemo } from "react";
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n';
 const mounted = /* @__PURE__ */ new Map();
 function paint(instance) {
   instance.style.textContent = css;
@@ -228,35 +228,9 @@ function GroupsTab() {
     }
   );
 }
-function RolesTab() {
-  const [roles, setRoles] = useState([]);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    api("/apps/iam/api/roles").then((list) => {
-      if (!cancelled) setRoles(list ?? []);
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load roles");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  if (error) return /* @__PURE__ */ jsx(ErrorState, { message: error });
-  if (roles.length === 0) return /* @__PURE__ */ jsx(EmptyState, { children: "No roles yet." });
-  return /* @__PURE__ */ jsx(
-    Table,
-    {
-      columns: [
-        { header: "Name", cell: (r) => r.name },
-        { header: "Label", cell: (r) => r.label },
-        { header: "App", cell: (r) => r.app_id || "—" },
-        { header: "Preset", cell: (r) => r.is_preset ? "yes" : "no" }
-      ],
-      rows: roles,
-      rowKey: (r) => r.id
-    }
-  );
+function Badge({ tone = "neutral", children }) {
+  const extra = tone === "neutral" ? "" : tone;
+  return /* @__PURE__ */ jsx("span", { className: ["gd-badge", extra].filter(Boolean).join(" "), children });
 }
 function Button({
   variant = "default",
@@ -268,14 +242,290 @@ function Button({
   const classes = ["gd-btn", variant === "primary" ? "gd-btn-primary" : "", className].filter(Boolean).join(" ");
   return /* @__PURE__ */ jsx("button", { type, className: classes, ...rest, children });
 }
+function Field({ label, children }) {
+  return /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
+    label,
+    children
+  ] });
+}
+function TextInput(props) {
+  return /* @__PURE__ */ jsx("input", { ...props });
+}
 function Select(props) {
   return /* @__PURE__ */ jsx("select", { ...props });
+}
+function isManaged(role) {
+  return Boolean(role.managed_by || role.app_id || role.is_preset);
+}
+function managedBy(role) {
+  return role.managed_by || role.app_id || "";
+}
+function roleLabel(role) {
+  return role.label || role.name;
+}
+function RolesTab() {
+  const [roles, setRoles] = useState([]);
+  const [error, setError] = useState(null);
+  const [selectedId, setSelectedId] = useState("");
+  const [inherited, setInherited] = useState([]);
+  const [inheritId, setInheritId] = useState("");
+  const [name, setName] = useState("");
+  const [label, setLabel] = useState("");
+  const [description, setDescription] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editLabel, setEditLabel] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [reload, setReload] = useState(0);
+  const selected = useMemo(
+    () => roles.find((r) => r.id === selectedId) ?? null,
+    [roles, selectedId]
+  );
+  useEffect(() => {
+    let cancelled = false;
+    api("/apps/iam/api/roles").then((list) => {
+      if (cancelled) return;
+      const next = list ?? [];
+      setRoles(next);
+      setError(null);
+      if (selectedId && !next.some((r) => r.id === selectedId)) {
+        setSelectedId("");
+      }
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load roles");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reload, selectedId]);
+  useEffect(() => {
+    if (!selected) {
+      setInherited([]);
+      return;
+    }
+    setEditName(selected.name);
+    setEditLabel(selected.label);
+    setEditDescription(selected.description ?? "");
+    let cancelled = false;
+    api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`).then((list) => {
+      if (!cancelled) setInherited(list ?? []);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load inherited roles");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, reload]);
+  async function createRole() {
+    try {
+      const created = await api("/apps/iam/api/roles", {
+        method: "POST",
+        body: JSON.stringify({ name, label: label || name, description })
+      });
+      setName("");
+      setLabel("");
+      setDescription("");
+      setSelectedId(created.id);
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create role");
+    }
+  }
+  async function saveRole() {
+    if (!selected || isManaged(selected)) return;
+    try {
+      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editName,
+          label: editLabel,
+          description: editDescription
+        })
+      });
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update role");
+    }
+  }
+  async function deleteRole() {
+    if (!selected || isManaged(selected)) return;
+    try {
+      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
+        method: "DELETE"
+      });
+      setSelectedId("");
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to delete role");
+    }
+  }
+  async function addInheritance() {
+    if (!selected || isManaged(selected) || !inheritId) return;
+    try {
+      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`, {
+        method: "POST",
+        body: JSON.stringify({ role_id: inheritId })
+      });
+      setInheritId("");
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to add inherited role");
+    }
+  }
+  async function removeInheritance(roleId) {
+    if (!selected || isManaged(selected)) return;
+    try {
+      await api(
+        `/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits?role_id=${encodeURIComponent(roleId)}`,
+        { method: "DELETE" }
+      );
+      setReload((n) => n + 1);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to remove inherited role");
+    }
+  }
+  const inheritChoices = roles.filter(
+    (r) => r.id !== selectedId && !inherited.some((inh) => inh.id === r.id)
+  );
+  return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
+    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "App-provided roles are live-synced from Docked Apps and cannot be edited. Custom roles can inherit one or more roles and hold extra grants." }),
+    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+    /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
+      /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(
+        TextInput,
+        {
+          value: name,
+          onChange: (e) => setName(e.target.value),
+          placeholder: "helpdesk-tier-1"
+        }
+      ) }),
+      /* @__PURE__ */ jsx(Field, { label: "Label", children: /* @__PURE__ */ jsx(
+        TextInput,
+        {
+          value: label,
+          onChange: (e) => setLabel(e.target.value),
+          placeholder: "Helpdesk Tier 1"
+        }
+      ) }),
+      /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(
+        TextInput,
+        {
+          value: description,
+          onChange: (e) => setDescription(e.target.value)
+        }
+      ) }),
+      /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void createRole(), disabled: !name.trim(), children: "Create custom role" })
+    ] }),
+    roles.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No roles yet." }) : /* @__PURE__ */ jsx(
+      Table,
+      {
+        columns: [
+          { header: "Name", cell: (r) => r.slug || r.name },
+          { header: "Label", cell: (r) => r.label },
+          {
+            header: "Kind",
+            cell: (r) => isManaged(r) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
+              "managed by ",
+              managedBy(r)
+            ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
+          },
+          {
+            header: "Access",
+            cell: (r) => isManaged(r) ? "read-only" : "editable"
+          }
+        ],
+        rows: roles,
+        rowKey: (r) => r.id,
+        onRowClick: (r) => setSelectedId(r.id),
+        rowClassName: (r) => r.id === selectedId ? "gd-selected" : void 0
+      }
+    ),
+    selected ? /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
+      /* @__PURE__ */ jsxs("h3", { children: [
+        roleLabel(selected),
+        " ",
+        isManaged(selected) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
+          "managed by ",
+          managedBy(selected),
+          " · read-only"
+        ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
+      ] }),
+      isManaged(selected) ? /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
+        "This role is provided by ",
+        managedBy(selected),
+        ". Name, grants, and inheritance are managed by that Docked App."
+      ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
+          /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: editName, onChange: (e) => setEditName(e.target.value) }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Label", children: /* @__PURE__ */ jsx(TextInput, { value: editLabel, onChange: (e) => setEditLabel(e.target.value) }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(
+            TextInput,
+            {
+              value: editDescription,
+              onChange: (e) => setEditDescription(e.target.value)
+            }
+          ) }),
+          /* @__PURE__ */ jsx(Button, { onClick: () => void saveRole(), children: "Save" }),
+          /* @__PURE__ */ jsx(Button, { onClick: () => void deleteRole(), children: "Delete custom role" })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
+          /* @__PURE__ */ jsx(Field, { label: "Inherit role", children: /* @__PURE__ */ jsxs(Select, { value: inheritId, onChange: (e) => setInheritId(e.target.value), children: [
+            /* @__PURE__ */ jsx("option", { value: "", children: "Select a role…" }),
+            inheritChoices.map((r) => /* @__PURE__ */ jsxs("option", { value: r.id, children: [
+              r.slug || r.name,
+              " (",
+              roleLabel(r),
+              ")"
+            ] }, r.id))
+          ] }) }),
+          /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void addInheritance(), disabled: !inheritId, children: "Add inheritance" })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsx("h4", { children: "Inherited roles" }),
+      inherited.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "This role does not inherit another role." }) : /* @__PURE__ */ jsx(
+        Table,
+        {
+          columns: [
+            { header: "Name", cell: (r) => r.slug || r.name },
+            { header: "Label", cell: (r) => r.label },
+            {
+              header: "Kind",
+              cell: (r) => isManaged(r) ? `managed by ${managedBy(r)}` : "custom"
+            },
+            {
+              header: "Actions",
+              cell: (r) => isManaged(selected) ? "—" : /* @__PURE__ */ jsx(Button, { onClick: () => void removeInheritance(r.id), children: "Remove" })
+            }
+          ],
+          rows: inherited,
+          rowKey: (r) => r.id
+        }
+      )
+    ] }) : null
+  ] });
+}
+const PRINCIPAL_TYPES = [
+  { value: "role", label: "Role" },
+  { value: "group", label: "Group" },
+  { value: "user", label: "User" },
+  { value: "service_account", label: "Service Account" }
+];
+function isManagedRole(role) {
+  return Boolean(role && (role.managed_by || role.app_id || role.is_preset));
 }
 function GrantsTab() {
   const [apps, setApps] = useState([]);
   const [roles, setRoles] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [services, setServices] = useState([]);
+  const [principalType, setPrincipalType] = useState("role");
+  const [principalId, setPrincipalId] = useState("");
   const [appId, setAppId] = useState("");
-  const [roleId, setRoleId] = useState("");
   const [categories, setCategories] = useState([]);
   const [category, setCategory] = useState("Routes");
   const [available, setAvailable] = useState([]);
@@ -284,16 +534,47 @@ function GrantsTab() {
   const [selectedGranted, setSelectedGranted] = useState([]);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
+  const selectedRole = useMemo(
+    () => principalType === "role" ? roles.find((r) => r.id === principalId) : void 0,
+    [principalType, roles, principalId]
+  );
+  const managed = isManagedRole(selectedRole);
+  const managedBy2 = (selectedRole == null ? void 0 : selectedRole.managed_by) || (selectedRole == null ? void 0 : selectedRole.app_id) || "";
+  const pickerLabel = principalType === "role" ? "Role" : principalType === "group" ? "Group" : principalType === "user" ? "User" : "Service Account";
+  const pickerOptions = useMemo(() => {
+    if (principalType === "role") {
+      return roles.map((r) => ({
+        id: r.id,
+        label: `${r.label || r.name}${isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`
+      }));
+    }
+    if (principalType === "group") {
+      return groups.map((g) => ({ id: g.id, label: g.name }));
+    }
+    if (principalType === "user") {
+      return users.map((u) => ({ id: u.id, label: u.username }));
+    }
+    return services.map((s) => ({ id: s.id, label: s.name }));
+  }, [principalType, roles, groups, users, services]);
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api("/apps/inventory/api/apps"), api("/apps/iam/api/roles")]).then(([appList, roleList]) => {
+    Promise.all([
+      api("/apps/inventory/api/apps"),
+      api("/apps/iam/api/roles"),
+      api("/apps/iam/api/groups"),
+      api("/apps/iam/api/users"),
+      api("/apps/iam/api/service-accounts")
+    ]).then(([appList, roleList, groupList, userList, serviceList]) => {
       if (cancelled) return;
       const nextApps = appList ?? [];
       const nextRoles = roleList ?? [];
       setApps(nextApps);
       setRoles(nextRoles);
+      setGroups(groupList ?? []);
+      setUsers(userList ?? []);
+      setServices(serviceList ?? []);
       if (nextApps[0]) setAppId(nextApps[0].id);
-      if (nextRoles[0]) setRoleId(nextRoles[0].id);
+      if (nextRoles[0]) setPrincipalId(nextRoles[0].id);
     }).catch((e) => {
       if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load grants UI");
     });
@@ -302,7 +583,14 @@ function GrantsTab() {
     };
   }, []);
   useEffect(() => {
-    if (!appId || !roleId) return;
+    var _a;
+    const first = ((_a = pickerOptions[0]) == null ? void 0 : _a.id) ?? "";
+    if (!pickerOptions.some((o) => o.id === principalId)) {
+      setPrincipalId(first);
+    }
+  }, [pickerOptions, principalId]);
+  useEffect(() => {
+    if (!appId || !principalId) return;
     let cancelled = false;
     async function refresh() {
       var _a;
@@ -322,9 +610,14 @@ function GrantsTab() {
           setCategory(activeName);
         }
         const nodes = (active == null ? void 0 : active.children) ?? [{ path: "/*", label: "All" }];
-        const grants = await api(
-          `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(roleId)}&app_id=${encodeURIComponent(appId)}&category=${encodeURIComponent(activeName)}`
-        );
+        const [direct, effective] = await Promise.all([
+          api(
+            `/apps/iam/api/grants?principal_type=${encodeURIComponent(principalType)}&principal_id=${encodeURIComponent(principalId)}`
+          ),
+          api(
+            `/apps/iam/api/grants?principal_id=${encodeURIComponent(principalId)}&effective=1`
+          )
+        ]);
         if (cancelled) return;
         const compose = (p) => {
           if (p.startsWith("/Routes/") || p === "/*") return p;
@@ -335,17 +628,35 @@ function GrantsTab() {
           if (p.startsWith(`/${activeName}`)) return p;
           return `/${activeName}${p.startsWith("/") ? p : `/${p}`}`;
         };
-        const grantedPaths = new Set((grants ?? []).map((g) => g.path));
+        const inCategory = (path) => {
+          if (path === "/*") return true;
+          if (activeName === "Routes") return path.startsWith("/Routes/");
+          return path === `/${activeName}` || path.startsWith(`/${activeName}/`);
+        };
+        const directList = (direct ?? []).filter((g) => inCategory(g.path) || g.path === "/*");
+        const inheritedList = (effective ?? []).filter(
+          (g) => g.inherited && (inCategory(g.path) || g.path === "/*")
+        );
+        const grantedPaths = /* @__PURE__ */ new Set([
+          ...directList.map((g) => g.path),
+          ...inheritedList.map((g) => g.path)
+        ]);
         setAvailable(
           nodes.filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path)).map((n) => ({ path: compose(n.path), label: `${n.label} (${compose(n.path)})` }))
         );
-        setGranted(
-          (grants ?? []).map((g) => ({
+        setGranted([
+          ...directList.map((g) => ({
             path: g.path,
             label: g.path,
             grantId: g.id
+          })),
+          ...inheritedList.filter((g) => !directList.some((d) => d.path === g.path)).map((g) => ({
+            path: g.path,
+            label: `${g.path} (inherited from ${g.inherited_from || g.source_name})`,
+            inherited: true,
+            inheritedFrom: g.inherited_from || g.source_name
           }))
-        );
+        ]);
         setSelectedAvail([]);
         setSelectedGranted([]);
         setError(null);
@@ -357,48 +668,74 @@ function GrantsTab() {
     return () => {
       cancelled = true;
     };
-  }, [appId, roleId, category, reload]);
+  }, [appId, principalId, principalType, category, reload]);
   function toggle(list, path) {
     return list.includes(path) ? list.filter((p) => p !== path) : [...list, path];
   }
   async function grantSelected() {
-    for (const path of selectedAvail) {
-      await api("/apps/iam/api/grants", {
-        method: "POST",
-        body: JSON.stringify({
-          principal_type: "role",
-          principal_id: roleId,
-          path
-        })
-      });
+    if (managed) return;
+    try {
+      for (const path of selectedAvail) {
+        await api("/apps/iam/api/grants", {
+          method: "POST",
+          body: JSON.stringify({
+            principal_type: principalType,
+            principal_id: principalId,
+            path
+          })
+        });
+      }
+      setReload((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to grant permission");
     }
-    setReload((n) => n + 1);
   }
   async function revokeSelected() {
-    for (const path of selectedGranted) {
-      const item = granted.find((g) => g.path === path);
-      if (item == null ? void 0 : item.grantId) {
+    if (managed) return;
+    try {
+      for (const path of selectedGranted) {
+        const item = granted.find((g) => g.path === path);
+        if ((item == null ? void 0 : item.inherited) || !(item == null ? void 0 : item.grantId)) continue;
         await api(`/apps/iam/api/grants?id=${encodeURIComponent(item.grantId)}`, {
           method: "DELETE"
         });
       }
+      setReload((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to revoke permission");
     }
-    setReload((n) => n + 1);
   }
   if (error && apps.length === 0) return /* @__PURE__ */ jsx(ErrorState, { message: error });
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
     /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Dual-listbox permission assignment by category. Inherited grants appear greyed." }),
     error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+    managed ? /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
+      "Grants on this role are managed by ",
+      managedBy2,
+      " and cannot be changed here."
+    ] }) : null,
     /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
+      /* @__PURE__ */ jsxs("label", { children: [
+        "Principal Type",
+        " ",
+        /* @__PURE__ */ jsx(
+          Select,
+          {
+            value: principalType,
+            onChange: (e) => setPrincipalType(e.target.value),
+            children: PRINCIPAL_TYPES.map((t) => /* @__PURE__ */ jsx("option", { value: t.value, children: t.label }, t.value))
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxs("label", { children: [
+        pickerLabel,
+        " ",
+        /* @__PURE__ */ jsx(Select, { value: principalId, onChange: (e) => setPrincipalId(e.target.value), children: pickerOptions.map((o) => /* @__PURE__ */ jsx("option", { value: o.id, children: o.label }, o.id)) })
+      ] }),
       /* @__PURE__ */ jsxs("label", { children: [
         "App",
         " ",
         /* @__PURE__ */ jsx(Select, { value: appId, onChange: (e) => setAppId(e.target.value), children: apps.map((a) => /* @__PURE__ */ jsx("option", { value: a.id, children: a.id }, a.id)) })
-      ] }),
-      /* @__PURE__ */ jsxs("label", { children: [
-        "Role",
-        " ",
-        /* @__PURE__ */ jsx(Select, { value: roleId, onChange: (e) => setRoleId(e.target.value), children: roles.map((r) => /* @__PURE__ */ jsx("option", { value: r.id, children: r.label || r.name }, r.id)) })
       ] }),
       /* @__PURE__ */ jsxs("label", { children: [
         "Category",
@@ -415,6 +752,7 @@ function GrantsTab() {
             type: "button",
             className: selectedAvail.includes(item.path) ? "sel" : void 0,
             onClick: () => setSelectedAvail((cur) => toggle(cur, item.path)),
+            disabled: managed,
             children: item.label
           },
           item.path
@@ -430,8 +768,8 @@ function GrantsTab() {
             justifyContent: "center"
           },
           children: [
-            /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void grantSelected(), children: "Grant →" }),
-            /* @__PURE__ */ jsx(Button, { onClick: () => void revokeSelected(), children: "← Revoke" })
+            /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void grantSelected(), disabled: managed, children: "Grant →" }),
+            /* @__PURE__ */ jsx(Button, { onClick: () => void revokeSelected(), disabled: managed, children: "← Revoke" })
           ]
         }
       ),
@@ -441,11 +779,18 @@ function GrantsTab() {
           "button",
           {
             type: "button",
-            className: selectedGranted.includes(item.path) ? "sel" : void 0,
-            onClick: () => setSelectedGranted((cur) => toggle(cur, item.path)),
+            className: [
+              selectedGranted.includes(item.path) ? "sel" : "",
+              item.inherited ? "inherited" : ""
+            ].filter(Boolean).join(" ") || void 0,
+            title: item.inherited ? `Inherited from ${item.inheritedFrom || "another principal"}` : void 0,
+            onClick: () => {
+              if (item.inherited) return;
+              setSelectedGranted((cur) => toggle(cur, item.path));
+            },
             children: item.label
           },
-          item.grantId || item.path
+          item.grantId || `${item.path}:${item.inherited ? "inh" : "dir"}`
         )) })
       ] })
     ] })

@@ -305,6 +305,9 @@ WHERE id=?`,
 
 func (s *DB) DeleteDockedApp(ctx context.Context, id string) error {
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
+		if _, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE type=? AND managed_by=?`, store.PrincipalRole, id); err != nil {
+			return err
+		}
 		_, err := s.txExec(ctx, tx, `DELETE FROM docked_apps WHERE id=?`, id)
 		return err
 	})

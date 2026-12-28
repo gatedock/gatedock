@@ -76,7 +76,9 @@ func (s *Server) handleMeTokens(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.create", map[string]string{"token_id": tok.ID, "name": tok.Name})
+		s.auditIAM(r, "token.create", "created token "+quotedAuditRef("token", tok.Name, tok.ID)+" for "+s.tokenOwnerAuditRef(r.Context(), tok), map[string]string{
+			"token_id": tok.ID, "name": tok.Name, "owner_type": tok.OwnerType, "owner_id": tok.OwnerID,
+		})
 		writeJSON(w, map[string]any{
 			"id": tok.ID, "name": tok.Name, "prefix": tok.Prefix, "token": raw,
 			"expires_at": tok.ExpiresAt, "warning": "Store this token now; it will not be shown again.",
@@ -121,7 +123,9 @@ func (s *Server) handleMeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Sessions.InvalidateToken(tid)
 	s.reloadPolicy(r.Context())
-	s.Audit.IAM(r.Context(), id.UserID, id.Username, "token.revoke", map[string]string{"token_id": tid})
+	s.auditIAM(r, "token.revoke", "revoked "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
+		"token_id": tok.ID, "name": tok.Name,
+	})
 	writeJSON(w, map[string]string{"status": "revoked"})
 }
 

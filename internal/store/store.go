@@ -44,6 +44,10 @@ type Store interface {
 	ListPrincipalRoles(ctx context.Context, principalType, principalID string) ([]Role, error)
 	ListRoleAssignees(ctx context.Context, roleID string) ([]RoleAssignment, error)
 	AddRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error
+	RemoveRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error
+	// SyncAppRoles live-syncs app-provided roles for one Docked App instance.
+	// Returns true when principals or grants changed.
+	SyncAppRoles(ctx context.Context, appID string, roles []AppProvidedRole) (bool, error)
 
 	// Unified principals / inheritance graph
 	GetPrincipal(ctx context.Context, id string) (*Principal, error)
@@ -55,6 +59,7 @@ type Store interface {
 
 	// Grants
 	CreateGrant(ctx context.Context, g *Grant) error
+	GetGrant(ctx context.Context, id string) (*Grant, error)
 	DeleteGrant(ctx context.Context, id string) error
 	ListGrants(ctx context.Context, filter GrantFilter) ([]Grant, error)
 	ListPrincipalGrants(ctx context.Context, principalType, principalID string) ([]Grant, error)
@@ -214,10 +219,20 @@ type Role struct {
 	Name        string    `json:"name"`
 	Label       string    `json:"label"`
 	Description string    `json:"description"`
-	AppID       string    `json:"app_id"` // nonempty for preset/cloned-from-preset roles
+	AppID       string    `json:"app_id"` // nonempty for app-provided roles (same as managed_by)
+	ManagedBy   string    `json:"managed_by,omitempty"`
+	Slug        string    `json:"slug,omitempty"`
 	IsPreset    bool      `json:"is_preset"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// AppProvidedRole is one bundled role advertised by a Docked App after {app-id} expansion.
+type AppProvidedRole struct {
+	Slug        string
+	Name        string
+	Description string
+	Permissions []string
 }
 
 // RoleAssignment links a principal to a role.

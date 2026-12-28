@@ -187,6 +187,10 @@
   background: #f8fafc;
 }
 
+.gd-table tbody tr.gd-selected {
+  background: #e0f2fe;
+}
+
 .gd-muted {
   color: var(--gd-muted);
 }

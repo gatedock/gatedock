@@ -479,11 +479,23 @@ func (s *DB) roleFromPrincipal(p *store.Principal) store.Role {
 	}
 	return store.Role{
 		ID: p.ID, Name: name, Label: p.DisplayName, Description: p.Description,
-		AppID: p.ManagedBy, IsPreset: p.ManagedBy != "", CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		AppID: p.ManagedBy, ManagedBy: p.ManagedBy, Slug: p.Slug,
+		IsPreset: p.ManagedBy != "", CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
 
 func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
+	if r.AppID != "" || r.ManagedBy != "" {
+		return store.ImmutableRoleError{AppID: firstNonEmpty(r.ManagedBy, r.AppID), Action: "create"}
+	}
+	name := strings.TrimSpace(r.Name)
+	if name == "" {
+		return fmt.Errorf("role name required")
+	}
+	if strings.Contains(name, ":") {
+		return fmt.Errorf("custom role name cannot contain ':'")
+	}
+	r.Name = name
 	if r.ID == "" {
 		r.ID = iam.NewRoleID()
 	}
@@ -495,14 +507,27 @@ func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
 	if label == "" {
 		label = r.Name
 	}
+	r.Slug = r.Name
+	r.ManagedBy = ""
+	r.AppID = ""
+	r.IsPreset = false
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
 INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
-VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
-			r.ID, store.PrincipalRole, roleSlug(r), label, store.PrincipalActive, nullStr(r.AppID), nullStr(r.Description),
+VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
+			r.ID, store.PrincipalRole, r.Name, label, store.PrincipalActive, nullStr(r.Description),
 			fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt))
 		return err
 	})
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func (s *DB) GetRole(ctx context.Context, id string) (*store.Role, error) {
@@ -537,14 +562,29 @@ FROM principals WHERE type=? ORDER BY slug`, store.PrincipalRole)
 }
 
 func (s *DB) UpdateRole(ctx context.Context, r *store.Role) error {
+	existing, err := s.GetRole(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	if existing.ManagedBy != "" {
+		return store.ImmutableRoleError{AppID: existing.ManagedBy, Action: "edit"}
+	}
+	name := strings.TrimSpace(r.Name)
+	if name == "" {
+		name = existing.Name
+	}
+	if strings.Contains(name, ":") {
+		return fmt.Errorf("custom role name cannot contain ':'")
+	}
+	r.Name = name
 	r.UpdatedAt = now()
 	label := r.Label
 	if label == "" {
 		label = r.Name
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
-		res, err := s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, updated_at=? WHERE id=? AND type=?`,
-			roleSlug(r), label, nullStr(r.Description), fmtTime(r.UpdatedAt), r.ID, store.PrincipalRole)
+		res, err := s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, updated_at=? WHERE id=? AND type=? AND (managed_by IS NULL OR managed_by='')`,
+			r.Name, label, nullStr(r.Description), fmtTime(r.UpdatedAt), r.ID, store.PrincipalRole)
 		if err != nil {
 			return err
 		}
@@ -557,8 +597,15 @@ func (s *DB) UpdateRole(ctx context.Context, r *store.Role) error {
 }
 
 func (s *DB) DeleteRole(ctx context.Context, id string) error {
+	existing, err := s.GetRole(ctx, id)
+	if err != nil {
+		return err
+	}
+	if existing.ManagedBy != "" {
+		return store.ImmutableRoleError{AppID: existing.ManagedBy, Action: "delete"}
+	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
-		_, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE id=? AND type=?`, id, store.PrincipalRole)
+		_, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE id=? AND type=? AND (managed_by IS NULL OR managed_by='')`, id, store.PrincipalRole)
 		return err
 	})
 }
@@ -623,6 +670,13 @@ func (s *DB) AddRoleNesting(ctx context.Context, parentRoleID, childRoleID strin
 	return s.CreatePrincipalEdge(ctx, &store.PrincipalEdge{
 		ID: iam.NewEdgeID(), SubjectID: parentRoleID, InheritsFromID: childRoleID, Source: store.EdgeSourceManual,
 	})
+}
+
+func (s *DB) RemoveRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error {
+	if err := s.rejectManagedSubject(ctx, parentRoleID, "edit inheritance of"); err != nil {
+		return err
+	}
+	return s.DeletePrincipalEdge(ctx, parentRoleID, childRoleID, "")
 }
 
 func (s *DB) ListPrincipalEdges(ctx context.Context) ([]store.PrincipalEdge, error) {
@@ -695,6 +749,9 @@ func (s *DB) CreatePrincipalEdge(ctx context.Context, e *store.PrincipalEdge) er
 	if e.ID == "" {
 		e.ID = iam.NewEdgeID()
 	}
+	if err := s.rejectManagedSubject(ctx, e.SubjectID, "edit inheritance of"); err != nil {
+		return err
+	}
 	cycle, err := s.wouldCycle(ctx, e.SubjectID, e.InheritsFromID)
 	if err != nil {
 		return err
@@ -715,7 +772,28 @@ func (s *DB) CreatePrincipalEdge(ctx context.Context, e *store.PrincipalEdge) er
 	})
 }
 
+func (s *DB) rejectManagedSubject(ctx context.Context, principalID, action string) error {
+	p, err := s.GetPrincipal(ctx, principalID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if p.Type == store.PrincipalRole && p.ManagedBy != "" {
+		return store.ImmutableRoleError{AppID: p.ManagedBy, Action: action}
+	}
+	return nil
+}
+
+func (s *DB) rejectManagedGrantPrincipal(ctx context.Context, principalID, action string) error {
+	return s.rejectManagedSubject(ctx, principalID, action)
+}
+
 func (s *DB) DeletePrincipalEdge(ctx context.Context, subjectID, inheritsFromID, source string) error {
+	if err := s.rejectManagedSubject(ctx, subjectID, "edit inheritance of"); err != nil {
+		return err
+	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		if source == "" {
 			_, err := s.txExec(ctx, tx, `DELETE FROM principal_edges WHERE subject_id=? AND inherits_from_id=?`, subjectID, inheritsFromID)
@@ -750,6 +828,9 @@ func (s *DB) CreateGrant(ctx context.Context, g *store.Grant) error {
 	if g.PrincipalID == "" {
 		return fmt.Errorf("principal_id required")
 	}
+	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "add grants to"); err != nil {
+		return err
+	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		var exp any
 		if g.ExpiresAt != nil {
@@ -767,7 +848,36 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 	})
 }
 
+func (s *DB) GetGrant(ctx context.Context, id string) (*store.Grant, error) {
+	var g store.Grant
+	var exp, createdBy, note sql.NullString
+	var created string
+	err := s.queryRow(ctx, `
+SELECT g.id, g.principal_id, g.path, g.expires_at, g.created_by, g.note, g.created_at, p.type
+FROM grants g JOIN principals p ON p.id = g.principal_id WHERE g.id=?`, id).
+		Scan(&g.ID, &g.PrincipalID, &g.Path, &exp, &createdBy, &note, &created, &g.PrincipalType)
+	if err == sql.ErrNoRows {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	g.ExpiresAt = parseTimePtr(exp)
+	g.CreatedBy = deref(createdBy)
+	g.Note = deref(note)
+	g.CreatedAt = parseTime(created)
+	fillGrantDerived(&g)
+	return &g, nil
+}
+
 func (s *DB) DeleteGrant(ctx context.Context, id string) error {
+	g, err := s.GetGrant(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "remove grants from"); err != nil {
+		return err
+	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `DELETE FROM grants WHERE id=?`, id)
 		return err
@@ -898,4 +1008,180 @@ func (s *DB) UpdateServiceAccount(ctx context.Context, sa *store.ServiceAccount)
 		}
 		return err
 	})
+}
+
+func appRoleSlug(appID, roleSlug string) string {
+	return appID + ":" + roleSlug
+}
+
+func (s *DB) txQuery(ctx context.Context, tx *sqlx.Tx, query string, args ...any) (*sql.Rows, error) {
+	return tx.QueryContext(ctx, s.rebind(query), args...)
+}
+
+// SyncAppRoles upserts app-provided roles for appID and removes undeclared ones.
+func (s *DB) SyncAppRoles(ctx context.Context, appID string, roles []store.AppProvidedRole) (bool, error) {
+	appID = strings.TrimSpace(appID)
+	if appID == "" {
+		return false, fmt.Errorf("app id required")
+	}
+	wanted := map[string]store.AppProvidedRole{}
+	for _, r := range roles {
+		slug := strings.TrimSpace(r.Slug)
+		if slug == "" || strings.TrimSpace(r.Name) == "" {
+			return false, fmt.Errorf("app-provided role requires slug and name")
+		}
+		if _, dup := wanted[slug]; dup {
+			return false, fmt.Errorf("duplicate app-provided role slug %q", slug)
+		}
+		perms := make([]string, 0, len(r.Permissions))
+		seenPerm := map[string]bool{}
+		for _, p := range r.Permissions {
+			p = strings.TrimSpace(p)
+			if err := iam.ValidateResolvedPath(p); err != nil {
+				return false, err
+			}
+			if seenPerm[p] {
+				continue
+			}
+			seenPerm[p] = true
+			perms = append(perms, p)
+		}
+		r.Slug = slug
+		r.Name = strings.TrimSpace(r.Name)
+		r.Permissions = perms
+		wanted[slug] = r
+	}
+
+	changed := false
+	err := s.withTx(ctx, func(tx *sqlx.Tx) error {
+		existing, err := s.listManagedRolesTx(ctx, tx, appID)
+		if err != nil {
+			return err
+		}
+		bySlug := map[string]store.Principal{}
+		for _, p := range existing {
+			roleSlug := strings.TrimPrefix(p.Slug, appID+":")
+			bySlug[roleSlug] = p
+		}
+
+		for slug, decl := range wanted {
+			canon := appRoleSlug(appID, slug)
+			cur, ok := bySlug[slug]
+			if !ok {
+				id := iam.NewRoleID()
+				ts := fmtTime(now())
+				if _, err := s.txExec(ctx, tx, `
+INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
+					id, store.PrincipalRole, canon, decl.Name, store.PrincipalActive, appID, nullStr(decl.Description), ts, ts); err != nil {
+					return err
+				}
+				if err := s.replaceRoleGrantsTx(ctx, tx, id, decl.Permissions); err != nil {
+					return err
+				}
+				changed = true
+				continue
+			}
+			if cur.DisplayName != decl.Name || cur.Description != decl.Description || cur.Slug != canon {
+				if _, err := s.txExec(ctx, tx, `
+UPDATE principals SET slug=?, display_name=?, description=?, managed_by=?, updated_at=? WHERE id=?`,
+					canon, decl.Name, nullStr(decl.Description), appID, fmtTime(now()), cur.ID); err != nil {
+					return err
+				}
+				changed = true
+			}
+			same, err := s.roleGrantsMatchTx(ctx, tx, cur.ID, decl.Permissions)
+			if err != nil {
+				return err
+			}
+			if !same {
+				if err := s.replaceRoleGrantsTx(ctx, tx, cur.ID, decl.Permissions); err != nil {
+					return err
+				}
+				changed = true
+			}
+		}
+
+		for slug, cur := range bySlug {
+			if _, keep := wanted[slug]; keep {
+				continue
+			}
+			if _, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE id=? AND type=? AND managed_by=?`, cur.ID, store.PrincipalRole, appID); err != nil {
+				return err
+			}
+			changed = true
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if changed {
+		if err := s.bumpPolicy(ctx, s.db); err != nil {
+			return true, err
+		}
+	}
+	return changed, nil
+}
+
+func (s *DB) listManagedRolesTx(ctx context.Context, tx *sqlx.Tx, appID string) ([]store.Principal, error) {
+	rows, err := s.txQuery(ctx, tx, `
+SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+FROM principals WHERE type=? AND managed_by=?`, store.PrincipalRole, appID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []store.Principal
+	for rows.Next() {
+		p, err := scanPrincipalRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
+}
+
+func (s *DB) roleGrantsMatchTx(ctx context.Context, tx *sqlx.Tx, roleID string, want []string) (bool, error) {
+	rows, err := s.txQuery(ctx, tx, `SELECT path FROM grants WHERE principal_id=?`, roleID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return false, err
+		}
+		have[path] = true
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	if len(have) != len(want) {
+		return false, nil
+	}
+	for _, p := range want {
+		if !have[p] {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func (s *DB) replaceRoleGrantsTx(ctx context.Context, tx *sqlx.Tx, roleID string, paths []string) error {
+	if _, err := s.txExec(ctx, tx, `DELETE FROM grants WHERE principal_id=?`, roleID); err != nil {
+		return err
+	}
+	ts := fmtTime(now())
+	for _, path := range paths {
+		if _, err := s.txExec(ctx, tx, `
+INSERT INTO grants (id, principal_id, path, expires_at, created_by, note, created_at)
+VALUES (?, ?, ?, NULL, NULL, NULL, ?)`, iam.NewGrantID(), roleID, path, ts); err != nil {
+			return err
+		}
+	}
+	return nil
 }

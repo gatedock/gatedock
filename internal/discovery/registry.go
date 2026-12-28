@@ -14,8 +14,10 @@ import (
 type Registry struct {
 	Store  store.Store
 	Client *Client
-	mu     sync.RWMutex
-	cache  map[string]AppSnapshot
+	// AfterRefresh is called after a successful discovery refresh and role sync.
+	AfterRefresh func()
+	mu           sync.RWMutex
+	cache        map[string]AppSnapshot
 }
 
 // NewRegistry creates an empty registry.
@@ -147,7 +149,10 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		if snap.Doc != nil {
 			applyResolvedInventory(a, snap.Doc, snap.Doc.HealthURL)
 		}
-		return r.Store.UpdateDockedApp(ctx, a)
+		if err := r.Store.UpdateDockedApp(ctx, a); err != nil {
+			return err
+		}
+		return r.syncAppRoles(ctx, id, snap.Doc)
 	}
 
 	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.DiscoveryPath, a.DiscoveryKey, a.ID)
@@ -219,7 +224,37 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	}
 	r.mu.Unlock()
 
-	return r.Store.UpdateDockedApp(ctx, a)
+	if err := r.Store.UpdateDockedApp(ctx, a); err != nil {
+		return err
+	}
+	return r.syncAppRoles(ctx, id, doc)
+}
+
+func rolesFromDoc(doc *Document) []store.AppProvidedRole {
+	if doc == nil || len(doc.Roles) == 0 {
+		return nil
+	}
+	out := make([]store.AppProvidedRole, 0, len(doc.Roles))
+	for _, r := range doc.Roles {
+		out = append(out, store.AppProvidedRole{
+			Slug: r.Slug, Name: r.Name, Description: r.Description,
+			Permissions: append([]string(nil), r.Permissions...),
+		})
+	}
+	return out
+}
+
+func (r *Registry) syncAppRoles(ctx context.Context, appID string, doc *Document) error {
+	if r.Store == nil {
+		return nil
+	}
+	if _, err := r.Store.SyncAppRoles(ctx, appID, rolesFromDoc(doc)); err != nil {
+		return err
+	}
+	if r.AfterRefresh != nil {
+		r.AfterRefresh()
+	}
+	return nil
 }
 
 // StartPoller runs periodic refresh.
