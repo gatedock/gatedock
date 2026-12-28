@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"encoding/xml"
 	"math/big"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/beevik/etree"
 	"github.com/crewjam/saml"
+	"github.com/crewjam/saml/samlsp"
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/config"
 	"github.com/gatedock/gatedock/internal/iam"
@@ -198,6 +200,83 @@ func TestSAMLProviderInitServesMetadata(t *testing.T) {
 		if !strings.Contains(body, need) {
 			t.Fatalf("metadata missing %q: %s", need, body[:min(200, len(body))])
 		}
+	}
+}
+
+func TestSAMLBeginLoginTracksConsoleReturnURI(t *testing.T) {
+	dir := t.TempDir()
+	idpKey, idpCert := mustTestKeyCert(t, "idp.example")
+	spKey, spCert := mustTestKeyCert(t, "sp.example")
+	writePEM(t, filepath.Join(dir, "idp.crt"), "CERTIFICATE", idpCert.Raw)
+	writePEMKey(t, filepath.Join(dir, "idp.key"), idpKey)
+	writePEM(t, filepath.Join(dir, "sp.crt"), "CERTIFICATE", spCert.Raw)
+	writePEMKey(t, filepath.Join(dir, "sp.key"), spKey)
+
+	idp := saml.IdentityProvider{
+		Key:         idpKey,
+		Certificate: idpCert,
+		MetadataURL: *mustURL(t, "https://idp.example.com/metadata"),
+		SSOURL:      *mustURL(t, "https://idp.example.com/sso"),
+	}
+	md, err := xml.MarshalIndent(idp.Metadata(), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idpMetaPath := filepath.Join(dir, "idp-metadata.xml")
+	if err := os.WriteFile(idpMetaPath, md, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sessions := &auth.SessionManager{
+		Store: st, IAM: &iam.Service{Store: st},
+		CookieName: "gatedock_session", MaxTTL: time.Hour, IdleTTL: time.Hour,
+	}
+	provider := &auth.SAMLProvider{
+		Cfg: config.SAMLConfig{
+			Enabled:       true,
+			MetadataFile:  idpMetaPath,
+			EntityID:      "https://sp.example.com/auth/saml/metadata",
+			ACSURL:        "https://sp.example.com/auth/saml/acs",
+			SPMetadataURL: "https://sp.example.com/auth/saml/metadata",
+			CertFile:      filepath.Join(dir, "sp.crt"),
+			KeyFile:       filepath.Join(dir, "sp.key"),
+			SignRequests:  true,
+		},
+		PublicURL:   "https://sp.example.com",
+		Sessions:    sessions,
+		Provisioner: &auth.Provisioner{Store: st},
+	}
+	if err := provider.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "https://sp.example.com/auth/saml/login", nil)
+	if err := provider.BeginLogin(rr, req); err != nil {
+		t.Fatal(err)
+	}
+	if rr.Code != http.StatusFound && rr.Code != http.StatusOK {
+		t.Fatalf("BeginLogin status=%d body=%s", rr.Code, rr.Body.String())
+	}
+
+	states, err := st.ListLoginStates(t.Context(), "saml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 1 {
+		t.Fatalf("login states=%d", len(states))
+	}
+	var tracked samlsp.TrackedRequest
+	if err := json.Unmarshal([]byte(states[0].Payload), &tracked); err != nil {
+		t.Fatal(err)
+	}
+	if tracked.URI != "/" {
+		t.Fatalf("tracked URI=%q, want / so ACS does not bounce back to /auth/saml/login", tracked.URI)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/crewjam/saml/samlsp"
@@ -30,7 +31,7 @@ func (t dbSAMLRequestTracker) TrackRequest(w http.ResponseWriter, r *http.Reques
 	tracked := samlsp.TrackedRequest{
 		Index:         index,
 		SAMLRequestID: samlRequestID,
-		URI:           r.URL.String(),
+		URI:           samlReturnURI(r),
 	}
 	payload, err := json.Marshal(tracked)
 	if err != nil {
@@ -89,4 +90,18 @@ func (t dbSAMLRequestTracker) GetTrackedRequest(r *http.Request, index string) (
 	}
 	tr.Index = st.ID
 	return &tr, nil
+}
+
+// samlReturnURI is where ACS sends the browser after a successful assertion.
+// SP-initiated login starts at /auth/saml/login; storing that path would bounce
+// the browser back into another SSO round-trip instead of the Console.
+func samlReturnURI(r *http.Request) string {
+	if r == nil || r.URL == nil {
+		return "/"
+	}
+	path := r.URL.Path
+	if path == "" || path == "/auth/saml/login" || strings.HasSuffix(path, "/auth/saml/login") {
+		return "/"
+	}
+	return r.URL.RequestURI()
 }

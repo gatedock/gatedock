@@ -217,6 +217,14 @@ OIDC and SAML 2.0 are first-class SSO at the Gateway (see [`docs/oidc.md`](docs/
 go test ./...
 ```
 
+Browser E2E (Playwright, Dex OIDC, SAML test IdP):
+
+```bash
+make e2e
+```
+
+See [docs/e2e.md](docs/e2e.md). Headed debugging: `make e2e E2E_HEADED=1`.
+
 ## Glossary
 
 Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked App**, **App Discovery**, **UI Mode** (`mounted`, `server-rendered`, `api-only`).
@@ -236,6 +244,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 ## Specs
 
 - [Dev mode (Vite HMR)](docs/dev-mode.md)
+- [Playwright end-to-end tests](docs/e2e.md)
 - [WAF in front of the Gateway](docs/waf.md)
 - [RFC 01 — Auth & IAM](docs/specs/01-auth-iam.md)
 - [RFC 02 — App Discovery](docs/specs/02-app-discovery.md)

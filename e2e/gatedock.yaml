@@ -1,0 +1,37 @@
+# GateDock config used only by Playwright E2E (see docs/e2e.md).
+listen: ":8080"
+db: "e2e/run/gatedock.db"
+public_url: "http://localhost:8080"
+dev: true
+local_auth: true
+cookie_secure: false
+cookie_name: gatedock_session
+
+oidc:
+  enabled: true
+  issuer: "http://localhost:5556/dex"
+  client_id: "gatedock"
+  client_secret: "e2e-oidc-client-secret"
+  redirect_url: "http://localhost:8080/auth/oidc/callback"
+  group_mapping:
+    staff: Staff
+
+saml:
+  enabled: true
+  metadata_url: "http://localhost:8088/simplesaml/saml2/idp/metadata.php"
+  entity_id: "http://localhost:8080/auth/saml/metadata"
+  acs_url: "http://localhost:8080/auth/saml/acs"
+  sp_metadata_url: "http://localhost:8080/auth/saml/metadata"
+  cert_file: "e2e/saml/sp.crt"
+  key_file: "e2e/saml/sp.key"
+  sign_requests: true
+  allow_idp_initiated: false
+  attributes:
+    user_id: eduPersonPrincipalName
+    username: eduPersonPrincipalName
+    email: mail
+    display_name: displayName
+    groups: isMemberOf
+    affiliation: eduPersonAffiliation
+  group_mapping:
+    staff: Staff

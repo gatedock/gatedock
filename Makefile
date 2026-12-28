@@ -2,7 +2,7 @@
 # Primary entry: `make` builds the Console, Core Docked Apps, and the Go binary.
 # `make dev` starts the live-reload workflow (see docs/dev-mode.md).
 
-.PHONY: all build console core-apps embed dev dev-compose help test
+.PHONY: all build console core-apps embed dev dev-compose help test e2e
 
 all: build
 
@@ -26,6 +26,10 @@ embed: console core-apps
 test:
 	go test ./...
 
+# Playwright E2E against the built binary, E2E fixture Docked Apps, and Dex/SAML IdPs.
+e2e:
+	./scripts/e2e.sh
+
 # Local Go Gateway + calculators + Console Vite + calc-react / Core Docked Apps HMR.
 # Optional: AIR=1 for Go auto-reload via Air (.air.toml).
 dev:
@@ -38,6 +42,7 @@ dev-compose:
 help:
 	@echo "make              - build Console + core-apps, then gatedock binary"
 	@echo "make test         - go test ./..."
+	@echo "make e2e          - Playwright E2E (Console, RBAC, OIDC/SAML IdP containers)"
 	@echo "make dev          - local Go + calculators + Vite Console (+ calc-react / Core Apps HMR)"
 	@echo "make dev AIR=1    - same, with optional Air Go auto-reload"
 	@echo "make dev-compose  - compose backend + host Vite Console"

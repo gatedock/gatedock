@@ -1,0 +1,35 @@
+# Test-only Dex config for GateDock Playwright E2E.
+# Dummy client secret and password hashes are scoped to e2e/ and must never
+# be reused in production GateDock or IdP deployments.
+issuer: http://localhost:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+  responseTypes: ["code"]
+
+staticClients:
+  - id: gatedock
+    secret: e2e-oidc-client-secret
+    name: GateDock E2E
+    redirectURIs:
+      - http://localhost:8080/auth/oidc/callback
+
+enablePasswordDB: true
+
+staticPasswords:
+  - email: "oidc-user@example.com"
+    # bcrypt of the test-only password "e2e-oidc-password"
+    hash: "$2a$10$sFfgzmCYkhFrGkug1RDnzeAO7o2lYaRkKyXdKwistaAMSNLF/byLy"
+    username: "oidc-user"
+    userID: "e2e-oidc-user-1"
+    name: "OIDC User"
+    emailVerified: true
+    preferredUsername: "oidc-user"
+    groups:
+      - "staff"

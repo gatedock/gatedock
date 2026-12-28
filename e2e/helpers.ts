@@ -1,0 +1,48 @@
+import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+
+export const ADMIN = { username: "admin", password: "admin" };
+export const RESTRICTED = { username: "restricted", password: "restricted-e2e" };
+export const OIDC_USER = { email: "oidc-user@example.com", password: "e2e-oidc-password" };
+export const SAML_USER = { username: "samluser", password: "samlpass" };
+
+/** Unique suffix so UI-mode re-runs against a live DB do not collide. */
+export function uniqueRunId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Sidebar landmark is an aside, not the inner nav. */
+export function consoleNav(page: Page) {
+  return page.getByRole("complementary", { name: "Console navigation" });
+}
+
+export async function loginLocal(page: Page, username: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(consoleNav(page)).toBeVisible();
+}
+
+export async function logout(page: Page) {
+  await page.locator(".user-menu-trigger").click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "You're signed out of GateDock" })).toBeVisible();
+}
+
+export async function openNav(page: Page, label: string) {
+  await consoleNav(page).getByRole("link", { name: label, exact: true }).click();
+}
+
+export async function apiLogin(request: APIRequestContext, username: string, password: string) {
+  const res = await request.post("/api/auth/login", {
+    data: { username, password },
+  });
+  expect(res.ok(), `login ${username}: ${res.status()}`).toBeTruthy();
+}
+
+export async function newLoggedInPage(browser: Browser, username: string, password: string) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await loginLocal(page, username, password);
+  return { context, page };
+}
