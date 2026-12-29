@@ -75,6 +75,7 @@ runs with `E2E_KEEP_IDPS=1`.
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,
   `fixture-api` via PAT and API Docs
 - IAM Admin grant persistence and Audit Log Viewer notes
+- Console nav after reload: remove a Docked App, add a grant, revoke a grant
 
 ## CI
 

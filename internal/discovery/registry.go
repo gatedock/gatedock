@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -48,6 +49,22 @@ func (r *Registry) Get(id string) (AppSnapshot, bool) {
 	return a, ok
 }
 
+// Remove drops a Docked App from the in-memory discovery cache.
+func (r *Registry) Remove(id string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	delete(r.cache, id)
+	r.mu.Unlock()
+}
+
+func (r *Registry) putCache(snap AppSnapshot) {
+	r.mu.Lock()
+	r.cache[snap.ID] = snap
+	r.mu.Unlock()
+}
+
 func snapshotFromApp(a store.DockedApp) AppSnapshot {
 	snap := AppSnapshot{
 		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
@@ -84,21 +101,32 @@ func (r *Registry) LoadFromStore(ctx context.Context) error {
 	return nil
 }
 
-// RefreshAll refreshes every enabled Docked App.
+// RefreshAll refreshes every enabled Docked App and drops cache entries for
+// apps that were removed from inventory.
 func (r *Registry) RefreshAll(ctx context.Context) {
 	apps, err := r.Store.ListDockedApps(ctx)
 	if err != nil {
 		log.Printf("discovery: list apps: %v", err)
 		return
 	}
+	seen := make(map[string]struct{}, len(apps))
 	for _, a := range apps {
+		seen[a.ID] = struct{}{}
 		if !a.Enabled {
+			r.putCache(snapshotFromApp(a))
 			continue
 		}
 		if err := r.RefreshOne(ctx, a.ID); err != nil {
 			log.Printf("discovery: refresh %s: %v", a.ID, err)
 		}
 	}
+	r.mu.Lock()
+	for id := range r.cache {
+		if _, ok := seen[id]; !ok {
+			delete(r.cache, id)
+		}
+	}
+	r.mu.Unlock()
 }
 
 func applyResolvedInventory(a *store.DockedApp, doc *Document, healthURL string) {
@@ -132,7 +160,32 @@ func applyResolvedInventory(a *store.DockedApp, doc *Document, healthURL string)
 func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	a, err := r.Store.GetDockedApp(ctx, id)
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			r.Remove(id)
+		}
 		return err
+	}
+	if !a.Enabled {
+		// Keep the last discovery document so a later enable can restore nav
+		// immediately, but mark the cache entry disabled so nav and proxy stop.
+		snap := snapshotFromApp(*a)
+		if prev, ok := r.Get(id); ok {
+			if snap.Doc == nil {
+				snap.Doc = prev.Doc
+			}
+			if snap.Permissions == nil {
+				snap.Permissions = prev.Permissions
+			}
+			if len(snap.OpenAPI) == 0 {
+				snap.OpenAPI = prev.OpenAPI
+			}
+			if len(snap.MCPTools) == 0 {
+				snap.MCPTools = prev.MCPTools
+			}
+		}
+		snap.Enabled = false
+		r.putCache(snap)
+		return nil
 	}
 	if a.Core {
 		// Core apps are served in-process; discovery JSON is already set.

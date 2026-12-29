@@ -4,6 +4,8 @@ GateDock ships as a single binary with an embedded Console. For day-to-day UI wo
 
 Use **`localhost`** (not `127.0.0.1`) for every URL in this workflow. Session cookies are host-only; mixing the two hosts splits the cookie.
 
+After adding, removing, disabling, or refreshing a Docked App, or after changing grants, group/role membership, or custom role inheritance, reload the Console. The sidebar is rebuilt from `/api/console/nav` on that full page load.
+
 ## Product terms
 
 Prefer **Console**, **Gateway**, **Docked App**, **Core Docked App**, **App Discovery**, and **UI Mode** (`mounted`, `server-rendered`, `api-only`) when naming GateDock concepts. Ordinary technical wording (Vite modules, HMR, `node_modules`, Go modules) is fine.

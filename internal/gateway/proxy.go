@@ -87,6 +87,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		rest = "/" + parts[1]
 	}
 
+	s.refreshPolicyIfChanged(r.Context())
 	id, denyReason := s.resolveAppCaller(r)
 	if id == nil {
 		s.auditRequest(r, requestID, parentID, nil, appID, 401, "deny", denyReason, "", start)
@@ -120,6 +121,15 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	}
 
 	snap, ok := s.Registry.Get(appID)
+	if policy := s.snapshot(); policy != nil {
+		app, present := policy.Apps[appID]
+		if !present || !app.Enabled {
+			s.Registry.Remove(appID)
+			s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
+			http.NotFound(w, r)
+			return
+		}
+	}
 	if !ok || snap.Doc == nil || !snap.Enabled {
 		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
 		http.NotFound(w, r)

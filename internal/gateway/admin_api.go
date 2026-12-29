@@ -137,6 +137,33 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
 			}
+			if r.Method == http.MethodDelete {
+				groupID := strings.TrimSpace(r.URL.Query().Get("group_id"))
+				if groupID == "" {
+					http.Error(w, `{"error":"group_id required"}`, 400)
+					return
+				}
+				if err := s.Store.RemoveUserFromGroup(r.Context(), userID, groupID); err != nil {
+					writeIAMError(w, err)
+					return
+				}
+				s.reloadPolicy(r.Context())
+				user, _ := s.Store.GetUser(r.Context(), userID)
+				group, _ := s.Store.GetGroup(r.Context(), groupID)
+				userRef := userAuditRef(user)
+				if user == nil {
+					userRef = s.principalAuditRef(r.Context(), store.PrincipalUser, userID)
+				}
+				groupRef := groupAuditRef(group)
+				if group == nil {
+					groupRef = s.principalAuditRef(r.Context(), store.PrincipalGroup, groupID)
+				}
+				s.auditIAM(r, "member.remove", "removed "+userRef+" from "+groupRef, map[string]string{
+					"user_id": userID, "group_id": groupID,
+				})
+				writeJSON(w, map[string]string{"status": "ok"})
+				return
+			}
 			groups, err := s.Store.ListUserGroups(r.Context(), userID)
 			if err != nil {
 				http.Error(w, err.Error(), 500)
@@ -163,6 +190,29 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 				}
 				s.auditIAM(r, "role.assign", "assigned "+roleAuditRef(role)+" to "+userRef, map[string]string{
 					"user_id": userID, "role_id": body.RoleID,
+				})
+				writeJSON(w, map[string]string{"status": "ok"})
+				return
+			}
+			if r.Method == http.MethodDelete {
+				roleID := strings.TrimSpace(r.URL.Query().Get("role_id"))
+				if roleID == "" {
+					http.Error(w, `{"error":"role_id required"}`, 400)
+					return
+				}
+				if err := s.Store.UnassignRole(r.Context(), store.PrincipalUser, userID, roleID); err != nil {
+					writeIAMError(w, err)
+					return
+				}
+				s.reloadPolicy(r.Context())
+				user, _ := s.Store.GetUser(r.Context(), userID)
+				role, _ := s.Store.GetRole(r.Context(), roleID)
+				userRef := userAuditRef(user)
+				if user == nil {
+					userRef = s.principalAuditRef(r.Context(), store.PrincipalUser, userID)
+				}
+				s.auditIAM(r, "role.unassign", "unassigned "+roleAuditRef(role)+" from "+userRef, map[string]string{
+					"user_id": userID, "role_id": roleID,
 				})
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
@@ -758,6 +808,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = s.Registry.RefreshOne(r.Context(), a.ID)
+		s.reloadPolicy(r.Context())
 		s.auditIAM(r, "app.create", "registered Docked App "+quotedAuditRef("", a.ID, ""), map[string]string{"app": a.ID})
 		a2, _ := s.Store.GetDockedApp(r.Context(), a.ID)
 		writeJSON(w, a2)
@@ -775,6 +826,8 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 502)
 			return
 		}
+		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "app.refresh", "refreshed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		a, _ := s.Store.GetDockedApp(r.Context(), appID)
 		writeJSON(w, a)
 		return
@@ -820,8 +873,21 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		if body.Enabled != nil {
 			a.Enabled = *body.Enabled
 		}
-		_ = s.Store.UpdateDockedApp(r.Context(), a)
+		if err := s.Store.UpdateDockedApp(r.Context(), a); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 		_ = s.Registry.RefreshOne(r.Context(), a.ID)
+		s.reloadPolicy(r.Context())
+		action, note := "app.update", "updated Docked App "+quotedAuditRef("", a.ID, "")
+		if body.Enabled != nil {
+			if *body.Enabled {
+				action, note = "app.enable", "enabled Docked App "+quotedAuditRef("", a.ID, "")
+			} else {
+				action, note = "app.disable", "disabled Docked App "+quotedAuditRef("", a.ID, "")
+			}
+		}
+		s.auditIAM(r, action, note, map[string]string{"app": a.ID})
 		writeJSON(w, a)
 	case http.MethodDelete:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
@@ -833,7 +899,13 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "cannot delete core Docked App", 400)
 			return
 		}
-		_ = s.Store.DeleteDockedApp(r.Context(), appID)
+		if err := s.Store.DeleteDockedApp(r.Context(), appID); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		s.Registry.Remove(appID)
+		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "app.delete", "removed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)

@@ -229,6 +229,14 @@ See [docs/e2e.md](docs/e2e.md). Headed debugging: `make e2e E2E_HEADED=1`.
 
 Use these terms only: **Console**, **Gateway**, **Docked App**, **Core Docked App**, **App Discovery**, **UI Mode** (`mounted`, `server-rendered`, `api-only`).
 
+## Console navigation refresh
+
+The Web Console loads `/api/console/nav` on each full page load. After any change that affects the sidebar, a reload shows the current nav for every signed-in user. Live push without reload is not required.
+
+That includes Docked App add, remove, disable, enable, and discovery refresh, plus IAM changes: grants added or removed, group or role membership, and custom role inheritance. Those updates apply whether they affect the user directly or through groups and roles.
+
+The Gateway rebuilds nav from the live discovery registry and PolicySnapshot on each request. JSON API responses send `Cache-Control: private, no-store`. Removing a Docked App deletes it from inventory, drops its cached discovery document, stops `/apps/<id>/` proxying, and writes an `app.delete` audit event. App-provided roles for that instance are deleted with the app. Direct grants that named the removed app's permission paths stay in IAM and are treated as orphaned, matching the permission-catalog rule.
+
 ## Audit sinks
 
 SQLite audit logging is always on. Optional Alloy/SIEM JSONL sinks and retention are documented in [docs/audit-sinks.md](docs/audit-sinks.md).
