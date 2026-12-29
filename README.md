@@ -190,7 +190,7 @@ See [`config.example.yaml`](config.example.yaml).
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
-OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md). Deploying a WAF in front of the Gateway is documented in [`docs/waf.md`](docs/waf.md).
+OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md). Deploying a WAF in front of the Gateway is documented in [`docs/waf.md`](docs/waf.md). Audit coverage, `app_id` filtering, and control-plane event types are documented in [`docs/audit.md`](docs/audit.md).
 
 ### Console branding
 

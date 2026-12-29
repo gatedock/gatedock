@@ -167,10 +167,8 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
-		desc := r.URL.Query().Get("error_description")
 		fail(http.StatusForbidden, "OIDC authentication failed", errParam, map[string]string{
-			"error":             errParam,
-			"error_description": desc,
+			"error": errParam,
 		})
 		return
 	}
@@ -200,7 +198,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	token, err := oauthCfg.Exchange(ctx, code, oauth2.VerifierOption(pending.Verifier))
 	if err != nil {
 		log.Printf("OIDC token exchange: %v", err)
-		fail(http.StatusForbidden, "OIDC token exchange failed", "token_exchange", map[string]string{"error": err.Error()})
+		fail(http.StatusForbidden, "OIDC token exchange failed", "token_exchange", nil)
 		return
 	}
 	rawIDToken, ok := token.Extra("id_token").(string)
@@ -211,7 +209,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	idToken, err := verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		log.Printf("OIDC id_token verify: %v", err)
-		fail(http.StatusForbidden, "OIDC id_token verification failed", "invalid_id_token", map[string]string{"error": err.Error()})
+		fail(http.StatusForbidden, "OIDC id_token verification failed", "invalid_id_token", nil)
 		return
 	}
 	if idToken.Nonce != pending.Nonce {
@@ -221,7 +219,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 
 	rawClaims := map[string]any{}
 	if err := idToken.Claims(&rawClaims); err != nil {
-		fail(http.StatusForbidden, "OIDC claims parse failed", "invalid_claims", map[string]string{"error": err.Error()})
+		fail(http.StatusForbidden, "OIDC claims parse failed", "invalid_claims", nil)
 		return
 	}
 	// Merge UserInfo when available (fills groups / profile gaps).
@@ -239,15 +237,14 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	claims, err := ClaimsFromOIDC(rawClaims, p.Cfg.Issuer, p.Cfg.Claims, p.Cfg.GroupMapping)
 	if err != nil {
 		reason := DenyReasonOf(err)
-		detail := map[string]string{"error": err.Error()}
-		fail(http.StatusForbidden, "OIDC authentication failed", reason, detail)
+		fail(http.StatusForbidden, "OIDC authentication failed", reason, nil)
 		return
 	}
 
 	user, err := p.Provisioner.UpsertFromSSO(ctx, claims)
 	if err != nil {
 		log.Printf("OIDC provision: %v", err)
-		fail(http.StatusForbidden, "OIDC provisioning failed", "provision_failed", map[string]string{"error": err.Error()})
+		fail(http.StatusForbidden, "OIDC provisioning failed", "provision_failed", nil)
 		return
 	}
 	if user.Disabled {
@@ -256,7 +253,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err = p.Sessions.CreateSession(w, r, user.ID); err != nil {
 		log.Printf("OIDC session: %v", err)
-		fail(http.StatusInternalServerError, "session creation failed", "session_failed", map[string]string{"error": err.Error()})
+		fail(http.StatusInternalServerError, "session creation failed", "session_failed", nil)
 		return
 	}
 	if p.Audit != nil {

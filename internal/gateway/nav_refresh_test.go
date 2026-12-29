@@ -46,7 +46,7 @@ func TestRemoveDockedAppDropsNavProxyAndAudits(t *testing.T) {
 		t.Fatalf("proxy after delete: want 404, got %d %s", rr.Code, rr.Body.String())
 	}
 
-	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "iam", Limit: 50})
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "inventory", Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}

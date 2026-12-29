@@ -782,7 +782,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Registry.RefreshOne(r.Context(), a.ID)
 		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "app.create", "registered Docked App "+quotedAuditRef("", a.ID, ""), map[string]string{"app": a.ID})
+		s.auditInventory(r, "app.create", "registered Docked App "+quotedAuditRef("", a.ID, ""), map[string]string{"app": a.ID})
 		a2, _ := s.Store.GetDockedApp(r.Context(), a.ID)
 		writeJSON(w, a2)
 	default:
@@ -800,7 +800,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "app.refresh", "refreshed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
+		s.auditInventory(r, "app.refresh", "refreshed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		a, _ := s.Store.GetDockedApp(r.Context(), appID)
 		writeJSON(w, a)
 		return
@@ -828,20 +828,26 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			Enabled          *bool   `json:"enabled"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		var changed []string
 		if body.BaseURL != nil {
 			a.BaseURL = *body.BaseURL
+			changed = append(changed, "base URL")
 		}
 		if body.DiscoveryPath != nil {
 			a.DiscoveryPath = *body.DiscoveryPath
+			changed = append(changed, "discovery path")
 		}
 		if body.DiscoveryKey != nil {
 			a.DiscoveryKey = *body.DiscoveryKey
+			changed = append(changed, "discovery key")
 		}
 		if body.NavPrefix != nil {
 			a.NavPrefix = *body.NavPrefix
+			changed = append(changed, "nav prefix")
 		}
 		if body.CategoryOverride != nil {
 			a.CategoryOverride = *body.CategoryOverride
+			changed = append(changed, "category override")
 		}
 		if body.Enabled != nil {
 			a.Enabled = *body.Enabled
@@ -852,15 +858,8 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Registry.RefreshOne(r.Context(), a.ID)
 		s.reloadPolicy(r.Context())
-		action, note := "app.update", "updated Docked App "+quotedAuditRef("", a.ID, "")
-		if body.Enabled != nil {
-			if *body.Enabled {
-				action, note = "app.enable", "enabled Docked App "+quotedAuditRef("", a.ID, "")
-			} else {
-				action, note = "app.disable", "disabled Docked App "+quotedAuditRef("", a.ID, "")
-			}
-		}
-		s.auditIAM(r, action, note, map[string]string{"app": a.ID})
+		action, note := inventoryPatchAudit(a.ID, body.Enabled, changed)
+		s.auditInventory(r, action, note, map[string]string{"app": a.ID})
 		writeJSON(w, a)
 	case http.MethodDelete:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
@@ -878,7 +877,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Registry.Remove(appID)
 		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "app.delete", "removed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
+		s.auditInventory(r, "app.delete", "removed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)

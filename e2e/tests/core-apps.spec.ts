@@ -69,6 +69,33 @@ test.describe("Core Docked App UI flows", () => {
             n.includes(role.id),
         ),
       ).toBeTruthy();
+
+      const iamFiltered = await page.request.get(
+        `/apps/audit/api/events?app_id=iam&audit_note=${encodeURIComponent(roleName)}`,
+      );
+      expect(iamFiltered.status()).toBe(200);
+      const iamRows = (await iamFiltered.json()) as Array<{ app_id?: string; path: string; audit_note?: string }>;
+      expect(iamRows.some((e) => e.app_id === "iam" && e.path === "grant.create")).toBeTruthy();
+
+      await openNav(page, "Audit Log");
+      await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
+      await page.getByPlaceholder("app id").fill("iam");
+      await page.getByPlaceholder("audit note contains").fill(roleName);
+      await page.getByRole("button", { name: "Filter" }).click();
+      await expect(page.getByRole("cell", { name: /granted \/Routes\/fixture-mounted\/Use/ })).toBeVisible();
+
+      const grantsAfter = await page.request.get(
+        `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(role.id)}`,
+      );
+      const grantList = (await grantsAfter.json()) as Array<{ id: string; path: string }>;
+      const createdGrant = grantList.find((g) => g.path === "/Routes/fixture-mounted/Use");
+      expect(createdGrant).toBeTruthy();
+      const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(createdGrant!.id)}`);
+      expect(revoked.status()).toBe(200);
+
+      await page.getByPlaceholder("audit note contains").fill(roleName);
+      await page.getByRole("button", { name: "Filter" }).click();
+      await expect(page.getByRole("cell", { name: /revoked \/Routes\/fixture-mounted\/Use/ })).toBeVisible();
     } finally {
       await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(role.id)}`);
     }
