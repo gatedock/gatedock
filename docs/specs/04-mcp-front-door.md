@@ -200,7 +200,7 @@ Divergent work stays separate: Console rendering and Try-it belong to #10; JSON-
 | Phase | Deliverable |
 |---|---|
 | **0 — this RFC** | Lock design; no runtime code. |
-| **1 — native aggregate** | App Discovery accepts `mcp_url`; Gateway `POST /mcp` with PAT/service auth; `tools/list` + `tools/call` proxy to Docked App MCP; instance prefix; `/Routes/...` filter/enforce; audit. One example Docked App (e.g. `calc-api`) advertises `mcp_url`. |
+| **1 — native aggregate** | App Discovery accepts `mcp_url`; Gateway `POST /mcp` with PAT/service auth; `tools/list` + `tools/call` proxy to Docked App MCP; instance prefix; `/Routes/...` filter/enforce; audit. One example Docked App (e.g. `calc-api` in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps)) advertises `mcp_url`. |
 | **2 — OpenAPI fallback** | When `mcp_url` missing, synthesize tools from cached `openapi_url` (shared with #10). |
 | **3 — MCP OAuth façade** | Protected Resource Metadata + AS integration / short-lived minted tokens for clients that cannot paste a PAT. |
 | **4 — polish** | `subscriptions/listen` / list-changed if operators need live tool catalog push; richer `_meta.gatedock.*` conventions; optional Core Docked App admin view of aggregated tools. |

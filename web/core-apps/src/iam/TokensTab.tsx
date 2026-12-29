@@ -31,7 +31,7 @@ export function TokensTab() {
         body: JSON.stringify({
           name,
           owner_type: "user",
-          scopes: [{ path: "/Routes/calc-api/api/*" }],
+          scopes: [{ path: "/Routes/sandbox/*" }],
           expires_in_days: 90,
         }),
       });

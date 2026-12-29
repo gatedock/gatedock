@@ -52,8 +52,8 @@ redirect URI, and SAML ACS stay on one host.
 
 `scripts/e2e.sh` needs Gateway `:8080`, a second Gateway on `:8081` with
 `console.allow_anonymous: true`, fixtures `:8091`–`:8093`, Dex `:5556`, and
-the SAML IdP `:8088`. Those Gateway and fixture ports are the same ones
-`scripts/dev.sh` uses. The script checks them before building or binding and
+the SAML IdP `:8088`. The Gateway port is the same one `scripts/dev.sh` uses.
+The script checks them before building or binding and
 exits with the owning process when `lsof` is available, including loopback-only
 listeners from editor port-forwarding.
 

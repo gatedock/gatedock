@@ -106,11 +106,11 @@ require_e2e_app_ports_free() {
   fi
   check_ports_free \
     8091 "E2E fixture-mounted" \
-    "scripts/e2e.sh starts fixture-mounted on :8091 (same port as calc-react in scripts/dev.sh)." \
+    "scripts/e2e.sh starts fixture-mounted on :8091." \
     8092 "E2E fixture-ssr" \
-    "scripts/e2e.sh starts fixture-ssr on :8092 (same port as calc-php in scripts/dev.sh)." \
+    "scripts/e2e.sh starts fixture-ssr on :8092." \
     8093 "E2E fixture-api" \
-    "scripts/e2e.sh starts fixture-api on :8093 (same port as calc-api in scripts/dev.sh)." \
+    "scripts/e2e.sh starts fixture-api on :8093." \
     || rc=1
   return "$rc"
 }

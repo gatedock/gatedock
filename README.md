@@ -10,36 +10,20 @@ This repository contains the **v0.1 prototype** implementing the locked architec
 # Build the React Console, Core Docked Apps, and the GateDock binary
 make
 
-# Build calculator Docked Apps
-(cd examples/calc-react && npm install && npm run build)
-(cd examples/calc-react && go build -o ../../bin/calc-react ./server)
-(cd examples/calc-api && go build -o ../../bin/calc-api .)
-
-# Terminal 1 — demo apps
-./bin/calc-react --listen :8091 --discovery-key dev-secret --static examples/calc-react/dist &
-(cd examples/calc-php && GATEDOCK_DISCOVERY_KEY=dev-secret php -S 127.0.0.1:8092 router.php) &
-./bin/calc-api --listen :8093 --discovery-key dev-secret &
-
-# Terminal 2 — GateDock
+# Terminal 1 — GateDock
 ./gatedock --dev --listen :8080 --db gatedock.db
 ```
 
 Open [http://localhost:8080](http://localhost:8080) and sign in with **`admin` / `admin`**.
 
-In **App Inventory**, add:
-
-| Instance id | Base URL | Discovery key |
-|---|---|---|
-| `calc-react` | `http://127.0.0.1:8091` | `dev-secret` |
-| `calc-php` | `http://127.0.0.1:8092` | `dev-secret` |
-| `calc-api` | `http://127.0.0.1:8093` | `dev-secret` |
-
-Or use the helper (embedded Console, no Vite HMR):
+Example Docked Apps live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps). Start one there, then dock it from App Inventory or with `--app`. The sandbox listens on `:9090` and needs no discovery key:
 
 ```bash
-./scripts/dev-up.sh
+# in a gatedock/example-docked-apps checkout
+(cd sandbox-python && python3 server.py)
+
+# in this repository (embedded Console, no Vite HMR)
 ./scripts/dev-up.sh --app sandbox=http://localhost:9090
-./scripts/dev-up.sh --no-examples --app sandbox=http://localhost:9090
 ```
 
 ## Dev mode (Vite HMR)
@@ -47,17 +31,21 @@ Or use the helper (embedded Console, no Vite HMR):
 For Console live reload while developing on a Mac (Rancher Desktop / nerdctl compose or plain local Go):
 
 ```bash
-make dev                 # Gateway + calculators + Console Vite + calc-react / Core Apps HMR
+make dev                 # Gateway + Console Vite + Core Docked Apps HMR
 make dev AIR=1           # optional Go auto-reload via Air (never required)
 make dev-compose         # backend in Compose; Console Vite on the host
-make dev ARGS='--app sandbox=http://localhost:9090'   # also dock an external app
+make dev ARGS='--app sandbox=http://localhost:9090'   # dock an external app
 ```
 
-`./scripts/dev.sh` and `./scripts/dev-up.sh` accept repeatable `--app <id>=<base-url>` (optional `,key=<discovery-key>`) and `--no-examples` to skip the in-repo calculators. In Compose, give `--app` a URL the container can reach (`host.lima.internal` or `host.docker.internal` for a process on the host).
+`./scripts/dev.sh` and `./scripts/dev-up.sh` accept repeatable `--app <id>=<base-url>` (optional `,key=<discovery-key>`). That is how you dock apps in dev. In Compose, give `--app` a URL the container can reach (`host.lima.internal` or `host.docker.internal` for a process on the host).
+
+```bash
+./scripts/dev.sh --app sandbox=http://localhost:9090
+```
 
 Open **[http://localhost:5173](http://localhost:5173)** (`admin` / `admin`). Prefer `localhost` over `127.0.0.1` so the session cookie stays on one host.
 
-Full commands, nerdctl `depends_on` / `service_healthy` notes, and calc-react / Core Docked Apps mounted HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
+Full commands, nerdctl notes, and Core Docked Apps mounted HMR details: **[docs/dev-mode.md](docs/dev-mode.md)**.
 
 ## Quickstart (Docker)
 
@@ -82,10 +70,9 @@ docker compose up --build
 # or: nerdctl compose up --build
 ```
 
-Compose boots GateDock plus three calculator Docked Apps and registers them automatically.  
-Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`**.
+Compose boots GateDock. Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admin`**, then dock apps from App Inventory or with `make dev-compose ARGS='--app …'`.
 
-`nerdctl compose` ignores `depends_on: condition: service_healthy`; the bootstrap service waits on `/healthz` explicitly for that reason. For Console HMR against a Compose backend, use `make dev-compose` (see [docs/dev-mode.md](docs/dev-mode.md)).
+For a Compose stack that includes the example calculators and sandbox, use [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps). For Console HMR against a Compose backend, use `make dev-compose` (see [docs/dev-mode.md](docs/dev-mode.md)).
 
 ## Quickstart (Helm)
 
@@ -128,15 +115,15 @@ curl -sf http://127.0.0.1:8080/healthz
 
 ## Example Docked Apps
 
-All three are real two-number addition calculators (not infrastructure stubs):
+Sample Docked Apps live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps): `calc-react` (`mounted`), `calc-php` (`server-rendered`), `calc-api` (`api-only`, OpenAPI + MCP), and `sandbox-python` (`server-rendered` Request Inspector on `:9090`). They talk to GateDock only over HTTP and `/.well-known/gatedock/metadata.json`.
 
-| Instance | UI Mode | Stack | Notes |
-|---|---|---|---|
-| `calc-react` | `mounted` | React + Vite ESM + Go API server | Console mounts `/ui/calc-react.js`; calls `/apps/calc-react/api/add` |
-| `calc-php` | `server-rendered` | PHP 8.3 built-in server | Hides chrome when `X-GateDock-Embedded: 1`; same **Calculators** category as React |
-| `calc-api` | `api-only` | Go | No nav items; advertises top-level `openapi` + `mcp_url`; call via Gateway HTTP or `POST /mcp` |
+Start the sandbox from that repo, then dock it:
 
-Call the headless API through the Gateway (create a PAT in **IAM Admin** first):
+```bash
+./scripts/dev.sh --app sandbox=http://localhost:9090
+```
+
+With the calculators running from that repo, call the headless API through the Gateway (create a PAT in **IAM Admin** first):
 
 ```bash
 curl -sS -H "Authorization: Bearer gd_…" \
@@ -165,7 +152,7 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - OpenAPI orchestration: optional top-level `openapi` key, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
 - Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with `/Routes/...` RBAC + audit
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (mounted React, loaded by the Console with no iframe)
-- Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`
+- Example Docked Apps in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps) (calculators, sandbox, MCP `add`)
 - Console Page windows: Docked Apps can open any Page in a modal overlay or floating window (`openWindow`; see [`docs/windows.md`](docs/windows.md))
 
 ## Configuration

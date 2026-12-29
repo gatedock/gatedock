@@ -106,8 +106,9 @@ gatedock/
   internal/store/      storage interface; SQLite default, other SQL backends later
   web/console/         React + TypeScript (Vite), embedded; replaceable via --console-dir
   web/core-apps/       Mounted React Core Docked Apps, embedded in the binary
-  examples/            sample server-rendered PHP and mounted React Docked Apps
 \`\`\`
+
+Sample Docked Apps (\`calc-react\`, \`calc-php\`, \`calc-api\`, \`sandbox-python\`) live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps). They talk to GateDock only over HTTP and the Docking Protocol.
 
 ## v0.2 / v0.3 roadmap (deferred past v0.1)
 
@@ -116,4 +117,4 @@ gatedock/
 
 ## Next step
 
-v0.1 prototype in \`gatedock/gatedock\`: Go Gateway + embedded React Console + Core IAM/Inventory/Audit Docked Apps + a tiny starter \`server-rendered\` demo app to prove the whole loop.
+v0.1 prototype in \`gatedock/gatedock\`: Go Gateway + embedded React Console + Core IAM/Inventory/Audit Docked Apps. Sample Docked Apps that prove the whole loop live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps).

@@ -219,29 +219,15 @@ for a in rows:
   echo "  (install python3 or jq to list Docked App health)"
 }
 
-# Login, register calculators (optional) and --app entries.
-# $1 gateway base
-# $2 register examples? 1 or 0
-# Remaining args when registering examples: react_url php_url api_url discovery_key
+# Login and register --app entries. $1 gateway base.
 register_startup_apps() {
   local base="$1"
-  local with_examples="$2"
   local jar
   jar="$(mktemp)"
   if ! gatedock_dev_login "$base" "$jar"; then
     echo "warning: could not sign in as admin to register Docked Apps" >&2
     rm -f "$jar"
     return 0
-  fi
-  if [[ "$with_examples" == "1" ]]; then
-    local react_url="$3"
-    local php_url="$4"
-    local api_url="$5"
-    local disc_key="$6"
-    echo "Registering calculator Docked Apps against $base"
-    register_docked_app "$base" "$jar" "calc-react" "$react_url" "$disc_key"
-    register_docked_app "$base" "$jar" "calc-php" "$php_url" "$disc_key"
-    register_docked_app "$base" "$jar" "calc-api" "$api_url" "$disc_key"
   fi
   register_cli_apps "$base" "$jar"
   rm -f "$jar"

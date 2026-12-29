@@ -262,12 +262,8 @@ wait_http_for_pid() {
 # Stop leftover GateDock local-dev processes started by scripts/dev.sh.
 # Matches specific command lines so unrelated editors are left alone.
 sweep_dev_stack() {
-  pkill -f './bin/calc-react' 2>/dev/null || true
-  pkill -f './bin/calc-api' 2>/dev/null || true
   pkill -f './tmp/gatedock' 2>/dev/null || true
   pkill -f './gatedock --dev' 2>/dev/null || true
-  pkill -f 'php -S 127.0.0.1:8092' 2>/dev/null || true
-  pkill -f 'php -S localhost:8092' 2>/dev/null || true
 }
 
 # Stop leftover Playwright E2E processes started by scripts/e2e.sh.
