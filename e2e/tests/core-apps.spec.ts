@@ -81,8 +81,16 @@ test.describe("Core Docked App UI flows", () => {
       await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
       await page.getByPlaceholder("app id").fill("iam");
       await page.getByPlaceholder("audit note contains").fill(roleName);
+      const grantFilter = page.waitForRequest((req) => {
+        if (!req.url().includes("/apps/audit/api/events")) return false;
+        const params = new URL(req.url()).searchParams;
+        return params.get("app_id") === "iam" && params.get("audit_note") === roleName;
+      });
       await page.getByRole("button", { name: "Filter" }).click();
-      await expect(page.getByRole("cell", { name: /granted \/Routes\/fixture-mounted\/Use/ })).toBeVisible();
+      await grantFilter;
+      await expect(
+        page.getByRole("cell", { name: new RegExp(`granted /Routes/fixture-mounted/Use to role "${roleName}"`) }),
+      ).toBeVisible();
 
       const grantsAfter = await page.request.get(
         `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(role.id)}`,
@@ -93,9 +101,18 @@ test.describe("Core Docked App UI flows", () => {
       const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(createdGrant!.id)}`);
       expect(revoked.status()).toBe(200);
 
+      await page.getByPlaceholder("app id").fill("iam");
       await page.getByPlaceholder("audit note contains").fill(roleName);
+      const revokeFilter = page.waitForRequest((req) => {
+        if (!req.url().includes("/apps/audit/api/events")) return false;
+        const params = new URL(req.url()).searchParams;
+        return params.get("app_id") === "iam" && params.get("audit_note") === roleName;
+      });
       await page.getByRole("button", { name: "Filter" }).click();
-      await expect(page.getByRole("cell", { name: /revoked \/Routes\/fixture-mounted\/Use/ })).toBeVisible();
+      await revokeFilter;
+      await expect(
+        page.getByRole("cell", { name: new RegExp(`revoked /Routes/fixture-mounted/Use from role "${roleName}"`) }),
+      ).toBeVisible();
     } finally {
       await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(role.id)}`);
     }
