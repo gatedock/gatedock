@@ -164,6 +164,7 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		s.refreshPolicyIfChanged(r.Context())
 		id, err := s.Sessions.Resolve(r)
 		if err != nil {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -371,7 +372,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
-	snaps := s.Registry.Snapshot()
+	snaps := s.navSnapshots()
 	items := discovery.MergeNav(snaps)
 	filtered := make([]discovery.MergedNavItem, 0, len(items))
 	for _, it := range items {
@@ -425,6 +426,32 @@ func (s *Server) snapshot() *iam.PolicySnapshot {
 		return s.Engine.Snapshot()
 	}
 	return nil
+}
+
+func (s *Server) refreshPolicyIfChanged(ctx context.Context) {
+	if s.Engine != nil {
+		s.Engine.ReloadIfChanged(ctx)
+	}
+}
+
+// navSnapshots returns discovery cache entries that still exist and are enabled
+// in the current PolicySnapshot. Stale registry rows for removed apps are dropped.
+func (s *Server) navSnapshots() []discovery.AppSnapshot {
+	snaps := s.Registry.Snapshot()
+	policy := s.snapshot()
+	if policy == nil {
+		return snaps
+	}
+	out := make([]discovery.AppSnapshot, 0, len(snaps))
+	for _, snap := range snaps {
+		app, ok := policy.Apps[snap.ID]
+		if !ok || !app.Enabled {
+			continue
+		}
+		snap.Enabled = true
+		out = append(out, snap)
+	}
+	return out
 }
 
 func (s *Server) hasAnyAppRoute(id *auth.Identity, appID string) bool {
@@ -767,6 +794,7 @@ func (s *Server) consoleHandler() http.Handler {
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, no-store")
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(v)
