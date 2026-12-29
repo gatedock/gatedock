@@ -50,6 +50,7 @@ Requires [Air](https://github.com/air-verse/air) on `PATH`, or the script falls 
 - `/logged-out` — server-rendered signed-out page (after Console logout)
 - `/healthz`
 - `/.well-known` — JWKS (and any other well-known routes)
+- `/_gatedock` — opt-in Console helper script (`/_gatedock/gatedock.js`)
 
 Override the target:
 

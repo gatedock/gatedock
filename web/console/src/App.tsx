@@ -18,6 +18,7 @@ import {
 import { Sidebar, groupNavByCategory } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { Viewport } from "./components/Viewport";
+import { WindowManagerProvider } from "./windows/WindowManager";
 
 const DEFAULT_HEADER = "#0F172A";
 const DEFAULT_NAV = "#0F172A";
@@ -258,38 +259,40 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
-      <TopBar
-        me={me}
-        branding={branding}
-        pins={pins}
-        navByKey={navByKey}
-        selectedKey={selectedKey}
-        onOpenSidebar={() => setSidebarOpen(true)}
-        onSelectPin={(item) => setSelected(item)}
-        onLogout={handleLogout}
-      />
-      {error ? <div className="error-banner" role="alert">{error}</div> : null}
-      <div className="app-body">
-        <button
-          type="button"
-          className={`sidebar-backdrop${sidebarOpen ? " visible" : ""}`}
-          aria-label="Close navigation"
-          onClick={() => setSidebarOpen(false)}
-        />
-        <Sidebar
-          groups={groups}
-          selectedKey={selectedKey}
+    <WindowManagerProvider nav={nav} me={me}>
+      <div className="app-shell">
+        <TopBar
+          me={me}
+          branding={branding}
           pins={pins}
-          open={sidebarOpen}
-          collapsed={sidebarCollapsed}
-          onSelect={setSelected}
-          onTogglePin={togglePin}
-          onClose={() => setSidebarOpen(false)}
-          onToggleCollapsed={toggleSidebarCollapsed}
+          navByKey={navByKey}
+          selectedKey={selectedKey}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onSelectPin={(item) => setSelected(item)}
+          onLogout={handleLogout}
         />
-        <Viewport selected={selected} me={me} />
+        {error ? <div className="error-banner" role="alert">{error}</div> : null}
+        <div className="app-body">
+          <button
+            type="button"
+            className={`sidebar-backdrop${sidebarOpen ? " visible" : ""}`}
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <Sidebar
+            groups={groups}
+            selectedKey={selectedKey}
+            pins={pins}
+            open={sidebarOpen}
+            collapsed={sidebarCollapsed}
+            onSelect={setSelected}
+            onTogglePin={togglePin}
+            onClose={() => setSidebarOpen(false)}
+            onToggleCollapsed={toggleSidebarCollapsed}
+          />
+          <Viewport selected={selected} nav={nav} me={me} />
+        </div>
       </div>
-    </div>
+    </WindowManagerProvider>
   );
 }

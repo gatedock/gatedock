@@ -11,6 +11,14 @@ export type GateDockContext = {
   path: string;
   user?: { username?: string; id?: string; email?: string; name?: string };
   navigate?: (path: string) => void;
+  openWindow?: (
+    path: string,
+    opts?: { size?: "small" | "medium" | "large" | "full"; modal?: boolean },
+  ) => Promise<{ changed: boolean }>;
+  closeWindow?: (opts?: { changed?: boolean }) => void;
+  setDirty?: (dirty?: boolean) => void;
+  setTitle?: (title: string) => void;
+  inWindow?: boolean;
 };
 
 type MountedInstance = {

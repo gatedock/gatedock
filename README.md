@@ -161,6 +161,7 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with `/Routes/...` RBAC + audit
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (mounted React, loaded by the Console with no iframe)
 - Demo calculators under **Calculators** (React + PHP) plus an **api-only** calculator with MCP `add`
+- Console Page windows: Docked Apps can open any Page in a modal overlay or floating window (`openWindow`; see [`docs/windows.md`](docs/windows.md))
 
 ## Configuration
 

@@ -230,11 +230,20 @@ func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *fixture) ssr(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
 	user := r.Header.Get("X-GateDock-User")
+	switch r.URL.Path {
+	case "/", "":
+		f.ssrHome(w, r, user)
+	case "/record-a", "/record-b":
+		f.ssrRecord(w, r, user)
+	case "/edit":
+		f.ssrEdit(w, user)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *fixture) ssrHome(w http.ResponseWriter, r *http.Request, user string) {
 	message := ""
 	echoed := ""
 	if r.Method == http.MethodPost {
@@ -258,8 +267,83 @@ func (f *fixture) ssr(w http.ResponseWriter, r *http.Request) {
     <button type="submit">Echo</button>
   </form>
   %s
+  <p>
+    <button type="button" id="ssr-open-modal">Open modal record</button>
+    <button type="button" id="ssr-open-a">Open record A</button>
+    <button type="button" id="ssr-open-b">Open record B</button>
+    <button type="button" id="ssr-open-forbidden">Open forbidden Page</button>
+  </p>
+  <p id="ssr-last-close" hidden></p>
+  <script src="/_gatedock/gatedock.js"></script>
+  <script>
+    function showClose(result) {
+      var el = document.getElementById("ssr-last-close");
+      el.hidden = false;
+      el.textContent = result && result.changed ? "closed:changed" : "closed:unchanged";
+    }
+    document.getElementById("ssr-open-modal").onclick = function () {
+      window.gatedock.openWindow("/apps/fixture-ssr/record-a", { modal: true, size: "medium" }).then(showClose);
+    };
+    document.getElementById("ssr-open-a").onclick = function () {
+      window.gatedock.openWindow("/apps/fixture-ssr/record-a", { size: "medium" }).then(showClose);
+    };
+    document.getElementById("ssr-open-b").onclick = function () {
+      window.gatedock.openWindow("/apps/fixture-ssr/record-b", { size: "small" }).then(showClose);
+    };
+    document.getElementById("ssr-open-forbidden").onclick = function () {
+      window.gatedock.openWindow("/apps/iam/", { size: "medium" });
+    };
+  </script>
 </body>
 </html>`, html.EscapeString(user), html.EscapeString(message), echoBlock(echoed))
+}
+
+func (f *fixture) ssrRecord(w http.ResponseWriter, r *http.Request, user string) {
+	title := "SSR record A"
+	if r.URL.Path == "/record-b" {
+		title = "SSR record B"
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"/><title>%s</title></head>
+<body>
+  <h1>%s</h1>
+  <p>Signed in via GateDock as <strong>%s</strong></p>
+  <p><button type="button" id="ssr-save-close">Save and close</button></p>
+  <script src="/_gatedock/gatedock.js"></script>
+  <script>
+    if (window.gatedock) {
+      window.gatedock.setTitle(%q);
+      document.getElementById("ssr-save-close").onclick = function () {
+        window.gatedock.closeWindow({ changed: true });
+      };
+    }
+  </script>
+</body>
+</html>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(user), title)
+}
+
+func (f *fixture) ssrEdit(w http.ResponseWriter, user string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"/><title>SSR edit</title></head>
+<body>
+  <h1>SSR edit</h1>
+  <p>Signed in via GateDock as <strong>%s</strong></p>
+  <label>Note <input id="ssr-note"></label>
+  <script src="/_gatedock/gatedock.js"></script>
+  <script>
+    if (window.gatedock) {
+      window.gatedock.setTitle("SSR edit");
+      document.getElementById("ssr-note").addEventListener("input", function () {
+        window.gatedock.setDirty();
+      });
+    }
+  </script>
+</body>
+</html>`, html.EscapeString(user))
 }
 
 func echoBlock(echoed string) string {
@@ -270,8 +354,14 @@ func echoBlock(echoed string) string {
 }
 
 const mountedModule = `
-export function mount(element, context) {
-  const prefix = (context && context.mountPrefix) ? context.mountPrefix.replace(/\/$/, "") : "";
+function showClose(element, result) {
+  const el = element.querySelector("[data-last-close]");
+  if (!el) return;
+  el.hidden = false;
+  el.textContent = result && result.changed ? "closed:changed" : "closed:unchanged";
+}
+
+function mountHome(element, context, prefix) {
   element.innerHTML = ` + "`" + `
     <div class="e2e-mounted-fixture">
       <h1>Mounted Fixture</h1>
@@ -283,6 +373,14 @@ export function mount(element, context) {
       </form>
       <p class="result" hidden></p>
       <p class="error" role="alert" hidden></p>
+      <p>
+        <button type="button" data-open-modal>Open modal record</button>
+        <button type="button" data-open-a>Open record A</button>
+        <button type="button" data-open-b>Open record B</button>
+        <button type="button" data-open-edit>Open dirty editor</button>
+        <button type="button" data-open-forbidden>Open forbidden Page</button>
+      </p>
+      <p data-last-close hidden></p>
     </div>
   ` + "`" + `;
   const form = element.querySelector("form");
@@ -312,6 +410,71 @@ export function mount(element, context) {
       error.textContent = e instanceof Error ? e.message : "Request failed";
     }
   });
+  const open = (path, opts) => {
+    if (!context || typeof context.openWindow !== "function") return;
+    Promise.resolve(context.openWindow(path, opts)).then((closed) => showClose(element, closed));
+  };
+  element.querySelector("[data-open-modal]").addEventListener("click", () => {
+    open(prefix + "/record-a", { modal: true, size: "medium" });
+  });
+  element.querySelector("[data-open-a]").addEventListener("click", () => {
+    open(prefix + "/record-a", { size: "medium" });
+  });
+  element.querySelector("[data-open-b]").addEventListener("click", () => {
+    open(prefix + "/record-b", { size: "small" });
+  });
+  element.querySelector("[data-open-edit]").addEventListener("click", () => {
+    open(prefix + "/edit", { size: "medium" });
+  });
+  element.querySelector("[data-open-forbidden]").addEventListener("click", () => {
+    open("/apps/iam/", { size: "medium" });
+  });
+}
+
+function mountRecord(element, context, path) {
+  const title = path.indexOf("record-b") >= 0 ? "Mounted record B" : "Mounted record A";
+  element.innerHTML = ` + "`" + `
+    <div class="e2e-mounted-window">
+      <h1></h1>
+      <p>Window path: <code class="window-path"></code></p>
+      <p><button type="button" data-save-close>Save and close</button></p>
+    </div>
+  ` + "`" + `;
+  element.querySelector("h1").textContent = title;
+  element.querySelector(".window-path").textContent = path;
+  if (context && typeof context.setTitle === "function") context.setTitle(title);
+  element.querySelector("[data-save-close]").addEventListener("click", () => {
+    if (context && typeof context.closeWindow === "function") {
+      context.closeWindow({ changed: true });
+    }
+  });
+}
+
+function mountEdit(element, context) {
+  element.innerHTML = ` + "`" + `
+    <div class="e2e-mounted-window">
+      <h1>Mounted editor</h1>
+      <label>Note <input data-note></label>
+    </div>
+  ` + "`" + `;
+  if (context && typeof context.setTitle === "function") context.setTitle("Mounted editor");
+  element.querySelector("[data-note]").addEventListener("input", () => {
+    if (context && typeof context.setDirty === "function") context.setDirty();
+  });
+}
+
+export function mount(element, context) {
+  const prefix = (context && context.mountPrefix) ? context.mountPrefix.replace(/\/$/, "") : "";
+  const path = (context && context.path) ? context.path : "/";
+  if (path.indexOf("/record-") === 0) {
+    mountRecord(element, context, path);
+    return;
+  }
+  if (path === "/edit") {
+    mountEdit(element, context);
+    return;
+  }
+  mountHome(element, context, prefix);
 }
 
 export function unmount(element) {

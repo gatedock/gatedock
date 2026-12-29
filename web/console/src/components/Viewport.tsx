@@ -1,13 +1,17 @@
 import type { Me, NavItem } from "../api";
-import { embeddedHref, navItemKey } from "../api";
-import { MountedApp } from "./MountedApp";
+import { navItemKey } from "../api";
+import { useWindowManager } from "../windows/WindowManager";
+import { PageHost } from "./PageHost";
 
 type ViewportProps = {
   selected: NavItem | null;
+  nav: NavItem[];
   me: Me;
 };
 
-export function Viewport({ selected, me }: ViewportProps) {
+export function Viewport({ selected, nav, me }: ViewportProps) {
+  const { openWindow } = useWindowManager();
+
   if (!selected) {
     return (
       <main className="viewport" aria-label="Docked App viewport">
@@ -19,23 +23,35 @@ export function Viewport({ selected, me }: ViewportProps) {
     );
   }
 
-  if (selected.ui_mode === "server-rendered") {
-    const src = embeddedHref(selected.href);
+  if (selected.ui_mode === "mounted") {
     return (
-      <main className="viewport" aria-label="Docked App viewport">
-        <iframe
-          key={navItemKey(selected)}
-          className="viewport-iframe"
-          title={selected.label}
-          src={src}
-          allow="fullscreen"
-        />
-      </main>
+      <PageHost
+        key={navItemKey(selected)}
+        href={selected.href}
+        nav={nav}
+        me={me}
+        chrome="viewport"
+        iframeClassName="viewport-iframe"
+        openWindow={openWindow}
+      />
     );
   }
 
-  if (selected.ui_mode === "mounted") {
-    return <MountedApp key={navItemKey(selected)} selected={selected} me={me} />;
+  if (selected.ui_mode === "server-rendered") {
+    return (
+      <main className="viewport" aria-label="Docked App viewport">
+        <PageHost
+          key={navItemKey(selected)}
+          href={selected.href}
+          nav={nav}
+          me={me}
+          chrome="viewport"
+          iframeClassName="viewport-iframe"
+          iframeTitle={selected.label}
+          openWindow={openWindow}
+        />
+      </main>
+    );
   }
 
   return (
