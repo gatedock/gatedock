@@ -9,9 +9,12 @@ cd "$ROOT"
 
 # shellcheck source=scripts/lib/ports.sh
 . "$ROOT/scripts/lib/ports.sh"
+# shellcheck source=scripts/lib/apps.sh
+. "$ROOT/scripts/lib/apps.sh"
 
 MODE="local" # local | compose
 USE_AIR=0
+NO_EXAMPLES=0
 BACKEND="${GATEDOCK_DEV_BACKEND:-http://localhost:8080}"
 CONSOLE_PORT="${GATEDOCK_CONSOLE_PORT:-5173}"
 CALC_REACT_PORT="${GATEDOCK_CALC_REACT_PORT:-5174}"
@@ -46,6 +49,12 @@ Usage: ./scripts/dev.sh [options]
 
   --compose     Start backend via docker/nerdctl compose; run Console Vite on the host.
   --air         Opt-in Go auto-reload with Air (.air.toml). Local mode only.
+  --app <id>=<base-url>[,key=<discovery-key>]
+                Register a Docked App after GateDock is healthy. Repeatable.
+                Example: --app sandbox=http://localhost:9090
+                Compose: the Gateway reaches host apps via host.lima.internal
+                or host.docker.internal (the URL is used as given).
+  --no-examples Skip building, starting, and registering the in-repo calculators.
   -h, --help    Show this help.
 
 Environment:
@@ -63,6 +72,20 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --compose) MODE="compose"; shift ;;
     --air) USE_AIR=1; shift ;;
+    --no-examples) NO_EXAMPLES=1; shift ;;
+    --app)
+      if [[ $# -lt 2 ]]; then
+        echo "error: --app requires <id>=<base-url>" >&2
+        usage >&2
+        exit 1
+      fi
+      add_cli_app "$2" || exit 1
+      shift 2
+      ;;
+    --app=*)
+      add_cli_app "${1#--app=}" || exit 1
+      shift
+      ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -147,25 +170,11 @@ register_apps() {
   local react_url="$2"
   local php_url="$3"
   local api_url="$4"
-  local jar
-  jar="$(mktemp)"
-  log "Registering calculator Docked Apps against $base"
-  curl -sf -c "$jar" -H 'Content-Type: application/json' \
-    -d '{"username":"admin","password":"admin"}' \
-    "$base/api/auth/login" >/dev/null
-  curl -sf -b "$jar" -H 'Content-Type: application/json' \
-    -d "{\"id\":\"calc-react\",\"base_url\":\"$react_url\",\"discovery_key\":\"$DISCOVERY_KEY\"}" \
-    "$base/apps/inventory/api/apps" >/dev/null || true
-  curl -sf -b "$jar" -H 'Content-Type: application/json' \
-    -d "{\"id\":\"calc-php\",\"base_url\":\"$php_url\",\"discovery_key\":\"$DISCOVERY_KEY\"}" \
-    "$base/apps/inventory/api/apps" >/dev/null || true
-  curl -sf -b "$jar" -H 'Content-Type: application/json' \
-    -d "{\"id\":\"calc-api\",\"base_url\":\"$api_url\",\"discovery_key\":\"$DISCOVERY_KEY\"}" \
-    "$base/apps/inventory/api/apps" >/dev/null || true
-  curl -sf -b "$jar" -X POST "$base/apps/inventory/api/apps/calc-react/refresh" >/dev/null || true
-  curl -sf -b "$jar" -X POST "$base/apps/inventory/api/apps/calc-php/refresh" >/dev/null || true
-  curl -sf -b "$jar" -X POST "$base/apps/inventory/api/apps/calc-api/refresh" >/dev/null || true
-  rm -f "$jar"
+  local with_examples=1
+  if [[ "$NO_EXAMPLES" -eq 1 ]]; then
+    with_examples=0
+  fi
+  register_startup_apps "$base" "$with_examples" "$react_url" "$php_url" "$api_url" "$DISCOVERY_KEY"
 }
 
 start_console_vite() {
@@ -200,22 +209,26 @@ require_local_ports_free() {
       || rc=1
   fi
   check_ports_free \
-    8091 "calc-react" \
-    "scripts/dev.sh starts calc-react on :8091 (same port as E2E fixture-mounted)." \
-    8093 "calc-api" \
-    "scripts/dev.sh starts calc-api on :8093 (same port as E2E fixture-api)." \
     "$CONSOLE_PORT" "Console Vite" \
     "Override with GATEDOCK_CONSOLE_PORT." \
-    "$CALC_REACT_PORT" "calc-react Vite" \
-    "Override with GATEDOCK_CALC_REACT_PORT." \
     "$CORE_APPS_PORT" "Core Docked Apps Vite" \
     "Override with GATEDOCK_CORE_APPS_PORT." \
     || rc=1
-  if command -v php >/dev/null 2>&1; then
+  if [[ "$NO_EXAMPLES" -eq 0 ]]; then
     check_ports_free \
-      8092 "calc-php" \
-      "Stop the listener, or skip calc-php if you do not need it. scripts/e2e.sh uses :8092 for fixture-ssr." \
+      8091 "calc-react" \
+      "scripts/dev.sh starts calc-react on :8091 (same port as E2E fixture-mounted)." \
+      8093 "calc-api" \
+      "scripts/dev.sh starts calc-api on :8093 (same port as E2E fixture-api)." \
+      "$CALC_REACT_PORT" "calc-react Vite" \
+      "Override with GATEDOCK_CALC_REACT_PORT." \
       || rc=1
+    if command -v php >/dev/null 2>&1; then
+      check_ports_free \
+        8092 "calc-php" \
+        "Stop the listener, or skip calc-php if you do not need it. scripts/e2e.sh uses :8092 for fixture-ssr." \
+        || rc=1
+    fi
   fi
   return "$rc"
 }
@@ -256,6 +269,11 @@ if [[ "$MODE" == "compose" ]]; then
   log "      docker-compose.yml bootstrap already waits on /healthz explicitly."
   $COMPOSE_CMD up --build -d
   wait_http_for_pid "$BACKEND/healthz" "GateDock" "" "$BACKEND_PORT" 60 0.5
+  # Compose bootstrap already registers the in-repo calculators. Extra --app
+  # entries are registered from the host against the published Gateway port.
+  # Use the base URL as given (host.lima.internal / host.docker.internal when
+  # the Docked App runs on the host).
+  register_startup_apps "$BACKEND" 0
   start_console_vite
   wait_http_for_pid "http://localhost:${CONSOLE_PORT}" "Console Vite" "$CONSOLE_PID" "$CONSOLE_PORT" 60 0.5
   cat <<EOF
@@ -265,9 +283,16 @@ GateDock (compose) is up.
   Gateway:        $BACKEND
   Sign in:        admin / admin
 
+Docked Apps:
+EOF
+  print_startup_docked_apps "$BACKEND"
+  cat <<EOF
+
 calc-react and Core Docked Apps UI HMR are not wired in compose mode
 (those apps stay container-built / embedded).
 For mounted live reload, use local mode: ./scripts/dev.sh
+Host Docked Apps: pass --app with a URL the container can reach
+(host.lima.internal or host.docker.internal).
 
 Ctrl+C stops Vite; compose stack keeps running (use: $COMPOSE_CMD down).
 EOF
@@ -277,40 +302,47 @@ fi
 
 # --- local mode ---
 ensure_console_embed
-ensure_npm examples/calc-react
+if [[ "$NO_EXAMPLES" -eq 0 ]]; then
+  ensure_npm examples/calc-react
+fi
 ensure_npm web/core-apps
 
-if [[ ! -f examples/calc-react/dist/ui/calc-react.js ]]; then
+if [[ "$NO_EXAMPLES" -eq 0 && ! -f examples/calc-react/dist/ui/calc-react.js ]]; then
   log "Building calc-react (initial dist for Go static server)…"
   (cd examples/calc-react && npm run build)
 fi
 
-log "Building GateDock + calculator binaries…"
+log "Building GateDock…"
 mkdir -p bin tmp
 go build -o gatedock ./cmd/gatedock
-# Each example is its own Go module (not part of the root module).
-(cd examples/calc-react && go build -o ../../bin/calc-react ./server)
-(cd examples/calc-api && go build -o ../../bin/calc-api .)
+if [[ "$NO_EXAMPLES" -eq 0 ]]; then
+  log "Building calculator binaries…"
+  # Each example is its own Go module (not part of the root module).
+  (cd examples/calc-react && go build -o ../../bin/calc-react ./server)
+  (cd examples/calc-api && go build -o ../../bin/calc-api .)
+fi
 
 # Stop stale processes from a previous run of this script or scripts/e2e.sh
 sweep_startup_leftovers
 require_local_ports_free
 STARTED_STACK=1
 
-log "Starting calc-react Go API/discovery on :8091 (mounted entry → Vite)"
-GATEDOCK_MOUNTED_ENTRY="$MOUNTED_ENTRY" \
-  ./bin/calc-react --listen :8091 --discovery-key "$DISCOVERY_KEY" --static examples/calc-react/dist &
-CALC_REACT_PID=$!
-track "$CALC_REACT_PID"
+if [[ "$NO_EXAMPLES" -eq 0 ]]; then
+  log "Starting calc-react Go API/discovery on :8091 (mounted entry → Vite)"
+  GATEDOCK_MOUNTED_ENTRY="$MOUNTED_ENTRY" \
+    ./bin/calc-react --listen :8091 --discovery-key "$DISCOVERY_KEY" --static examples/calc-react/dist &
+  CALC_REACT_PID=$!
+  track "$CALC_REACT_PID"
 
-log "Starting calc-react Vite HMR on :${CALC_REACT_PORT}"
-(
-  cd examples/calc-react
-  export GATEDOCK_CALC_REACT_PORT="$CALC_REACT_PORT"
-  npm run dev -- --port "$CALC_REACT_PORT" --strictPort
-) &
-CALC_REACT_VITE_PID=$!
-track "$CALC_REACT_VITE_PID"
+  log "Starting calc-react Vite HMR on :${CALC_REACT_PORT}"
+  (
+    cd examples/calc-react
+    export GATEDOCK_CALC_REACT_PORT="$CALC_REACT_PORT"
+    npm run dev -- --port "$CALC_REACT_PORT" --strictPort
+  ) &
+  CALC_REACT_VITE_PID=$!
+  track "$CALC_REACT_VITE_PID"
+fi
 
 log "Starting Core Docked Apps Vite HMR on :${CORE_APPS_PORT}"
 (
@@ -321,18 +353,20 @@ log "Starting Core Docked Apps Vite HMR on :${CORE_APPS_PORT}"
 CORE_APPS_VITE_PID=$!
 track "$CORE_APPS_VITE_PID"
 
-log "Starting calc-api on :8093"
-./bin/calc-api --listen :8093 --discovery-key "$DISCOVERY_KEY" &
-CALC_API_PID=$!
-track "$CALC_API_PID"
+if [[ "$NO_EXAMPLES" -eq 0 ]]; then
+  log "Starting calc-api on :8093"
+  ./bin/calc-api --listen :8093 --discovery-key "$DISCOVERY_KEY" &
+  CALC_API_PID=$!
+  track "$CALC_API_PID"
 
-if command -v php >/dev/null 2>&1; then
-  log "Starting calc-php on :8092"
-  (cd examples/calc-php && GATEDOCK_DISCOVERY_KEY="$DISCOVERY_KEY" php -S localhost:8092 router.php) &
-  CALC_PHP_PID=$!
-  track "$CALC_PHP_PID"
-else
-  log "warning: php not found — calc-php skipped (install php-cli or use compose)"
+  if command -v php >/dev/null 2>&1; then
+    log "Starting calc-php on :8092"
+    (cd examples/calc-php && GATEDOCK_DISCOVERY_KEY="$DISCOVERY_KEY" php -S localhost:8092 router.php) &
+    CALC_PHP_PID=$!
+    track "$CALC_PHP_PID"
+  else
+    log "warning: php not found — calc-php skipped (install php-cli or use compose)"
+  fi
 fi
 
 rm -f gatedock-dev.db gatedock-dev.db-wal gatedock-dev.db-shm
@@ -359,13 +393,17 @@ else
   track "$GATEWAY_PID"
 fi
 
-wait_http_for_pid "http://localhost:8091/healthz" "calc-react" "$CALC_REACT_PID" 8091
-wait_http_for_pid "http://localhost:8093/healthz" "calc-api" "$CALC_API_PID" 8093
-if [[ -n "$CALC_PHP_PID" ]]; then
-  wait_http_for_pid "http://localhost:8092/healthz" "calc-php" "$CALC_PHP_PID" 8092
+if [[ "$NO_EXAMPLES" -eq 0 ]]; then
+  wait_http_for_pid "http://localhost:8091/healthz" "calc-react" "$CALC_REACT_PID" 8091
+  wait_http_for_pid "http://localhost:8093/healthz" "calc-api" "$CALC_API_PID" 8093
+  if [[ -n "$CALC_PHP_PID" ]]; then
+    wait_http_for_pid "http://localhost:8092/healthz" "calc-php" "$CALC_PHP_PID" 8092
+  fi
 fi
 wait_http_for_pid "$BACKEND/healthz" "GateDock" "$GATEWAY_PID" "$GATEWAY_LISTEN_PORT"
-wait_http_for_pid "http://localhost:${CALC_REACT_PORT}/src/gatedock-entry.tsx" "calc-react Vite" "$CALC_REACT_VITE_PID" "$CALC_REACT_PORT"
+if [[ "$NO_EXAMPLES" -eq 0 ]]; then
+  wait_http_for_pid "http://localhost:${CALC_REACT_PORT}/src/gatedock-entry.tsx" "calc-react Vite" "$CALC_REACT_VITE_PID" "$CALC_REACT_PORT"
+fi
 wait_http_for_pid "http://localhost:${CORE_APPS_PORT}/src/apidocs/entry.tsx" "Core Docked Apps Vite" "$CORE_APPS_VITE_PID" "$CORE_APPS_PORT"
 register_apps "$BACKEND" \
   "http://localhost:8091" \
@@ -375,7 +413,20 @@ register_apps "$BACKEND" \
 start_console_vite
 wait_http_for_pid "http://localhost:${CONSOLE_PORT}" "Console Vite" "$CONSOLE_PID" "$CONSOLE_PORT"
 
-cat <<EOF
+if [[ "$NO_EXAMPLES" -eq 1 ]]; then
+  cat <<EOF
+
+GateDock dev mode is up.
+  Console (HMR):     http://localhost:${CONSOLE_PORT}
+  Core Apps (HMR):   http://localhost:${CORE_APPS_PORT}  (iam / inventory / audit / apidocs)
+  Gateway:           $BACKEND
+  Sign in:           admin / admin
+  In-repo calculators skipped (--no-examples).
+
+Docked Apps:
+EOF
+else
+  cat <<EOF
 
 GateDock dev mode is up.
   Console (HMR):     http://localhost:${CONSOLE_PORT}
@@ -383,6 +434,12 @@ GateDock dev mode is up.
   Core Apps (HMR):   http://localhost:${CORE_APPS_PORT}  (iam / inventory / audit / apidocs)
   Gateway:           $BACKEND
   Sign in:           admin / admin
+
+Docked Apps:
+EOF
+fi
+print_startup_docked_apps "$BACKEND"
+cat <<EOF
 
 Use localhost (not 127.0.0.1) so the session cookie stays on one host.
 Optional Go reload: ./scripts/dev.sh --air   or   make dev AIR=1
