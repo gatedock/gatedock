@@ -4,7 +4,7 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 import { jsxs, jsx, Fragment } from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useMemo } from "react";
-const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-time-range {\n  display: flex;\n  gap: 0.35rem;\n  flex-wrap: wrap;\n  align-items: center;\n  margin-bottom: 0.75rem;\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n';
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-time-range {\n  display: flex;\n  gap: 0.35rem;\n  flex-wrap: wrap;\n  align-items: center;\n  margin-bottom: 0.75rem;\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n';
 const mounted = /* @__PURE__ */ new Map();
 function paint(instance) {
   instance.style.textContent = css;
@@ -796,67 +796,188 @@ function GrantsTab() {
     ] })
   ] });
 }
-function WhoHasTab() {
-  const [app2, setApp] = useState("calc-api");
-  const [category, setCategory] = useState("Routes");
-  const [path, setPath] = useState("/*");
-  const [rows, setRows] = useState(null);
+function principalsHref(path) {
+  return `/apps/iam/permissions?path=${encodeURIComponent(path)}`;
+}
+function ExplorePermissionsTab({ context }) {
+  const [permissions, setPermissions] = useState(null);
+  const [query, setQuery] = useState("");
   const [error, setError] = useState(null);
-  async function lookup() {
-    setError(null);
-    try {
-      const q = new URLSearchParams({ app: app2, category, path });
-      const res = await api(`/apps/iam/api/who?${q.toString()}`);
-      setRows(res ?? []);
-    } catch (e) {
-      setRows(null);
-      setError(e instanceof Error ? e.message : "Lookup failed");
+  useEffect(() => {
+    let cancelled = false;
+    api("/apps/iam/api/permissions").then((res) => {
+      if (!cancelled) setPermissions((res == null ? void 0 : res.permissions) ?? []);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load permissions");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const filtered = useMemo(() => {
+    const list = permissions ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((p) => {
+      const hay = `${p.path} ${p.label} ${p.category} ${(p.apps ?? []).join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [permissions, query]);
+  const groups = useMemo(() => {
+    const map = /* @__PURE__ */ new Map();
+    for (const perm of filtered) {
+      const key = perm.category || "*";
+      const bucket = map.get(key) ?? [];
+      bucket.push(perm);
+      map.set(key, bucket);
     }
+    return [...map.entries()];
+  }, [filtered]);
+  function openHolders(path) {
+    const href = principalsHref(path);
+    if (typeof context.openWindow === "function") {
+      void context.openWindow(href, { modal: true, size: "large" });
+      return;
+    }
+    window.location.assign(href);
   }
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("h3", { children: "Who Has Permission" }),
-    /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
-      /* @__PURE__ */ jsx(
-        "input",
-        {
-          placeholder: "app id",
-          value: app2,
-          onChange: (e) => setApp(e.target.value)
-        }
-      ),
-      /* @__PURE__ */ jsx(
-        "input",
-        {
-          placeholder: "category",
-          value: category,
-          onChange: (e) => setCategory(e.target.value)
-        }
-      ),
-      /* @__PURE__ */ jsx(
-        "input",
-        {
-          placeholder: "path",
-          value: path,
-          onChange: (e) => setPath(e.target.value)
-        }
-      ),
-      /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void lookup(), children: "Lookup" })
-    ] }),
-    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
-    rows && rows.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No users have this permission." }) : null,
-    rows && rows.length > 0 ? /* @__PURE__ */ jsx(
-      Table,
+    /* @__PURE__ */ jsx("h3", { children: "Explore Permissions" }),
+    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Every assignable permission from GateDock and Docked Apps, grouped by category." }),
+    /* @__PURE__ */ jsx("div", { className: "gd-toolbar", children: /* @__PURE__ */ jsx(
+      "input",
       {
-        columns: [
-          { header: "User", cell: (r) => r.username },
-          { header: "Via", cell: (r) => r.via },
-          { header: "Grant path", cell: (r) => r.grant_path }
-        ],
-        rows,
-        rowKey: (r, i) => `${r.username}:${r.grant_path}:${i}`
+        "aria-label": "Search permissions",
+        placeholder: "Search path, label, or app",
+        value: query,
+        onChange: (e) => setQuery(e.target.value)
       }
-    ) : null
+    ) }),
+    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+    permissions && filtered.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No permissions match this search." }) : null,
+    groups.map(([category, rows]) => /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
+      /* @__PURE__ */ jsx("h4", { className: "gd-perm-category", children: category === "*" ? "All" : `/${category}` }),
+      /* @__PURE__ */ jsx(
+        Table,
+        {
+          columns: [
+            { header: "Permission", cell: (r) => r.path },
+            { header: "Label", cell: (r) => r.label },
+            { header: "Apps", cell: (r) => r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—" },
+            {
+              header: "Holders",
+              cell: (r) => /* @__PURE__ */ jsx(
+                Button,
+                {
+                  variant: "primary",
+                  "aria-label": `Who has ${r.path}`,
+                  onClick: () => openHolders(r.path),
+                  children: "Who has this"
+                }
+              )
+            }
+          ],
+          rows,
+          rowKey: (r) => r.path
+        }
+      )
+    ] }, category))
   ] });
+}
+const TYPE_LABEL = {
+  user: "User",
+  group: "Group",
+  role: "Role",
+  service_account: "Service Account"
+};
+function typeLabel(t) {
+  return TYPE_LABEL[t] || t;
+}
+function PermissionPrincipalsPage({ context, permissionPath }) {
+  const [holders, setHolders] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (context.inWindow && typeof context.setTitle === "function") {
+      context.setTitle(`Who has ${permissionPath}`);
+    }
+  }, [context, permissionPath]);
+  useEffect(() => {
+    let cancelled = false;
+    setHolders(null);
+    setError(null);
+    const q = new URLSearchParams({ path: permissionPath });
+    api(`/apps/iam/api/permissions/holders?${q.toString()}`).then((res) => {
+      if (!cancelled) setHolders((res == null ? void 0 : res.principals) ?? []);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load principals");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [permissionPath]);
+  const grouped = useMemo(() => {
+    const order = ["user", "group", "role", "service_account"];
+    const map = /* @__PURE__ */ new Map();
+    for (const row of holders ?? []) {
+      const bucket = map.get(row.principal_type) ?? [];
+      bucket.push(row);
+      map.set(row.principal_type, bucket);
+    }
+    return order.filter((t) => (map.get(t) ?? []).length > 0).map((t) => [t, map.get(t) ?? []]).concat(
+      [...map.entries()].filter(([t]) => !order.includes(t))
+    );
+  }, [holders]);
+  return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
+    /* @__PURE__ */ jsx(
+      PageHeader,
+      {
+        title: "Permission holders",
+        description: `Principals that have ${permissionPath}, and how they received it.`
+      }
+    ),
+    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+    holders && holders.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No principals have this permission." }) : null,
+    grouped.map(([type, rows]) => /* @__PURE__ */ jsxs("section", { className: "gd-stack", style: { marginBottom: "1rem" }, children: [
+      /* @__PURE__ */ jsxs("h3", { children: [
+        typeLabel(type),
+        "s"
+      ] }),
+      /* @__PURE__ */ jsx(
+        Table,
+        {
+          columns: [
+            {
+              header: "Principal",
+              cell: (r) => r.display_name || r.name
+            },
+            {
+              header: "How",
+              cell: (r) => /* @__PURE__ */ jsx("ul", { className: "gd-reason-list", children: r.reasons.map((reason, i) => /* @__PURE__ */ jsxs("li", { children: [
+                /* @__PURE__ */ jsx("span", { className: "gd-badge", children: reason.kind }),
+                " ",
+                reason.summary
+              ] }, `${reason.grant_path}:${i}`)) })
+            }
+          ],
+          rows,
+          rowKey: (r) => r.principal_id
+        }
+      )
+    ] }, type))
+  ] });
+}
+function permissionPathFromContext(path) {
+  const raw = path.startsWith("/") ? path : `/${path}`;
+  let url;
+  try {
+    url = new URL(raw, "http://gatedock.local");
+  } catch {
+    return null;
+  }
+  if (!url.pathname.startsWith("/permissions")) return null;
+  const fromQuery = url.searchParams.get("path");
+  if (fromQuery) return fromQuery;
+  return null;
 }
 function TokensTab() {
   const [tokens, setTokens] = useState([]);
@@ -937,11 +1058,19 @@ const TABS = [
   "Groups",
   "Roles",
   "Grants",
-  "Who Has Permission",
+  "Explore Permissions",
   "API Tokens"
 ];
-function IamApp() {
+function IamApp({ context }) {
   const [tab, setTab] = useState(0);
+  const holdersPath = permissionPathFromContext(context.path || "/");
+  const onHoldersPage = (context.path || "").split("?")[0] === "/permissions";
+  if (onHoldersPage) {
+    if (!holdersPath) {
+      return /* @__PURE__ */ jsx("div", { className: "gd-app", children: /* @__PURE__ */ jsx(PageHeader, { title: "Permission holders", description: "Add a path query parameter to inspect one permission." }) });
+    }
+    return /* @__PURE__ */ jsx(PermissionPrincipalsPage, { context, permissionPath: holdersPath });
+  }
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
     /* @__PURE__ */ jsx(PageHeader, { title: "Users & Permissions" }),
     /* @__PURE__ */ jsx(Tabs, { labels: TABS, active: tab, onChange: setTab }),
@@ -950,12 +1079,12 @@ function IamApp() {
       tab === 1 ? /* @__PURE__ */ jsx(GroupsTab, {}) : null,
       tab === 2 ? /* @__PURE__ */ jsx(RolesTab, {}) : null,
       tab === 3 ? /* @__PURE__ */ jsx(GrantsTab, {}) : null,
-      tab === 4 ? /* @__PURE__ */ jsx(WhoHasTab, {}) : null,
+      tab === 4 ? /* @__PURE__ */ jsx(ExplorePermissionsTab, { context }) : null,
       tab === 5 ? /* @__PURE__ */ jsx(TokensTab, {}) : null
     ] })
   ] });
 }
-const app = createMountedApp("iam", () => /* @__PURE__ */ jsx(IamApp, {}));
+const app = createMountedApp("iam", (context) => /* @__PURE__ */ jsx(IamApp, { context }));
 const mount = app.mount;
 const unmount = app.unmount;
 export {

@@ -88,10 +88,28 @@ export type PermissionsCatalog = {
   categories: PermissionCategory[];
 };
 
-export type WhoHasRow = {
-  username: string;
-  via: string;
+export type AssignablePermission = {
+  path: string;
+  label: string;
+  category: string;
+  wildcard: boolean;
+  apps?: string[];
+};
+
+export type PermissionReason = {
+  kind: string;
+  kinds: string[];
+  summary: string;
   grant_path: string;
+  grant_id?: string;
+};
+
+export type PermissionHolder = {
+  principal_type: string;
+  principal_id: string;
+  name: string;
+  display_name: string;
+  reasons: PermissionReason[];
 };
 
 export type Token = {

@@ -603,33 +603,6 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) handleWhoHas(w http.ResponseWriter, r *http.Request) {
-	app := r.URL.Query().Get("app")
-	cat := r.URL.Query().Get("category")
-	path := r.URL.Query().Get("path")
-	if path != "" && strings.HasPrefix(path, "/") && app == "" && cat == "" {
-		results, err := s.IAM.WhoHasPermission(r.Context(), "", "", path)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		if results == nil {
-			results = []map[string]any{}
-		}
-		writeJSON(w, results)
-		return
-	}
-	results, err := s.IAM.WhoHasPermission(r.Context(), app, cat, path)
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	if results == nil {
-		results = []map[string]any{}
-	}
-	writeJSON(w, results)
-}
-
 func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
 	switch r.Method {

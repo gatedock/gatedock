@@ -74,7 +74,7 @@ runs with `E2E_KEEP_IDPS=1`.
   `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,
   `fixture-api` via PAT and API Docs
-- IAM Admin grant persistence and Audit Log Viewer notes
+- IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, and Audit Log Viewer notes
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant
 - Console Page windows: modal overlay, two floating windows, drag, close with
   `{ changed }`, 403 inside a window, server-rendered `gatedock.js`

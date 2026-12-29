@@ -1,0 +1,94 @@
+import { expect, test } from "@playwright/test";
+import { ADMIN, loginLocal, openNav, uniqueRunId } from "../helpers";
+
+test.describe("IAM Explore Permissions", () => {
+  test("lists permissions, filters, opens holders overlay, and deep-links", async ({ page }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+
+    const runId = uniqueRunId();
+    const userName = `explore-user-${runId}`;
+    const groupName = `explore-group-${runId}`;
+    const roleName = `explore-role-${runId}`;
+    const roleLabel = `Explore Role ${runId}`;
+
+    const userRes = await page.request.post("/apps/iam/api/users", {
+      data: {
+        username: userName,
+        email: `${userName}@example.test`,
+        display_name: userName,
+        password: "explore-pw",
+      },
+    });
+    expect(userRes.status()).toBe(200);
+    const user = await userRes.json();
+
+    const groupRes = await page.request.post("/apps/iam/api/groups", {
+      data: { Name: groupName, Description: "explore" },
+    });
+    expect(groupRes.status()).toBe(200);
+    const group = await groupRes.json();
+
+    const roleRes = await page.request.post("/apps/iam/api/roles", {
+      data: { name: roleName, label: roleLabel },
+    });
+    expect(roleRes.status()).toBe(200);
+    const role = await roleRes.json();
+
+    try {
+      const grant = await page.request.post("/apps/iam/api/grants", {
+        data: { principal_type: "role", principal_id: role.id, path: "/Accounting/*" },
+      });
+      expect(grant.status()).toBe(200);
+      const member = await page.request.post(`/apps/iam/api/users/${user.id}/groups`, {
+        data: { group_id: group.id },
+      });
+      expect(member.status()).toBe(200);
+      const groupGrant = await page.request.post("/apps/iam/api/grants", {
+        data: { principal_type: "group", principal_id: group.id, path: "/Accounting/*" },
+      });
+      expect(groupGrant.status()).toBe(200);
+      const userRole = await page.request.post(`/apps/iam/api/users/${user.id}/roles`, {
+        data: { role_id: role.id },
+      });
+      expect(userRole.status()).toBe(200);
+
+      await openNav(page, "Users & Permissions");
+      await page.getByRole("button", { name: "Explore Permissions" }).click();
+      await expect(page.getByRole("heading", { name: "Explore Permissions" })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "/Routes/iam/Admin", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "/Accounting/800101", exact: true })).toBeVisible();
+
+      await page.getByLabel("Search permissions").fill("800101");
+      await expect(page.getByRole("cell", { name: "/Accounting/800101", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "/Routes/iam/Admin", exact: true })).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Who has /Accounting/800101" }).click();
+      const dialog = page.getByTestId("gd-window");
+      await expect(dialog).toBeVisible();
+      await expect(page.getByTestId("gd-window-backdrop")).toBeVisible();
+      await expect(dialog).toHaveAttribute("aria-modal", "true");
+      await expect(dialog.getByRole("heading", { name: "Permission holders" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Who has /Accounting/800101" })).toBeVisible();
+      await expect(dialog.getByRole("cell", { name: userName, exact: true })).toBeVisible();
+      await expect(dialog.getByRole("cell", { name: groupName, exact: true })).toBeVisible();
+      await expect(dialog.getByRole("cell", { name: roleLabel, exact: true })).toBeVisible();
+      await expect(dialog.getByRole("cell", { name: "Administrator", exact: true })).toBeVisible();
+      await expect(dialog.getByText(/wildcard grant \/Accounting\/\*/).first()).toBeVisible();
+      await expect(dialog.getByText(/wildcard grant \/\*/).first()).toBeVisible();
+      await expect(dialog.getByText(/group /).first()).toBeVisible();
+      await expect(dialog.getByText(/role /).first()).toBeVisible();
+
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+
+      const deepLink = `/apps/iam/permissions?path=${encodeURIComponent("/Accounting/800101")}`;
+      await page.goto(deepLink);
+      await expect(page.getByRole("heading", { name: "Permission holders" })).toBeVisible();
+      await expect(page.getByRole("cell", { name: userName, exact: true })).toBeVisible();
+      await expect(page.getByText(/wildcard grant \/Accounting\/\*/).first()).toBeVisible();
+    } finally {
+      await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(role.id)}`);
+      await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
+    }
+  });
+});

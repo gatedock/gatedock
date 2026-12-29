@@ -217,42 +217,6 @@ func FilterGrantsByCategory(grants []EffectiveGrant, app, category string) []Eff
 	return out
 }
 
-// WhoHasPermission finds principals with a matching grant.
-func (s *Service) WhoHasPermission(ctx context.Context, app, category, path string) ([]map[string]any, error) {
-	need := path
-	if category != "" || app != "" {
-		need = ComposePath(app, category, path)
-	}
-	users, err := s.Store.ListUsers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var results []map[string]any
-	for _, u := range users {
-		if u.Disabled {
-			continue
-		}
-		grants, err := s.EffectiveGrants(ctx, u.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, g := range grants {
-			if MatchPath(g.Path, need) {
-				results = append(results, map[string]any{
-					"principal_type": "user",
-					"principal_id":   u.ID,
-					"username":       u.Username,
-					"display_name":   u.DisplayName,
-					"via":            g.SourceName,
-					"grant_path":     g.Path,
-				})
-				break
-			}
-		}
-	}
-	return results, nil
-}
-
 // ParseScopesJSON parses token scopes from either a string array or legacy objects.
 func ParseScopesJSON(s string) ([]store.TokenScope, error) {
 	s = strings.TrimSpace(s)

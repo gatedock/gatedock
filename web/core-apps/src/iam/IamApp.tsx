@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { GateDockContext } from "../gatedock";
 import { PageHeader } from "../shared/PageHeader";
 import { Tabs } from "../shared/Tabs";
 import { Panel } from "../shared/Panel";
@@ -6,7 +7,8 @@ import { UsersTab } from "./UsersTab";
 import { GroupsTab } from "./GroupsTab";
 import { RolesTab } from "./RolesTab";
 import { GrantsTab } from "./GrantsTab";
-import { WhoHasTab } from "./WhoHasTab";
+import { ExplorePermissionsTab } from "./ExplorePermissionsTab";
+import { PermissionPrincipalsPage, permissionPathFromContext } from "./PermissionPrincipalsPage";
 import { TokensTab } from "./TokensTab";
 
 const TABS = [
@@ -14,13 +16,30 @@ const TABS = [
   "Groups",
   "Roles",
   "Grants",
-  "Who Has Permission",
+  "Explore Permissions",
   "API Tokens",
 ];
 
-/** IAM Admin: users, groups, roles, grants, reverse lookup, and PATs. */
-export function IamApp() {
+type IamAppProps = {
+  context: GateDockContext;
+};
+
+/** IAM Admin: users, groups, roles, grants, permission explorer, and PATs. */
+export function IamApp({ context }: IamAppProps) {
   const [tab, setTab] = useState(0);
+  const holdersPath = permissionPathFromContext(context.path || "/");
+  const onHoldersPage = (context.path || "").split("?")[0] === "/permissions";
+
+  if (onHoldersPage) {
+    if (!holdersPath) {
+      return (
+        <div className="gd-app">
+          <PageHeader title="Permission holders" description="Add a path query parameter to inspect one permission." />
+        </div>
+      );
+    }
+    return <PermissionPrincipalsPage context={context} permissionPath={holdersPath} />;
+  }
 
   return (
     <div className="gd-app">
@@ -31,7 +50,7 @@ export function IamApp() {
         {tab === 1 ? <GroupsTab /> : null}
         {tab === 2 ? <RolesTab /> : null}
         {tab === 3 ? <GrantsTab /> : null}
-        {tab === 4 ? <WhoHasTab /> : null}
+        {tab === 4 ? <ExplorePermissionsTab context={context} /> : null}
         {tab === 5 ? <TokensTab /> : null}
       </Panel>
     </div>

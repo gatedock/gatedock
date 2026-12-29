@@ -9,6 +9,10 @@ so SSO, RBAC, and audit logging already apply. A denied route shows the Gateway
 403 response inside the window. The main Page stays URL-addressable. Window
 layout is not persisted: a reload restores the main Page only.
 
+IAM Admin uses this overlay for Explore Permissions: each catalog row calls
+`ctx.openWindow("/apps/iam/permissions?path=…", { modal: true })` so the
+principals Page can also pop out or be opened as a deep link.
+
 ## Resolve and render
 
 Given a route such as `/apps/<id>/records/123`, the Console looks up that app's

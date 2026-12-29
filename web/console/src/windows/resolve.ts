@@ -16,6 +16,8 @@ export function parseAppRoute(path: string): { appId: string; appPath: string; h
   const appId = decodeURIComponent(match[1]);
   let appPath = match[2] || "/";
   if (!appPath.startsWith("/")) appPath = `/${appPath}`;
+  // Keep the query string so mounted Pages can read linkable parameters.
+  appPath = `${appPath}${url.search}`;
   return {
     appId,
     appPath,

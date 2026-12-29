@@ -1,18 +1,21 @@
 import type { Me, NavItem } from "../api";
-import { navItemKey } from "../api";
+import { resolvePage } from "../windows/resolve";
 import { useWindowManager } from "../windows/WindowManager";
 import { PageHost } from "./PageHost";
 
 type ViewportProps = {
   selected: NavItem | null;
+  pageHref: string | null;
   nav: NavItem[];
   me: Me;
 };
 
-export function Viewport({ selected, nav, me }: ViewportProps) {
+export function Viewport({ selected, pageHref, nav, me }: ViewportProps) {
   const { openWindow } = useWindowManager();
+  const href = pageHref || selected?.href || null;
+  const page = href ? resolvePage(href, nav) : null;
 
-  if (!selected) {
+  if (!href || !page) {
     return (
       <main className="viewport" aria-label="Docked App viewport">
         <div className="viewport-welcome">
@@ -23,11 +26,11 @@ export function Viewport({ selected, nav, me }: ViewportProps) {
     );
   }
 
-  if (selected.ui_mode === "mounted") {
+  if (page.uiMode === "mounted") {
     return (
       <PageHost
-        key={navItemKey(selected)}
-        href={selected.href}
+        key={href}
+        href={href}
         nav={nav}
         me={me}
         chrome="viewport"
@@ -37,32 +40,18 @@ export function Viewport({ selected, nav, me }: ViewportProps) {
     );
   }
 
-  if (selected.ui_mode === "server-rendered") {
-    return (
-      <main className="viewport" aria-label="Docked App viewport">
-        <PageHost
-          key={navItemKey(selected)}
-          href={selected.href}
-          nav={nav}
-          me={me}
-          chrome="viewport"
-          iframeClassName="viewport-iframe"
-          iframeTitle={selected.label}
-          openWindow={openWindow}
-        />
-      </main>
-    );
-  }
-
   return (
     <main className="viewport" aria-label="Docked App viewport">
-      <div className="viewport-placeholder">
-        <h2>{selected.label}</h2>
-        <p>
-          This Docked App uses UI Mode <strong>api-only</strong>. Use the Gateway API routes under{" "}
-          <code style={{ color: "var(--gd-accent)" }}>{selected.href}</code>.
-        </p>
-      </div>
+      <PageHost
+        key={href}
+        href={href}
+        nav={nav}
+        me={me}
+        chrome="viewport"
+        iframeClassName="viewport-iframe"
+        iframeTitle={selected?.label || page.label}
+        openWindow={openWindow}
+      />
     </main>
   );
 }
