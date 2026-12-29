@@ -51,7 +51,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `logout` | allow | Session destroyed |
 | `auth.denied` | deny | Missing, invalid, or revoked PAT/session on Gateway `/api/…` routes |
 
-`/apps/<id>/` and `/mcp` authentication failures continue to write `event_type=request` rows with `decision=deny` and `deny_reason` (`unauthenticated`, `token_revoked`, or `missing_permission`).
+`/apps/<id>/` and `/mcp` authentication failures continue to write `event_type=request` rows with `decision=deny` and `deny_reason` (`unauthenticated`, `token_revoked`, or `missing_permission`). A `/apps/<id>/` denial for a missing path grant sets `audit_note` to `required /Routes/<id>/…`.
 
 Anonymous `/apps/<id>/` requests use actor `anonymous` and `caller_type=anonymous`. Grants on the built-in Anonymous or Authenticated roles use the same `grant.create` / `grant.delete` notes as other principals. Inheritance changes on those roles use the same `role.inherit` / `role.uninherit` actions, for example `role "system:authenticated" (…) inherited "Helpdesk Tier 1" (…)`.
 

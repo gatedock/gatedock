@@ -32,32 +32,31 @@ func ParseMCPToolsList(raw json.RawMessage) ([]MCPTool, error) {
 	return res.Tools, nil
 }
 
-// ToolRequires resolves the Routes permission path for a native MCP tool (RFC 04 §2).
-// Preference: _meta.gatedock.requires → route requires for _meta.gatedock.path → "" (any Routes grant).
-func ToolRequires(tool MCPTool, doc *Document) (requires string, anyGrant bool) {
+// ToolRequires resolves the Routes permission path for a native MCP tool.
+// Preference: _meta.gatedock.path (mapped to /Routes/<app-id>/<path>) →
+// _meta.gatedock.requires → /Routes/<app-id>/* (whole instance).
+func ToolRequires(tool MCPTool, appID string) string {
 	if g := gatedockMeta(tool.Meta); g != nil {
-		if req, ok := g["requires"].(string); ok && strings.TrimSpace(req) != "" {
-			return strings.TrimSpace(req), false
-		}
 		if path, ok := g["path"].(string); ok && strings.TrimSpace(path) != "" {
-			p := strings.TrimSpace(path)
-			if !strings.HasPrefix(p, "/") {
-				p = "/" + p
-			}
-			if doc != nil {
-				for i := range doc.Routes {
-					rt := &doc.Routes[i]
-					if RoutePatternMatch(rt.Path, p) {
-						if rt.Requires != nil && *rt.Requires != "" {
-							return *rt.Requires, false
-						}
-						return "", true
-					}
+			return RouteGrantPath(appID, strings.TrimSpace(path))
+		}
+		if req, ok := g["requires"].(string); ok && strings.TrimSpace(req) != "" {
+			need := strings.TrimSpace(req)
+			if appID != "" {
+				if exp, err := ExpandAppID(need, appID); err == nil {
+					need = exp
 				}
 			}
+			if !strings.HasPrefix(need, "/Routes/") && need != "/*" {
+				need = RouteGrantPath(appID, need)
+			}
+			return need
 		}
 	}
-	return "", true
+	if appID == "" {
+		return ""
+	}
+	return "/Routes/" + appID + "/*"
 }
 
 func gatedockMeta(meta map[string]any) map[string]any {
@@ -77,10 +76,10 @@ func gatedockMeta(meta map[string]any) map[string]any {
 }
 
 // ToolAllowed reports whether the caller may invoke tool under Routes RBAC.
-func ToolAllowed(tool MCPTool, doc *Document, appID string, allow func(appID, requiresPath string) bool, hasAny func(appID string) bool) bool {
-	req, anyGrant := ToolRequires(tool, doc)
-	if anyGrant || req == "" {
-		return hasAny(appID)
+func ToolAllowed(tool MCPTool, appID string, allow func(appID, requiresPath string) bool) bool {
+	req := ToolRequires(tool, appID)
+	if req == "" {
+		return false
 	}
 	return allow(appID, req)
 }

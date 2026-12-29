@@ -144,7 +144,7 @@ App Discovery credentials (`X-GateDock-Discovery-Key` or equivalent) keep casual
 - Allow inbound traffic only from the Gateway
 - Publish Docked App ports only on the private network that the Gateway uses
 
-The Gateway strips inbound `X-GateDock-*` headers, injects identity plus a short-lived `X-GateDock-Assertion`, and proxies only paths listed in App Discovery `routes`. Direct access to a Docked App skips SSO, RBAC, WAF policy, and the audit log.
+The Gateway strips inbound `X-GateDock-*` headers, injects identity plus a short-lived `X-GateDock-Assertion`, and proxies `/apps/<id>/…` only when the caller holds a grant matching `/Routes/<id>/…`. Direct access to a Docked App skips SSO, RBAC, WAF policy, and the audit log.
 
 ### WAF exceptions that usually matter
 

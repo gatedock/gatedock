@@ -55,12 +55,12 @@ test.describe("IAM Explore Permissions", () => {
       await openNav(page, "Users & Permissions");
       await page.getByRole("button", { name: "Explore Permissions" }).click();
       await expect(page.getByRole("heading", { name: "Explore Permissions" })).toBeVisible();
-      await expect(page.getByRole("cell", { name: "/Routes/iam/Admin", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "/Routes/iam", exact: true })).toBeVisible();
       await expect(page.getByRole("cell", { name: "/Accounting/800101", exact: true })).toBeVisible();
 
       await page.getByLabel("Search permissions").fill("800101");
       await expect(page.getByRole("cell", { name: "/Accounting/800101", exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: "/Routes/iam/Admin", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("cell", { name: "/Routes/iam", exact: true })).toHaveCount(0);
 
       await page.getByRole("button", { name: "Who has /Accounting/800101" }).click();
       const dialog = page.getByTestId("gd-window");

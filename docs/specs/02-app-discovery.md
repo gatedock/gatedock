@@ -15,7 +15,9 @@ Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain i
 - **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh, plus fetch of any advertised `childrenEndpoint` permission branches. See §1.
 - **OpenAPI Docs Orchestration (refined Dec 27):** optional top-level `openapi` key; GateDock caches rewritten specs and serves `/Routes/...`-filtered `/api/openapi` (see §11).
 - **Permission catalog (Dec 26):** permissions are a single normalized path (RFC 01 §2). Docked Apps report concrete leaf paths only — never wildcards — and omit a separate `category` key. Multiple Docked Apps may contribute leaves under the same top-level segment (e.g. `/Floorplan/...` or `/Networking/...`); the IAM Admin UI merges them into one tree, auto-generates `/*` grants at every branch, and may tag which Docked App instance(s) registered each leaf. See §2 and RFC 01 §4–§5.
-- **Single-string grants and `{app-id}` sentinel (Dec 26, v0.4):** a grant is one path string with no separate `app_id` column (RFC 01 §2). Docked Apps do not need to know their installed instance id. Routes are always instance-scoped and declared as `/Routes/{app-id}/...`. Instance-scoped domain permissions include the sentinel (e.g. `/Extensions/{app-id}/1001`); org-wide domain permissions omit it (e.g. `/Accounting/800101`). GateDock expands `{app-id}` during App Discovery ingestion (`routes[].requires`, navigation Page `requiredPermission`, app-provided role `permissions`), permission catalog ingestion, and IAM API queries made by a Docked App. The only allowed brace token in those inputs is the exact sentinel `{app-id}`; any other `{...}` or stray brace is rejected. After expansion, `/Routes/...` entries declared by a Docked App must resolve under `/Routes/<app-id>/...`. See §1–§2, §6 and RFC 01 §2, §4, §8.
+- **Single-string grants and `{app-id}` sentinel (Dec 26, v0.4):** a grant is one path string with no separate `app_id` column (RFC 01 §2). Docked Apps do not need to know their installed instance id. Routes are always instance-scoped: the Gateway authorizes `/apps/<id>/<path>` against `/Routes/<id>/<path>`. Instance-scoped domain permissions include the sentinel (e.g. `/Extensions/{app-id}/1001`); org-wide domain permissions omit it (e.g. `/Accounting/800101`). GateDock expands `{app-id}` during App Discovery ingestion (navigation Page `requiredPermission`, app-provided role `permissions`), permission catalog ingestion, and IAM API queries made by a Docked App. The only allowed brace token in those inputs is the exact sentinel `{app-id}`; any other `{...}` or stray brace is rejected. After expansion, `/Routes/...` entries declared by a Docked App must resolve under `/Routes/<app-id>/...`. See §1–§2, §6 and RFC 01 §2, §4, §8.
+- **Path-based Gateway authorization (issue #88):** Docked Apps no longer advertise `routes`, `methods`, or `scripts`. The Gateway canonicalizes `/apps/<id>/…`, authorizes the canonical path as `/Routes/<id>/…`, and forwards that same path. Old metadata that still contains `routes` loads with a warning and the field is ignored.
+- **Navigation visibility (Dec 29):** a sidebar Page is visible only when the user holds a grant matching `/Routes/<id>/<page path>`. Optional `requiredPermission` is an additional grant; the user needs both. Because the route check is automatic, `requiredPermission` may be any permission path. Navigating to the Page URL is enforced by the Gateway path check; `requiredPermission` only affects nav visibility unless the Docked App enforces it itself.
 - **`metadata.json` and top-level hybrid keys (Dec 27, v0.5):** the discovery document is `metadata.json`. `self` is implicit. There is no nested `endpoints` object. `navigation`, `permissions`, `roles`, `openapi`, and `health` are top-level keys. `navigation`, `permissions`, `roles`, and `openapi` accept either inline JSON or a path string. See §2.
 - **Package inventory (Dec 27):** optional `packages` lets App Inventory answer fleet questions such as which Docked Apps still run PHP 7.4. See §2.
 - **Health default and unhealthy nav (Dec 27):** a successful `metadata.json` fetch (`200 OK`) means the Docked App is healthy unless a dedicated `health` path is advertised. Omitted `health` uses `200 OK` on `metadata.json`. Unhealthy apps keep their sidebar Pages visible but disabled and red; App Inventory flags the app and every dependent that lists it in `requires`. See §2, §3.
@@ -161,7 +163,6 @@ Only `name` is required. Every other field is optional. When a hybrid key is omi
 | Omitted item | Default GateDock applies |
 |---|---|
 | `defaultUIMode` | `"server-rendered"` |
-| `routes` | Routes under `/apps/<app-id>/*` automatically proxy to the app's registered base URL |
 | `navigation` | No navigation (sidebar) entries (`[]`) |
 | `permissions` | A single route grant (`/Routes/{app-id}/*`) |
 | `roles` | `[]` |
@@ -173,7 +174,7 @@ The default permission `/Routes/{app-id}/*` is the instance-wide route grant. It
 
 An app that wants sidebar Pages publishes `navigation` inline or as a path string. An app that wants `mounted`, `api-only`, finer grants, or a dedicated health check overrides the matching field.
 
-`discoveryVersion`, `routes`, and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`.
+`discoveryVersion` and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning.
 
 ### 2.1 `metadata.json`
 
@@ -194,11 +195,10 @@ An app that wants sidebar Pages publishes `navigation` inline or as a path strin
 | `roles` | no | Inline app-provided role list, or a path string. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
 | `openapi` | no | Inline OpenAPI 3 object, or a path string. Omitted key defaults to none with no extra HTTP probe |
 | `health` | no | Optional path string for a dedicated health check. Never inline JSON. Omitted means `metadata.json` `200 OK` |
-| `routes` | no | Paths (relative to the Docked App) the Gateway will proxy, with optional `methods`, `requires` (a `/Routes/...` grant as a single path, typically `/Routes/{app-id}/...`), and `scripts` flag for API routes. If omitted, `/apps/<app-id>/*` proxies to the registered base URL. A simple app may advertise one catch-all proxy matcher `/*`. GateDock expands `{app-id}` on ingestion and requires the resolved permission path to sit under `/Routes/<app-id>/...` |
 | `entry` | `mounted` only | URL of the React bundle to load into the Web Console |
 | `mcp_url` | no | Optional Streamable HTTP MCP endpoint. GateDock fetches `tools/list` during discovery refresh, caches tools, and aggregates them under Gateway `POST /mcp` (RFC 04) |
 
-Root `requires` lists app-to-app capabilities. `routes[].requires` is a different field: the `/Routes/{app-id}/...` permission the Gateway enforces for that proxy path.
+Root `requires` lists app-to-app capabilities. The Gateway always authorizes `/apps/<id>/<rest>` against a grant matching `/Routes/<id>/<rest>`.
 
 Typical hybrid layout, mixing relative files and app-base paths:
 
@@ -256,14 +256,11 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
   "permissions": "permissions.json",
   "health": "/healthz",
   "openapi": "openapi.json",
-  "roles": "roles.json",
-  "routes": [
-    { "path": "/*", "methods": ["GET", "POST"], "requires": "/Routes/{app-id}/App" }
-  ]
+  "roles": "roles.json"
 }
 ```
 
-A simple Docked App can advertise one catch-all proxy matcher `/*` so everything under `/apps/<id>/` routes to the app. URL-level access is still a `/Routes/{app-id}/...` grant. After ingestion, the IAM Admin UI offers `/Routes/<app-id>/*`, so an admin can allow the whole instance with one wildcard. Docked Apps still report concrete permission leaves only.
+Every path under `/apps/<id>/` proxies to the registered base URL after the Gateway authorizes `/Routes/<id>/…`. After ingestion, the IAM Admin UI offers `/Routes/<app-id>/*`, so an admin can allow the whole instance with one wildcard. Docked Apps still report concrete permission leaves only.
 
 Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, and a PHP permissions handler.
 
@@ -280,10 +277,7 @@ Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, an
   ],
   "navigation": "nav.json",
   "permissions": "/api/permissions.php",
-  "health": "/healthz",
-  "routes": [
-    { "path": "/*", "methods": ["GET", "POST"], "requires": "/Routes/{app-id}/LoadBalancers" }
-  ]
+  "health": "/healthz"
 }
 ```
 
@@ -302,11 +296,7 @@ Example: a VM deployment Docked App that requires IPAM.
   ],
   "navigation": "nav.json",
   "permissions": "permissions.json",
-  "health": "/healthz",
-  "routes": [
-    { "path": "/*", "requires": "/Routes/{app-id}/VMs" },
-    { "path": "/api/*", "scripts": true, "requires": "/Routes/{app-id}/API" }
-  ]
+  "health": "/healthz"
 }
 ```
 
@@ -323,10 +313,7 @@ Example: a phones Docked App docked twice as `rc-east` and `rc-west`. The app ne
   "requires": [],
   "navigation": "nav.json",
   "permissions": "permissions.json",
-  "roles": "/api/gatedock/roles",
-  "routes": [
-    { "path": "/users*", "methods": ["GET"], "requires": "/Routes/{app-id}/users" }
-  ]
+  "roles": "/api/gatedock/roles"
 }
 ```
 
@@ -344,21 +331,18 @@ Example: a tiny calculator that inlines its short navigation and permission list
       "category": "Calculators",
       "label": "Add",
       "path": "/",
-      "requiredPermission": "/Routes/{app-id}/Add"
+      "requiredPermission": "/Accounting/*"
     }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}/Add", "label": "Add" }
-  ],
-  "routes": [
-    { "path": "/*", "requires": "/Routes/{app-id}/Add" }
+    { "path": "/Routes/{app-id}", "label": "Add" }
   ]
 }
 ```
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): `instance id`, `nav_prefix`, `category_override`.
 
-Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. Hybrid keys live at the top level of `metadata.json`. Omitted optional fields use the sensible defaults above, with no extra HTTP probe. Permission strings in `routes[].requires`, navigation Page `requiredPermission`, app-provided role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected.
+Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. Hybrid keys live at the top level of `metadata.json`. Omitted optional fields use the sensible defaults above, with no extra HTTP probe. Permission strings in navigation Page `requiredPermission`, app-provided role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected. `requiredPermission` may also be a domain path such as `/Accounting/*` or `/Extensions/{app-id}/*`.
 
 ### 2.2 `navigation`
 
@@ -369,12 +353,12 @@ The `navigation` key returns the Docked App's sidebar Pages. If `navigation` is 
 | `category` | yes | Sidebar heading, e.g. `Networking`. Pages from different Docked Apps with the same category are merged |
 | `label` | yes | Text shown in the sidebar |
 | `path` | yes | Page path, relative to the Docked App |
-| `requiredPermission` | no | `/Routes/...` grant the user needs to see this Page, as a single path, typically `/Routes/{app-id}/...`. GateDock expands `{app-id}` on ingestion. If omitted, the Page is shown to anyone who can reach the Docked App |
+| `requiredPermission` | no | Additional grant the user needs to see this Page, as a single path. The Gateway always also requires `/Routes/<id>/<page path>`. `requiredPermission` may be any permission path, including `/Accounting/*` or `/Extensions/{app-id}/*`. GateDock expands `{app-id}` on ingestion. Any `/Routes/...` value must resolve under `/Routes/<app-id>/...`. If omitted, the Page is shown when the user holds the page path grant |
 | `uiMode` | no | Per-Page UI Mode. Falls back to `defaultUIMode` |
 | `order` | no | Sort order within the category (lower first); ties fall back to label |
 | `icon` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. `network`, `calculator`, `shield`, `users`, `boxes`, `scroll-text`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
 
-Only human UI Pages go here. API routes belong under `routes` and the permission catalog.
+Only human UI Pages go here. API paths belong in the permission catalog as `/Routes/{app-id}/...` leaves when an app wants finer grants than `/Routes/{app-id}/*`.
 
 Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Networking**.
 
@@ -384,7 +368,6 @@ Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Ne
     "category": "Networking",
     "label": "IP Networks",
     "path": "/networks",
-    "requiredPermission": "/Routes/{app-id}/Networks",
     "order": 10,
     "icon": "network"
   },
@@ -392,7 +375,6 @@ Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Ne
     "category": "Networking",
     "label": "MAC Registration Pools",
     "path": "/mac-pools",
-    "requiredPermission": "/Routes/{app-id}/MACPools",
     "order": 20
   }
 ]
@@ -406,14 +388,13 @@ Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the le
     "category": "Networking",
     "label": "IP Networks",
     "path": "/networks",
-    "requiredPermission": "/Routes/{app-id}/Networks",
     "uiMode": "mounted"
   },
   {
     "category": "Networking",
     "label": "Legacy Reports",
     "path": "/reports",
-    "requiredPermission": "/Routes/{app-id}/Reports",
+    "requiredPermission": "/Accounting/*",
     "uiMode": "server-rendered"
   }
 ]
@@ -424,7 +405,7 @@ Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the le
 The `permissions` key lists every assignable permission the Docked App advertises. If `permissions` is omitted, GateDock synthesizes one instance route grant (`/Routes/{app-id}/*`) immediately, with no extra HTTP probe. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4).
 
 - Concrete leaf paths only. Docked Apps never report wildcards such as `/*`, `/Networking/*`, or `/Routes/{app-id}/*`.
-- Route grants use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf such as `/Routes/{app-id}/App` covering its whole UI; the IAM Admin UI then offers `/Routes/<app-id>/*` so an admin can grant everything under that instance slug in one click.
+- Route grants use `/Routes/{app-id}/...` and match the Docked App request path. Explore Permissions lists `/Routes/<id>/<page path>` from navigation Pages, `/Routes/<id>/<openapi path>` from advertised OpenAPI paths, and `/Routes/<id>/*`. A simple app may omit `permissions` and receive the synthesized `/Routes/{app-id}/*` grant.
 - Custom and dynamic domain lists stay on the same path model, e.g. `/Accounting/800101`.
 - There is no separate `category` key and no separate `app_id` key alongside `path`. Sidebar Page `category` is UI grouping, unrelated to the permission path.
 - A catalog entry may be a branch pointer with `childrenEndpoint`. That pointer is optional. A static app may list every concrete leaf in the permissions document, or publish each branch as another static JSON file. A dynamic app may generate children from its database. The pointer is not a wildcard; the children it returns are concrete leaves. `childrenEndpoint` uses the same path-resolution rules as other discovery paths.
@@ -474,7 +455,7 @@ Example: phones permission catalog for a multi-instance install.
 
 After ingestion, `rc-east` resolves those paths to `/Routes/rc-east/users`, `/Extensions/rc-east/1001`, and `/CallCenter/rc-east/BillingQueue`. `rc-west` resolves them to `/Routes/rc-west/users`, `/Extensions/rc-west/1001`, and `/CallCenter/rc-west/BillingQueue`.
 
-The IAM Admin UI builds the tree from those leaves after sentinel expansion and offers `/*`, `/Routes/*`, `/Routes/ipam/*`, `/Networking/*`, `/Extensions/rc-east/*`, and the other branch wildcards. Docked Apps do not advertise those wildcards. URL patterns in `routes[].path` (for example `/networks*` or `/*`) are Gateway proxy matchers, separate from permission paths.
+The IAM Admin UI builds the tree from those leaves after sentinel expansion and offers `/*`, `/Routes/*`, `/Routes/ipam/*`, `/Networking/*`, `/Extensions/rc-east/*`, and the other branch wildcards. Docked Apps do not advertise those wildcards.
 
 ### 2.4 `health` and unhealthy behavior
 
@@ -484,7 +465,7 @@ The IAM Admin UI builds the tree from those leaves after sentinel expansion and 
 
 **Unhealthy UX:**
 
-- In the Web Console sidebar, that Docked App's Pages stay listed for users who have the matching `requiredPermission`, but they render **disabled and red**. Users can see that the Page exists and that the app is down.
+- In the Web Console sidebar, that Docked App's Pages stay listed for users who can see them (page path grant, plus `requiredPermission` when set), but they render **disabled and red**. Users can see that the Page exists and that the app is down.
 - App Inventory flags the unhealthy Docked App.
 - App Inventory also flags every Docked App whose `requires` names that app or a capability only that app currently provides.
 
@@ -549,7 +530,7 @@ How the sidebar is built:
 2. Apply per-instance registration settings: prepend `nav_prefix` to labels if set; replace `category` with `category_override` if set.
 3. Group Pages by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`.
 4. Sort Pages within a category by `order`, then label; categories alphabetically unless an admin order is set.
-5. Filter per user: drop each Page whose `requiredPermission` the user lacks, then drop any category left with no visible Pages. `requiredPermission` is matched after `{app-id}` expansion (e.g. declared `/Routes/{app-id}/LoadBalancers` on instance `f5` becomes `/Routes/f5/LoadBalancers`).
+5. Filter per user: drop each Page unless the user holds a grant matching `/Routes/<id>/<page path>`. When `requiredPermission` is set, the user must also hold that grant. Then drop any category left with no visible Pages. `requiredPermission` is matched after `{app-id}` expansion (e.g. declared `/Extensions/{app-id}/*` on instance `rc-east` becomes `/Extensions/rc-east/*`).
 6. Each healthy Page links to `/apps/<id>/<path>` and renders with its Page `uiMode`, or with `defaultUIMode` when the Page omits `uiMode`.
 7. Each unhealthy Page stays visible to users who have access, rendered disabled and red, and does not navigate.
 
@@ -572,7 +553,7 @@ Admin
   Audit Log                (audit)
 ```
 
-A user with only `/Routes/f5/LoadBalancers` sees **Networking** with just `Load Balancers`.
+A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees **Networking** with just `Load Balancers`, unless that Page also sets `requiredPermission`.
 
 **User-pinned quick-access shortcuts (locked in):** similar to AWS Console favorites. A user can pin any navigation Page they can see; pins appear in the Web Console top bar and are stored per user in SQLite, so the feature works across every Docked App. Pins to Pages the user later loses access to are hidden. Pins to Pages whose Docked App is unhealthy stay visible and render disabled and red.
 
@@ -580,9 +561,10 @@ A user with only `/Routes/f5/LoadBalancers` sees **Networking** with just `Load 
 
 - Every Docked App is mounted under **`/apps/<id>/`** on the GateDock host, where `<id>` is the GateDock-owned instance id. Same origin for everything means one TLS cert, one session cookie, no CORS, predictable URLs for scripts and future OpenAPI docs, clean multi-instance isolation, and simple audit attribution.
 - `/apps/<id>/…` maps to the Docked App's own paths. Scripts and other Docked Apps use the same URLs with a bearer token.
-- If `routes` is omitted, every path under `/apps/<app-id>/*` proxies to the app's registered base URL. If `routes` is present, only listed paths are proxied and anything else returns 404 at the Gateway. A simple app may list one catch-all matcher `/*` so every path under the instance slug is forwarded.
+- Every path under `/apps/<app-id>/` proxies to the app's registered base URL after authorization. There is no advertised route table and no method-level matcher.
 - GateDock is also the **API gateway**: token auth, URL-level permissions, and central audit logging are all in the same front door; no separate gateway is needed.
-- URL-level checks use the resolved `/Routes/<app-id>/...` grant. A Docked App declares `requires` with `{app-id}`; GateDock expands it and matches the caller's grants against the resolved path.
+- URL-level checks always use `/Routes/<app-id>/<canonical path>`. `/apps/billing/` requires `/Routes/billing`; `/apps/billing/api/add` requires `/Routes/billing/api/add`. `/Routes/billing/api/*` covers the API subtree. A missing grant returns 403. Denied requests record `missing_permission` and the required path.
+- Path canonicalization is the security boundary: resolve `.` and `..`, collapse `//`, strip a trailing slash except for root, reject encoded slashes (`%2F`, `%5C`), encoded dots (`%2E`), encoded NUL, double-encoded forms of those, invalid percent-encoding, and any path whose `..` segments escape `/apps/<id>` (HTTP 400). Matching is case-sensitive. The Gateway forwards exactly the canonical path that was authorized.
 
 ## 5. App-to-app capabilities (locked in)
 
@@ -685,7 +667,7 @@ Docked Apps may advertise top-level `openapi` (inline, or a path such as `"opena
    - `GET /api/openapi` — catalog of Docked Apps and operations the signed-in caller may use
    - `GET /api/openapi/<id>.json` — the rewritten spec with paths/methods filtered to that caller
    - a merged `/openapi.json` view of the operations the caller may use, assembled from those rewritten specs
-4. Filters with the same **`/Routes/...`** rules as the Gateway proxy: allow-only, default deny. An operation is shown only when a matching discovery `routes` entry exists and the caller's `/Routes/...` grants cover `requires` after `{app-id}` expansion (or the caller has any `/Routes/<app-id>/...` grant on the app when `requires` is null). Apps with no remaining operations are omitted from the catalog and return 403 for the per-app spec.
+4. Filters with the same **`/Routes/...`** rules as the Gateway proxy: allow-only, default deny. An operation is shown only when the caller's grants cover `/Routes/<id>/<openapi path>`. Apps with no remaining operations are omitted from the catalog and return 403 for the per-app spec.
 5. The Core Docked App **API Docs** lists allowed operations, links to the raw filtered spec, and offers a minimal same-origin "Try it" against `/apps/<id>/…` (session cookie). No heavy Swagger UI bundle is embedded.
 
 YAML OpenAPI and OpenAPI 2 are out of scope for this version.

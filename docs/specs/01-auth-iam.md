@@ -105,7 +105,7 @@ Structure (locked in):
 - **No separate static-file `Resource` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In older portal apps these were nearly always granted as `/<App>/*` anyway.
 - **Instance scoping lives in the path.** Each installed Docked App gets a GateDock-owned instance id (RFC 02 §1). Routes are always instance-scoped: `/Routes/{app-id}/...` expands to `/Routes/rc-east/...` and `/Routes/rc-west/...`, so one RingCentral account can be granted without the other. Domain permissions that must stay isolated per install also include `{app-id}` (e.g. `/Extensions/{app-id}/1001`). Domain permissions that are org-wide omit the sentinel (e.g. `/Accounting/800101`, `/Floorplan/MainCampus/BellBuilding/1st`), so two different Docked Apps can share those grants and an admin only grants them once.
 - **Where `{app-id}` is expanded.** GateDock replaces the sentinel with the calling or declaring Docked App's instance id during:
-  - App Discovery ingestion (`routes[].requires`, `nav[].requiredPermission`, app-provided role `permissions`);
+  - App Discovery ingestion (`nav[].requiredPermission`, app-provided role `permissions`);
   - permission catalog ingestion;
   - IAM API queries made by a Docked App, so an app can query with `/Extensions/{app-id}/1001` and GateDock resolves `{app-id}` from the calling app's identity or token.
 - **`/Routes/...` namespace enforcement.** After expansion, every `/Routes/...` entry declared by a Docked App must resolve under `/Routes/<app-id>/...`. GateDock rejects a declaration that would claim another app's route namespace.
@@ -307,8 +307,8 @@ if (!$user) { http_response_code(401); exit; }
 | Check | Where | Example |
 |---|---|---|
 | Authentication (session or token valid) | Gateway | Expired PAT → 401 |
-| URL-level authorization (`/Routes/...`) | Gateway | Route `/admin/*` on instance `billing` requires `/Routes/billing/Admin` or `/Routes/billing/Admin/*`; caller lacks it → 403 |
-| Nav visibility | Gateway / Web Console | A Page with `requiredPermission` the user lacks is hidden; empty sidebar categories are hidden. Pages of an unhealthy Docked App stay visible to users who have access, rendered disabled and red (RFC 02 §3) |
+| URL-level authorization (`/Routes/...`) | Gateway | `/apps/billing/admin/users` requires a grant matching `/Routes/billing/admin/users`; caller lacks it → 403 |
+| Nav visibility | Gateway / Web Console | A Page is hidden unless the user holds `/Routes/<id>/<page path>`. Optional `requiredPermission` is an additional grant. Empty sidebar categories are hidden. Pages of an unhealthy Docked App stay visible to users who have access, rendered disabled and red (RFC 02 §3) |
 | Central audit logging | Gateway | Every request recorded |
 | Fine-grained business-object checks | Docked App, via the IAM API | Editing account 800101 requires `/Accounting/800101` or `/Accounting/*` |
 | Filtering lists to what the user may see | Docked App, via the IAM API | Account stats only for granted accounts |

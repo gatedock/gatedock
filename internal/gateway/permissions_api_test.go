@@ -25,7 +25,7 @@ func TestPermissionCatalogAndHolders(t *testing.T) {
 				"defaultUIMode":    "api-only",
 				"permissions": []map[string]string{
 					{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounts.json"},
-					{"path": "/Routes/{app-id}/Use", "label": "Use books"},
+					{"path": "/Routes/{app-id}", "label": "Use books"},
 				},
 			})
 		case "/permissions/accounts.json":
@@ -63,7 +63,7 @@ func TestPermissionCatalogAndHolders(t *testing.T) {
 	for _, p := range catalog.Permissions {
 		have[p.Path] = p
 	}
-	for _, path := range []string{"/Routes/iam/Admin", "/Routes/books/Use", "/Accounting/800101", "/Accounting/*"} {
+	for _, path := range []string{"/Routes/iam", "/Routes/books", "/Accounting/800101", "/Accounting/*"} {
 		if _, ok := have[path]; !ok {
 			t.Fatalf("catalog missing %s: %+v", path, catalog.Permissions)
 		}
@@ -160,7 +160,7 @@ func TestCoreIAMPageDeepLinkServesConsole(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
-	req := httptest.NewRequest(http.MethodGet, "/apps/iam/permissions?path=/Routes/iam/Admin", nil)
+	req := httptest.NewRequest(http.MethodGet, "/apps/iam/permissions?path=/Routes/iam", nil)
 	req.AddCookie(admin)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)

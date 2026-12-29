@@ -84,10 +84,7 @@ Example App Discovery fragment:
   "discoveryVersion": "0.1",
   "name": "IP Address Management",
   "uiMode": "api-only",
-  "routes": [
-    { "path": "/api/*", "methods": ["GET", "POST"], "requires": "/Routes/{app-id}/API", "scripts": true }
-  ],
-  "health": { "path": "/healthz" },
+  "health": "/healthz",
   "permissionsEndpoint": "/.well-known/gatedock/permissions",
   "mcp_url": "/mcp",
   "openapi_url": "/openapi.json"
@@ -100,8 +97,8 @@ Every exposed tool must resolve to a **`/Routes/...` permission path** for the D
 
 | Source | How `requires` is chosen |
 |---|---|
-| Native `mcp_url` | Tool metadata MAY carry `_meta.gatedock.requires` (a `/Routes/...` path, typically `/Routes/{app-id}/...`). If omitted, GateDock falls back to: any matching App Discovery `routes[].requires` for an optional `_meta.gatedock.path`, else “any `/Routes/<app-id>/...` grant on this instance” (same spirit as `requires: null` on a discovery route). |
-| OpenAPI-derived | Map each selected operation to the Gateway path under `/apps/<id>/…` and reuse that route's `requires` from App Discovery after `{app-id}` expansion. Operations with no matching `routes` entry are not published as tools. |
+| Native `mcp_url` | Prefer `_meta.gatedock.path`, mapped to `/Routes/<app-id>/<path>`. Else `_meta.gatedock.requires`. Else `/Routes/<app-id>/*`. |
+| OpenAPI-derived | Map each operation to `/Routes/<id>/<openapi path>` and apply the same Gateway path grant. |
 
 Docked Apps that need row-level checks still call the IAM API (`POST /api/iam/check`) after the Gateway has allowed the tool call (RFC 01 §8) — grants are never stuffed into MCP tool schemas or headers.
 
@@ -194,7 +191,7 @@ Every MCP request that authenticates (and every deny after auth) writes through 
 Shared work worth doing once:
 
 - Parse and cache `openapi_url` beside App Discovery.
-- Map OpenAPI operations → Gateway paths → `routes[].requires`.
+- Map OpenAPI operations → Gateway paths → `/Routes/<id>/<path>`.
 
 Divergent work stays separate: Console rendering and Try-it belong to #10; JSON-RPC tool list/call and MCP transport belong to #11. Neither issue should block the other's first useful slice — #11 can ship with `mcp_url`-only apps before OpenAPI synthesis lands.
 
@@ -223,8 +220,8 @@ Skip phases that have no customer. Phase 1 alone closes the spirit of #11.
 ## 10. Open questions → decisions (phase 1)
 
 1. **Session cookie on `/mcp`?** **No in v1.** Only Bearer PAT/service tokens (`Authorization: Bearer gd_…`). Revisit if a browser-based MCP client becomes first-class and CSRF can stay boring.
-2. **Exact `_meta.gatedock.requires` schema** for native MCP tools: **ship the tiny convention.** Prefer `_meta.gatedock.requires` (a `/Routes/...` path, typically `/Routes/{app-id}/...`). If omitted, GateDock may use `_meta.gatedock.path` to look up a matching App Discovery `routes[].requires`; if still unset, require any `/Routes/<app-id>/...` grant on the instance (same spirit as `requires: null`). GateDock expands `{app-id}` before matching.
-3. **Which OpenAPI operations become tools** — **matching App Discovery `routes` only** (least surprise, least over-exposure). OpenAPI synthesis remains phase 2; phase 1 is `mcp_url` only.
+2. **Exact `_meta.gatedock` schema** for native MCP tools: **ship the tiny convention.** Prefer `_meta.gatedock.path` (mapped to `/Routes/<app-id>/<path>`). Else `_meta.gatedock.requires`. If both are omitted, require `/Routes/<app-id>/*`. GateDock expands `{app-id}` before matching.
+3. **Which OpenAPI operations become tools** — operations the caller can invoke under `/Routes/<id>/<openapi path>`. OpenAPI synthesis remains phase 2; phase 1 is `mcp_url` only.
 4. **Protocol version pin** — **declare one:** `initialize` returns `protocolVersion: "2025-11-25"` (widest client support). Transport is stateless single-POST JSON (2026-07-28 Streamable HTTP style: no protocol-level sessions, no GET SSE stream in v1).
 5. **Upstream auth to `mcp_url`** — **same strip/inject path as `handleApps`:** discovery shared secret for catalog fetch during App Discovery refresh; `tools/call` forwarding uses Gateway-injected `X-GateDock-*` identity headers and signed `X-GateDock-Assertion` (Bearer/Cookie stripped).
 

@@ -129,7 +129,7 @@ test.describe("IAM app-provided and custom roles", () => {
           `/apps/iam/api/grants?principal_type=user&principal_id=${encodeURIComponent(restrictedUser!.id)}`,
         )
       ).json()) as Array<{ id: string; path: string }>;
-      const mountedGrant = grants.find((g) => g.path === "/Routes/fixture-mounted/Use");
+      const mountedGrant = grants.find((g) => g.path === "/Routes/fixture-mounted/*");
       expect(mountedGrant, "restricted fixture-mounted grant").toBeTruthy();
       mountedGrantId = mountedGrant!.id;
       const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(mountedGrantId)}`);
@@ -145,7 +145,7 @@ test.describe("IAM app-provided and custom roles", () => {
       expect(created.status()).toBe(200);
       roleId = ((await created.json()) as { id: string }).id;
       const grant = await page.request.post("/apps/iam/api/grants", {
-        data: { principal_type: "role", principal_id: roleId, path: "/Routes/fixture-mounted/Use" },
+        data: { principal_type: "role", principal_id: roleId, path: "/Routes/fixture-mounted/*" },
       });
       expect(grant.status(), await grant.text()).toBe(200);
 
@@ -185,7 +185,7 @@ test.describe("IAM app-provided and custom roles", () => {
               data: {
                 principal_type: "user",
                 principal_id: restrictedUser.id,
-                path: "/Routes/fixture-mounted/Use",
+                path: "/Routes/fixture-mounted/*",
               },
             });
           }
@@ -307,7 +307,7 @@ test.describe("IAM app-provided and custom roles", () => {
       page
         .locator(".gd-col")
         .filter({ has: page.getByRole("heading", { name: "Granted" }) })
-        .getByRole("button", { name: "/Routes/fixture-mounted/Use" }),
+        .getByRole("button", { name: "/Routes/fixture-mounted", exact: true }),
     ).toBeVisible();
 
     await page.getByRole("combobox", { name: "Principal Type" }).selectOption("user");

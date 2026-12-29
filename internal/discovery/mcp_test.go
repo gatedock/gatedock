@@ -26,48 +26,40 @@ func TestSplitPublicToolName(t *testing.T) {
 }
 
 func TestToolRequiresAndAllowed(t *testing.T) {
-	req := "/Calc/*"
-	doc := &Document{
-		Routes: []Route{
-			{Path: "/api/add", Methods: []string{"POST"}, Requires: &req},
-			{Path: "/api/open", Methods: []string{"GET"}, Requires: nil},
-		},
-	}
 	tool := MCPTool{
 		Name: "add",
-		Meta: map[string]any{"gatedock": map[string]any{"requires": "/Calc/*"}},
+		Meta: map[string]any{"gatedock": map[string]any{"requires": "/Routes/{app-id}/api/add", "path": "/api/add"}},
 	}
-	r, anyGrant := ToolRequires(tool, doc)
-	if anyGrant || r != "/Calc/*" {
-		t.Fatalf("requires meta: %q %v", r, anyGrant)
+	r := ToolRequires(tool, "calc-api")
+	if r != "/Routes/calc-api/api/add" {
+		t.Fatalf("path should win: %q", r)
 	}
 
 	toolPath := MCPTool{
 		Name: "add",
 		Meta: map[string]any{"gatedock": map[string]any{"path": "/api/add"}},
 	}
-	r, anyGrant = ToolRequires(toolPath, doc)
-	if anyGrant || r != "/Calc/*" {
-		t.Fatalf("requires via path: %q %v", r, anyGrant)
+	r = ToolRequires(toolPath, "calc-api")
+	if r != "/Routes/calc-api/api/add" {
+		t.Fatalf("requires via path: %q", r)
 	}
 
 	bare := MCPTool{Name: "open"}
-	r, anyGrant = ToolRequires(bare, doc)
-	if !anyGrant || r != "" {
-		t.Fatalf("bare tool: %q %v", r, anyGrant)
+	r = ToolRequires(bare, "calc-api")
+	if r != "/Routes/calc-api/*" {
+		t.Fatalf("bare tool: %q", r)
 	}
 
-	allow := func(appID, path string) bool { return appID == "calc-api" && path == "/Calc/*" }
-	hasAny := func(appID string) bool { return appID == "calc-api" }
-	if !ToolAllowed(tool, doc, "calc-api", allow, hasAny) {
-		t.Fatal("expected allow with requires")
+	allow := func(appID, path string) bool { return appID == "calc-api" && path == "/Routes/calc-api/api/add" }
+	if !ToolAllowed(tool, "calc-api", allow) {
+		t.Fatal("expected allow with path grant")
 	}
 	denyAllow := func(appID, path string) bool { return false }
-	if ToolAllowed(tool, doc, "calc-api", denyAllow, hasAny) {
-		t.Fatal("expected deny when requires not granted")
+	if ToolAllowed(tool, "calc-api", denyAllow) {
+		t.Fatal("expected deny when path grant missing")
 	}
-	if !ToolAllowed(bare, doc, "calc-api", denyAllow, hasAny) {
-		t.Fatal("bare tool uses hasAny")
+	if ToolAllowed(bare, "calc-api", denyAllow) {
+		t.Fatal("bare tool requires instance wildcard")
 	}
 }
 

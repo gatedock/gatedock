@@ -142,8 +142,8 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 		return
 	}
 
-	allow, hasAny := s.mcpAllowFuncs(id.Grants)
-	if !discovery.ToolAllowed(*tool, snap.Doc, appID, allow, hasAny) {
+	allow := s.mcpAllow(id)
+	if !discovery.ToolAllowed(*tool, appID, allow) {
 		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 403, "deny", store.DenyMissingPermission, "", start)
 		writeMCPError(w, msg.ID, -32001, "permission denied")
 		return
@@ -240,14 +240,14 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 }
 
 func (s *Server) listMCPTools(id *auth.Identity) []map[string]any {
-	allow, hasAny := s.mcpAllowFuncs(id.Grants)
+	allow := s.mcpAllow(id)
 	out := make([]map[string]any, 0)
 	for _, snap := range s.Registry.Snapshot() {
 		if !snap.Enabled || snap.Doc == nil || snap.Doc.MCPURL == "" || snap.Stale || !snap.Healthy {
 			continue
 		}
 		for _, tool := range snap.MCPTools {
-			if !discovery.ToolAllowed(tool, snap.Doc, snap.ID, allow, hasAny) {
+			if !discovery.ToolAllowed(tool, snap.ID, allow) {
 				continue
 			}
 			item := map[string]any{
@@ -282,12 +282,14 @@ func (s *Server) listMCPTools(id *auth.Identity) []map[string]any {
 	return out
 }
 
-func (s *Server) mcpAllowFuncs(grants []iam.EffectiveGrant) (allow func(appID, requiresPath string) bool, hasAny func(appID string) bool) {
-	allow = func(appID, requiresPath string) bool {
-		return iam.MatchAnyRoutes(grants, appID, requiresPath)
+func (s *Server) mcpAllow(id *auth.Identity) func(appID, requiresPath string) bool {
+	return func(appID, requiresPath string) bool {
+		need := requiresPath
+		if !strings.HasPrefix(need, "/Routes/") && need != "/*" {
+			need = iam.RoutePermissionPath(appID, need)
+		}
+		return s.identityAllows(id, need)
 	}
-	hasAny = func(appID string) bool { return hasAnyAppRoute(grants, appID) }
-	return allow, hasAny
 }
 
 // resolveMCPCaller accepts Bearer PAT/service tokens only (no session cookie).

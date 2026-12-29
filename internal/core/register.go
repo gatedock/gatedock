@@ -64,17 +64,13 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 				DiscoveryVersion: "0.5", Name: "IAM Admin", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("iam", devURL),
 				Navigation: []discovery.NavItem{
-					{Category: "Admin", Label: "Users & Permissions", Path: "/", RequiredPermission: "/Routes/{app-id}/Admin", Order: 10, Icon: "users"},
-				},
-				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
-					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Category: "Admin", Label: "Users & Permissions", Path: "/", Order: 10, Icon: "users"},
 				},
 				Health:    "/healthz",
 				HealthURL: "/healthz",
 			},
 			label: "IAM Admin",
-			leaf:  "/Routes/{app-id}/Admin",
+			leaf:  "/Routes/{app-id}",
 		},
 		{
 			id: "inventory",
@@ -82,17 +78,13 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 				DiscoveryVersion: "0.5", Name: "App Inventory", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("inventory", devURL),
 				Navigation: []discovery.NavItem{
-					{Category: "Admin", Label: "Docked Apps", Path: "/", RequiredPermission: "/Routes/{app-id}/Admin", Order: 20, Icon: "boxes"},
-				},
-				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
-					{Path: "/*", Methods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Category: "Admin", Label: "Docked Apps", Path: "/", Order: 20, Icon: "boxes"},
 				},
 				Health:    "/healthz",
 				HealthURL: "/healthz",
 			},
 			label: "App Inventory",
-			leaf:  "/Routes/{app-id}/Admin",
+			leaf:  "/Routes/{app-id}",
 		},
 		{
 			id: "audit",
@@ -100,17 +92,13 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 				DiscoveryVersion: "0.5", Name: "Audit Log Viewer", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("audit", devURL),
 				Navigation: []discovery.NavItem{
-					{Category: "Admin", Label: "Audit Log", Path: "/", RequiredPermission: "/Routes/{app-id}/Admin", Order: 30, Icon: "scroll-text"},
-				},
-				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
-					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
+					{Category: "Admin", Label: "Audit Log", Path: "/", Order: 30, Icon: "scroll-text"},
 				},
 				Health:    "/healthz",
 				HealthURL: "/healthz",
 			},
 			label: "Audit Log",
-			leaf:  "/Routes/{app-id}/Admin",
+			leaf:  "/Routes/{app-id}",
 		},
 		{
 			id: "apidocs",
@@ -120,15 +108,11 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
-				Routes: []discovery.Route{
-					{Path: "/ui/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
-					{Path: "/*", Methods: []string{"GET"}, Requires: strPtr("/Routes/{app-id}/Admin")},
-				},
 				Health:    "/healthz",
 				HealthURL: "/healthz",
 			},
 			label: "API Docs",
-			leaf:  "/Routes/{app-id}/Admin",
+			leaf:  "/Routes/{app-id}",
 		},
 	}
 
@@ -195,16 +179,6 @@ func expandCoreDocument(doc *discovery.Document, appID string) error {
 		doc.Navigation[i].RequiredPermission = exp
 	}
 	doc.Nav = doc.Navigation
-	for i := range doc.Routes {
-		if doc.Routes[i].Requires == nil {
-			continue
-		}
-		exp, err := discovery.ExpandAppID(*doc.Routes[i].Requires, appID)
-		if err != nil {
-			return err
-		}
-		doc.Routes[i].Requires = &exp
-	}
 	for i := range doc.Permissions {
 		exp, err := discovery.ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {
@@ -220,8 +194,6 @@ func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
 }
-
-func strPtr(s string) *string { return &s }
 
 // coreAppEntry is the discovery module URL for one Core Docked App.
 // Production uses the embedded bundle path; local HMR uses the Vite source entry.

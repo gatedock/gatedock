@@ -59,16 +59,15 @@ func (a *API) discovery(w http.ResponseWriter, r *http.Request) {
 		"mcp_url":          "/mcp",
 		"roles": []map[string]any{
 			{
-				"slug":        "user",
-				"name":        "Calculator API User",
-				"permissions": []string{"/Routes/{app-id}/Calc"},
+				"slug": "user",
+				"name": "Calculator API User",
+				"permissions": []string{
+					"/Routes/{app-id}/api/add",
+					"/Routes/{app-id}/mcp",
+					"/Routes/{app-id}/healthz",
+					"/Routes/{app-id}/openapi.json",
+				},
 			},
-		},
-		"routes": []map[string]any{
-			{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
-			{"path": "/mcp", "methods": []string{"POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
-			{"path": "/healthz", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
-			{"path": "/openapi.json", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
 		},
 		"health": "/healthz",
 	})
@@ -76,7 +75,7 @@ func (a *API) discovery(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) permissions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, []map[string]string{
-		{"path": "/Routes/{app-id}/Calc", "label": "Calculator"},
+		{"path": "/Routes/{app-id}/api/add", "label": "Add"},
 	})
 }
 
@@ -201,7 +200,7 @@ func (a *API) mcp(w http.ResponseWriter, r *http.Request) {
 						},
 					},
 					"_meta": map[string]any{
-						"gatedock": map[string]any{"requires": "/Routes/{app-id}/Calc", "path": "/api/add"},
+						"gatedock": map[string]any{"path": "/api/add"},
 					},
 				},
 			},

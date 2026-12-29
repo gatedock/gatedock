@@ -38,7 +38,7 @@ test.describe("console.allow_anonymous default false", () => {
 
   test("Anonymous Docked App routes work without a session", async ({ page, request }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
-    const grant = await grantAnonymous(page.request, "/Routes/fixture-ssr/Use");
+    const grant = await grantAnonymous(page.request, "/Routes/fixture-ssr/*");
     try {
       const res = await request.get("/apps/fixture-ssr/");
       expect(res.status()).toBe(200);
@@ -65,7 +65,7 @@ test.describe("console.allow_anonymous true", () => {
     page,
   }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
-    const grant = await grantAnonymous(page.request, "/Routes/fixture-mounted/Use");
+    const grant = await grantAnonymous(page.request, "/Routes/fixture-mounted/*");
     try {
       await page.context().clearCookies();
       await page.goto("/");
@@ -96,7 +96,7 @@ test.describe("console.allow_anonymous true", () => {
       expect(created.status()).toBe(200);
       roleId = ((await created.json()) as { id: string }).id;
       const grant = await page.request.post("/apps/iam/api/grants", {
-        data: { principal_type: "role", principal_id: roleId, path: "/Routes/fixture-ssr/Use" },
+        data: { principal_type: "role", principal_id: roleId, path: "/Routes/fixture-ssr/*" },
       });
       expect(grant.status(), await grant.text()).toBe(200);
 

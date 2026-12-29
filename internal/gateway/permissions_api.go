@@ -73,6 +73,7 @@ func (s *Server) collectPermissionLeaves(r *http.Request) []iam.PermissionLeafIn
 			continue
 		}
 		leaves = append(leaves, leavesFromCatalog(app.ID, cat, nil)...)
+		leaves = append(leaves, pathDerivedRouteLeaves(discovery.AppSnapshot{ID: app.ID})...)
 	}
 	return leaves
 }
@@ -83,9 +84,9 @@ func (s *Server) leavesFromSnapshot(r *http.Request, snap discovery.AppSnapshot)
 		cat = discovery.CatalogFromLeaves(snap.Doc.Permissions)
 	}
 	if cat == nil {
-		return nil
+		return pathDerivedRouteLeaves(snap)
 	}
-	return leavesFromCatalog(snap.ID, cat, func(endpoint string) []discovery.PermissionNode {
+	leaves := leavesFromCatalog(snap.ID, cat, func(endpoint string) []discovery.PermissionNode {
 		app, err := s.Store.GetDockedApp(r.Context(), snap.ID)
 		if err != nil {
 			return nil
@@ -96,6 +97,30 @@ func (s *Server) leavesFromSnapshot(r *http.Request, snap discovery.AppSnapshot)
 		}
 		return nodes
 	})
+	return append(leaves, pathDerivedRouteLeaves(snap)...)
+}
+
+func pathDerivedRouteLeaves(snap discovery.AppSnapshot) []iam.PermissionLeafInput {
+	seen := map[string]bool{}
+	var leaves []iam.PermissionLeafInput
+	add := func(path, label string) {
+		path = strings.TrimSpace(path)
+		if path == "" || seen[path] {
+			return
+		}
+		seen[path] = true
+		leaves = append(leaves, iam.PermissionLeafInput{Path: path, Label: label, AppID: snap.ID})
+	}
+	if snap.Doc != nil {
+		for _, page := range snap.Doc.Pages() {
+			add(discovery.RouteGrantPath(snap.ID, page.Path), page.Label)
+		}
+	}
+	for _, p := range discovery.OpenAPIPaths(snap.OpenAPI) {
+		add(discovery.RouteGrantPath(snap.ID, p), p)
+	}
+	add("/Routes/"+snap.ID+"/*", snap.ID+" routes")
+	return leaves
 }
 
 func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog, fetch func(string) []discovery.PermissionNode) []iam.PermissionLeafInput {

@@ -85,25 +85,39 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"version":          "0.1.0",
 			"defaultUIMode":    "mounted",
 			"entry":            "/ui/fixture-mounted.js",
-			"navigation": []map[string]any{{
-				"category":           "E2E Fixtures",
-				"label":              "Mounted Fixture",
-				"path":               "/",
-				"requiredPermission": "/Routes/{app-id}/Use",
-				"order":              10,
-			}},
+			"navigation": []map[string]any{
+				{
+					"category": "E2E Fixtures",
+					"label":    "Mounted Fixture",
+					"path":     "/",
+					"order":    10,
+				},
+				{
+					"category":           "E2E Fixtures",
+					"label":              "Gated Fixture",
+					"path":               "/gated",
+					"requiredPermission": "/Accounting",
+					"order":              11,
+				},
+			},
 			"permissions": []map[string]string{
-				{"path": "/Routes/{app-id}/Use", "label": "Use fixture"},
+				{"path": "/Routes/{app-id}", "label": "Mounted Fixture page"},
+				{"path": "/Routes/{app-id}/gated", "label": "Gated Fixture page"},
+				{"path": "/Routes/{app-id}/ui/fixture-mounted.js", "label": "Mounted Fixture UI"},
+				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
 				{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounting.json"},
 			},
 			"roles": []map[string]any{
-				{"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}/Use"}},
-				{"slug": "viewer", "name": "Fixture Viewer", "permissions": []string{"/Routes/{app-id}/Use"}},
-			},
-			"routes": []map[string]any{
-				{"path": "/api/*", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Use", "scripts": true},
-				{"path": "/ui/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Use"},
-				{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Use"},
+				{"slug": "user", "name": "Fixture User", "permissions": []string{
+					"/Routes/{app-id}",
+					"/Routes/{app-id}/ui/fixture-mounted.js",
+					"/Routes/{app-id}/api/add",
+				}},
+				{"slug": "viewer", "name": "Fixture Viewer", "permissions": []string{
+					"/Routes/{app-id}",
+					"/Routes/{app-id}/ui/fixture-mounted.js",
+					"/Routes/{app-id}/api/add",
+				}},
 			},
 			"health": "/healthz",
 		})
@@ -114,19 +128,15 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"version":          "0.1.0",
 			"defaultUIMode":    "server-rendered",
 			"navigation": []map[string]any{{
-				"category":           "E2E Fixtures",
-				"label":              "SSR Fixture",
-				"path":               "/",
-				"requiredPermission": "/Routes/{app-id}/Use",
-				"order":              20,
+				"category": "E2E Fixtures",
+				"label":    "SSR Fixture",
+				"path":     "/",
+				"order":    20,
 			}},
-			"permissions": []map[string]string{{"path": "/Routes/{app-id}/Use", "label": "Use fixture"}},
+			"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "SSR Fixture page"}},
 			"roles": []map[string]any{{
-				"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}/Use"},
+				"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}"},
 			}},
-			"routes": []map[string]any{
-				{"path": "/*", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Use"},
-			},
 			"health": "/healthz",
 		})
 	case "api-only":
@@ -135,16 +145,19 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"name":             "Fixture API",
 			"version":          "0.1.0",
 			"defaultUIMode":    "api-only",
-			"permissions":      []map[string]string{{"path": "/Routes/{app-id}/Use", "label": "Use fixture"}},
-			"openapi":          "/openapi.json",
-			"roles": []map[string]any{{
-				"slug": "user", "name": "Fixture API User", "permissions": []string{"/Routes/{app-id}/Use"},
-			}},
-			"routes": []map[string]any{
-				{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Use", "scripts": true},
-				{"path": "/openapi.json", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Use"},
-				{"path": "/healthz", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Use"},
+			"permissions": []map[string]string{
+				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
+				{"path": "/Routes/{app-id}/openapi.json", "label": "OpenAPI"},
+				{"path": "/Routes/{app-id}/healthz", "label": "Health"},
 			},
+			"openapi": "/openapi.json",
+			"roles": []map[string]any{{
+				"slug": "user", "name": "Fixture API User", "permissions": []string{
+					"/Routes/{app-id}/api/add",
+					"/Routes/{app-id}/openapi.json",
+					"/Routes/{app-id}/healthz",
+				},
+			}},
 			"health": "/healthz",
 		})
 	}

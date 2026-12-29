@@ -161,8 +161,40 @@ func (s *Server) routes() {
 // Handler returns the root handler with auth middleware for selective routes.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isAppsRequest(r) {
+			canon, err := CanonicalizeAppsRequest(r)
+			if err != nil {
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			r = r.Clone(r.Context())
+			r.URL.Path = canon.Full
+			r.URL.RawPath = canon.Full
+			if r.URL.RawQuery != "" {
+				r.RequestURI = canon.Full + "?" + r.URL.RawQuery
+			} else {
+				r.RequestURI = canon.Full
+			}
+		}
 		s.Mux.ServeHTTP(w, r)
 	})
+}
+
+func isAppsRequest(r *http.Request) bool {
+	if r == nil || r.URL == nil {
+		return false
+	}
+	p := r.URL.EscapedPath()
+	if r.RequestURI != "" {
+		raw := r.RequestURI
+		if i := strings.IndexByte(raw, '?'); i >= 0 {
+			raw = raw[:i]
+		}
+		if strings.HasPrefix(raw, "/") {
+			p = raw
+		}
+	}
+	return p == "/apps" || strings.HasPrefix(p, "/apps/")
 }
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -446,27 +478,35 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 	filtered := make([]discovery.MergedNavItem, 0, len(items))
 	for _, it := range items {
 		if it.AppID == "apidocs" {
-			// API Docs is visible when the user can see at least one filtered OpenAPI operation.
-			if userSeesOpenAPIDocs(id.Grants, snaps) || hasAnyAppRoute(id.Grants, "apidocs") {
+			// API Docs stays visible when the caller can use at least one OpenAPI
+			// operation, even without a /Routes/apidocs Page grant. The Page path
+			// grant still shows the item when present.
+			if s.navItemVisible(id, it) || userSeesOpenAPIDocs(id, s) || s.hasAnyAppRoute(id, "apidocs") {
 				filtered = append(filtered, it)
 			}
 			continue
 		}
-		if it.RequiredPermission == "" {
-			if s.hasAnyAppRoute(id, it.AppID) {
-				filtered = append(filtered, it)
-			}
+		if !s.navItemVisible(id, it) {
 			continue
 		}
-		need := it.RequiredPermission
-		if !strings.HasPrefix(need, "/Routes/") && need != "/*" {
-			need = iam.RoutePermissionPath(it.AppID, need)
-		}
-		if s.identityAllows(id, need) || iam.MatchAnyRoutes(id.Grants, it.AppID, it.RequiredPermission) {
-			filtered = append(filtered, it)
-		}
+		filtered = append(filtered, it)
 	}
 	writeJSON(w, filtered)
+}
+
+// navItemVisible reports whether a sidebar Page should appear.
+// The Gateway path grant /Routes/<id>/<page path> is always required.
+// requiredPermission, when set, is an additional grant the user must also hold.
+func (s *Server) navItemVisible(id *auth.Identity, it discovery.MergedNavItem) bool {
+	pathGrant := iam.RoutePermissionPath(it.AppID, it.Path)
+	if !s.identityAllows(id, pathGrant) {
+		return false
+	}
+	need := strings.TrimSpace(it.RequiredPermission)
+	if need == "" {
+		return true
+	}
+	return s.identityAllows(id, need)
 }
 
 func (s *Server) authzPrincipalID(id *auth.Identity) string {

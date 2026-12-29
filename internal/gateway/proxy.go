@@ -11,7 +11,6 @@ import (
 
 	"github.com/gatedock/gatedock/internal/assertion"
 	"github.com/gatedock/gatedock/internal/auth"
-	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
@@ -88,17 +87,15 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	requestID := iam.NewID()
 	parentID := r.Header.Get("X-GateDock-Request-ID") // for app-to-app correlation if caller forwarded it before strip
 
-	path := strings.TrimPrefix(r.URL.Path, "/apps/")
-	parts := strings.SplitN(path, "/", 2)
-	if parts[0] == "" {
-		http.NotFound(w, r)
+	canon, canonErr := CanonicalizeAppsRequest(r)
+	if canonErr != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	appID := parts[0]
-	rest := "/"
-	if len(parts) > 1 {
-		rest = "/" + parts[1]
-	}
+	appID := canon.AppID
+	rest := canon.Rest
+	r.URL.Path = canon.Full
+	r.URL.RawPath = canon.Full
 
 	s.refreshPolicyIfChanged(r.Context())
 	id, denyReason := s.resolveAppCaller(r)
@@ -112,10 +109,11 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 
 	// Core Docked Apps are served in-process.
 	if handler, ok := s.CoreHandlers[appID]; ok {
-		allowed := s.allowRoute(id, appID, rest, r.Method)
+		need := canon.GrantPath
+		allowed := s.identityAllows(id, need)
 		if !allowed && appID == "apidocs" {
 			// Page itself is visible when the user has any OpenAPI operations; content is filtered by /api/openapi.
-			allowed = userSeesOpenAPIDocs(id.Grants, s.Registry.Snapshot()) || s.hasAnyAppRoute(id, "apidocs")
+			allowed = userSeesOpenAPIDocs(id, s) || s.hasAnyAppRoute(id, "apidocs")
 		}
 		if anon {
 			if r.Method == http.MethodGet && isCoreAppDocument(rest) && s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) {
@@ -137,7 +135,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !allowed {
-			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
+			s.auditDeniedPath(r, requestID, parentID, id, appID, need, start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -186,38 +184,15 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rt := discovery.FindRoute(snap.Doc, rest, r.Method)
-	if rt == nil {
-		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
-		http.NotFound(w, r)
+	need := canon.GrantPath
+	if !s.identityAllows(id, need) {
+		if anon {
+			s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
+			return
+		}
+		s.auditDeniedPath(r, requestID, parentID, id, appID, need, start)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
-	}
-	if rt.Requires != nil && *rt.Requires != "" {
-		need := *rt.Requires
-		if !strings.HasPrefix(need, "/Routes/") && need != "/*" {
-			need = iam.RoutePermissionPath(appID, need)
-		}
-		if !s.identityAllows(id, need) && !iam.MatchAnyRoutes(id.Grants, appID, *rt.Requires) {
-			if anon {
-				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
-				return
-			}
-			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-	} else if !s.allowRoute(id, appID, rest, r.Method) {
-		// Default: require some Routes grant covering the path if no explicit requires.
-		// When requires is null, allow any authenticated caller with any Routes grant to the app, or /*
-		if !s.hasAnyAppRoute(id, appID) {
-			if anon {
-				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
-				return
-			}
-			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
 	}
 
 	app, err := s.lookupDockedApp(r, appID)
@@ -299,13 +274,8 @@ func (s *Server) denyAnonymous(w http.ResponseWriter, r *http.Request, requestID
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
 
-func (s *Server) allowRoute(id *auth.Identity, appID, path, method string) bool {
-	_ = method
-	need := iam.RoutePermissionPath(appID, path)
-	if s.identityAllows(id, need) {
-		return true
-	}
-	return iam.MatchAnyRoutes(id.Grants, appID, path)
+func (s *Server) auditDeniedPath(r *http.Request, requestID, parentID string, id *auth.Identity, appID, need string, start time.Time) {
+	s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "required "+need, start)
 }
 
 func hasAnyAppRoute(grants []iam.EffectiveGrant, appID string) bool {
