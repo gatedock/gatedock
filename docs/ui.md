@@ -30,7 +30,7 @@ Core Docked Apps use `DataGrid` for IAM, App Inventory, and Audit Log lists. Dec
 
 Column visibility, **Reset columns**, and **Export CSV** live in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. Items for features that are turned off are omitted; if no items remain, the **⋯** button is hidden. **Reset columns** restores the declared visibility, order, widths, and pinning. Layouts save through `GET/PUT /api/me/prefs/{key}` after a debounce. `localStorage` is only a cache.
 
-When filters match no rows, the grid keeps its header and filter row and shows **No matching rows** with **Clear filters**. The actions menu stays available.
+When filters match no rows, the grid keeps its header and filter row and shows **No matching rows**. Users can edit the filter inputs to change or clear the filters. The actions menu stays available.
 
 The Audit Log grid uses `density="compact"` and server CSV export at `/apps/audit/api/events.csv`. Per-column filters are sent to the server so they search every matching event. The time range defaults to the last 15 minutes and lives in the grid toolbar. That export uses the same permission check as the audit read API and is itself audited.
 

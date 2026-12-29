@@ -36,7 +36,7 @@ Column visibility, **Reset columns**, and **Export CSV** are in a **⋯** menu a
 
 Layouts (visibility, widths, order, pinning, sort, page size) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. **Reset columns** restores the declared defaults.
 
-When no rows match, the header and filter row stay visible. The body shows **No matching rows** and, if any column filter is set, **Clear filters**.
+When no rows match, the header and filter row stay visible. The body shows **No matching rows**. Users can edit the filter inputs to change or clear the filters.
 
 ## Use from a mounted Docked App
 

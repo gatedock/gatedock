@@ -403,30 +403,6 @@ export function DataGrid<T>({
     return typeof value === "string" ? value : "";
   }
 
-  function hasActiveFilters(): boolean {
-    if (mode === "server") {
-      return Object.values(server?.filters ?? {}).some((value) => Boolean(value));
-    }
-    return clientFilters.some((filter) => {
-      const value = filter.value;
-      return typeof value === "string" ? value.length > 0 : value != null;
-    });
-  }
-
-  function clearFilters() {
-    if (mode === "server" && server) {
-      server.onChange({
-        total: server.total,
-        pageIndex: 0,
-        pageSize,
-        sorting: server.sorting,
-        filters: {},
-      });
-      return;
-    }
-    setClientFilters([]);
-  }
-
   const showReset =
     features.columnChooser ||
     features.resize ||
@@ -435,7 +411,6 @@ export function DataGrid<T>({
   const showMenu =
     showReset || features.columnChooser || exportEnabled(exportCsv);
   const showHeader = showMenu || Boolean(toolbar);
-  const filtersActive = hasActiveFilters();
 
   function closeMenu() {
     setMenuOpen(false);
@@ -792,14 +767,7 @@ export function DataGrid<T>({
               {visibleRows.length === 0 ? (
                 <tr className="gd-grid-empty-row">
                   <td colSpan={Math.max(1, headers.length)}>
-                    <div className="gd-grid-empty">
-                      {empty ?? "No matching rows"}
-                      {filtersActive ? (
-                        <button type="button" className="gd-btn" onClick={clearFilters}>
-                          Clear filters
-                        </button>
-                      ) : null}
-                    </div>
+                    <div className="gd-grid-empty">{empty ?? "No matching rows"}</div>
                   </td>
                 </tr>
               ) : virtualize ? (

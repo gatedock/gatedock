@@ -9778,32 +9778,9 @@ function DataGrid({
     const value = (_a2 = table.getColumn(columnId)) == null ? void 0 : _a2.getFilterValue();
     return typeof value === "string" ? value : "";
   }
-  function hasActiveFilters() {
-    if (mode === "server") {
-      return Object.values((server == null ? void 0 : server.filters) ?? {}).some((value) => Boolean(value));
-    }
-    return clientFilters.some((filter) => {
-      const value = filter.value;
-      return typeof value === "string" ? value.length > 0 : value != null;
-    });
-  }
-  function clearFilters() {
-    if (mode === "server" && server) {
-      server.onChange({
-        total: server.total,
-        pageIndex: 0,
-        pageSize,
-        sorting: server.sorting,
-        filters: {}
-      });
-      return;
-    }
-    setClientFilters([]);
-  }
   const showReset = features.columnChooser || features.resize || features.reorder || features.pinning;
   const showMenu = showReset || features.columnChooser || exportEnabled(exportCsv);
   const showHeader = showMenu || Boolean(toolbar);
-  const filtersActive = hasActiveFilters();
   function closeMenu() {
     setMenuOpen(false);
     setChooserOpen(false);
@@ -10130,10 +10107,7 @@ function DataGrid({
                       ) : null }, `${header.id}-filter`);
                     }) }) : null
                   ] }),
-                  /* @__PURE__ */ jsx("tbody", { children: visibleRows.length === 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsxs("div", { className: "gd-grid-empty", children: [
-                    empty ?? "No matching rows",
-                    filtersActive ? /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: clearFilters, children: "Clear filters" }) : null
-                  ] }) }) }) : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                  /* @__PURE__ */ jsx("tbody", { children: visibleRows.length === 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsx("div", { className: "gd-grid-empty", children: empty ?? "No matching rows" }) }) }) : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
                     paddingTop > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
                       "td",
                       {

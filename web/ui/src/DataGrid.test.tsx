@@ -139,7 +139,7 @@ describe("DataGrid", () => {
     expect(screen.getByRole("menuitem", { name: "Reset columns" })).toHaveFocus();
   });
 
-  it("keeps headers and filters when no rows match, then clears filters", async () => {
+  it("keeps headers and filters when no rows match", async () => {
     const user = userEvent.setup();
     render(
       <DataGrid
@@ -152,6 +152,7 @@ describe("DataGrid", () => {
     expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
     await user.type(screen.getByLabelText("Filter Name"), "nobody");
     expect(screen.getByText("No matching rows")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
     expect(screen.getByRole("columnheader", { name: /Name/ })).toBeVisible();
     expect(screen.getByLabelText("Filter Name")).toBeVisible();
     expect(screen.getByRole("button", { name: "Grid actions" })).toBeVisible();
@@ -159,7 +160,7 @@ describe("DataGrid", () => {
     await user.click(screen.getByRole("menuitem", { name: "Columns" }));
     expect(screen.getByRole("group", { name: "Column visibility" })).toBeVisible();
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await user.clear(screen.getByLabelText("Filter Name"));
     expect(screen.queryByText("No matching rows")).toBeNull();
     expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
     expect(screen.getByLabelText("Filter Name")).toHaveValue("");

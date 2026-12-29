@@ -145,6 +145,7 @@ test.describe("Core Docked App UI flows", () => {
     const missing = `no-such-audit-note-${Date.now()}`;
     await page.getByLabel("Filter Note").fill(missing);
     await expect(page.getByText("No matching rows")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: /Note/ })).toBeVisible();
     await expect(page.getByLabel("Filter Note")).toBeVisible();
     await expect(page.getByRole("button", { name: "Grid actions" })).toBeVisible();
@@ -152,8 +153,8 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("menuitem", { name: "Columns", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Reset columns" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Clear filters" }).click();
-    await expect(page.getByLabel("Filter Note")).toHaveValue("");
+    await page.getByLabel("Filter Note").fill(note);
+    await expect(page.getByLabel("Filter Note")).toHaveValue(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
   });
 
@@ -197,7 +198,7 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("cell", { name: note })).toHaveCount(0);
     await expect(page.getByText("No matching rows")).toBeVisible();
     await expect(page.getByLabel("Filter Note")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Clear filters" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "All" }).click();
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
