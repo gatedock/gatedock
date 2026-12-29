@@ -76,6 +76,44 @@ func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected custom role inheritance of built-in to fail")
 	}
+	if err := st.AddRoleNesting(ctx, auth.ID, anon.ID); err == nil {
+		t.Fatal("expected built-in inheritance of another built-in to fail")
+	}
+	if err := st.AddRoleNesting(ctx, auth.ID, custom.ID); err != nil {
+		t.Fatalf("authenticated inherit custom: %v", err)
+	}
+	inherited, err := st.ListPrincipalRoles(ctx, store.PrincipalRole, auth.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inherited) != 1 || inherited[0].ID != custom.ID {
+		t.Fatalf("authenticated inherits=%+v", inherited)
+	}
+	if err := st.RemoveRoleNesting(ctx, auth.ID, custom.ID); err != nil {
+		t.Fatalf("remove authenticated inheritance: %v", err)
+	}
+
+	if _, err := st.SyncAppRoles(ctx, "fixture-mounted", []store.AppProvidedRole{
+		{Slug: "viewer", Name: "Fixture Viewer", Permissions: []string{"/Routes/fixture-mounted/Use"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err = st.ListRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewer store.Role
+	for _, r := range roles {
+		if r.Slug == "fixture-mounted:viewer" {
+			viewer = r
+		}
+	}
+	if viewer.ID == "" {
+		t.Fatal("app-provided viewer missing")
+	}
+	if err := st.AddRoleNesting(ctx, anon.ID, viewer.ID); err != nil {
+		t.Fatalf("anonymous inherit app-provided: %v", err)
+	}
 
 	if err := st.CreateGrant(ctx, &store.Grant{
 		ID: "grt_anon", PrincipalID: anon.ID, Path: "/Routes/fixture-ssr/Use", CreatedAt: now,

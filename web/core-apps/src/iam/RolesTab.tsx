@@ -102,7 +102,7 @@ export function RolesTab() {
   }
 
   async function saveRole() {
-    if (!selected || isManaged(selected)) return;
+    if (!selected || isManaged(selected) || isBuiltIn(selected)) return;
     try {
       await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
         method: "PATCH",
@@ -120,7 +120,7 @@ export function RolesTab() {
   }
 
   async function deleteRole() {
-    if (!selected || isManaged(selected)) return;
+    if (!selected || isManaged(selected) || isBuiltIn(selected)) return;
     try {
       await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
         method: "DELETE",
@@ -135,6 +135,17 @@ export function RolesTab() {
 
   async function addInheritance() {
     if (!selected || isManaged(selected) || !inheritId) return;
+    if (selected.slug === "system:anonymous" || selected.name === "anonymous") {
+      const inheritedRole = roles.find((r) => r.id === inheritId);
+      const label = inheritedRole ? inheritedRole.slug || inheritedRole.name : inheritId;
+      if (
+        !window.confirm(
+          `Anonymous will inherit ${label}. Those permissions become public to signed-out visitors. Continue?`,
+        )
+      ) {
+        return;
+      }
+    }
     try {
       await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`, {
         method: "POST",
@@ -170,7 +181,9 @@ export function RolesTab() {
     <div className="gd-stack">
       <p className="gd-muted">
         Built-in Anonymous and Authenticated roles always exist. Membership is
-        computed, and admins can grant or revoke permissions on them. App-provided
+        computed. Admins can grant permissions on them and let them inherit custom
+        or app-provided roles. No role may inherit a built-in role. Grants or
+        inheritance on Anonymous make those permissions public. App-provided
         roles are live-synced from Docked Apps and cannot be edited. Custom roles
         can inherit one or more roles and hold extra grants.
       </p>
@@ -220,7 +233,8 @@ export function RolesTab() {
             },
             {
               header: "Access",
-              cell: (r) => (isBuiltIn(r) ? "grants editable" : isManaged(r) ? "read-only" : "editable"),
+              cell: (r) =>
+                isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable",
             },
           ]}
           rows={roles}
@@ -242,13 +256,37 @@ export function RolesTab() {
             )}
           </h3>
           {isBuiltIn(selected) ? (
-            <p className="gd-muted">
-              This built-in role cannot be renamed, deleted, assigned, or inherited.
-              Membership is computed: Anonymous covers signed-out requests, and
-              Authenticated covers every signed-in user and service account.
-              Signed-in callers also receive Anonymous grants. Edit grants on the
-              Grants tab.
-            </p>
+            <>
+              <p className="gd-muted">
+                This built-in role cannot be renamed, deleted, assigned, or
+                inherited by another role. Membership is computed: Anonymous
+                covers signed-out requests, and Authenticated covers every
+                signed-in user and service account. Signed-in callers also
+                receive Anonymous grants. This role can inherit custom or
+                app-provided roles. Edit direct grants on the Grants tab.
+              </p>
+              {selected.slug === "system:anonymous" ? (
+                <p className="gd-muted">
+                  Warning: grants or inherited roles on Anonymous are public to
+                  signed-out visitors.
+                </p>
+              ) : null}
+              <div className="gd-inline-form">
+                <Field label="Inherit role">
+                  <Select value={inheritId} onChange={(e) => setInheritId(e.target.value)}>
+                    <option value="">Select a role…</option>
+                    {inheritChoices.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.slug || r.name} ({roleLabel(r)})
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Button variant="primary" onClick={() => void addInheritance()} disabled={!inheritId}>
+                  Add inheritance
+                </Button>
+              </div>
+            </>
           ) : isManaged(selected) ? (
             <p className="gd-muted">
               This role is provided by {managedBy(selected)}. Name, grants, and
@@ -305,7 +343,7 @@ export function RolesTab() {
                 {
                   header: "Actions",
                   cell: (r) =>
-                    isBuiltIn(selected) || isManaged(selected) ? (
+                    isManaged(selected) ? (
                       "—"
                     ) : (
                       <Button onClick={() => void removeInheritance(r.id)}>Remove</Button>

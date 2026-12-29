@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -73,6 +74,58 @@ func TestComputedBuiltInMembership(t *testing.T) {
 	}
 	if !foundAnon || !foundAuth {
 		t.Fatalf("user effective grants=%+v", userGrants)
+	}
+}
+
+func TestBuiltInRoleInheritsCustomRole(t *testing.T) {
+	now := time.Now().UTC()
+	snap := BuildSnapshot(1,
+		[]store.Principal{
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
+			{ID: "rol_helpdesk", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Status: store.PrincipalActive},
+			{ID: BuiltInAnonymousID, Type: store.PrincipalRole, Slug: BuiltInAnonymousSlug, DisplayName: BuiltInAnonymousLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
+			{ID: BuiltInAuthenticatedID, Type: store.PrincipalRole, Slug: BuiltInAuthenticatedSlug, DisplayName: BuiltInAuthenticatedLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
+		},
+		[]store.PrincipalEdge{
+			{ID: "e-auth-helpdesk", SubjectID: BuiltInAuthenticatedID, InheritsFromID: "rol_helpdesk", Source: store.EdgeSourceManual},
+			{ID: "e-anon-helpdesk", SubjectID: BuiltInAnonymousID, InheritsFromID: "rol_helpdesk", Source: store.EdgeSourceManual},
+		},
+		[]store.Grant{
+			{ID: "g-helpdesk", PrincipalID: "rol_helpdesk", Path: "/Routes/fixture-mounted/Use"},
+		},
+		nil, nil, now,
+	)
+
+	if !snap.Allows(BuiltInAuthenticatedID, "/Routes/fixture-mounted/Use") {
+		t.Fatal("Authenticated should inherit Helpdesk grants")
+	}
+	if !snap.Allows(BuiltInAnonymousID, "/Routes/fixture-mounted/Use") {
+		t.Fatal("Anonymous should inherit Helpdesk grants")
+	}
+	if !snap.Allows("u1", "/Routes/fixture-mounted/Use") {
+		t.Fatal("signed-in user should receive Authenticated inherited grants")
+	}
+
+	ex := snap.Explain("u1", "/Routes/fixture-mounted/Use")
+	if !ex.Allowed {
+		t.Fatalf("explain: %+v", ex)
+	}
+	holders := reasonsFromExplain(ex, "/Routes/fixture-mounted/Use")
+	found := false
+	for _, h := range holders {
+		if h.Summary == "via built-in role Authenticated → role Helpdesk" ||
+			h.Summary == "via built-in role Anonymous → role Helpdesk" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected built-in inheritance chain, got %+v", holders)
+	}
+
+	anonEx := snap.Explain(BuiltInAnonymousID, "/Routes/fixture-mounted/Use")
+	anonReasons := reasonsFromExplain(anonEx, "/Routes/fixture-mounted/Use")
+	if len(anonReasons) == 0 || !strings.Contains(anonReasons[0].Summary, "role Helpdesk") {
+		t.Fatalf("anonymous role explain=%+v", anonReasons)
 	}
 }
 

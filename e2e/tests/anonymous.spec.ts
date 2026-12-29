@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, consoleNav, loginLocal } from "../helpers";
+import { ADMIN, consoleNav, loginLocal, uniqueRunId } from "../helpers";
 
 const ANON_BASE = process.env.E2E_ANON_BASE_URL || "http://localhost:8081";
 
@@ -30,7 +30,9 @@ test.describe("console.allow_anonymous default false", () => {
     await expect(page.getByRole("cell", { name: "system:authenticated" }).first()).toBeVisible();
     await expect(page.getByText("built-in").first()).toBeVisible();
     await page.getByRole("row", { name: /system:anonymous/ }).click();
-    await expect(page.getByText("cannot be renamed, deleted, assigned, or inherited")).toBeVisible();
+    await expect(page.getByText("cannot be renamed, deleted, assigned, or inherited by another role")).toBeVisible();
+    await expect(page.getByText("grants or inherited roles on Anonymous are public")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add inheritance" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Delete custom role" })).toHaveCount(0);
   });
 
@@ -79,6 +81,57 @@ test.describe("console.allow_anonymous true", () => {
     } finally {
       await page.request.post("/api/auth/login", { data: ADMIN });
       await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(grant.id)}`);
+    }
+  });
+
+  test("Anonymous inherits a role and the fixture is reachable logged out", async ({ page, request }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    const runId = uniqueRunId();
+    const roleName = `e2e-anon-inherit-${runId}`;
+    let roleId = "";
+    try {
+      const created = await page.request.post("/apps/iam/api/roles", {
+        data: { name: roleName, label: roleName },
+      });
+      expect(created.status()).toBe(200);
+      roleId = ((await created.json()) as { id: string }).id;
+      const grant = await page.request.post("/apps/iam/api/grants", {
+        data: { principal_type: "role", principal_id: roleId, path: "/Routes/fixture-ssr/Use" },
+      });
+      expect(grant.status(), await grant.text()).toBe(200);
+
+      const roles = (await (await page.request.get("/apps/iam/api/roles")).json()) as Array<{
+        id: string;
+        slug?: string;
+      }>;
+      const anon = roles.find((r) => r.slug === "system:anonymous");
+      expect(anon).toBeTruthy();
+      const inherit = await page.request.post(`/apps/iam/api/roles/${anon!.id}/inherits`, {
+        data: { role_id: roleId },
+      });
+      expect(inherit.status(), await inherit.text()).toBe(200);
+
+      await page.context().clearCookies();
+      await page.goto("/");
+      await expect(consoleNav(page).getByRole("link", { name: "SSR Fixture" })).toBeVisible();
+      const res = await request.get("/apps/fixture-ssr/");
+      expect(res.status()).toBe(200);
+      expect(await res.text()).toContain("SSR Fixture");
+    } finally {
+      await page.request.post("/api/auth/login", { data: ADMIN });
+      const rolesRes = await page.request.get("/apps/iam/api/roles");
+      if (rolesRes.ok()) {
+        const roles = (await rolesRes.json()) as Array<{ id: string; slug?: string }>;
+        const anon = roles.find((r) => r.slug === "system:anonymous");
+        if (anon && roleId) {
+          await page.request.delete(
+            `/apps/iam/api/roles/${anon.id}/inherits?role_id=${encodeURIComponent(roleId)}`,
+          );
+        }
+      }
+      if (roleId) {
+        await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(roleId)}`);
+      }
     }
   });
 

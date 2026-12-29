@@ -804,10 +804,8 @@ func (s *DB) rejectManagedSubject(ctx context.Context, principalID, action strin
 	if err != nil {
 		return err
 	}
-	if p.Type == store.PrincipalRole && iam.IsBuiltInManagedBy(p.ManagedBy) {
-		return store.BuiltInRoleError{Name: firstNonEmpty(p.DisplayName, p.Slug), Action: action}
-	}
-	if p.Type == store.PrincipalRole && p.ManagedBy != "" {
+	// Built-in roles may inherit other roles; app-provided roles stay immutable.
+	if p.Type == store.PrincipalRole && p.ManagedBy != "" && !iam.IsBuiltInManagedBy(p.ManagedBy) {
 		return store.ImmutableRoleError{AppID: p.ManagedBy, Action: action}
 	}
 	return nil
@@ -829,10 +827,30 @@ func (s *DB) rejectManagedGrantPrincipal(ctx context.Context, principalID, actio
 }
 
 func (s *DB) rejectBuiltInEdge(ctx context.Context, subjectID, inheritsFromID string) error {
-	if err := s.rejectIfBuiltIn(ctx, subjectID, "change membership or inheritance of"); err != nil {
+	if err := s.rejectIfBuiltIn(ctx, inheritsFromID, "assign or inherit"); err != nil {
 		return err
 	}
-	return s.rejectIfBuiltIn(ctx, inheritsFromID, "assign or inherit")
+	subject, err := s.GetPrincipal(ctx, subjectID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !iam.IsBuiltInPrincipal(*subject) {
+		return nil
+	}
+	target, err := s.GetPrincipal(ctx, inheritsFromID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if target.Type != store.PrincipalRole {
+		return store.BuiltInRoleError{Name: firstNonEmpty(subject.DisplayName, subject.Slug), Action: "inherit a non-role principal"}
+	}
+	return nil
 }
 
 func (s *DB) rejectIfBuiltIn(ctx context.Context, principalID, action string) error {

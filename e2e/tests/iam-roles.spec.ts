@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, loginLocal, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, consoleNav, loginLocal, openNav, uniqueRunId } from "../helpers";
 
 test.describe("IAM app-provided and custom roles", () => {
   test.beforeEach(async ({ page }) => {
@@ -102,6 +102,142 @@ test.describe("IAM app-provided and custom roles", () => {
       }
       if (customId) {
         await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(customId)}`);
+      }
+    }
+  });
+
+  test("Authenticated inherits a role and the restricted user sees the fixture after reload", async ({
+    page,
+    browser,
+  }) => {
+    const runId = uniqueRunId();
+    const roleName = `e2e-auth-inherit-${runId}`;
+    let roleId = "";
+    let authId = "";
+    let mountedGrantId = "";
+    const restricted = await browser.newContext();
+    const restrictedPage = await restricted.newPage();
+    try {
+      const users = (await (await page.request.get("/apps/iam/api/users")).json()) as Array<{
+        id: string;
+        username: string;
+      }>;
+      const restrictedUser = users.find((u) => u.username === RESTRICTED.username);
+      expect(restrictedUser).toBeTruthy();
+      const grants = (await (
+        await page.request.get(
+          `/apps/iam/api/grants?principal_type=user&principal_id=${encodeURIComponent(restrictedUser!.id)}`,
+        )
+      ).json()) as Array<{ id: string; path: string }>;
+      const mountedGrant = grants.find((g) => g.path === "/Routes/fixture-mounted/Use");
+      expect(mountedGrant, "restricted fixture-mounted grant").toBeTruthy();
+      mountedGrantId = mountedGrant!.id;
+      const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(mountedGrantId)}`);
+      expect(revoked.status()).toBe(200);
+      mountedGrantId = "";
+
+      await loginLocal(restrictedPage, RESTRICTED.username, RESTRICTED.password);
+      await expect(consoleNav(restrictedPage).getByRole("link", { name: "Mounted Fixture", exact: true })).toHaveCount(0);
+
+      const created = await page.request.post("/apps/iam/api/roles", {
+        data: { name: roleName, label: roleName },
+      });
+      expect(created.status()).toBe(200);
+      roleId = ((await created.json()) as { id: string }).id;
+      const grant = await page.request.post("/apps/iam/api/grants", {
+        data: { principal_type: "role", principal_id: roleId, path: "/Routes/fixture-mounted/Use" },
+      });
+      expect(grant.status(), await grant.text()).toBe(200);
+
+      const roles = (await (await page.request.get("/apps/iam/api/roles")).json()) as Array<{
+        id: string;
+        slug?: string;
+      }>;
+      authId = roles.find((r) => r.slug === "system:authenticated")?.id ?? "";
+      expect(authId).toBeTruthy();
+
+      await openNav(page, "Users & Permissions");
+      await page.getByRole("button", { name: "Roles" }).click();
+      await page.getByRole("row", { name: /system:authenticated/ }).click();
+      await expect(page.getByRole("button", { name: "Add inheritance" })).toBeVisible();
+      await page.getByLabel("Inherit role").selectOption(roleId);
+      await page.getByRole("button", { name: "Add inheritance" }).click();
+      await expect(page.getByRole("cell", { name: roleName }).first()).toBeVisible();
+
+      await restrictedPage.reload();
+      await expect(consoleNav(restrictedPage).getByRole("link", { name: "Mounted Fixture", exact: true })).toBeVisible();
+    } finally {
+      if (authId && roleId) {
+        await page.request.delete(
+          `/apps/iam/api/roles/${authId}/inherits?role_id=${encodeURIComponent(roleId)}`,
+        );
+      }
+      if (roleId) {
+        await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(roleId)}`);
+      }
+      if (!mountedGrantId) {
+        const usersRes = await page.request.get("/apps/iam/api/users");
+        if (usersRes.ok()) {
+          const users = (await usersRes.json()) as Array<{ id: string; username: string }>;
+          const restrictedUser = users.find((u) => u.username === RESTRICTED.username);
+          if (restrictedUser) {
+            await page.request.post("/apps/iam/api/grants", {
+              data: {
+                principal_type: "user",
+                principal_id: restrictedUser.id,
+                path: "/Routes/fixture-mounted/Use",
+              },
+            });
+          }
+        }
+      }
+      await restricted.close();
+    }
+  });
+
+  test("Anonymous inheritance asks for confirmation because permissions become public", async ({
+    page,
+  }) => {
+    const runId = uniqueRunId();
+    const roleName = `e2e-anon-ui-${runId}`;
+    let roleId = "";
+    try {
+      const created = await page.request.post("/apps/iam/api/roles", {
+        data: { name: roleName, label: roleName },
+      });
+      expect(created.status()).toBe(200);
+      roleId = ((await created.json()) as { id: string }).id;
+
+      await openNav(page, "Users & Permissions");
+      await page.getByRole("button", { name: "Roles" }).click();
+      await page.getByRole("row", { name: /system:anonymous/ }).click();
+      await page.getByLabel("Inherit role").selectOption(roleId);
+      page.once("dialog", async (dialog) => {
+        expect(dialog.message()).toContain("public");
+        await dialog.dismiss();
+      });
+      await page.getByRole("button", { name: "Add inheritance" }).click();
+      await expect(page.getByText("This role does not inherit another role.")).toBeVisible();
+
+      page.once("dialog", async (dialog) => {
+        expect(dialog.message()).toContain("public");
+        await dialog.accept();
+      });
+      await page.getByRole("button", { name: "Add inheritance" }).click();
+      await expect(page.getByText("This role does not inherit another role.")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
+      await expect(page.getByRole("cell", { name: roleName }).first()).toBeVisible();
+    } finally {
+      const rolesRes = await page.request.get("/apps/iam/api/roles");
+      if (rolesRes.ok() && roleId) {
+        const roles = (await rolesRes.json()) as Array<{ id: string; slug?: string }>;
+        const anon = roles.find((r) => r.slug === "system:anonymous");
+        if (anon) {
+          await page.request.delete(
+            `/apps/iam/api/roles/${anon.id}/inherits?role_id=${encodeURIComponent(roleId)}`,
+          );
+        }
+        await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(roleId)}`);
       }
     }
   });

@@ -56,6 +56,21 @@ func TestIAMMutationAuditNotes(t *testing.T) {
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+custom.ID+"/inherits", cookie, `{"role_id":"`+viewer.ID+`"}`); rr.Code != 200 {
 		t.Fatalf("inherit: %d %s", rr.Code, rr.Body.String())
 	}
+	var authRole store.Role
+	for _, r := range roles {
+		if r.Slug == "system:authenticated" {
+			authRole = r
+		}
+	}
+	if authRole.ID == "" {
+		t.Fatal("authenticated role missing")
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+authRole.ID+"/inherits", cookie, `{"role_id":"`+custom.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("authenticated inherit: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodDelete, "/apps/iam/api/roles/"+authRole.ID+"/inherits?role_id="+custom.ID, cookie, ""); rr.Code != 200 {
+		t.Fatalf("authenticated uninherit: %d %s", rr.Code, rr.Body.String())
+	}
 
 	createGrant := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", cookie,
 		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/fixture-mounted/*"}`)
@@ -149,5 +164,20 @@ func TestIAMMutationAuditNotes(t *testing.T) {
 		if !found {
 			t.Fatalf("missing readable %s note containing %v; events=%+v", path, needles, byPath[path])
 		}
+	}
+
+	foundAuthInherit, foundAuthUninherit := false, false
+	for _, e := range byPath["role.inherit"] {
+		if strings.Contains(e.AuditNote, "system:authenticated") && strings.Contains(e.AuditNote, "inherited") && strings.Contains(e.AuditNote, "Helpdesk Tier 1") {
+			foundAuthInherit = true
+		}
+	}
+	for _, e := range byPath["role.uninherit"] {
+		if strings.Contains(e.AuditNote, "system:authenticated") && strings.Contains(e.AuditNote, "removed inheritance of") && strings.Contains(e.AuditNote, "Helpdesk Tier 1") {
+			foundAuthUninherit = true
+		}
+	}
+	if !foundAuthInherit || !foundAuthUninherit {
+		t.Fatalf("missing built-in inherit audit notes: inherit=%+v uninherit=%+v", byPath["role.inherit"], byPath["role.uninherit"])
 	}
 }

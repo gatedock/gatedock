@@ -299,4 +299,144 @@ func TestBuiltInRoleAPIGuards(t *testing.T) {
 		`{"role_id":"`+anon.ID+`"}`); rr.Code != http.StatusForbidden {
 		t.Fatalf("assign built-in: %d %s", rr.Code, rr.Body.String())
 	}
+
+	createRole := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles", cookie, `{"name":"public-helpdesk","label":"Public Helpdesk"}`)
+	if createRole.Code != 200 {
+		t.Fatalf("create role: %d %s", createRole.Code, createRole.Body.String())
+	}
+	var custom store.Role
+	if err := json.Unmarshal(createRole.Body.Bytes(), &custom); err != nil {
+		t.Fatal(err)
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+anon.ID+"/inherits", cookie,
+		`{"role_id":"`+custom.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("anonymous inherit custom: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+custom.ID+"/inherits", cookie,
+		`{"role_id":"`+anon.ID+`"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("custom inherit anonymous: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodDelete, "/apps/iam/api/roles/"+anon.ID+"/inherits?role_id="+custom.ID, cookie, ""); rr.Code != 200 {
+		t.Fatalf("anonymous uninherit: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestAuthenticatedInheritGrantsSignedInUser(t *testing.T) {
+	srv, st := setupConsole(t, false)
+	h := srv.Handler()
+	registerDemoApp(t, srv, st)
+	user := seedLocalUser(t, st, "viewer", "viewer")
+	cookie := login(t, h)
+
+	denied := httptest.NewRequest(http.MethodGet, "/apps/demo/", nil)
+	denied.AddCookie(loginAs(t, h, "viewer", "viewer"))
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, denied)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("before inherit: %d", rr.Code)
+	}
+
+	createRole := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles", cookie, `{"name":"demo-users","label":"Demo Users"}`)
+	if createRole.Code != 200 {
+		t.Fatalf("create role: %d %s", createRole.Code, createRole.Body.String())
+	}
+	var custom store.Role
+	if err := json.Unmarshal(createRole.Body.Bytes(), &custom); err != nil {
+		t.Fatal(err)
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", cookie,
+		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/demo/Use"}`); rr.Code != 200 {
+		t.Fatalf("grant custom: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+iam.BuiltInAuthenticatedID+"/inherits", cookie,
+		`{"role_id":"`+custom.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("authenticated inherit: %d %s", rr.Code, rr.Body.String())
+	}
+
+	allowed := httptest.NewRequest(http.MethodGet, "/apps/demo/", nil)
+	allowed.AddCookie(loginAs(t, h, "viewer", "viewer"))
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, allowed)
+	if rr.Code != 200 {
+		t.Fatalf("after inherit: %d %s", rr.Code, rr.Body.String())
+	}
+
+	ex := srv.IAM.Explain(context.Background(), user.ID, "/Routes/demo/Use")
+	if !ex.Allowed {
+		t.Fatalf("explain: %+v", ex)
+	}
+	found := false
+	for _, chain := range ex.Chains {
+		var hops []string
+		for _, hop := range chain {
+			hops = append(hops, hop.DisplayName+"/"+hop.Slug)
+		}
+		joined := strings.Join(hops, ">")
+		if strings.Contains(joined, "Authenticated") && strings.Contains(joined, "Demo Users") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("explain chain missing Authenticated -> Demo Users: %+v", ex.Chains)
+	}
+
+	holders, err := srv.IAM.PrincipalsWithPermission(context.Background(), "/Routes/demo/Use")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summaryOK := false
+	for _, holder := range holders {
+		if holder.PrincipalID != user.ID {
+			continue
+		}
+		for _, reason := range holder.Reasons {
+			if strings.Contains(reason.Summary, "via built-in role Authenticated") && strings.Contains(reason.Summary, "Demo Users") {
+				summaryOK = true
+			}
+		}
+	}
+	if !summaryOK {
+		t.Fatalf("explain summary missing built-in chain: %+v", holders)
+	}
+}
+
+func TestAnonymousInheritGrantsLoggedOutAccess(t *testing.T) {
+	srv, st := setupConsole(t, true)
+	h := srv.Handler()
+	registerDemoApp(t, srv, st)
+	cookie := login(t, h)
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/apps/demo/", nil))
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("before inherit: %d", rr.Code)
+	}
+
+	createRole := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles", cookie, `{"name":"public-demo","label":"Public Demo"}`)
+	if createRole.Code != 200 {
+		t.Fatalf("create role: %d %s", createRole.Code, createRole.Body.String())
+	}
+	var custom store.Role
+	if err := json.Unmarshal(createRole.Body.Bytes(), &custom); err != nil {
+		t.Fatal(err)
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", cookie,
+		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/demo/Use"}`); rr.Code != 200 {
+		t.Fatalf("grant custom: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+iam.BuiltInAnonymousID+"/inherits", cookie,
+		`{"role_id":"`+custom.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("anonymous inherit: %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/apps/demo/", nil))
+	if rr.Code != 200 {
+		t.Fatalf("logged out after inherit: %d %s", rr.Code, rr.Body.String())
+	}
+
+	ex := srv.IAM.Explain(context.Background(), iam.BuiltInAnonymousID, "/Routes/demo/Use")
+	if !ex.Allowed {
+		t.Fatalf("anonymous explain: %+v", ex)
+	}
 }

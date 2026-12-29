@@ -68,6 +68,7 @@ export function GrantsTab() {
   );
   const managed = isManagedRole(selectedRole);
   const managedBy = selectedRole?.managed_by || selectedRole?.app_id || "";
+  const anonymousRole = isBuiltInRole(selectedRole) && (selectedRole?.slug === "system:anonymous" || selectedRole?.name === "anonymous");
 
   const pickerLabel =
     principalType === "role"
@@ -227,6 +228,15 @@ export function GrantsTab() {
 
   async function grantSelected() {
     if (managed) return;
+    if (anonymousRole) {
+      if (
+        !window.confirm(
+          "Granting a permission to Anonymous makes it public to signed-out visitors. Continue?",
+        )
+      ) {
+        return;
+      }
+    }
     try {
       for (const path of selectedAvail) {
         await api("/apps/iam/api/grants", {
@@ -271,6 +281,11 @@ export function GrantsTab() {
       {managed ? (
         <p className="gd-muted">
           Grants on this role are managed by {managedBy} and cannot be changed here.
+        </p>
+      ) : null}
+      {anonymousRole ? (
+        <p className="gd-muted">
+          Warning: grants on Anonymous are public to signed-out visitors.
         </p>
       ) : null}
       <div className="gd-toolbar">

@@ -199,11 +199,11 @@ func reasonSummary(chain []ExplainHop, grantPath, requested string, kinds []stri
 		return grantLabel
 	}
 	prefix := strings.Join(via, " → ")
+	if strings.HasPrefix(via[0], "built-in role ") {
+		return fmt.Sprintf("via %s", prefix)
+	}
 	if containsKind(kinds, "inheritance") {
 		return fmt.Sprintf("custom role inheritance %s via %s", prefix, grantLabel)
-	}
-	if len(via) == 1 && strings.HasPrefix(via[0], "built-in role ") {
-		return fmt.Sprintf("via %s", via[0])
 	}
 	return fmt.Sprintf("%s via %s", prefix, grantLabel)
 }

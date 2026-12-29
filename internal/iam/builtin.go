@@ -7,7 +7,8 @@ import (
 )
 
 // Built-in system roles. They always exist, start with no grants, and receive
-// computed membership instead of principal_edges rows.
+// computed membership instead of principal_edges rows. They may inherit custom
+// or app-provided roles; no principal may inherit a built-in role.
 const (
 	ManagedBySystem = "system"
 

@@ -477,11 +477,7 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 		}
 		writeJSON(w, inherited)
 	case http.MethodPost:
-		if iam.IsBuiltInRole(*role) {
-			writeIAMError(w, store.BuiltInRoleError{Name: role.Label, Action: "edit inheritance of"})
-			return
-		}
-		if role.ManagedBy != "" {
+		if role.ManagedBy != "" && !iam.IsBuiltInRole(*role) {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
 			return
 		}
@@ -507,11 +503,7 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
-		if iam.IsBuiltInRole(*role) {
-			writeIAMError(w, store.BuiltInRoleError{Name: role.Label, Action: "edit inheritance of"})
-			return
-		}
-		if role.ManagedBy != "" {
+		if role.ManagedBy != "" && !iam.IsBuiltInRole(*role) {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
 			return
 		}

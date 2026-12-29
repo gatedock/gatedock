@@ -159,13 +159,15 @@ IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom
 
 ### Built-in system roles
 
-GateDock always seeds two system roles: **Anonymous** (`system:anonymous`, id `rol_system_anonymous`) and **Authenticated** (`system:authenticated`, id `rol_system_authenticated`). They are labelled built-in in IAM Admin, start with no grants, and cannot be renamed, deleted, assigned, or inherited. Custom roles may not inherit them. Membership is computed in PolicySnapshot and is never stored as `principal_edges`.
+GateDock always seeds two system roles: **Anonymous** (`system:anonymous`, id `rol_system_anonymous`) and **Authenticated** (`system:authenticated`, id `rol_system_authenticated`). They are labelled built-in in IAM Admin, start with no grants, and cannot be renamed, deleted, or assigned. Membership is computed in PolicySnapshot and is never stored as `principal_edges`.
 
 - **Anonymous** applies to requests with no session cookie and no Bearer token. Present but invalid credentials do not fall through to Anonymous.
 - **Authenticated** applies to every signed-in user and every service account.
 - Signed-in callers also receive Anonymous grants.
-- IAM Admins may grant or revoke permissions on either role.
-- Explain / Explore describe those grants as `via built-in role Authenticated` or `via built-in role Anonymous`.
+- IAM Admins may grant or revoke permissions on either role, and may let either role **inherit** custom or app-provided roles. Those outgoing inheritance edges are stored like normal role inheritance. Effective grants then include the inherited roles' grants, using the existing cycle-safe walk.
+- No role may inherit Anonymous or Authenticated. That keeps assignment blocked and guarantees built-in roles cannot sit in a cycle.
+- Explain / Explore describe direct built-in grants as `via built-in role Authenticated` or `via built-in role Anonymous`. When a built-in role inherits another role, the chain continues, for example `via built-in role Authenticated → role Helpdesk`.
+- Adding a grant or inheritance link on Anonymous makes those permissions public to signed-out visitors. IAM Admin warns and asks for confirmation before that write.
 
 Unauthenticated `/apps/<id>/` requests are allowed only when Anonymous grants the route. Otherwise the Gateway keeps the previous deny: `401` for `/apps/`, and a login redirect for the Console.
 
@@ -244,7 +246,7 @@ Permission administration is itself a Docked App inside the portal. **IAM Admin*
 
 Features:
 
-- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), built-in Anonymous and Authenticated roles (view and edit grants), PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance. Built-in roles are labelled built-in; admins cannot rename, delete, assign, or inherit them.
+- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), built-in Anonymous and Authenticated roles (view, edit grants, and manage outgoing inheritance), PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance. Built-in roles are labelled built-in; admins cannot rename, delete, or assign them, and no role may inherit them. Adding a grant or inheritance on Anonymous requires confirmation because those permissions become public.
 - Map IdP groups to GateDock Groups and Roles.
 - Delegated administration: a grant like `/IAM/Grants/billing/*` lets a billing-app owner manage that app's grants without being a global admin.
 - Every IAM change is audited in the same central stream as requests (§9).
