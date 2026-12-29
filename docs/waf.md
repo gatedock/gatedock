@@ -101,7 +101,7 @@ That catalog is built for signed-in humans. A WAF needs the full operator view o
 Practical import path today:
 
 1. Use the Docked App’s own `openapi_url` document so the WAF sees the full advertised surface.
-2. Rewrite `servers` to the public Gateway URL and prefix paths with `/apps/<instance-id>` so they match what the WAF sees. Example: Docked App path `/api/add` becomes `/apps/calc-api/api/add`.
+2. Rewrite `servers` to the public Gateway URL and prefix paths with `/apps/<instance-id>` so they match what the WAF sees. Example: Docked App path `/api/add` becomes `/apps/calc-api/api/add` when `calc-api` from [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps) is docked.
 3. Add explicit allow rules (or extra schema operations) for Gateway routes the Console, SSO, health checks, and MCP clients need.
 4. Upload one schema per Docked App if the WAF accepts multiple specs (Cloudflare does). Otherwise merge by hand until an aggregated export exists.
 5. Start in report / log mode. Console HTML, SAML ACS POSTs, and MCP JSON-RPC bodies sit outside a Docked App API schema.

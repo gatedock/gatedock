@@ -30,7 +30,7 @@ test:
 e2e:
 	./scripts/e2e.sh
 
-# Local Go Gateway + calculators + Console Vite + calc-react / Core Docked Apps HMR.
+# Local Go Gateway + Console Vite + Core Docked Apps HMR.
 # Optional: AIR=1 for Go auto-reload via Air (.air.toml).
 # Extra flags: make dev ARGS='--app sandbox=http://localhost:9090'
 dev:
@@ -44,7 +44,7 @@ help:
 	@echo "make              - build Console + core-apps, then gatedock binary"
 	@echo "make test         - go test ./..."
 	@echo "make e2e          - Playwright E2E (Console, RBAC, OIDC/SAML IdP containers)"
-	@echo "make dev          - local Go + calculators + Vite Console (+ calc-react / Core Apps HMR)"
+	@echo "make dev          - local Go + Vite Console + Core Docked Apps HMR"
 	@echo "make dev AIR=1    - same, with optional Air Go auto-reload"
 	@echo "make dev ARGS='--app sandbox=http://localhost:9090'  - dock an extra app at startup"
 	@echo "make dev-compose  - compose backend + host Vite Console"

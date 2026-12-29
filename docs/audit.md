@@ -10,7 +10,7 @@ The Audit Log Viewer `app id` filter matches the event `app_id` exactly. Control
 
 | `app_id` | Events |
 |---|---|
-| Docked App instance id (for example `calc-api`) | Proxied `/apps/<id>/…` and MCP `tools/call` traffic for that app |
+| Docked App instance id (for example `calc-api` from [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps)) | Proxied `/apps/<id>/…` and MCP `tools/call` traffic for that app |
 | `iam` | IAM Admin mutations and personal/admin API token mint/revoke |
 | `inventory` | App Inventory add, remove, enable, disable, refresh, and discovery-key or metadata changes |
 | `audit` | Reserved for the Audit Log Viewer Core Docked App (read-only; request rows use this id) |

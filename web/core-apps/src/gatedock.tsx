@@ -4,7 +4,8 @@ import css from "./styles.css?inline";
 
 /**
  * Context the Console passes to every mounted Docked App.
- * This is the same contract as examples/calc-react and MountedApp.tsx.
+ * This is the same contract as calc-react in
+ * https://github.com/gatedock/example-docked-apps and MountedApp.tsx.
  */
 export type GateDockContext = {
   mountPrefix: string;

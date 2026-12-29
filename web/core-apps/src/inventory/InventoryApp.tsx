@@ -23,8 +23,8 @@ export function InventoryApp() {
   const [apps, setApps] = useState<DockedApp[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [newId, setNewId] = useState("calc-react");
-  const [newBase, setNewBase] = useState("http://localhost:8091");
+  const [newId, setNewId] = useState("sandbox");
+  const [newBase, setNewBase] = useState("http://localhost:9090");
   const [newNav, setNewNav] = useState("");
   const [busy, setBusy] = useState(false);
 
