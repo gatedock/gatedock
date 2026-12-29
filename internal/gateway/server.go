@@ -793,6 +793,49 @@ func (s *Server) consoleHandler() http.Handler {
 	})
 }
 
+// serveConsoleIndex writes the Console SPA shell. Callers that already
+// authenticated the request (Core Docked App Page deep links) skip a second
+// login redirect.
+func (s *Server) serveConsoleIndex(w http.ResponseWriter, r *http.Request) {
+	if s.Console == nil {
+		http.Error(w, "console not embedded", 500)
+		return
+	}
+	f, err := s.Console.Open("index.html")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeContent(w, r, "index.html", stat.ModTime(), f.(io.ReadSeeker))
+}
+
+// isCoreAppDocument reports whether rest is a Core Docked App UI Page rather
+// than the mounted bundle, health check, or admin API.
+func isCoreAppDocument(rest string) bool {
+	if rest == "" {
+		rest = "/"
+	}
+	if rest == "/healthz" || strings.HasSuffix(rest, "/healthz") {
+		return false
+	}
+	if rest == "/api" || strings.HasPrefix(rest, "/api/") {
+		return false
+	}
+	if rest == "/ui" || strings.HasPrefix(rest, "/ui/") {
+		return false
+	}
+	if strings.HasSuffix(rest, ".js") {
+		return false
+	}
+	return true
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, no-store")

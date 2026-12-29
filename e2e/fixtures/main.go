@@ -26,6 +26,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireKey(app.metadata))
+	mux.HandleFunc("/permissions/accounting.json", app.requireKey(app.accountingChildren))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -69,6 +70,12 @@ func (f *fixture) requireKey(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (f *fixture) accountingChildren(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, []map[string]string{
+		{"path": "/Accounting/800101", "label": "Account 800101"},
+	})
+}
+
 func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 	switch f.mode {
 	case "mounted":
@@ -85,7 +92,10 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				"requiredPermission": "/Routes/{app-id}/Use",
 				"order":              10,
 			}},
-			"permissions": []map[string]string{{"path": "/Routes/{app-id}/Use", "label": "Use fixture"}},
+			"permissions": []map[string]string{
+				{"path": "/Routes/{app-id}/Use", "label": "Use fixture"},
+				{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounting.json"},
+			},
 			"roles": []map[string]any{
 				{"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}/Use"}},
 				{"slug": "viewer", "name": "Fixture Viewer", "permissions": []string{"/Routes/{app-id}/Use"}},

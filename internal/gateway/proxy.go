@@ -108,6 +108,18 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+		// Browser navigations to a Core Docked App Page (including popped-out
+		// window routes) boot the Console so the Page stays URL-addressable.
+		if r.Method == http.MethodGet && isCoreAppDocument(rest) {
+			cap := &statusCapture{ResponseWriter: w, status: 200}
+			s.serveConsoleIndex(cap, r)
+			status := cap.status
+			if status == 0 {
+				status = 200
+			}
+			s.auditRequest(r, requestID, parentID, id, appID, status, "allow", "", cap.note, start)
+			return
+		}
 		// Inject identity into request for core handlers.
 		// Strip /apps/<id> so the handler sees the Docked App path (/ui/iam.js, /healthz, /api/*).
 		rr := r.Clone(r.Context())

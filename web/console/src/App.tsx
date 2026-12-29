@@ -96,6 +96,7 @@ export function App() {
     custom_css: "",
   });
   const [selected, setSelected] = useState<NavItem | null>(null);
+  const [pageHref, setPageHref] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsedMirror);
 
@@ -161,6 +162,18 @@ export function App() {
         setBranding(brandRes);
         applyBranding(brandRes);
 
+        const loc = `${window.location.pathname}${window.location.search}`;
+        if (loc.startsWith("/apps/")) {
+          setPageHref(loc);
+          const match = navRes.find((item) => {
+            const href = item.href || `/apps/${item.app_id}${item.path}`;
+            const base = href.split("?")[0].replace(/\/+$/, "") || "/";
+            const route = window.location.pathname.replace(/\/+$/, "") || "/";
+            return route === base || route.startsWith(`${base}/`);
+          });
+          if (match) setSelected(match);
+        }
+
         const collapsedPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_COLLAPSED);
         if (collapsedPref && typeof collapsedPref.value === "boolean") {
           setSidebarCollapsed(collapsedPref.value);
@@ -190,6 +203,17 @@ export function App() {
   }, [nav]);
 
   const selectedKey = selected ? navItemKey(selected) : null;
+
+  const openNavItem = useCallback((item: NavItem) => {
+    setSelected(item);
+    const href = item.href || `/apps/${item.app_id}${item.path}`;
+    setPageHref(href);
+    try {
+      window.history.pushState({}, "", href);
+    } catch {
+      /* ignore history errors */
+    }
+  }, []);
 
   const persistPins = useCallback(async (next: Pin[]) => {
     setPins(next);
@@ -268,7 +292,7 @@ export function App() {
           navByKey={navByKey}
           selectedKey={selectedKey}
           onOpenSidebar={() => setSidebarOpen(true)}
-          onSelectPin={(item) => setSelected(item)}
+          onSelectPin={openNavItem}
           onLogout={handleLogout}
         />
         {error ? <div className="error-banner" role="alert">{error}</div> : null}
@@ -285,12 +309,12 @@ export function App() {
             pins={pins}
             open={sidebarOpen}
             collapsed={sidebarCollapsed}
-            onSelect={setSelected}
+            onSelect={openNavItem}
             onTogglePin={togglePin}
             onClose={() => setSidebarOpen(false)}
             onToggleCollapsed={toggleSidebarCollapsed}
           />
-          <Viewport selected={selected} nav={nav} me={me} />
+          <Viewport selected={selected} pageHref={pageHref} nav={nav} me={me} />
         </div>
       </div>
     </WindowManagerProvider>

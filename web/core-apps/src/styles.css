@@ -368,3 +368,17 @@
   align-items: end;
   margin-bottom: 0.75rem;
 }
+
+.gd-perm-category {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+}
+
+.gd-reason-list {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.gd-reason-list li {
+  margin: 0.15rem 0;
+}
