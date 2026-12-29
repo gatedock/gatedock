@@ -38,6 +38,8 @@ Or use the helper (embedded Console, no Vite HMR):
 
 ```bash
 ./scripts/dev-up.sh
+./scripts/dev-up.sh --app sandbox=http://localhost:9090
+./scripts/dev-up.sh --no-examples --app sandbox=http://localhost:9090
 ```
 
 ## Dev mode (Vite HMR)
@@ -48,7 +50,10 @@ For Console live reload while developing on a Mac (Rancher Desktop / nerdctl com
 make dev                 # Gateway + calculators + Console Vite + calc-react / Core Apps HMR
 make dev AIR=1           # optional Go auto-reload via Air (never required)
 make dev-compose         # backend in Compose; Console Vite on the host
+make dev ARGS='--app sandbox=http://localhost:9090'   # also dock an external app
 ```
+
+`./scripts/dev.sh` and `./scripts/dev-up.sh` accept repeatable `--app <id>=<base-url>` (optional `,key=<discovery-key>`) and `--no-examples` to skip the in-repo calculators. In Compose, give `--app` a URL the container can reach (`host.lima.internal` or `host.docker.internal` for a process on the host).
 
 Open **[http://localhost:5173](http://localhost:5173)** (`admin` / `admin`). Prefer `localhost` over `127.0.0.1` so the session cookie stays on one host.
 

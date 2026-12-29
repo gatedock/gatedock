@@ -17,6 +17,25 @@ make dev
 # same as: ./scripts/dev.sh
 ```
 
+Dock an app that lives outside this repo (repeat `--app`):
+
+```bash
+./scripts/dev.sh --app sandbox=http://localhost:9090
+make dev ARGS='--app sandbox=http://localhost:9090'
+# Optional App Discovery key:
+./scripts/dev.sh --app wiki=http://localhost:9300,key=dev-secret
+```
+
+Skip the in-repo calculators (useful when those examples live in another repo):
+
+```bash
+./scripts/dev.sh --no-examples --app sandbox=http://localhost:9090
+```
+
+`--app` registers each Docked App with `POST /apps/inventory/api/apps` after GateDock is healthy, then refreshes it. Re-running with the same id updates the base URL and refreshes. The startup banner lists docked apps and health; an unreachable app is a warning and startup continues.
+
+In `--compose` mode, registration runs on the host against the published Gateway port. Pass the base URL the **container** should use. For an app listening on the host, that is typically `http://host.lima.internal:<port>` (Lima / Rancher Desktop) or `http://host.docker.internal:<port>` (Docker Desktop).
+
 This starts:
 
 | Process | Address | Role |
@@ -110,6 +129,8 @@ Useful when you want containers for Go/SQLite/calculators but HMR for the Consol
 ```bash
 make dev-compose
 # or: ./scripts/dev.sh --compose
+# extra Docked Apps (URL as the container sees it):
+# ./scripts/dev.sh --compose --app sandbox=http://host.lima.internal:9090
 ```
 
 What it does:
@@ -208,6 +229,6 @@ The script also fails if a process it started exits early (for example a bind er
 
 ## Related
 
-- Production-style local demo (no Vite): [`scripts/dev-up.sh`](../scripts/dev-up.sh)
+- Production-style local demo (no Vite): [`scripts/dev-up.sh`](../scripts/dev-up.sh) — same `--app` and `--no-examples` flags
 - Flags: [`README.md`](../README.md#configuration)
 - Playwright E2E ports and teardown: [`docs/e2e.md`](e2e.md)
