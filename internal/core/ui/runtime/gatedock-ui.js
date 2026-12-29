@@ -9471,7 +9471,7 @@ async function saveGridLayout(gridId, layout) {
   } catch {
   }
 }
-const css = ".gd-grid {\n  display: grid;\n  gap: 0.5rem;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-chooser {\n  display: grid;\n  gap: 0.35rem;\n  padding: 0.6rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n}\n\n.gd-grid-chooser label {\n  display: flex;\n  gap: 0.4rem;\n  align-items: center;\n  font-size: 0.8125rem;\n}\n\n.gd-grid-chooser .gd-grid-pin {\n  margin-left: auto;\n  display: flex;\n  gap: 0.25rem;\n}\n\n.gd-grid-chooser .gd-grid-pin button {\n  font: inherit;\n  font-size: 0.7rem;\n  padding: 0.1rem 0.35rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f8fafc;\n  cursor: pointer;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table-wrap.gd-grid-virtual {\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: relative;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n}\n\n.gd-grid-filter-row input {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n}\n\n.gd-grid-pager {\n  display: flex;\n  gap: 0.5rem;\n  align-items: center;\n  flex-wrap: wrap;\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-pin-left,\n.gd-grid-pin-right {\n  background: #fff;\n  position: sticky;\n  z-index: 1;\n}\n\n.gd-grid-pin-left {\n  left: 0;\n}\n\n.gd-grid-pin-right {\n  right: 0;\n}\n";
+const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-grid-more {\n  flex: 0 0 auto;\n  width: 1.75rem;\n  height: 1.75rem;\n  padding: 0;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  font: inherit;\n  font-size: 1rem;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 30;\n  min-width: 12rem;\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: grid;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chooser label {\n  display: flex;\n  gap: 0.4rem;\n  align-items: center;\n  font-size: 0.8125rem;\n}\n\n.gd-grid-chooser .gd-grid-pin {\n  margin-left: auto;\n  display: flex;\n  gap: 0.25rem;\n}\n\n.gd-grid-chooser .gd-grid-pin button {\n  font: inherit;\n  font-size: 0.7rem;\n  padding: 0.1rem 0.35rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f8fafc;\n  cursor: pointer;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table-wrap.gd-grid-virtual {\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: relative;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n}\n\n.gd-grid-filter-row input {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n}\n\n.gd-grid-pager {\n  display: flex;\n  gap: 0.5rem;\n  align-items: center;\n  flex-wrap: wrap;\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-pin-left,\n.gd-grid-pin-right {\n  background: #fff;\n  position: sticky;\n  z-index: 1;\n}\n\n.gd-grid-pin-left {\n  left: 0;\n}\n\n.gd-grid-pin-right {\n  right: 0;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n';
 const STYLE_ATTR = "data-gatedock-ui";
 function ensureGridStyles(host) {
   if (!host) return;
@@ -9555,18 +9555,23 @@ function DataGrid({
   features: featuresProp,
   mode = "client",
   server,
+  toolbar,
   empty
 }) {
   var _a;
   const features = resolveFeatures(featuresProp);
   const rootRef = useRef(null);
   const scrollRef = useRef(null);
+  const moreBtnRef = useRef(null);
+  const menuRef = useRef(null);
   const defaults = useMemo(() => defaultLayout(columns), [columns]);
   const [layout, setLayout] = useState(
     () => parseLayout(readCachedLayout(gridId), defaults)
   );
   const [ready, setReady] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [clientFilters, setClientFilters] = useState([]);
   const saveTimer = useRef(null);
   const skipSave = useRef(true);
@@ -9773,8 +9778,129 @@ function DataGrid({
     const value = (_a2 = table.getColumn(columnId)) == null ? void 0 : _a2.getFilterValue();
     return typeof value === "string" ? value : "";
   }
+  function hasActiveFilters() {
+    if (mode === "server") {
+      return Object.values((server == null ? void 0 : server.filters) ?? {}).some((value) => Boolean(value));
+    }
+    return clientFilters.some((filter) => {
+      const value = filter.value;
+      return typeof value === "string" ? value.length > 0 : value != null;
+    });
+  }
+  function clearFilters() {
+    if (mode === "server" && server) {
+      server.onChange({
+        total: server.total,
+        pageIndex: 0,
+        pageSize,
+        sorting: server.sorting,
+        filters: {}
+      });
+      return;
+    }
+    setClientFilters([]);
+  }
   const showReset = features.columnChooser || features.resize || features.reorder || features.pinning;
-  const showToolbar = showReset || features.columnChooser || exportEnabled(exportCsv);
+  const showMenu = showReset || features.columnChooser || exportEnabled(exportCsv);
+  const showHeader = showMenu || Boolean(toolbar);
+  const filtersActive = hasActiveFilters();
+  function closeMenu() {
+    setMenuOpen(false);
+    setChooserOpen(false);
+  }
+  function openMenuAt(x, y) {
+    setMenuPos({ top: y, left: x });
+    setMenuOpen(true);
+  }
+  function openMenuFromButton() {
+    var _a2;
+    const rect = (_a2 = moreBtnRef.current) == null ? void 0 : _a2.getBoundingClientRect();
+    if (!rect) {
+      openMenuAt(8, 8);
+      return;
+    }
+    openMenuAt(rect.right, rect.bottom + 4);
+  }
+  function menuItems() {
+    if (!menuRef.current) return [];
+    return Array.from(
+      menuRef.current.querySelectorAll('[role="menuitem"]')
+    );
+  }
+  useLayoutEffect(() => {
+    if (!menuOpen || !menuRef.current) return;
+    const menu = menuRef.current;
+    const rect = menu.getBoundingClientRect();
+    const pad = 8;
+    let left = menuPos.left;
+    let top = menuPos.top;
+    if (left + rect.width > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - rect.width - pad);
+    }
+    if (top + rect.height > window.innerHeight - pad) {
+      top = Math.max(pad, window.innerHeight - rect.height - pad);
+    }
+    if (left < pad) left = pad;
+    if (top < pad) top = pad;
+    if (left !== menuPos.left || top !== menuPos.top) {
+      setMenuPos({ top, left });
+    }
+  }, [menuOpen, chooserOpen, menuPos.left, menuPos.top]);
+  useEffect(() => {
+    var _a2, _b;
+    if (!menuOpen) return;
+    (_b = (_a2 = menuRef.current) == null ? void 0 : _a2.querySelector('[role="menuitem"]')) == null ? void 0 : _b.focus();
+  }, [menuOpen]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(event) {
+      const path = event.composedPath();
+      if (menuRef.current && path.includes(menuRef.current)) return;
+      if (moreBtnRef.current && path.includes(moreBtnRef.current)) return;
+      closeMenu();
+    }
+    function onKeyDown(event) {
+      var _a2, _b, _c, _d, _e;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        (_a2 = moreBtnRef.current) == null ? void 0 : _a2.focus();
+        return;
+      }
+      if (!menuRef.current) return;
+      const items = menuItems();
+      if (items.length === 0) return;
+      const active = document.activeElement;
+      const index = items.findIndex((item) => item === active);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        (_b = items[(index + 1 + items.length) % items.length]) == null ? void 0 : _b.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        (_c = items[(index - 1 + items.length) % items.length]) == null ? void 0 : _c.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        (_d = items[0]) == null ? void 0 : _d.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        (_e = items[items.length - 1]) == null ? void 0 : _e.focus();
+      } else if (event.key === "ArrowRight" && active instanceof HTMLElement) {
+        if (active.getAttribute("aria-haspopup") === "true") {
+          event.preventDefault();
+          setChooserOpen(true);
+        }
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setChooserOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
   const total = mode === "server" ? (server == null ? void 0 : server.total) ?? rows.length : visibleRows.length;
   const pageCount = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
   const headers = ((_a = table.getHeaderGroups()[0]) == null ? void 0 : _a.headers) ?? [];
@@ -9819,54 +9945,112 @@ function DataGrid({
       className: `gd-grid gd-grid-${density}`,
       "data-grid-id": gridId,
       children: [
-        showToolbar ? /* @__PURE__ */ jsxs("div", { className: "gd-grid-toolbar", children: [
-          features.columnChooser ? /* @__PURE__ */ jsx(
+        showHeader ? /* @__PURE__ */ jsxs("div", { className: "gd-grid-header", children: [
+          toolbar ? /* @__PURE__ */ jsx("div", { className: "gd-grid-toolbar", children: toolbar }) : /* @__PURE__ */ jsx("span", {}),
+          showMenu ? /* @__PURE__ */ jsx(
             "button",
             {
+              ref: moreBtnRef,
               type: "button",
-              className: "gd-btn",
-              "aria-expanded": chooserOpen,
-              onClick: () => setChooserOpen((open) => !open),
-              children: "Columns"
+              className: "gd-grid-more",
+              "aria-label": "Grid actions",
+              "aria-haspopup": "menu",
+              "aria-expanded": menuOpen,
+              onClick: () => {
+                if (menuOpen) closeMenu();
+                else openMenuFromButton();
+              },
+              onKeyDown: (event) => {
+                if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openMenuFromButton();
+                }
+              },
+              children: "⋯"
             }
-          ) : null,
-          showReset ? /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: resetColumns, children: "Reset columns" }) : null,
-          exportEnabled(exportCsv) ? /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: () => void onExport(), children: "Export CSV" }) : null
+          ) : null
         ] }) : null,
-        features.columnChooser && chooserOpen ? /* @__PURE__ */ jsx("div", { className: "gd-grid-chooser", role: "group", "aria-label": "Column visibility", children: table.getAllLeafColumns().map((column) => {
-          const def = columnMap.get(column.id);
-          if (!def || def.enableHiding === false) return null;
-          return /* @__PURE__ */ jsxs("label", { children: [
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                type: "checkbox",
-                checked: column.getIsVisible(),
-                onChange: column.getToggleVisibilityHandler()
-              }
-            ),
-            def.header,
-            features.pinning ? /* @__PURE__ */ jsxs("span", { className: "gd-grid-pin", children: [
-              /* @__PURE__ */ jsx(
+        menuOpen ? /* @__PURE__ */ jsxs(
+          "div",
+          {
+            ref: menuRef,
+            className: "gd-grid-menu",
+            role: "menu",
+            "aria-label": "Grid actions",
+            style: { top: menuPos.top, left: menuPos.left },
+            children: [
+              features.columnChooser ? /* @__PURE__ */ jsx(
                 "button",
                 {
                   type: "button",
-                  onClick: () => column.pin(column.getIsPinned() === "left" ? false : "left"),
-                  children: "Pin left"
+                  role: "menuitem",
+                  "aria-haspopup": "true",
+                  "aria-expanded": chooserOpen,
+                  onClick: () => setChooserOpen((open) => !open),
+                  children: "Columns"
                 }
-              ),
-              /* @__PURE__ */ jsx(
+              ) : null,
+              features.columnChooser && chooserOpen ? /* @__PURE__ */ jsx("div", { className: "gd-grid-chooser", role: "group", "aria-label": "Column visibility", children: table.getAllLeafColumns().map((column) => {
+                const def = columnMap.get(column.id);
+                if (!def || def.enableHiding === false) return null;
+                return /* @__PURE__ */ jsxs("label", { children: [
+                  /* @__PURE__ */ jsx(
+                    "input",
+                    {
+                      type: "checkbox",
+                      checked: column.getIsVisible(),
+                      onChange: column.getToggleVisibilityHandler()
+                    }
+                  ),
+                  def.header,
+                  features.pinning ? /* @__PURE__ */ jsxs("span", { className: "gd-grid-pin", children: [
+                    /* @__PURE__ */ jsx(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => column.pin(column.getIsPinned() === "left" ? false : "left"),
+                        children: "Pin left"
+                      }
+                    ),
+                    /* @__PURE__ */ jsx(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => column.pin(column.getIsPinned() === "right" ? false : "right"),
+                        children: "Pin right"
+                      }
+                    )
+                  ] }) : null
+                ] }, column.id);
+              }) }) : null,
+              showReset ? /* @__PURE__ */ jsx(
                 "button",
                 {
                   type: "button",
-                  onClick: () => column.pin(column.getIsPinned() === "right" ? false : "right"),
-                  children: "Pin right"
+                  role: "menuitem",
+                  onClick: () => {
+                    resetColumns();
+                    closeMenu();
+                  },
+                  children: "Reset columns"
                 }
-              )
-            ] }) : null
-          ] }, column.id);
-        }) }) : null,
-        visibleRows.length === 0 && empty ? empty : /* @__PURE__ */ jsx(
+              ) : null,
+              exportEnabled(exportCsv) ? /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  onClick: () => {
+                    closeMenu();
+                    void onExport();
+                  },
+                  children: "Export CSV"
+                }
+              ) : null
+            ]
+          }
+        ) : null,
+        /* @__PURE__ */ jsx(
           "div",
           {
             ref: scrollRef,
@@ -9879,51 +10063,61 @@ function DataGrid({
                 onDragEnd,
                 children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
                   /* @__PURE__ */ jsxs("thead", { children: [
-                    /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
-                      SortableContext,
+                    /* @__PURE__ */ jsx(
+                      "tr",
                       {
-                        items: headers.map((header) => header.column.id),
-                        strategy: horizontalListSortingStrategy,
-                        children: headers.map((header) => {
-                          const def = columnMap.get(header.column.id);
-                          const sorted = header.column.getIsSorted();
-                          return /* @__PURE__ */ jsxs(
-                            SortableHeader,
-                            {
-                              header,
-                              reorder: features.reorder,
-                              children: [
-                                /* @__PURE__ */ jsxs(
-                                  "span",
-                                  {
-                                    className: header.column.getCanSort() ? "gd-grid-sortable" : void 0,
-                                    onClick: header.column.getCanSort() ? header.column.getToggleSortingHandler() : void 0,
-                                    children: [
-                                      flexRender(
-                                        header.column.columnDef.header,
-                                        header.getContext()
-                                      ),
-                                      sorted === "asc" ? " ↑" : sorted === "desc" ? " ↓" : ""
-                                    ]
-                                  }
-                                ),
-                                features.resize && header.column.getCanResize() ? /* @__PURE__ */ jsx(
-                                  "span",
-                                  {
-                                    className: "gd-grid-resizer",
-                                    onMouseDown: header.getResizeHandler(),
-                                    onTouchStart: header.getResizeHandler(),
-                                    onClick: (event) => event.stopPropagation()
-                                  }
-                                ) : null,
-                                def ? null : null
-                              ]
-                            },
-                            header.id
-                          );
-                        })
+                        onContextMenu: (event) => {
+                          if (!showMenu) return;
+                          event.preventDefault();
+                          openMenuAt(event.clientX, event.clientY);
+                        },
+                        children: /* @__PURE__ */ jsx(
+                          SortableContext,
+                          {
+                            items: headers.map((header) => header.column.id),
+                            strategy: horizontalListSortingStrategy,
+                            children: headers.map((header) => {
+                              const def = columnMap.get(header.column.id);
+                              const sorted = header.column.getIsSorted();
+                              return /* @__PURE__ */ jsxs(
+                                SortableHeader,
+                                {
+                                  header,
+                                  reorder: features.reorder,
+                                  children: [
+                                    /* @__PURE__ */ jsxs(
+                                      "span",
+                                      {
+                                        className: header.column.getCanSort() ? "gd-grid-sortable" : void 0,
+                                        onClick: header.column.getCanSort() ? header.column.getToggleSortingHandler() : void 0,
+                                        children: [
+                                          flexRender(
+                                            header.column.columnDef.header,
+                                            header.getContext()
+                                          ),
+                                          sorted === "asc" ? " ↑" : sorted === "desc" ? " ↓" : ""
+                                        ]
+                                      }
+                                    ),
+                                    features.resize && header.column.getCanResize() ? /* @__PURE__ */ jsx(
+                                      "span",
+                                      {
+                                        className: "gd-grid-resizer",
+                                        onMouseDown: header.getResizeHandler(),
+                                        onTouchStart: header.getResizeHandler(),
+                                        onClick: (event) => event.stopPropagation()
+                                      }
+                                    ) : null,
+                                    def ? null : null
+                                  ]
+                                },
+                                header.id
+                              );
+                            })
+                          }
+                        )
                       }
-                    ) }),
+                    ),
                     features.filters ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-filter-row", children: headers.map((header) => {
                       var _a2;
                       return /* @__PURE__ */ jsx("th", { children: header.column.getCanFilter() ? /* @__PURE__ */ jsx(
@@ -9936,7 +10130,10 @@ function DataGrid({
                       ) : null }, `${header.id}-filter`);
                     }) }) : null
                   ] }),
-                  /* @__PURE__ */ jsx("tbody", { children: virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                  /* @__PURE__ */ jsx("tbody", { children: visibleRows.length === 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsxs("div", { className: "gd-grid-empty", children: [
+                    empty ?? "No matching rows",
+                    filtersActive ? /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: clearFilters, children: "Clear filters" }) : null
+                  ] }) }) }) : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
                     paddingTop > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
                       "td",
                       {

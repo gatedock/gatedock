@@ -6,7 +6,7 @@ Events are metadata-only. Passwords, token values, discovery keys, OIDC codes, I
 
 ## `app_id` filtering
 
-The Audit Log Viewer `app id` filter matches the event `app_id` exactly. Control-plane events use stable ids so those rows stay visible when filtering:
+The Audit Log Viewer App column filter matches the event `app_id` exactly. Other column filters are sent to the server. The time range defaults to the last 15 minutes. Control-plane events use stable ids so those rows stay visible when filtering:
 
 | `app_id` | Events |
 |---|---|

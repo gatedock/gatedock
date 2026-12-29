@@ -141,6 +141,16 @@
   margin-bottom: 0.75rem;
 }
 
+.gd-grid-toolbar .gd-time-range,
+.gd-time-range-compact {
+  margin-bottom: 0;
+}
+
+.gd-time-range-compact .gd-btn {
+  font-size: 0.75rem;
+  padding: 0.3rem 0.5rem;
+}
+
 .gd-field {
   display: grid;
   gap: 0.2rem;

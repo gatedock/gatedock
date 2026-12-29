@@ -20,7 +20,7 @@ React and react-dom stay external, using the same Console import map that mounte
 | `onRowClick` | | Row click handler. Clicks on buttons and inputs are ignored. |
 | `rowClassName` | | Extra `<tr>` class, e.g. `gd-selected`. |
 | `density` | `comfortable` | `compact` or `comfortable`. Set by the grid declaration; users cannot toggle it. |
-| `exportCsv` | off | `true` or `{ filename?, url? }`. Shows **Export CSV** only when set. Client grids export visible columns in the current order, sort, and filter. Server grids with `url` download from that streaming endpoint. |
+| `exportCsv` | off | `true` or `{ filename?, url? }`. Adds **Export CSV** to the grid actions menu only when set. Client grids export visible columns in the current order, sort, and filter. Server grids with `url` download from that streaming endpoint. |
 | `features.columnChooser` | `true` | Show/hide columns. |
 | `features.resize` | `true` | Drag column edges to resize. |
 | `features.reorder` | `true` | Drag headers to reorder. |
@@ -30,8 +30,13 @@ React and react-dom stay external, using the same Console import map that mounte
 | `features.sorting` | `true` | Click a header to sort. |
 | `mode` | `client` | `client` sorts and filters in the browser. `server` pages, sorts, and filters through `server`. |
 | `server` | | `{ total, pageIndex, pageSize, sorting, filters, onChange }` for server mode. |
+| `toolbar` | | Extra controls in the grid header, such as a time-range picker. |
+
+Column visibility, **Reset columns**, and **Export CSV** are in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. The menu is keyboard accessible: Enter or Space opens it, arrow keys move, and Esc closes it. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the **⋯** button is omitted.
 
 Layouts (visibility, widths, order, pinning, sort, page size) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. **Reset columns** restores the declared defaults.
+
+When no rows match, the header and filter row stay visible. The body shows **No matching rows** and, if any column filter is set, **Clear filters**.
 
 ## Use from a mounted Docked App
 

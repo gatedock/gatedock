@@ -85,6 +85,8 @@ export type DataGridProps<T> = {
   features?: DataGridFeatures;
   mode?: "client" | "server";
   server?: DataGridServerState & DataGridServerHandlers;
+  /** Extra controls rendered in the grid toolbar, e.g. a time-range picker. */
+  toolbar?: ReactNode;
   empty?: ReactNode;
 };
 

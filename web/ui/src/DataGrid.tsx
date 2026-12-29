@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -144,17 +145,22 @@ export function DataGrid<T>({
   features: featuresProp,
   mode = "client",
   server,
+  toolbar,
   empty,
 }: DataGridProps<T>) {
   const features = resolveFeatures(featuresProp);
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const defaults = useMemo(() => defaultLayout(columns), [columns]);
   const [layout, setLayout] = useState<DataGridLayout>(() =>
     parseLayout(readCachedLayout(gridId), defaults),
   );
   const [ready, setReady] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [clientFilters, setClientFilters] = useState<ColumnFiltersState>([]);
   const saveTimer = useRef<number | null>(null);
   const skipSave = useRef(true);
@@ -397,12 +403,140 @@ export function DataGrid<T>({
     return typeof value === "string" ? value : "";
   }
 
+  function hasActiveFilters(): boolean {
+    if (mode === "server") {
+      return Object.values(server?.filters ?? {}).some((value) => Boolean(value));
+    }
+    return clientFilters.some((filter) => {
+      const value = filter.value;
+      return typeof value === "string" ? value.length > 0 : value != null;
+    });
+  }
+
+  function clearFilters() {
+    if (mode === "server" && server) {
+      server.onChange({
+        total: server.total,
+        pageIndex: 0,
+        pageSize,
+        sorting: server.sorting,
+        filters: {},
+      });
+      return;
+    }
+    setClientFilters([]);
+  }
+
   const showReset =
     features.columnChooser ||
     features.resize ||
     features.reorder ||
     features.pinning;
-  const showToolbar = showReset || features.columnChooser || exportEnabled(exportCsv);
+  const showMenu =
+    showReset || features.columnChooser || exportEnabled(exportCsv);
+  const showHeader = showMenu || Boolean(toolbar);
+  const filtersActive = hasActiveFilters();
+
+  function closeMenu() {
+    setMenuOpen(false);
+    setChooserOpen(false);
+  }
+
+  function openMenuAt(x: number, y: number) {
+    setMenuPos({ top: y, left: x });
+    setMenuOpen(true);
+  }
+
+  function openMenuFromButton() {
+    const rect = moreBtnRef.current?.getBoundingClientRect();
+    if (!rect) {
+      openMenuAt(8, 8);
+      return;
+    }
+    openMenuAt(rect.right, rect.bottom + 4);
+  }
+
+  function menuItems(): HTMLElement[] {
+    if (!menuRef.current) return [];
+    return Array.from(
+      menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    );
+  }
+
+  useLayoutEffect(() => {
+    if (!menuOpen || !menuRef.current) return;
+    const menu = menuRef.current;
+    const rect = menu.getBoundingClientRect();
+    const pad = 8;
+    let left = menuPos.left;
+    let top = menuPos.top;
+    if (left + rect.width > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - rect.width - pad);
+    }
+    if (top + rect.height > window.innerHeight - pad) {
+      top = Math.max(pad, window.innerHeight - rect.height - pad);
+    }
+    if (left < pad) left = pad;
+    if (top < pad) top = pad;
+    if (left !== menuPos.left || top !== menuPos.top) {
+      setMenuPos({ top, left });
+    }
+  }, [menuOpen, chooserOpen, menuPos.left, menuPos.top]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      const path = event.composedPath();
+      if (menuRef.current && path.includes(menuRef.current)) return;
+      if (moreBtnRef.current && path.includes(moreBtnRef.current)) return;
+      closeMenu();
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        moreBtnRef.current?.focus();
+        return;
+      }
+      if (!menuRef.current) return;
+      const items = menuItems();
+      if (items.length === 0) return;
+      const active = document.activeElement;
+      const index = items.findIndex((item) => item === active);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        items[(index + 1 + items.length) % items.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        items[(index - 1 + items.length) % items.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        items[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+      } else if (event.key === "ArrowRight" && active instanceof HTMLElement) {
+        if (active.getAttribute("aria-haspopup") === "true") {
+          event.preventDefault();
+          setChooserOpen(true);
+        }
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setChooserOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
   const total = mode === "server" ? (server?.total ?? rows.length) : visibleRows.length;
   const pageCount = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
 
@@ -465,173 +599,236 @@ export function DataGrid<T>({
       className={`gd-grid gd-grid-${density}`}
       data-grid-id={gridId}
     >
-      {showToolbar ? (
-        <div className="gd-grid-toolbar">
+      {showHeader ? (
+        <div className="gd-grid-header">
+          {toolbar ? <div className="gd-grid-toolbar">{toolbar}</div> : <span />}
+          {showMenu ? (
+            <button
+              ref={moreBtnRef}
+              type="button"
+              className="gd-grid-more"
+              aria-label="Grid actions"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                if (menuOpen) closeMenu();
+                else openMenuFromButton();
+              }}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
+                if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openMenuFromButton();
+                }
+              }}
+            >
+              ⋯
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {menuOpen ? (
+        <div
+          ref={menuRef}
+          className="gd-grid-menu"
+          role="menu"
+          aria-label="Grid actions"
+          style={{ top: menuPos.top, left: menuPos.left }}
+        >
           {features.columnChooser ? (
             <button
               type="button"
-              className="gd-btn"
+              role="menuitem"
+              aria-haspopup="true"
               aria-expanded={chooserOpen}
               onClick={() => setChooserOpen((open) => !open)}
             >
               Columns
             </button>
           ) : null}
+          {features.columnChooser && chooserOpen ? (
+            <div className="gd-grid-chooser" role="group" aria-label="Column visibility">
+              {table.getAllLeafColumns().map((column) => {
+                const def = columnMap.get(column.id);
+                if (!def || def.enableHiding === false) return null;
+                return (
+                  <label key={column.id}>
+                    <input
+                      type="checkbox"
+                      checked={column.getIsVisible()}
+                      onChange={column.getToggleVisibilityHandler()}
+                    />
+                    {def.header}
+                    {features.pinning ? (
+                      <span className="gd-grid-pin">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            column.pin(column.getIsPinned() === "left" ? false : "left")
+                          }
+                        >
+                          Pin left
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            column.pin(column.getIsPinned() === "right" ? false : "right")
+                          }
+                        >
+                          Pin right
+                        </button>
+                      </span>
+                    ) : null}
+                  </label>
+                );
+              })}
+            </div>
+          ) : null}
           {showReset ? (
-            <button type="button" className="gd-btn" onClick={resetColumns}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                resetColumns();
+                closeMenu();
+              }}
+            >
               Reset columns
             </button>
           ) : null}
           {exportEnabled(exportCsv) ? (
-            <button type="button" className="gd-btn" onClick={() => void onExport()}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeMenu();
+                void onExport();
+              }}
+            >
               Export CSV
             </button>
           ) : null}
         </div>
       ) : null}
-      {features.columnChooser && chooserOpen ? (
-        <div className="gd-grid-chooser" role="group" aria-label="Column visibility">
-          {table.getAllLeafColumns().map((column) => {
-            const def = columnMap.get(column.id);
-            if (!def || def.enableHiding === false) return null;
-            return (
-              <label key={column.id}>
-                <input
-                  type="checkbox"
-                  checked={column.getIsVisible()}
-                  onChange={column.getToggleVisibilityHandler()}
-                />
-                {def.header}
-                {features.pinning ? (
-                  <span className="gd-grid-pin">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        column.pin(column.getIsPinned() === "left" ? false : "left")
-                      }
-                    >
-                      Pin left
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        column.pin(column.getIsPinned() === "right" ? false : "right")
-                      }
-                    >
-                      Pin right
-                    </button>
-                  </span>
-                ) : null}
-              </label>
-            );
-          })}
-        </div>
-      ) : null}
-      {visibleRows.length === 0 && empty ? (
-        empty
-      ) : (
-        <div
-          ref={scrollRef}
-          className={`gd-table-wrap${virtualize ? " gd-grid-virtual" : ""}`}
+      <div
+        ref={scrollRef}
+        className={`gd-table-wrap${virtualize ? " gd-grid-virtual" : ""}`}
+      >
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={onDragEnd}
         >
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={onDragEnd}
-          >
-            <table className="gd-table">
-              <thead>
-                <tr>
-                  <SortableContext
-                    items={headers.map((header) => header.column.id)}
-                    strategy={horizontalListSortingStrategy}
-                  >
-                    {headers.map((header) => {
-                      const def = columnMap.get(header.column.id);
-                      const sorted = header.column.getIsSorted();
-                      return (
-                        <SortableHeader
-                          key={header.id}
-                          header={header}
-                          reorder={features.reorder}
+          <table className="gd-table">
+            <thead>
+              <tr
+                onContextMenu={(event) => {
+                  if (!showMenu) return;
+                  event.preventDefault();
+                  openMenuAt(event.clientX, event.clientY);
+                }}
+              >
+                <SortableContext
+                  items={headers.map((header) => header.column.id)}
+                  strategy={horizontalListSortingStrategy}
+                >
+                  {headers.map((header) => {
+                    const def = columnMap.get(header.column.id);
+                    const sorted = header.column.getIsSorted();
+                    return (
+                      <SortableHeader
+                        key={header.id}
+                        header={header}
+                        reorder={features.reorder}
+                      >
+                        <span
+                          className={
+                            header.column.getCanSort() ? "gd-grid-sortable" : undefined
+                          }
+                          onClick={
+                            header.column.getCanSort()
+                              ? header.column.getToggleSortingHandler()
+                              : undefined
+                          }
                         >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )}
+                          {sorted === "asc" ? " ↑" : sorted === "desc" ? " ↓" : ""}
+                        </span>
+                        {features.resize && header.column.getCanResize() ? (
                           <span
-                            className={
-                              header.column.getCanSort() ? "gd-grid-sortable" : undefined
-                            }
-                            onClick={
-                              header.column.getCanSort()
-                                ? header.column.getToggleSortingHandler()
-                                : undefined
-                            }
-                          >
-                            {flexRender(
-                              header.column.columnDef.header,
-                              header.getContext(),
-                            )}
-                            {sorted === "asc" ? " ↑" : sorted === "desc" ? " ↓" : ""}
-                          </span>
-                          {features.resize && header.column.getCanResize() ? (
-                            <span
-                              className="gd-grid-resizer"
-                              onMouseDown={header.getResizeHandler()}
-                              onTouchStart={header.getResizeHandler()}
-                              onClick={(event) => event.stopPropagation()}
-                            />
-                          ) : null}
-                          {def ? null : null}
-                        </SortableHeader>
-                      );
-                    })}
-                  </SortableContext>
-                </tr>
-                {features.filters ? (
-                  <tr className="gd-grid-filter-row">
-                    {headers.map((header) => (
-                      <th key={`${header.id}-filter`}>
-                        {header.column.getCanFilter() ? (
-                          <input
-                            aria-label={`Filter ${columnMap.get(header.column.id)?.header ?? header.column.id}`}
-                            value={filterValue(header.column.id)}
-                            onChange={(event) =>
-                              onFilterChange(header.column.id, event.target.value)
-                            }
+                            className="gd-grid-resizer"
+                            onMouseDown={header.getResizeHandler()}
+                            onTouchStart={header.getResizeHandler()}
+                            onClick={(event) => event.stopPropagation()}
                           />
                         ) : null}
-                      </th>
-                    ))}
-                  </tr>
-                ) : null}
-              </thead>
-              <tbody>
-                {virtualize ? (
-                  <>
-                    {paddingTop > 0 ? (
-                      <tr>
-                        <td
-                          colSpan={headers.length}
-                          style={{ height: paddingTop, padding: 0, border: 0 }}
+                        {def ? null : null}
+                      </SortableHeader>
+                    );
+                  })}
+                </SortableContext>
+              </tr>
+              {features.filters ? (
+                <tr className="gd-grid-filter-row">
+                  {headers.map((header) => (
+                    <th key={`${header.id}-filter`}>
+                      {header.column.getCanFilter() ? (
+                        <input
+                          aria-label={`Filter ${columnMap.get(header.column.id)?.header ?? header.column.id}`}
+                          value={filterValue(header.column.id)}
+                          onChange={(event) =>
+                            onFilterChange(header.column.id, event.target.value)
+                          }
                         />
-                      </tr>
-                    ) : null}
-                    {virtualItems.map((item) => renderBodyRow(item.index))}
-                    {paddingBottom > 0 ? (
-                      <tr>
-                        <td
-                          colSpan={headers.length}
-                          style={{ height: paddingBottom, padding: 0, border: 0 }}
-                        />
-                      </tr>
-                    ) : null}
-                  </>
-                ) : (
-                  visibleRows.map((_, index) => renderBodyRow(index))
-                )}
-              </tbody>
-            </table>
-          </DndContext>
-        </div>
-      )}
+                      ) : null}
+                    </th>
+                  ))}
+                </tr>
+              ) : null}
+            </thead>
+            <tbody>
+              {visibleRows.length === 0 ? (
+                <tr className="gd-grid-empty-row">
+                  <td colSpan={Math.max(1, headers.length)}>
+                    <div className="gd-grid-empty">
+                      {empty ?? "No matching rows"}
+                      {filtersActive ? (
+                        <button type="button" className="gd-btn" onClick={clearFilters}>
+                          Clear filters
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ) : virtualize ? (
+                <>
+                  {paddingTop > 0 ? (
+                    <tr>
+                      <td
+                        colSpan={headers.length}
+                        style={{ height: paddingTop, padding: 0, border: 0 }}
+                      />
+                    </tr>
+                  ) : null}
+                  {virtualItems.map((item) => renderBodyRow(item.index))}
+                  {paddingBottom > 0 ? (
+                    <tr>
+                      <td
+                        colSpan={headers.length}
+                        style={{ height: paddingBottom, padding: 0, border: 0 }}
+                      />
+                    </tr>
+                  ) : null}
+                </>
+              ) : (
+                visibleRows.map((_, index) => renderBodyRow(index))
+              )}
+            </tbody>
+          </table>
+        </DndContext>
+      </div>
       {mode === "server" && server ? (
         <div className="gd-grid-pager">
           <button

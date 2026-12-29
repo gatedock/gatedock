@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DataGrid } from "./DataGrid";
@@ -15,6 +15,11 @@ const rows: Row[] = [
   { id: "1", name: "admin", email: "admin@example.test" },
   { id: "2", name: "pat", email: "pat@example.test" },
 ];
+
+async function openActions(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Grid actions" }));
+  expect(await screen.findByRole("menu", { name: "Grid actions" })).toBeVisible();
+}
 
 describe("DataGrid", () => {
   beforeEach(() => {
@@ -46,7 +51,8 @@ describe("DataGrid", () => {
       />,
     );
     expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Columns" }));
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Columns" }));
     await user.click(screen.getByRole("checkbox", { name: /Email/ }));
     expect(screen.queryByRole("columnheader", { name: /Email/ })).toBeNull();
     await waitFor(() => {
@@ -56,11 +62,14 @@ describe("DataGrid", () => {
   });
 
   it("does not show Export CSV unless exportCsv is set", async () => {
+    const user = userEvent.setup();
     const { rerender } = render(
       <DataGrid gridId="iam.users" columns={columns} rows={rows} rowKey={(r) => r.id} />,
     );
     expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
+    await openActions(user);
+    expect(screen.queryByRole("menuitem", { name: "Export CSV" })).toBeNull();
+    await user.keyboard("{Escape}");
     rerender(
       <DataGrid
         gridId="iam.users"
@@ -70,11 +79,13 @@ describe("DataGrid", () => {
         exportCsv
       />,
     );
-    expect(screen.getByRole("button", { name: "Export CSV" })).toBeVisible();
+    await openActions(user);
+    expect(screen.getByRole("menuitem", { name: "Export CSV" })).toBeVisible();
   });
 
-  it("hides opted-out controls", async () => {
-    render(
+  it("hides opted-out menu items and the more button when nothing is enabled", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
       <DataGrid
         gridId="iam.users"
         columns={columns}
@@ -84,9 +95,74 @@ describe("DataGrid", () => {
       />,
     );
     expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Columns" })).toBeNull();
     expect(screen.queryByLabelText("Filter Name")).toBeNull();
     expect(screen.queryByRole("button", { name: /Reorder Name/ })).toBeNull();
+    await openActions(user);
+    expect(screen.queryByRole("menuitem", { name: "Columns" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Reset columns" })).toBeVisible();
+    rerender(
+      <DataGrid
+        gridId="iam.users"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        features={{
+          columnChooser: false,
+          resize: false,
+          reorder: false,
+          pinning: false,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Grid actions" })).toBeNull();
+  });
+
+  it("opens the actions menu from the header row and closes it with Escape", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    const header = await screen.findByRole("columnheader", { name: /Name/ });
+    fireEvent.contextMenu(header.closest("tr") ?? header);
+    expect(await screen.findByRole("menu", { name: "Grid actions" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: "Grid actions" })).toBeNull();
+    screen.getByRole("button", { name: "Grid actions" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("menu", { name: "Grid actions" })).toBeVisible();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Reset columns" })).toHaveFocus();
+  });
+
+  it("keeps headers and filters when no rows match, then clears filters", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
+    await user.type(screen.getByLabelText("Filter Name"), "nobody");
+    expect(screen.getByText("No matching rows")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: /Name/ })).toBeVisible();
+    expect(screen.getByLabelText("Filter Name")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Grid actions" })).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Columns" }));
+    expect(screen.getByRole("group", { name: "Column visibility" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.queryByText("No matching rows")).toBeNull();
+    expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
+    expect(screen.getByLabelText("Filter Name")).toHaveValue("");
   });
 
   it("does not show a row-height toggle", async () => {

@@ -1,6 +1,14 @@
 .gd-grid {
   display: grid;
   gap: 0.5rem;
+  position: relative;
+}
+
+.gd-grid-header {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
 .gd-grid-toolbar {
@@ -8,6 +16,54 @@
   gap: 0.5rem;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.gd-grid-more {
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gd-grid-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 12rem;
+  padding: 0.3rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.gd-grid-menu [role="menuitem"] {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0.4rem 0.55rem;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.gd-grid-menu [role="menuitem"]:hover,
+.gd-grid-menu [role="menuitem"]:focus {
+  background: #f1f5f9;
+  outline: none;
 }
 
 .gd-grid-toolbar .gd-btn,
@@ -23,13 +79,17 @@
   cursor: pointer;
 }
 
+.gd-grid .gd-btn.active,
+.gd-grid .gd-btn.active:hover:not(:disabled) {
+  background: #0f172a;
+  color: #fff;
+  border-color: #0f172a;
+}
+
 .gd-grid-chooser {
   display: grid;
   gap: 0.35rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  background: #fff;
+  padding: 0.4rem 0.55rem 0.55rem;
 }
 
 .gd-grid-chooser label {
@@ -173,4 +233,16 @@
 
 .gd-grid-pin-right {
   right: 0;
+}
+
+.gd-grid-empty-row td {
+  padding: 1rem 0.75rem;
+}
+
+.gd-grid-empty {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+  color: #64748b;
 }
