@@ -160,6 +160,7 @@ require_e2e_ports_free
 
 echo "Building Console, Core Docked Apps, and GateDock…"
 if [[ "${E2E_SKIP_BUILD:-}" != "1" ]]; then
+  (cd web/ui && npm ci && npm run build)
   (cd web/console && npm ci && npm run build)
   (cd web/core-apps && npm ci && npm run build)
   rm -rf cmd/gatedock/console

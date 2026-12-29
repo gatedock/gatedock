@@ -5,7 +5,7 @@ import type { PermissionHolder } from "../types";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { PageHeader } from "../shared/PageHeader";
-import { Table } from "../shared/Table";
+import { DataGrid } from "@gatedock/ui";
 
 type HoldersResponse = {
   path: string;
@@ -85,14 +85,19 @@ export function PermissionPrincipalsPage({ context, permissionPath }: Permission
       {grouped.map(([type, rows]) => (
         <section key={type} className="gd-stack" style={{ marginBottom: "1rem" }}>
           <h3>{typeLabel(type)}s</h3>
-          <Table
+          <DataGrid
+            gridId={`iam.permission-holders.${type.replace(/[^A-Za-z0-9._-]/g, "-")}`}
             columns={[
               {
+                id: "principal",
                 header: "Principal",
+                accessor: (r) => r.display_name || r.name,
                 cell: (r) => r.display_name || r.name,
               },
               {
+                id: "how",
                 header: "How",
+                accessor: (r) => r.reasons.map((reason) => reason.summary).join("; "),
                 cell: (r) => (
                   <ul className="gd-reason-list">
                     {r.reasons.map((reason, i) => (

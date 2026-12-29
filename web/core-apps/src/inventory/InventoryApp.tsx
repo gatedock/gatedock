@@ -3,7 +3,7 @@ import { api } from "../api";
 import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
-import { Table } from "../shared/Table";
+import { DataGrid } from "@gatedock/ui";
 import { Badge } from "../shared/Badge";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
@@ -133,19 +133,31 @@ export function InventoryApp() {
         {apps.length === 0 && !error ? (
           <EmptyState>No Docked Apps in the inventory.</EmptyState>
         ) : (
-          <Table
+          <DataGrid
+            gridId="inventory.apps"
+            exportCsv={{ filename: "inventory-apps.csv" }}
             columns={[
-              { header: "ID", cell: (a) => a.id },
+              { id: "id", header: "ID", cell: (a) => a.id, accessor: (a) => a.id },
               {
+                id: "name",
                 header: "Name",
+                accessor: (a) => parseDiscovery(a.discovery_json).name || a.id,
                 cell: (a) => parseDiscovery(a.discovery_json).name || a.id,
               },
               {
+                id: "version",
                 header: "Version",
+                accessor: (a) => a.version || parseDiscovery(a.discovery_json).version || "—",
                 cell: (a) => a.version || parseDiscovery(a.discovery_json).version || "—",
               },
               {
+                id: "ui_mode",
                 header: "UI Mode",
+                accessor: (a) =>
+                  a.default_ui_mode ||
+                  parseDiscovery(a.discovery_json).defaultUIMode ||
+                  parseDiscovery(a.discovery_json).uiMode ||
+                  "—",
                 cell: (a) =>
                   a.default_ui_mode ||
                   parseDiscovery(a.discovery_json).defaultUIMode ||
@@ -153,7 +165,9 @@ export function InventoryApp() {
                   "—",
               },
               {
+                id: "health",
                 header: "Health",
+                accessor: (a) => (a.healthy ? "healthy" : "down"),
                 cell: (a) => (
                   <Badge tone={a.healthy ? "ok" : "bad"}>
                     {a.healthy ? "healthy" : "down"}
@@ -161,14 +175,20 @@ export function InventoryApp() {
                 ),
               },
               {
+                id: "stale",
                 header: "Stale",
+                accessor: (a) => (a.stale ? "stale" : "fresh"),
                 cell: (a) => (
                   <Badge tone={a.stale ? "warn" : "ok"}>{a.stale ? "stale" : "fresh"}</Badge>
                 ),
               },
-              { header: "Core", cell: (a) => (a.core ? "yes" : "no") },
+              { id: "core", header: "Core", cell: (a) => (a.core ? "yes" : "no"), accessor: (a) => (a.core ? "yes" : "no") },
               {
+                id: "actions",
                 header: "Actions",
+                enableSorting: false,
+                enableFilter: false,
+                csv: () => "",
                 cell: (a) => (
                   <>
                     <Button disabled={busy} onClick={() => void refreshOne(a.id)}>

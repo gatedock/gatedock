@@ -48,6 +48,7 @@ func setup(t *testing.T) (*gateway.Server, *iam.Service, store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	srv.UIRuntime = core.UIRuntimeFS()
 	srv.MountCoreHandlers(handlers)
 	_ = srv.Registry.LoadFromStore(context.Background())
 	_ = srv.Engine.Reload(context.Background())

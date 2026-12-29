@@ -88,6 +88,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("gateway: %v", err)
 	}
+	srv.UIRuntime = core.UIRuntimeFS()
 	srv.MountCoreHandlers(handlers)
 
 	go func() {

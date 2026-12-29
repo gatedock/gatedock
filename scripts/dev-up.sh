@@ -79,6 +79,10 @@ rm -rf cmd/gatedock/console
 mkdir -p cmd/gatedock/console
 cp -R web/console/dist/. cmd/gatedock/console/
 
+echo "Building @gatedock/ui…"
+ensure_npm web/ui
+(cd web/ui && npm run build)
+
 echo "Building Core Docked Apps…"
 ensure_npm web/core-apps
 # Vite writes web/core-apps/dist, then build.mjs copies ui/*.js into

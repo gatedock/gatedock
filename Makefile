@@ -2,7 +2,7 @@
 # Primary entry: `make` builds the Console, Core Docked Apps, and the Go binary.
 # `make dev` starts the live-reload workflow (see docs/dev-mode.md).
 
-.PHONY: all build console core-apps embed dev dev-compose help test e2e
+.PHONY: all build ui console core-apps embed dev dev-compose help test e2e
 
 all: build
 
@@ -10,14 +10,18 @@ all: build
 build: embed
 	go build -o gatedock ./cmd/gatedock
 
+ui:
+	cd web/ui && npm install && npm run build
+
 console:
 	cd web/console && npm install && npm run build
 
-core-apps:
+core-apps: ui
 	cd web/core-apps && npm install && npm run build
 
 # Copy Console dist into the embed directory. core-apps `npm run build`
-# already copies mounted bundles into internal/core/ui/.
+# already copies mounted bundles into internal/core/ui/. ui build copies
+# the runtime ESM and tarball into internal/core/ui/runtime/.
 embed: console core-apps
 	rm -rf cmd/gatedock/console
 	mkdir -p cmd/gatedock/console

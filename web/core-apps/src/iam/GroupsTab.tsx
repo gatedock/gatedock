@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Group } from "../types";
-import { Table } from "../shared/Table";
+import { DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 
@@ -27,10 +27,12 @@ export function GroupsTab() {
   if (groups.length === 0) return <EmptyState>No groups yet.</EmptyState>;
 
   return (
-    <Table
+    <DataGrid
+      gridId="iam.groups"
+      exportCsv={{ filename: "iam-groups.csv" }}
       columns={[
-        { header: "Name", cell: (g) => g.name },
-        { header: "Description", cell: (g) => g.description },
+        { id: "name", header: "Name", cell: (g) => g.name, accessor: (g) => g.name },
+        { id: "description", header: "Description", cell: (g) => g.description, accessor: (g) => g.description },
       ]}
       rows={groups}
       rowKey={(g) => g.id}

@@ -29,6 +29,20 @@ const CoreAppsDevURLEnv = "GATEDOCK_CORE_APPS_DEV_URL"
 //go:embed ui/*.js
 var uiFS embed.FS
 
+// Versioned @gatedock/ui runtime ESM and package tarball.
+//
+//go:embed ui/runtime/*
+var uiRuntimeFS embed.FS
+
+// UIRuntimeFS is the embedded @gatedock/ui runtime (gatedock-ui.js and tarball).
+func UIRuntimeFS() fs.FS {
+	sub, err := fs.Sub(uiRuntimeFS, "ui/runtime")
+	if err != nil {
+		return uiRuntimeFS
+	}
+	return sub
+}
+
 // DevAppsURLFromEnv returns the trimmed Core Docked Apps Vite origin, or "".
 func DevAppsURLFromEnv() string {
 	return strings.TrimRight(strings.TrimSpace(os.Getenv(CoreAppsDevURLEnv)), "/")

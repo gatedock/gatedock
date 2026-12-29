@@ -38,6 +38,7 @@ Postgres or MySQL is the right store when more than one Gateway replica shares s
 - The Ed25519 assertion key is loaded from `GATEDOCK_ASSERTION_KEY` or `GATEDOCK_ASSERTION_KEY_FILE` when set. Otherwise GateDock generates a key once and stores it in `gateway_meta` so every replica publishes the same JWKS.
 - `policy_version` is a monotonic counter bumped on IAM, token, service-account, and Docked App writes. Each Gateway pod polls it every few seconds and atomically swaps an in-memory `PolicySnapshot` so route matching and grant checks stay in RAM.
 - IAM rows live in `principals`, `user_identities`, `principal_edges`, path-only `grants`, and `api_tokens`. Foreign keys use `ON DELETE CASCADE`.
+- Per-user DataGrid layouts live in `user_prefs` (`user_id`, `key`, JSON `value_json`, `updated_at`).
 
 SQLite remains single-writer. Keep one replica (Helm default) when using the default file database.
 

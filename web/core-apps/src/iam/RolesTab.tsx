@@ -6,7 +6,7 @@ import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
-import { Table } from "../shared/Table";
+import { DataGrid } from "@gatedock/ui";
 
 function isBuiltIn(role: Role): boolean {
   return Boolean(role.built_in || role.managed_by === "system");
@@ -216,12 +216,16 @@ export function RolesTab() {
       {roles.length === 0 ? (
         <EmptyState>No roles yet.</EmptyState>
       ) : (
-        <Table
+        <DataGrid
+          gridId="iam.roles"
+          exportCsv={{ filename: "iam-roles.csv" }}
           columns={[
-            { header: "Name", cell: (r) => r.slug || r.name },
-            { header: "Label", cell: (r) => r.label },
+            { id: "name", header: "Name", cell: (r) => r.slug || r.name, accessor: (r) => r.slug || r.name },
+            { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
             {
+              id: "kind",
               header: "Kind",
+              accessor: (r) => (isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"),
               cell: (r) =>
                 isBuiltIn(r) ? (
                   <Badge>built-in</Badge>
@@ -232,7 +236,10 @@ export function RolesTab() {
                 ),
             },
             {
+              id: "access",
               header: "Access",
+              accessor: (r) =>
+                isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable",
               cell: (r) =>
                 isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable",
             },
@@ -331,17 +338,25 @@ export function RolesTab() {
           {inherited.length === 0 ? (
             <EmptyState>This role does not inherit another role.</EmptyState>
           ) : (
-            <Table
+            <DataGrid
+              gridId="iam.roles.inherited"
               columns={[
-                { header: "Name", cell: (r) => r.slug || r.name },
-                { header: "Label", cell: (r) => r.label },
+                { id: "name", header: "Name", cell: (r) => r.slug || r.name, accessor: (r) => r.slug || r.name },
+                { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
                 {
+                  id: "kind",
                   header: "Kind",
+                  accessor: (r) =>
+                    isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
                   cell: (r) =>
                     isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
                 },
                 {
+                  id: "actions",
                   header: "Actions",
+                  enableSorting: false,
+                  enableFilter: false,
+                  csv: () => "",
                   cell: (r) =>
                     isManaged(selected) ? (
                       "—"
