@@ -35,6 +35,7 @@ type OIDCProvider struct {
 type oidcPending struct {
 	Verifier string
 	Nonce    string
+	Return   string
 	Expires  time.Time
 }
 
@@ -113,6 +114,7 @@ func (p *OIDCProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error 
 	payload, err := json.Marshal(oidcPending{
 		Verifier: verifier,
 		Nonce:    nonce,
+		Return:   oidcReturnPath(r),
 		Expires:  time.Now().Add(10 * time.Minute),
 	})
 	if err != nil {
@@ -259,7 +261,34 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	if p.Audit != nil {
 		p.Audit.Auth(ctx, user.ID, user.Username, "login", ip, map[string]string{"method": "oidc"})
 	}
-	http.Redirect(w, r, "/", http.StatusFound)
+	http.Redirect(w, r, oidcSafeReturn(pending.Return), http.StatusFound)
+}
+
+func oidcReturnPath(r *http.Request) string {
+	if r == nil {
+		return "/"
+	}
+	return oidcSafeReturn(r.URL.Query().Get("return"))
+}
+
+func oidcSafeReturn(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return "/"
+	}
+	for _, c := range raw {
+		if c < 0x20 || c == 0x7f || c == '\\' || c == ' ' || c == '\t' {
+			return "/"
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.IsAbs() || u.Host != "" || u.Scheme != "" || u.User != nil {
+		return "/"
+	}
+	if u.Path == "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
+		return "/"
+	}
+	return u.RequestURI()
 }
 
 // ClaimsFromOIDC maps verified OIDC claims into SSOClaims.

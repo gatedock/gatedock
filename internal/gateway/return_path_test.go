@@ -1,0 +1,36 @@
+package gateway
+
+import "testing"
+
+func TestSafeReturnPath(t *testing.T) {
+	cases := map[string]string{
+		"":                        "/",
+		"/":                       "/",
+		"/apps/iam/":              "/apps/iam/",
+		"/apps/fixture-ssr/?x=1":  "/apps/fixture-ssr/?x=1",
+		"https://evil.example/":   "/",
+		"//evil.example/phish":    "/",
+		"/\\evil":                 "/",
+		" /apps/ok":               "/apps/ok",
+		"/login?return=https://x": "/login?return=https://x",
+		"http://localhost/apps/x": "/",
+		"/apps/foo\\bar":          "/",
+	}
+	for in, want := range cases {
+		if got := SafeReturnPath(in); got != want {
+			t.Errorf("SafeReturnPath(%q)=%q want %q", in, got, want)
+		}
+	}
+}
+
+func TestLoginURL(t *testing.T) {
+	if got := loginURL("/"); got != "/login" {
+		t.Fatalf("loginURL(/)=%q", got)
+	}
+	if got := loginURL("/apps/iam/"); got != "/login?return=%2Fapps%2Fiam%2F" {
+		t.Fatalf("loginURL=%q", got)
+	}
+	if got := loginURL("https://evil.example"); got != "/login" {
+		t.Fatalf("open redirect leaked: %q", got)
+	}
+}

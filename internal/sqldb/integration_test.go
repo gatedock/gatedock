@@ -36,6 +36,19 @@ func runExternalStoreSuite(t *testing.T, url string) {
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	roles, err := st.ListRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtIn := 0
+	for _, r := range roles {
+		if r.BuiltIn {
+			builtIn++
+		}
+	}
+	if builtIn != 2 {
+		t.Fatalf("built-in roles=%d", builtIn)
+	}
 	now := time.Now().UTC()
 	id := "u-" + now.Format("150405.000")
 	if err := st.CreateUser(ctx, &store.User{ID: id, Username: id, CreatedAt: now, UpdatedAt: now, IsLocal: true}); err != nil {

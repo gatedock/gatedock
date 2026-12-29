@@ -101,7 +101,23 @@ func samlReturnURI(r *http.Request) string {
 	}
 	path := r.URL.Path
 	if path == "" || path == "/auth/saml/login" || strings.HasSuffix(path, "/auth/saml/login") {
+		if ret := strings.TrimSpace(r.URL.Query().Get("return")); ret != "" {
+			return samlSafeReturn(ret)
+		}
 		return "/"
 	}
 	return r.URL.RequestURI()
+}
+
+func samlSafeReturn(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return "/"
+	}
+	for _, c := range raw {
+		if c < 0x20 || c == 0x7f || c == '\\' || c == ' ' || c == '\t' {
+			return "/"
+		}
+	}
+	return raw
 }

@@ -560,6 +560,23 @@ a.nav-page-link {
   margin-bottom: 8px;
 }
 
+.viewport-signin,
+.topbar-signin {
+  text-decoration: none;
+}
+
+.viewport-signin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--gd-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
 .loading-screen {
   flex: 1;
   display: flex;

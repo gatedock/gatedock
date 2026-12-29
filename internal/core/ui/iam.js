@@ -254,8 +254,11 @@ function TextInput(props) {
 function Select(props) {
   return /* @__PURE__ */ jsx("select", { ...props });
 }
+function isBuiltIn(role) {
+  return Boolean(role.built_in || role.managed_by === "system");
+}
 function isManaged(role) {
-  return Boolean(role.managed_by || role.app_id || role.is_preset);
+  return !isBuiltIn(role) && Boolean(role.managed_by || role.app_id || role.is_preset);
 }
 function managedBy(role) {
   return role.managed_by || role.app_id || "";
@@ -389,10 +392,10 @@ function RolesTab() {
     }
   }
   const inheritChoices = roles.filter(
-    (r) => r.id !== selectedId && !inherited.some((inh) => inh.id === r.id)
+    (r) => r.id !== selectedId && !isBuiltIn(r) && !inherited.some((inh) => inh.id === r.id)
   );
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "App-provided roles are live-synced from Docked Apps and cannot be edited. Custom roles can inherit one or more roles and hold extra grants." }),
+    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Built-in Anonymous and Authenticated roles always exist. Membership is computed, and admins can grant or revoke permissions on them. App-provided roles are live-synced from Docked Apps and cannot be edited. Custom roles can inherit one or more roles and hold extra grants." }),
     error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
     /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
       /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(
@@ -428,14 +431,14 @@ function RolesTab() {
           { header: "Label", cell: (r) => r.label },
           {
             header: "Kind",
-            cell: (r) => isManaged(r) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
+            cell: (r) => isBuiltIn(r) ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : isManaged(r) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
               "managed by ",
               managedBy(r)
             ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
           },
           {
             header: "Access",
-            cell: (r) => isManaged(r) ? "read-only" : "editable"
+            cell: (r) => isBuiltIn(r) ? "grants editable" : isManaged(r) ? "read-only" : "editable"
           }
         ],
         rows: roles,
@@ -448,13 +451,13 @@ function RolesTab() {
       /* @__PURE__ */ jsxs("h3", { children: [
         roleLabel(selected),
         " ",
-        isManaged(selected) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
+        isBuiltIn(selected) ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : isManaged(selected) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
           "managed by ",
           managedBy(selected),
           " · read-only"
         ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
       ] }),
-      isManaged(selected) ? /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
+      isBuiltIn(selected) ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited. Membership is computed: Anonymous covers signed-out requests, and Authenticated covers every signed-in user and service account. Signed-in callers also receive Anonymous grants. Edit grants on the Grants tab." }) : isManaged(selected) ? /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
         "This role is provided by ",
         managedBy(selected),
         ". Name, grants, and inheritance are managed by that Docked App."
@@ -494,11 +497,11 @@ function RolesTab() {
             { header: "Label", cell: (r) => r.label },
             {
               header: "Kind",
-              cell: (r) => isManaged(r) ? `managed by ${managedBy(r)}` : "custom"
+              cell: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"
             },
             {
               header: "Actions",
-              cell: (r) => isManaged(selected) ? "—" : /* @__PURE__ */ jsx(Button, { onClick: () => void removeInheritance(r.id), children: "Remove" })
+              cell: (r) => isBuiltIn(selected) || isManaged(selected) ? "—" : /* @__PURE__ */ jsx(Button, { onClick: () => void removeInheritance(r.id), children: "Remove" })
             }
           ],
           rows: inherited,
@@ -514,8 +517,11 @@ const PRINCIPAL_TYPES = [
   { value: "user", label: "User" },
   { value: "service_account", label: "Service Account" }
 ];
+function isBuiltInRole(role) {
+  return Boolean(role && (role.built_in || role.managed_by === "system"));
+}
 function isManagedRole(role) {
-  return Boolean(role && (role.managed_by || role.app_id || role.is_preset));
+  return Boolean(role && !isBuiltInRole(role) && (role.managed_by || role.app_id || role.is_preset));
 }
 function GrantsTab() {
   const [apps, setApps] = useState([]);
@@ -545,7 +551,7 @@ function GrantsTab() {
     if (principalType === "role") {
       return roles.map((r) => ({
         id: r.id,
-        label: `${r.label || r.name}${isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`
+        label: `${r.label || r.name}${isBuiltInRole(r) ? " (built-in)" : isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`
       }));
     }
     if (principalType === "group") {

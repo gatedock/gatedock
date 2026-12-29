@@ -9,6 +9,9 @@ import (
 
 const maxWalkDepth = 32
 
+// EdgeSourceComputed marks in-memory membership for built-in roles.
+const EdgeSourceComputed = "computed"
+
 // PolicySnapshot is an immutable in-memory IAM + inventory view.
 type PolicySnapshot struct {
 	Version    int64
@@ -91,7 +94,68 @@ func BuildSnapshot(version int64, principals []store.Principal, edges []store.Pr
 	for _, a := range apps {
 		s.Apps[a.ID] = a
 	}
+	s.attachComputedMembership()
 	return s
+}
+
+// attachComputedMembership adds in-memory edges for built-in roles.
+// These edges are never written to principal_edges.
+func (s *PolicySnapshot) attachComputedMembership() {
+	if s == nil {
+		return
+	}
+	anonID, authID := s.builtInRoleIDs()
+	if anonID == "" && authID == "" {
+		return
+	}
+	for _, p := range s.Principals {
+		if p.Status == store.PrincipalDisabled {
+			continue
+		}
+		switch p.Type {
+		case store.PrincipalUser, store.PrincipalService:
+			if authID != "" {
+				s.Edges[p.ID] = append(s.Edges[p.ID], store.PrincipalEdge{
+					SubjectID: p.ID, InheritsFromID: authID, Source: EdgeSourceComputed,
+				})
+			}
+			if anonID != "" {
+				s.Edges[p.ID] = append(s.Edges[p.ID], store.PrincipalEdge{
+					SubjectID: p.ID, InheritsFromID: anonID, Source: EdgeSourceComputed,
+				})
+			}
+		}
+	}
+}
+
+func (s *PolicySnapshot) builtInRoleIDs() (anonymousID, authenticatedID string) {
+	if s == nil {
+		return "", ""
+	}
+	for _, p := range s.Principals {
+		if !IsBuiltInPrincipal(p) {
+			continue
+		}
+		switch p.Slug {
+		case BuiltInAnonymousSlug:
+			anonymousID = p.ID
+		case BuiltInAuthenticatedSlug:
+			authenticatedID = p.ID
+		}
+	}
+	return anonymousID, authenticatedID
+}
+
+// AnonymousRoleID returns the built-in Anonymous role principal id, if seeded.
+func (s *PolicySnapshot) AnonymousRoleID() string {
+	id, _ := s.builtInRoleIDs()
+	return id
+}
+
+// AuthenticatedRoleID returns the built-in Authenticated role principal id, if seeded.
+func (s *PolicySnapshot) AuthenticatedRoleID() string {
+	_, id := s.builtInRoleIDs()
+	return id
 }
 
 func (s *PolicySnapshot) principalActive(id string) bool {
@@ -269,7 +333,11 @@ func (s *PolicySnapshot) EffectiveGrants(principalID string) []EffectiveGrant {
 				if label == "" {
 					label = p.Slug
 				}
-				name = "role:" + label
+				if IsBuiltInPrincipal(p) {
+					name = "built-in role:" + label
+				} else {
+					name = "role:" + label
+				}
 			}
 			queue = append(queue, frame{
 				id: e.InheritsFromID, sourceType: st, sourceID: p.ID, sourceName: name, inherited: true, depth: cur.depth + 1,

@@ -146,9 +146,10 @@ const (
 
 // Caller types.
 const (
-	CallerUser    = "user"
-	CallerPAT     = "pat"
-	CallerService = "service"
+	CallerUser      = "user"
+	CallerPAT       = "pat"
+	CallerService   = "service"
+	CallerAnonymous = "anonymous"
 )
 
 // User is a GateDock account.
@@ -223,6 +224,7 @@ type Role struct {
 	ManagedBy   string    `json:"managed_by,omitempty"`
 	Slug        string    `json:"slug,omitempty"`
 	IsPreset    bool      `json:"is_preset"`
+	BuiltIn     bool      `json:"built_in"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }

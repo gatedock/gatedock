@@ -53,6 +53,8 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 
 `/apps/<id>/` and `/mcp` authentication failures continue to write `event_type=request` rows with `decision=deny` and `deny_reason` (`unauthenticated`, `token_revoked`, or `missing_permission`).
 
+Anonymous `/apps/<id>/` requests use actor `anonymous` and `caller_type=anonymous`. Grants on the built-in Anonymous or Authenticated roles use the same `grant.create` / `grant.delete` notes as other principals.
+
 ## Request events
 
 Every allowed or denied `/apps/<id>/…` and `/mcp` call writes `event_type=request`. Docked Apps may set `X-GateDock-Audit-Note` for a human-readable summary. Core Docked App **mutations** skip the extra request row so the readable control-plane event is the single record of that change.

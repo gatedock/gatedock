@@ -28,6 +28,7 @@ type Claims struct {
 	Name          string `json:"name"`
 	CallerType    string `json:"caller_type"`
 	PrincipalType string `json:"principal_type,omitempty"`
+	Authenticated bool   `json:"authenticated"`
 	RequestID     string `json:"request_id"`
 	jwt.RegisteredClaims
 }

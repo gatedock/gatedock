@@ -87,6 +87,8 @@ config:
   local_auth: true
   cookie_secure: false
   cookie_name: gatedock_session
+  console:
+    allow_anonymous: false
   session_idle: 12h
   session_max: 168h
   discovery_poll: 5m

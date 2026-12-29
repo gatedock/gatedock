@@ -35,6 +35,21 @@ type Config struct {
 	SAML             SAMLConfig    `yaml:"saml"`
 	Branding         Branding      `yaml:"branding"`
 	Audit            AuditConfig   `yaml:"audit"`
+	Console          ConsoleConfig `yaml:"console"`
+}
+
+// ConsoleConfig controls Web Console bootstrap behaviour.
+// A future multi-console release (#59) can key these settings by path prefix;
+// callers should use ConsoleAllowAnonymous so that lookup stays in one place.
+type ConsoleConfig struct {
+	AllowAnonymous bool `yaml:"allow_anonymous"`
+}
+
+// ConsoleAllowAnonymous reports whether the Console identified by consoleID
+// may load without a session. consoleID is unused until multiple Consoles exist.
+func (c Config) ConsoleAllowAnonymous(consoleID string) bool {
+	_ = consoleID
+	return c.Console.AllowAnonymous
 }
 
 // AuditConfig controls optional SIEM sinks and SQLite retention.
@@ -458,6 +473,13 @@ func applyEnv(cfg *Config) error {
 			return fmt.Errorf("GATEDOCK_AUDIT_STDOUT: %w", err)
 		}
 		cfg.Audit.Stdout = b
+	}
+	if v, ok := lookupEnv("GATEDOCK_CONSOLE_ALLOW_ANONYMOUS"); ok {
+		b, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_CONSOLE_ALLOW_ANONYMOUS: %w", err)
+		}
+		cfg.Console.AllowAnonymous = b
 	}
 	if v, ok := lookupEnv("GATEDOCK_AUDIT_RETENTION_DAYS"); ok {
 		n, err := strconv.Atoi(strings.TrimSpace(v))

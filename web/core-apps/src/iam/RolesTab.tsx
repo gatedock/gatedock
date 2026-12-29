@@ -8,8 +8,12 @@ import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
 import { Table } from "../shared/Table";
 
+function isBuiltIn(role: Role): boolean {
+  return Boolean(role.built_in || role.managed_by === "system");
+}
+
 function isManaged(role: Role): boolean {
-  return Boolean(role.managed_by || role.app_id || role.is_preset);
+  return !isBuiltIn(role) && Boolean(role.managed_by || role.app_id || role.is_preset);
 }
 
 function managedBy(role: Role): string {
@@ -159,14 +163,16 @@ export function RolesTab() {
   }
 
   const inheritChoices = roles.filter(
-    (r) => r.id !== selectedId && !inherited.some((inh) => inh.id === r.id),
+    (r) => r.id !== selectedId && !isBuiltIn(r) && !inherited.some((inh) => inh.id === r.id),
   );
 
   return (
     <div className="gd-stack">
       <p className="gd-muted">
-        App-provided roles are live-synced from Docked Apps and cannot be edited.
-        Custom roles can inherit one or more roles and hold extra grants.
+        Built-in Anonymous and Authenticated roles always exist. Membership is
+        computed, and admins can grant or revoke permissions on them. App-provided
+        roles are live-synced from Docked Apps and cannot be edited. Custom roles
+        can inherit one or more roles and hold extra grants.
       </p>
       {error ? <ErrorState message={error} /> : null}
       <div className="gd-inline-form">
@@ -204,7 +210,9 @@ export function RolesTab() {
             {
               header: "Kind",
               cell: (r) =>
-                isManaged(r) ? (
+                isBuiltIn(r) ? (
+                  <Badge>built-in</Badge>
+                ) : isManaged(r) ? (
                   <Badge tone="warn">managed by {managedBy(r)}</Badge>
                 ) : (
                   <Badge>custom</Badge>
@@ -212,7 +220,7 @@ export function RolesTab() {
             },
             {
               header: "Access",
-              cell: (r) => (isManaged(r) ? "read-only" : "editable"),
+              cell: (r) => (isBuiltIn(r) ? "grants editable" : isManaged(r) ? "read-only" : "editable"),
             },
           ]}
           rows={roles}
@@ -225,13 +233,23 @@ export function RolesTab() {
         <div className="gd-stack">
           <h3>
             {roleLabel(selected)}{" "}
-            {isManaged(selected) ? (
+            {isBuiltIn(selected) ? (
+              <Badge>built-in</Badge>
+            ) : isManaged(selected) ? (
               <Badge tone="warn">managed by {managedBy(selected)} · read-only</Badge>
             ) : (
               <Badge>custom</Badge>
             )}
           </h3>
-          {isManaged(selected) ? (
+          {isBuiltIn(selected) ? (
+            <p className="gd-muted">
+              This built-in role cannot be renamed, deleted, assigned, or inherited.
+              Membership is computed: Anonymous covers signed-out requests, and
+              Authenticated covers every signed-in user and service account.
+              Signed-in callers also receive Anonymous grants. Edit grants on the
+              Grants tab.
+            </p>
+          ) : isManaged(selected) ? (
             <p className="gd-muted">
               This role is provided by {managedBy(selected)}. Name, grants, and
               inheritance are managed by that Docked App.
@@ -281,12 +299,13 @@ export function RolesTab() {
                 { header: "Label", cell: (r) => r.label },
                 {
                   header: "Kind",
-                  cell: (r) => (isManaged(r) ? `managed by ${managedBy(r)}` : "custom"),
+                  cell: (r) =>
+                    isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
                 },
                 {
                   header: "Actions",
                   cell: (r) =>
-                    isManaged(selected) ? (
+                    isBuiltIn(selected) || isManaged(selected) ? (
                       "—"
                     ) : (
                       <Button onClick={() => void removeInheritance(r.id)}>Remove</Button>

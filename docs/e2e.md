@@ -50,7 +50,8 @@ redirect URI, and SAML ACS stay on one host.
 
 ## Port conflicts and teardown
 
-`scripts/e2e.sh` needs Gateway `:8080`, fixtures `:8091`–`:8093`, Dex `:5556`, and
+`scripts/e2e.sh` needs Gateway `:8080`, a second Gateway on `:8081` with
+`console.allow_anonymous: true`, fixtures `:8091`–`:8093`, Dex `:5556`, and
 the SAML IdP `:8088`. Those Gateway and fixture ports are the same ones
 `scripts/dev.sh` uses. The script checks them before building or binding and
 exits with the owning process when `lsof` is available, including loopback-only
@@ -70,6 +71,8 @@ runs with `E2E_KEEP_IDPS=1`.
 ## What the suite covers
 
 - Local login/logout, Dex OIDC redirect + callback, SAML HTTP-POST ACS
+- Built-in Anonymous/Authenticated roles, default signed-in Console, and
+  `console.allow_anonymous` signed-out Console / Sign-in return path
 - Admin vs restricted browser contexts: sidebar grants, 403 on
   `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,

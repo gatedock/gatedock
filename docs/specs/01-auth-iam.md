@@ -43,6 +43,7 @@ Every one of these calls is linked in the central audit log (see §6, §9).
 | Automation / service | Service Token, same bearer format, owned by a service account | Created in IAM Admin for that workflow, assigned its own Roles/Permissions |
 | Another Docked App, user-initiated | Delegated OBO token | Gateway issues a short-lived token bound to the originating user and the target Docked App (see §6) |
 | Another Docked App, background workflow | Service Token issued to that workflow's service account | Created in IAM Admin, scoped to the target Docked App's API routes (see §6) |
+| Signed-out visitor | No session cookie and no Bearer token | Allowed only when the built-in Anonymous role grants the route |
 
 Rules:
 
@@ -156,6 +157,20 @@ IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom
 - Because GateDock is allow-only, inheritance is **purely additive**. Inheriting `voip:admin` grants everything that role currently holds, plus any extra grants on the custom role.
 - Custom roles are assigned to users, groups, or service accounts the same way as app-provided roles.
 
+### Built-in system roles
+
+GateDock always seeds two system roles: **Anonymous** (`system:anonymous`, id `rol_system_anonymous`) and **Authenticated** (`system:authenticated`, id `rol_system_authenticated`). They are labelled built-in in IAM Admin, start with no grants, and cannot be renamed, deleted, assigned, or inherited. Custom roles may not inherit them. Membership is computed in PolicySnapshot and is never stored as `principal_edges`.
+
+- **Anonymous** applies to requests with no session cookie and no Bearer token. Present but invalid credentials do not fall through to Anonymous.
+- **Authenticated** applies to every signed-in user and every service account.
+- Signed-in callers also receive Anonymous grants.
+- IAM Admins may grant or revoke permissions on either role.
+- Explain / Explore describe those grants as `via built-in role Authenticated` or `via built-in role Anonymous`.
+
+Unauthenticated `/apps/<id>/` requests are allowed only when Anonymous grants the route. Otherwise the Gateway keeps the previous deny: `401` for `/apps/`, and a login redirect for the Console.
+
+Bootstrap Config `console.allow_anonymous` (default `false`) controls the Web Console. When false, the Console requires sign-in. When true, a visitor without a session lands in the Console and the nav shows only Pages granted to Anonymous. If none are granted, the Console shows a landing state with **Sign in**. The top-right identity menu is replaced by **Sign in**, which opens `/login` and returns to the current page. Return paths must be same-origin relative URLs. Deep links to Pages Anonymous cannot see redirect to login and back. Direct Docked App routes granted to Anonymous stay reachable without a session regardless of this setting. Core Docked App APIs stay login-gated for anonymous callers. A future multi-console release (#59) can key `allow_anonymous` by path prefix; lookup already goes through `ConsoleAllowAnonymous`.
+
 ### Assignment, effective grants, and the principal DAG
 
 - **Roles are assigned to users or groups.** A role can also inherit another role (nesting) through `principal_members`.
@@ -229,7 +244,7 @@ Permission administration is itself a Docked App inside the portal. **IAM Admin*
 
 Features:
 
-- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), grants, PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance.
+- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), built-in Anonymous and Authenticated roles (view and edit grants), PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance. Built-in roles are labelled built-in; admins cannot rename, delete, assign, or inherit them.
 - Map IdP groups to GateDock Groups and Roles.
 - Delegated administration: a grant like `/IAM/Grants/billing/*` lets a billing-app owner manage that app's grants without being a global admin.
 - Every IAM change is audited in the same central stream as requests (§9).
@@ -262,11 +277,12 @@ Docked Apps never see the browser cookie, the SAML/OIDC assertion, or the raw be
 
 | Header | Contents | For |
 |---|---|---|
-| `X-GateDock-User` | Stable username (OBO: the originating user; background app-to-app: the calling service account) | Legacy apps |
-| `X-GateDock-User-ID` | Stable user id | Legacy apps |
-| `X-GateDock-Email` | Email | Legacy apps |
-| `X-GateDock-Name` | Display name | Legacy apps |
-| `X-GateDock-Caller-Type` | `user`, `pat`, `obo`, or `service` | Everyone |
+| `X-GateDock-User` | Stable username (OBO: the originating user; background app-to-app: the calling service account; anonymous: `anonymous`) | Legacy apps |
+| `X-GateDock-User-ID` | Stable user id (`anonymous` when signed out) | Legacy apps |
+| `X-GateDock-Email` | Email (empty when signed out) | Legacy apps |
+| `X-GateDock-Name` | Display name (`Anonymous` when signed out) | Legacy apps |
+| `X-GateDock-Caller-Type` | `user`, `pat`, `obo`, `service`, or `anonymous` | Everyone |
+| `X-GateDock-Authenticated` | `true` for a signed-in caller, `false` for anonymous | Everyone |
 | `X-GateDock-Request-ID` | Correlation id, also in the audit record | Everyone |
 | `X-GateDock-Assertion` | 60-second signed JWT (Ed25519) with the same claims, `aud` = Docked App instance id; keys published at `/.well-known/jwks.json` | Modern / zero-trust apps |
 | `X-GateDock-Embedded` | `1` when rendered inside the Web Console | Legacy apps dropping their chrome |

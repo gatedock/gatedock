@@ -8,6 +8,8 @@ import {
   putPins,
   patchPreferences,
   logout,
+  isAuthenticated,
+  signInHref,
   navItemKey,
   type Me,
   type NavItem,
@@ -171,7 +173,12 @@ export function App() {
             const route = window.location.pathname.replace(/\/+$/, "") || "/";
             return route === base || route.startsWith(`${base}/`);
           });
-          if (match) setSelected(match);
+          if (match) {
+            setSelected(match);
+          } else if (!isAuthenticated(meRes)) {
+            window.location.replace(signInHref(loc));
+            return;
+          }
         }
 
         const collapsedPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_COLLAPSED);
@@ -216,6 +223,7 @@ export function App() {
   }, []);
 
   const persistPins = useCallback(async (next: Pin[]) => {
+    if (!isAuthenticated(me)) return;
     setPins(next);
     try {
       await putPins(next);
@@ -223,7 +231,7 @@ export function App() {
       if (e instanceof ApiError && e.status === 401) return;
       setError(e instanceof Error ? e.message : "Failed to save pins");
     }
-  }, []);
+  }, [me]);
 
   const togglePin = useCallback(
     (item: NavItem) => {
@@ -242,20 +250,22 @@ export function App() {
       };
       void persistPins([...pins, next]);
     },
-    [pins, persistPins],
+    [me, pins, persistPins],
   );
 
   const toggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {
       const next = !prev;
       writeCollapsedMirror(next);
-      void patchPreferences(PREF_NAMESPACE, { [PREF_SIDEBAR_COLLAPSED]: next }).catch((e) => {
-        if (e instanceof ApiError && e.status === 401) return;
-        setError(e instanceof Error ? e.message : "Failed to save preferences");
-      });
+      if (isAuthenticated(me)) {
+        void patchPreferences(PREF_NAMESPACE, { [PREF_SIDEBAR_COLLAPSED]: next }).catch((e) => {
+          if (e instanceof ApiError && e.status === 401) return;
+          setError(e instanceof Error ? e.message : "Failed to save preferences");
+        });
+      }
       return next;
     });
-  }, []);
+  }, [me]);
 
   const handleLogout = useCallback(() => {
     void logout();

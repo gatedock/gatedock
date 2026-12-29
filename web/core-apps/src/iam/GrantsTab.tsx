@@ -32,8 +32,12 @@ const PRINCIPAL_TYPES: { value: PrincipalType; label: string }[] = [
   { value: "service_account", label: "Service Account" },
 ];
 
+function isBuiltInRole(role: Role | undefined): boolean {
+  return Boolean(role && (role.built_in || role.managed_by === "system"));
+}
+
 function isManagedRole(role: Role | undefined): boolean {
-  return Boolean(role && (role.managed_by || role.app_id || role.is_preset));
+  return Boolean(role && !isBuiltInRole(role) && (role.managed_by || role.app_id || role.is_preset));
 }
 
 /**
@@ -78,7 +82,9 @@ export function GrantsTab() {
     if (principalType === "role") {
       return roles.map((r) => ({
         id: r.id,
-        label: `${r.label || r.name}${isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`,
+        label: `${r.label || r.name}${
+          isBuiltInRole(r) ? " (built-in)" : isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""
+        }`,
       }));
     }
     if (principalType === "group") {

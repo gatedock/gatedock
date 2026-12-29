@@ -275,6 +275,8 @@ sweep_e2e_stack() {
   pkill -f './bin/e2e-fixture' 2>/dev/null || true
   pkill -f './gatedock --config e2e/gatedock.yaml' 2>/dev/null || true
   pkill -f 'gatedock --config e2e/gatedock.yaml' 2>/dev/null || true
+  pkill -f './gatedock --config e2e/gatedock-anon.yaml' 2>/dev/null || true
+  pkill -f 'gatedock --config e2e/gatedock-anon.yaml' 2>/dev/null || true
 }
 
 # Working directory of PID $1, or empty when it cannot be read.

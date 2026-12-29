@@ -38,6 +38,20 @@ func TestDefaultsValidate(t *testing.T) {
 	if len(warnings) != 0 {
 		t.Fatalf("unexpected warnings: %v", warnings)
 	}
+	if cfg.ConsoleAllowAnonymous("") {
+		t.Fatal("console.allow_anonymous should default to false")
+	}
+}
+
+func TestConsoleAllowAnonymousEnv(t *testing.T) {
+	t.Setenv("GATEDOCK_CONSOLE_ALLOW_ANONYMOUS", "true")
+	cfg, err := config.ParseFlags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.ConsoleAllowAnonymous("console") {
+		t.Fatal("expected console.allow_anonymous from env")
+	}
 }
 
 func TestEnvOverridesYAMLAndFlagsWin(t *testing.T) {

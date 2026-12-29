@@ -135,12 +135,12 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc(samlMetaPath, s.handleSAMLMetadata)
 	s.Mux.HandleFunc(samlACSPath, s.handleSAMLACS)
 
-	s.Mux.HandleFunc("/api/console/me", s.requireAuth(s.handleMe))
-	s.Mux.HandleFunc("/api/console/nav", s.requireAuth(s.handleNav))
-	s.Mux.HandleFunc("/api/console/pins", s.requireAuth(s.handlePins))
+	s.Mux.HandleFunc("/api/console/me", s.requireConsole(s.handleMe))
+	s.Mux.HandleFunc("/api/console/nav", s.requireConsole(s.handleNav))
+	s.Mux.HandleFunc("/api/console/pins", s.requireConsole(s.handlePins))
 	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
 	s.Mux.HandleFunc("/api/console/branding/logo", s.handleBrandingLogo)
-	s.Mux.HandleFunc("/api/me/preferences", s.requireAuth(s.handlePreferences))
+	s.Mux.HandleFunc("/api/me/preferences", s.handlePreferencesRoute)
 	s.Mux.HandleFunc("/api/me/tokens", s.requireAuth(s.handleMeTokens))
 	s.Mux.HandleFunc("/api/me/tokens/", s.requireAuth(s.handleMeToken))
 
@@ -179,11 +179,44 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
-			http.Redirect(w, r, "/login", http.StatusFound)
+			http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
 			return
 		}
 		next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
 	}
+}
+
+// requireConsole allows a signed-in session, or an anonymous Console visitor
+// when console.allow_anonymous is true. consoleID is reserved for #59.
+func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.refreshPolicyIfChanged(r.Context())
+		id, err := s.Sessions.Resolve(r)
+		if err == nil {
+			next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
+			return
+		}
+		if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
+			next(w, r.WithContext(auth.WithIdentity(r.Context(), s.anonymousIdentity())))
+			return
+		}
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+	}
+}
+
+func (s *Server) handlePreferencesRoute(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		s.requireConsole(s.handlePreferences)(w, r)
+		return
+	}
+	s.requireAuth(s.handlePreferences)(w, r)
+}
+
+// consoleIDFromRequest identifies the Web Console for this request.
+// Until #59, GateDock serves one Console at the site root.
+func consoleIDFromRequest(r *http.Request) string {
+	_ = r
+	return ""
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
@@ -248,6 +281,10 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data.LocalEnabled = s.Local.Enabled()
 	data.SAMLEnabled = s.SAML.Enabled()
 	data.OIDCEnabled = s.OIDC.Enabled()
+	data.ReturnPath = returnPathFromRequest(r)
+	if data.ReturnPath != "/" {
+		setReturnCookie(w, data.ReturnPath, s.Cfg.CookieSecure)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := loginTmpl.Execute(w, data); err != nil {
 		log.Printf("login page: %v", err)
@@ -282,6 +319,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Return   string `json:"return"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
@@ -300,7 +338,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		userID = u.ID
 	}
 	s.Audit.Auth(r.Context(), userID, body.Username, "login", ip, map[string]string{"method": "local"})
-	writeJSON(w, map[string]string{"status": "ok"})
+	ret := SafeReturnPath(body.Return)
+	if ret == "/" {
+		ret = returnPathFromRequest(r)
+	}
+	clearReturnCookie(w, s.Cfg.CookieSecure)
+	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
 }
 
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
@@ -311,6 +354,12 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.OIDC.Enabled() {
 		http.Error(w, "OIDC is not enabled", http.StatusNotFound)
 		return
+	}
+	if ret := returnPathFromRequest(r); ret != "/" {
+		q := r.URL.Query()
+		q.Set("return", ret)
+		r.URL.RawQuery = q.Encode()
+		setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	}
 	if err := s.OIDC.BeginLogin(w, r); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -333,6 +382,12 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.SAML.Enabled() {
 		http.Error(w, "SAML is not enabled", http.StatusNotFound)
 		return
+	}
+	if ret := returnPathFromRequest(r); ret != "/" {
+		q := r.URL.Query()
+		q.Set("return", ret)
+		r.URL.RawQuery = q.Encode()
+		setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	}
 	if err := s.SAML.BeginLogin(w, r); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -380,6 +435,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"id": id.UserID, "username": id.Username, "email": id.Email,
 		"display_name": id.Name, "caller_type": id.CallerType,
+		"authenticated": !iam.IsAnonymousCaller(id.CallerType),
 	})
 }
 
@@ -413,12 +469,27 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, filtered)
 }
 
+func (s *Server) authzPrincipalID(id *auth.Identity) string {
+	if id == nil {
+		return ""
+	}
+	if iam.IsAnonymousCaller(id.CallerType) {
+		if snap := s.snapshot(); snap != nil {
+			if roleID := snap.AnonymousRoleID(); roleID != "" {
+				return roleID
+			}
+		}
+		return iam.BuiltInAnonymousID
+	}
+	return id.UserID
+}
+
 func (s *Server) identityAllows(id *auth.Identity, path string) bool {
 	if id == nil {
 		return false
 	}
 	if snap := s.snapshot(); snap != nil {
-		if !snap.Allows(id.UserID, path) {
+		if !snap.Allows(s.authzPrincipalID(id), path) {
 			return false
 		}
 		if id.TokenID != "" {
@@ -469,7 +540,7 @@ func (s *Server) navSnapshots() []discovery.AppSnapshot {
 
 func (s *Server) hasAnyAppRoute(id *auth.Identity, appID string) bool {
 	if snap := s.snapshot(); snap != nil && id != nil {
-		if !snap.HasAnyAppRoute(id.UserID, appID) {
+		if !snap.HasAnyAppRoute(s.authzPrincipalID(id), appID) {
 			return false
 		}
 		if id.TokenID != "" {
@@ -490,6 +561,14 @@ func (s *Server) reloadPolicy(ctx context.Context) {
 
 func (s *Server) handlePins(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
+	if iam.IsAnonymousCaller(id.CallerType) {
+		if r.Method == http.MethodGet {
+			writeJSON(w, []store.Pin{})
+			return
+		}
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		pins, err := s.Store.ListPins(r.Context(), id.UserID)
@@ -605,6 +684,14 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
 	if id.CallerType == store.CallerService {
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+		return
+	}
+	if iam.IsAnonymousCaller(id.CallerType) {
+		if r.Method == http.MethodGet {
+			writeJSON(w, map[string]any{"preferences": []store.UserPreference{}})
+			return
+		}
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 		return
 	}
 	switch r.Method {
@@ -807,7 +894,11 @@ func (s *Server) consoleHandler() http.Handler {
 		// Unauthenticated document requests must not boot the SPA (which would 401-probe /api/console/*).
 		if serveIndex {
 			if _, err := s.Sessions.Resolve(r); err != nil {
-				http.Redirect(w, r, "/login", http.StatusFound)
+				if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
+					http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
+					return
+				}
+				http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
 				return
 			}
 		}
@@ -959,6 +1050,7 @@ type loginPageData struct {
 	LocalEnabled bool
 	SAMLEnabled  bool
 	OIDCEnabled  bool
+	ReturnPath   string
 }
 
 const authPageCSS = `
@@ -1006,8 +1098,8 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
   </div>
   {{if or .SAMLEnabled .OIDCEnabled}}
   <div class="sso">
-    {{if .SAMLEnabled}}<a href="/auth/saml/login">Sign in with SAML</a>{{end}}
-    {{if .OIDCEnabled}}<a href="/auth/oidc/login">Sign in with OIDC</a>{{end}}
+    {{if .SAMLEnabled}}<a href="/auth/saml/login{{if ne .ReturnPath "/"}}?return={{.ReturnPath | urlquery}}{{end}}">Sign in with SAML</a>{{end}}
+    {{if .OIDCEnabled}}<a href="/auth/oidc/login{{if ne .ReturnPath "/"}}?return={{.ReturnPath | urlquery}}{{end}}">Sign in with OIDC</a>{{end}}
   </div>
   {{end}}
   {{if .LocalEnabled}}
@@ -1025,9 +1117,12 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
     ev.preventDefault();
     const username=document.getElementById('u').value;
     const password=document.getElementById('p').value;
-    const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+    const params=new URLSearchParams(location.search);
+    const ret=params.get('return')||'/';
+    const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password,return:ret})});
     if(!res.ok){document.getElementById('e').textContent='Invalid username or password';return}
-    location.href='/';
+    const body=await res.json().catch(()=>({}));
+    location.href=body.redirect||'/';
   });
   </script>
   {{else}}

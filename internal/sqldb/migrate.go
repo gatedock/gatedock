@@ -111,6 +111,15 @@ func (s *DB) appliedMigrations(ctx context.Context, q sqlQuery) (map[string]bool
 
 // Migrate applies embedded numbered SQL migrations under a dialect advisory lock.
 func (s *DB) Migrate(ctx context.Context) error {
+	if err := s.migrateSchema(ctx); err != nil {
+		return err
+	}
+	// Seed after the migration connection is released so SQLite's single
+	// connection is available for the built-in role upserts.
+	return s.EnsureBuiltInRoles(ctx)
+}
+
+func (s *DB) migrateSchema(ctx context.Context) error {
 	conn, err := s.sqlDB.Conn(ctx)
 	if err != nil {
 		return err
