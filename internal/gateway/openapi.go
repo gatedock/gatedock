@@ -7,7 +7,6 @@ import (
 
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/discovery"
-	"github.com/gatedock/gatedock/internal/iam"
 )
 
 // handleOpenAPI serves GET /api/openapi (catalog) and GET /api/openapi/<id>.json (filtered spec).
@@ -36,18 +35,15 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 	s.serveOpenAPISpec(w, r, id, appID)
 }
 
-func (s *Server) openAPIAllowFuncs(grants []iam.EffectiveGrant) (allow func(appID, requiresPath string) bool, hasAny func(appID string) bool) {
-	allow = func(appID, requiresPath string) bool {
-		return iam.MatchAnyRoutes(grants, appID, requiresPath)
+func (s *Server) openAPIAllow(id *auth.Identity) func(appID, grantPath string) bool {
+	return func(appID, grantPath string) bool {
+		_ = appID
+		return s.identityAllows(id, grantPath)
 	}
-	hasAny = func(appID string) bool {
-		return hasAnyAppRoute(grants, appID)
-	}
-	return allow, hasAny
 }
 
 func (s *Server) serveOpenAPICatalog(w http.ResponseWriter, id *auth.Identity) {
-	allow, hasAny := s.openAPIAllowFuncs(id.Grants)
+	allow := s.openAPIAllow(id)
 	snaps := s.Registry.Snapshot()
 	sort.Slice(snaps, func(i, j int) bool { return snaps[i].ID < snaps[j].ID })
 	apps := make([]discovery.CatalogApp, 0)
@@ -55,7 +51,7 @@ func (s *Server) serveOpenAPICatalog(w http.ResponseWriter, id *auth.Identity) {
 		if !snap.Enabled || snap.Doc == nil || len(snap.OpenAPI) == 0 {
 			continue
 		}
-		entry, err := discovery.BuildCatalogEntry(snap.ID, snap.Doc.Name, snap.Doc.Version, snap.OpenAPI, snap.Doc, allow, hasAny)
+		entry, err := discovery.BuildCatalogEntry(snap.ID, snap.Doc.Name, snap.Doc.Version, snap.OpenAPI, allow)
 		if err != nil || entry == nil {
 			continue
 		}
@@ -70,14 +66,14 @@ func (s *Server) serveOpenAPISpec(w http.ResponseWriter, r *http.Request, id *au
 		http.NotFound(w, r)
 		return
 	}
-	allow, hasAny := s.openAPIAllowFuncs(id.Grants)
-	filtered, err := discovery.FilterOpenAPI(snap.OpenAPI, appID, snap.Doc, allow, hasAny)
+	allow := s.openAPIAllow(id)
+	filtered, err := discovery.FilterOpenAPI(snap.OpenAPI, appID, allow)
 	if err != nil {
 		http.Error(w, `{"error":"invalid openapi cache"}`, http.StatusInternalServerError)
 		return
 	}
 	// Hide the whole spec when the user has no allowed operations (default deny).
-	entry, err := discovery.BuildCatalogEntry(appID, snap.Doc.Name, snap.Doc.Version, snap.OpenAPI, snap.Doc, allow, hasAny)
+	entry, err := discovery.BuildCatalogEntry(appID, snap.Doc.Name, snap.Doc.Version, snap.OpenAPI, allow)
 	if err != nil || entry == nil {
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 		return
@@ -89,18 +85,13 @@ func (s *Server) serveOpenAPISpec(w http.ResponseWriter, r *http.Request, id *au
 }
 
 // userSeesOpenAPIDocs reports whether the API Docs nav item should appear.
-func userSeesOpenAPIDocs(grants []iam.EffectiveGrant, snaps []discovery.AppSnapshot) bool {
-	allow := func(appID, requiresPath string) bool {
-		return iam.MatchAnyRoutes(grants, appID, requiresPath)
-	}
-	hasAny := func(appID string) bool {
-		return hasAnyAppRoute(grants, appID)
-	}
-	for _, snap := range snaps {
+func userSeesOpenAPIDocs(id *auth.Identity, s *Server) bool {
+	allow := s.openAPIAllow(id)
+	for _, snap := range s.Registry.Snapshot() {
 		if !snap.Enabled || snap.Doc == nil || len(snap.OpenAPI) == 0 {
 			continue
 		}
-		entry, err := discovery.BuildCatalogEntry(snap.ID, snap.Doc.Name, snap.Doc.Version, snap.OpenAPI, snap.Doc, allow, hasAny)
+		entry, err := discovery.BuildCatalogEntry(snap.ID, snap.Doc.Name, snap.Doc.Version, snap.OpenAPI, allow)
 		if err == nil && entry != nil {
 			return true
 		}

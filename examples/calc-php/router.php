@@ -44,9 +44,6 @@ if ($path === '/.well-known/gatedock/metadata.json') {
         'navigation' => 'nav.json',
         'permissions' => '/api/permissions.php',
         'roles' => 'roles.json',
-        'routes' => [
-            ['path' => '/*', 'methods' => ['GET', 'POST'], 'requires' => '/Routes/{app-id}/Calc'],
-        ],
         'health' => '/healthz',
     ]);
 }
@@ -61,7 +58,7 @@ if ($path === '/.well-known/gatedock/nav.json') {
         'category' => 'Calculators',
         'label' => 'PHP Calculator',
         'path' => '/',
-        'requiredPermission' => '/Routes/{app-id}/Calc',
+        'requiredPermission' => '/Routes/{app-id}',
         'order' => 20,
         'icon' => 'calculator',
     ]]);
@@ -76,7 +73,7 @@ if ($path === '/.well-known/gatedock/roles.json') {
     send_json([[
         'slug' => 'user',
         'name' => 'Calculator User',
-        'permissions' => ['/Routes/{app-id}/Calc'],
+        'permissions' => ['/Routes/{app-id}'],
     ]]);
 }
 
@@ -87,7 +84,7 @@ if ($path === '/api/permissions.php' || $path === '/.well-known/gatedock/permiss
         exit;
     }
     send_json([
-        ['path' => '/Routes/{app-id}/Calc', 'label' => 'Calculator'],
+        ['path' => '/Routes/{app-id}', 'label' => 'Calculator'],
     ]);
 }
 

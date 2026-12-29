@@ -27,7 +27,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 	h := srv.Handler()
 	cookie := login(t, h)
 	ctx := context.Background()
-	upstream := startNavFixture(t, "AuditCalc", "Audit Calc", "/Routes/{app-id}/Calc")
+	upstream := startNavFixture(t, "AuditCalc", "Audit Calc", "")
 
 	userRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/users", cookie,
 		`{"username":"audit-cover","email":"audit-cover@example.com","display_name":"Audit Cover","password":"cover-secret-pw"}`)
@@ -234,7 +234,7 @@ func TestAuditAppIDFiltering(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
 	cookie := login(t, h)
-	upstream := startNavFixture(t, "FilterCalc", "Filter Calc", "/Routes/{app-id}/Calc")
+	upstream := startNavFixture(t, "FilterCalc", "Filter Calc", "")
 
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles", cookie, `{"name":"filter-role","label":"Filter Role"}`); rr.Code != 200 {
 		t.Fatalf("role: %d %s", rr.Code, rr.Body.String())

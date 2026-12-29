@@ -91,19 +91,37 @@ func TestParseDocumentMinimalDefaults(t *testing.T) {
 	if len(doc.Roles) != 0 {
 		t.Fatalf("roles=%v", doc.Roles)
 	}
-	if len(doc.Routes) != 1 || doc.Routes[0].Path != "/*" {
-		t.Fatalf("routes=%v", doc.Routes)
-	}
 	if len(doc.Permissions) != 1 || doc.Permissions[0].Path != "/Routes/{app-id}/*" {
 		t.Fatalf("permissions=%v", doc.Permissions)
 	}
 }
 
-func TestRoutePatternMatch(t *testing.T) {
-	if !RoutePatternMatch("/api/*", "/api/networks") {
-		t.Fatal("expected match")
+func TestParseDocumentIgnoresRoutes(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{"name":"Legacy","routes":[{"path":"/*","methods":["GET"],"requires":"/Routes/{app-id}/App","scripts":true}]}`))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if RoutePatternMatch("/networks", "/networks/x") {
-		t.Fatal("exact should not match longer")
+	if doc.Name != "Legacy" {
+		t.Fatalf("name=%q", doc.Name)
+	}
+}
+
+func TestExpandRequiredPermissionAllowsDomainPaths(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{"name":"Nav","navigation":[{"category":"Demo","label":"Books","path":"/books","requiredPermission":"/Accounting/*"},{"category":"Demo","label":"Ext","path":"/ext","requiredPermission":"/Extensions/{app-id}/*"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := expandDocument(doc, "billing"); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Navigation[0].RequiredPermission != "/Accounting/*" {
+		t.Fatalf("domain requiredPermission=%q", doc.Navigation[0].RequiredPermission)
+	}
+	if doc.Navigation[1].RequiredPermission != "/Extensions/billing/*" {
+		t.Fatalf("expanded requiredPermission=%q", doc.Navigation[1].RequiredPermission)
+	}
+	doc.Navigation[0].RequiredPermission = "/Routes/other/Admin"
+	if err := expandDocument(doc, "billing"); err == nil {
+		t.Fatal("foreign /Routes requiredPermission should be rejected")
 	}
 }

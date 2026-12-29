@@ -3,6 +3,7 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 )
 
@@ -37,7 +38,7 @@ type rawMetadata struct {
 	Roles            json.RawMessage `json:"roles"`
 	OpenAPI          json.RawMessage `json:"openapi"`
 	Health           json.RawMessage `json:"health"`
-	Routes           json.RawMessage `json:"routes"`
+	Routes           json.RawMessage `json:"routes"` // ignored; kept so old metadata still loads
 	MCPURL           string          `json:"mcp_url"`
 	ManifestURL      string          `json:"manifestURL"`
 	RegisteredBase   string          `json:"registeredBase"`
@@ -81,10 +82,7 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 	if err != nil {
 		return nil, err
 	}
-	routes, err := parseRoutes(raw.Routes)
-	if err != nil {
-		return nil, err
-	}
+	warnIgnoredRoutes(raw.Routes)
 	healthPath, err := parseHealth(raw.Health)
 	if err != nil {
 		return nil, err
@@ -102,7 +100,6 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 			Provides:         provides,
 			Requires:         requires,
 			Packages:         packages,
-			Routes:           routes,
 			MCPURL:           raw.MCPURL,
 			ManifestURL:      raw.ManifestURL,
 			RegisteredBase:   raw.RegisteredBase,
@@ -228,21 +225,12 @@ func parsePackages(raw json.RawMessage) ([]Package, error) {
 	return nil, errInvalid("packages must be an object map or an array of {name, version}")
 }
 
-func parseRoutes(raw json.RawMessage) ([]Route, error) {
+func warnIgnoredRoutes(raw json.RawMessage) {
 	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
+		return
 	}
-	var routes []Route
-	if err := json.Unmarshal(raw, &routes); err != nil {
-		return nil, errInvalid("routes must be an array of proxy matchers")
-	}
-	for i, rt := range routes {
-		if strings.TrimSpace(rt.Path) == "" {
-			return nil, errInvalidf("routes[%d] missing path", i)
-		}
-	}
-	return routes, nil
+	log.Printf("discovery: metadata field routes is ignored; the Gateway authorizes /apps/<id>/<path> against /Routes/<id>/<path>")
 }
 
 func parseHealth(raw json.RawMessage) (string, error) {
@@ -470,10 +458,6 @@ func applyInlineDefaults(doc *Document, appID string) error {
 	if doc.Roles == nil {
 		doc.Roles = []AppRole{}
 	}
-	if doc.Routes == nil {
-		req := defaultRouteGrant(appID)
-		doc.Routes = []Route{{Path: "/*", Requires: &req}}
-	}
 	if doc.Permissions == nil {
 		label := "All routes"
 		doc.Permissions = []PermissionLeaf{{Path: defaultRouteGrant(appID), Label: label}}
@@ -529,6 +513,9 @@ func expandDocument(doc *Document, appID string) error {
 		return nil
 	}
 	for i := range doc.Navigation {
+		if strings.TrimSpace(doc.Navigation[i].RequiredPermission) == "" {
+			continue
+		}
 		exp, err := ExpandAppID(doc.Navigation[i].RequiredPermission, appID)
 		if err != nil {
 			return err
@@ -539,19 +526,6 @@ func expandDocument(doc *Document, appID string) error {
 		doc.Navigation[i].RequiredPermission = exp
 	}
 	doc.Nav = doc.Navigation
-	for i := range doc.Routes {
-		if doc.Routes[i].Requires == nil {
-			continue
-		}
-		exp, err := ExpandAppID(*doc.Routes[i].Requires, appID)
-		if err != nil {
-			return err
-		}
-		if err := validateDeclaredRoutePerm(exp, appID); err != nil {
-			return err
-		}
-		doc.Routes[i].Requires = &exp
-	}
 	for i := range doc.Permissions {
 		exp, err := ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {

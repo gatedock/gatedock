@@ -297,10 +297,9 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "Demo", "defaultUIMode": "server-rendered",
-				"routes":     []map[string]any{{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/App"}},
 				"navigation": []any{},
 				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}/App", "label": "App"},
+					{"path": "/Routes/{app-id}", "label": "App"},
 				},
 			})
 			return
@@ -736,12 +735,8 @@ func TestOpenAPIOrchestration(t *testing.T) {
 				"defaultUIMode": "api-only",
 				"openapi":       "/openapi.json",
 				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}/Calc", "label": "Calc"},
-					{"path": "/Routes/{app-id}/Admin", "label": "Admin"},
-				},
-				"routes": []map[string]any{
-					{"path": "/api/add", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
-					{"path": "/api/admin", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Admin"},
+					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
+					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
 				},
 			})
 		case "/openapi.json":
@@ -827,7 +822,7 @@ func TestOpenAPIOrchestration(t *testing.T) {
 	_ = st.CreateUser(ctx, u)
 	_ = st.CreateGrant(ctx, &store.Grant{
 		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
-		Path: "/Routes/calc-api/Calc",
+		Path: "/Routes/calc-api/api/add",
 	})
 	reloadPolicy(t, srv)
 	body := bytes.NewBufferString(`{"username":"calcuser","password":"calc"}`)
@@ -935,12 +930,8 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 				"discoveryVersion": "0.5", "name": "API Calculator", "defaultUIMode": "api-only",
 				"mcp_url": "/mcp",
 				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}/Calc", "label": "Calc"},
-					{"path": "/Routes/{app-id}/Admin", "label": "Admin"},
-				},
-				"routes": []map[string]any{
-					{"path": "/api/add", "methods": []string{"POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
-					{"path": "/api/admin", "methods": []string{"POST"}, "requires": "/Routes/{app-id}/Admin"},
+					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
+					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
 				},
 				"health": "/healthz",
 			})
@@ -961,12 +952,12 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 							{
 								"name": "add", "description": "Add two numbers",
 								"inputSchema": map[string]any{"type": "object"},
-								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Routes/{app-id}/Calc"}},
+								"_meta":       map[string]any{"gatedock": map[string]any{"path": "/api/add"}},
 							},
 							{
 								"name": "admin_reset", "description": "Admin only",
 								"inputSchema": map[string]any{"type": "object"},
-								"_meta":       map[string]any{"gatedock": map[string]any{"requires": "/Routes/{app-id}/Admin"}},
+								"_meta":       map[string]any{"gatedock": map[string]any{"path": "/api/admin"}},
 							},
 						},
 					},
@@ -1020,7 +1011,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	_ = st.CreateUser(ctx, u)
 	_ = st.CreateGrant(ctx, &store.Grant{
 		ID: iam.NewID(), PrincipalType: store.PrincipalUser, PrincipalID: u.ID,
-		Path: "/Routes/calc-api/Calc",
+		Path: "/Routes/calc-api/api/add",
 	})
 	reloadPolicy(t, srv)
 	// Mint PAT as admin on behalf of... tokens are owner_type user for the logged-in user.
@@ -1047,7 +1038,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	tok := &store.APIToken{
 		ID: iam.NewID(), Name: "mcp-pat", TokenHash: iam.HashToken(raw), Prefix: "gd_tes",
 		OwnerType: "user", OwnerID: u.ID,
-		ScopesJSON: `[{"path":"/Routes/calc-api/Calc"}]`,
+		ScopesJSON: `[{"path":"/Routes/calc-api/api/add"}]`,
 		CreatedAt:  time.Now().UTC(),
 	}
 	if err := st.CreateToken(ctx, tok); err != nil {

@@ -24,20 +24,9 @@ func RewriteOpenAPIForGateway(raw []byte, appID string) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
-// RouteAllowed reports whether the caller may use a discovery route (Routes category, default deny).
-func RouteAllowed(rt *Route, appID string, allow func(appID, requiresPath string) bool, hasAny func(appID string) bool) bool {
-	if rt == nil {
-		return false
-	}
-	if rt.Requires != nil && *rt.Requires != "" {
-		return allow(appID, *rt.Requires)
-	}
-	return hasAny(appID)
-}
-
-// FilterOpenAPI keeps only path operations the caller is allowed to invoke via Gateway routes.
-// allow(appID, requiresPath) checks Routes grants; hasAny(appID) is used when requires is null.
-func FilterOpenAPI(rewritten []byte, appID string, doc *Document, allow func(appID, requiresPath string) bool, hasAny func(appID string) bool) ([]byte, error) {
+// FilterOpenAPI keeps only path operations the caller is allowed to invoke.
+// allow(appID, grantPath) checks /Routes/<id>/... grants for the OpenAPI path.
+func FilterOpenAPI(rewritten []byte, appID string, allow func(appID, grantPath string) bool) ([]byte, error) {
 	var root map[string]any
 	if err := json.Unmarshal(rewritten, &root); err != nil {
 		return nil, err
@@ -52,17 +41,12 @@ func FilterOpenAPI(rewritten []byte, appID string, doc *Document, allow func(app
 		if !ok {
 			continue
 		}
+		need := RouteGrantPath(appID, path)
+		if !allow(appID, need) {
+			continue
+		}
 		kept := make(map[string]any)
 		for k, v := range ops {
-			lk := strings.ToLower(k)
-			if !openAPIMethods[lk] {
-				kept[k] = v
-				continue
-			}
-			rt := FindRoute(doc, path, strings.ToUpper(lk))
-			if !RouteAllowed(rt, appID, allow, hasAny) {
-				continue
-			}
 			kept[k] = v
 		}
 		hasOp := false
@@ -101,8 +85,8 @@ type CatalogApp struct {
 }
 
 // BuildCatalogEntry extracts allowed operations from a rewritten OpenAPI document.
-func BuildCatalogEntry(appID, name, version string, rewritten []byte, doc *Document, allow func(appID, requiresPath string) bool, hasAny func(appID string) bool) (*CatalogApp, error) {
-	filtered, err := FilterOpenAPI(rewritten, appID, doc, allow, hasAny)
+func BuildCatalogEntry(appID, name, version string, rewritten []byte, allow func(appID, grantPath string) bool) (*CatalogApp, error) {
+	filtered, err := FilterOpenAPI(rewritten, appID, allow)
 	if err != nil {
 		return nil, err
 	}

@@ -150,12 +150,6 @@ func TestDiscoverMinimalDefaultsAndNoProbe(t *testing.T) {
 	if len(doc.Permissions) != 1 || doc.Permissions[0].Path != "/Routes/foo/*" {
 		t.Fatalf("permissions=%v", doc.Permissions)
 	}
-	if len(doc.Routes) != 1 || doc.Routes[0].Path != "/*" {
-		t.Fatalf("routes=%v", doc.Routes)
-	}
-	if doc.Routes[0].Requires == nil || *doc.Routes[0].Requires != "/Routes/foo/*" {
-		t.Fatalf("route requires=%v", doc.Routes[0].Requires)
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	for _, p := range hits {

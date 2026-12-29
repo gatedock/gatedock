@@ -36,7 +36,6 @@ type Document struct {
 	Packages         []Package        `json:"packages,omitempty"`
 	Navigation       []NavItem        `json:"navigation"`
 	Nav              []NavItem        `json:"nav,omitempty"` // deprecated alias
-	Routes           []Route          `json:"routes"`
 	Health           string           `json:"health,omitempty"`
 	HealthURL        string           `json:"healthURL,omitempty"`
 	Permissions      []PermissionLeaf `json:"permissions,omitempty"`
@@ -81,14 +80,6 @@ type NavItem struct {
 	UIMode             string `json:"uiMode,omitempty"`
 	Order              int    `json:"order,omitempty"`
 	Icon               string `json:"icon,omitempty"`
-}
-
-// Route is a Gateway proxy rule.
-type Route struct {
-	Path     string   `json:"path"`
-	Methods  []string `json:"methods,omitempty"`
-	Requires *string  `json:"requires"`
-	Scripts  bool     `json:"scripts,omitempty"`
 }
 
 // AppRole is an app-provided (bundled) role advertised by a Docked App.

@@ -258,7 +258,7 @@ USER_JSON="$(curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"username":"restricted","email":"restricted@example.com","display_name":"Restricted User","password":"restricted-e2e"}' \
   "$BASE_URL/apps/iam/api/users")"
 USER_ID="$(printf '%s' "$USER_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
-for path in /Routes/fixture-mounted/Use /Routes/fixture-ssr/Use /Routes/fixture-api/Use; do
+for path in /Routes/fixture-mounted/* /Routes/fixture-ssr/* /Routes/fixture-api/*; do
   curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
     -d "{\"principal_type\":\"user\",\"principal_id\":\"$USER_ID\",\"path\":\"$path\"}" \
     "$BASE_URL/apps/iam/api/grants" >/dev/null

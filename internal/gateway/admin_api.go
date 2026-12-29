@@ -990,9 +990,35 @@ func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
-	if snap.Permissions == nil {
-		writeJSON(w, discovery.PermissionsCatalog{Categories: []discovery.PermissionCategory{}})
-		return
+	cat := snap.Permissions
+	if cat == nil {
+		cat = discovery.CatalogFromLeaves(nil)
 	}
-	writeJSON(w, snap.Permissions)
+	writeJSON(w, mergePathDerivedCatalog(snap, cat))
+}
+
+func mergePathDerivedCatalog(snap discovery.AppSnapshot, cat *discovery.PermissionsCatalog) *discovery.PermissionsCatalog {
+	leaves := []discovery.PermissionLeaf{}
+	if cat != nil {
+		leaves = append(leaves, cat.Permissions...)
+		if len(leaves) == 0 {
+			for _, c := range cat.Categories {
+				for _, n := range c.Children {
+					leaves = append(leaves, discovery.PermissionLeaf{Path: n.Path, Label: n.Label, ChildrenEndpoint: n.ChildrenEndpoint})
+				}
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, leaf := range leaves {
+		seen[leaf.Path] = true
+	}
+	for _, extra := range pathDerivedRouteLeaves(snap) {
+		if extra.Path == "" || seen[extra.Path] || strings.Contains(extra.Path, "*") {
+			continue
+		}
+		seen[extra.Path] = true
+		leaves = append(leaves, discovery.PermissionLeaf{Path: extra.Path, Label: extra.Label})
+	}
+	return discovery.CatalogFromLeaves(leaves)
 }

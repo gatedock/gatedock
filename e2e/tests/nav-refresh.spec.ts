@@ -68,7 +68,7 @@ test.describe("Console nav refresh", () => {
         data: {
           principal_type: "user",
           principal_id: userId,
-          path: "/Routes/fixture-mounted/Use",
+          path: "/Routes/fixture-mounted/*",
         },
       });
       expect(grantRes.status()).toBe(200);

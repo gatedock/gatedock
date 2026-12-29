@@ -24,13 +24,13 @@ test.describe("Core Docked App UI flows", () => {
       await appSelect.selectOption("fixture-mounted");
 
       const available = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Available" }) });
-      const fixtureGrant = available.getByRole("button", { name: /\/Routes\/fixture-mounted\/Use/ });
+      const fixtureGrant = available.getByRole("button", { name: /Mounted Fixture page \(\/Routes\/fixture-mounted\)/ });
       await expect(fixtureGrant).toBeVisible();
       await fixtureGrant.click();
       await page.getByRole("button", { name: "Grant →" }).click();
 
       const granted = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Granted" }) });
-      await expect(granted.getByRole("button", { name: "/Routes/fixture-mounted/Use" })).toBeVisible();
+      await expect(granted.getByRole("button", { name: "/Routes/fixture-mounted", exact: true })).toBeVisible();
 
       await page.reload();
       await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
@@ -43,7 +43,7 @@ test.describe("Core Docked App UI flows", () => {
         page
           .locator(".gd-col")
           .filter({ has: page.getByRole("heading", { name: "Granted" }) })
-          .getByRole("button", { name: "/Routes/fixture-mounted/Use" }),
+          .getByRole("button", { name: "/Routes/fixture-mounted", exact: true }),
       ).toBeVisible();
 
       const grants = await page.request.get(
@@ -51,7 +51,7 @@ test.describe("Core Docked App UI flows", () => {
       );
       expect(grants.status()).toBe(200);
       const list = (await grants.json()) as Array<{ path: string }>;
-      expect(list.some((g) => g.path === "/Routes/fixture-mounted/Use")).toBeTruthy();
+      expect(list.some((g) => g.path === "/Routes/fixture-mounted")).toBeTruthy();
 
       const grantEvents = await page.request.get(
         `/apps/audit/api/events?audit_note=${encodeURIComponent(roleName)}`,
@@ -64,7 +64,7 @@ test.describe("Core Docked App UI flows", () => {
         grantNotes.some(
           (n) =>
             n.includes("grant.create") &&
-            n.includes("/Routes/fixture-mounted/Use") &&
+            n.includes("/Routes/fixture-mounted") &&
             n.includes(roleName) &&
             n.includes(role.id),
         ),
@@ -89,14 +89,14 @@ test.describe("Core Docked App UI flows", () => {
       await page.getByRole("button", { name: "Filter" }).click();
       await grantFilter;
       await expect(
-        page.getByRole("cell", { name: new RegExp(`granted /Routes/fixture-mounted/Use to role "${roleName}"`) }),
+        page.getByRole("cell", { name: new RegExp(`granted /Routes/fixture-mounted to role "${roleName}"`) }),
       ).toBeVisible();
 
       const grantsAfter = await page.request.get(
         `/apps/iam/api/grants?principal_type=role&principal_id=${encodeURIComponent(role.id)}`,
       );
       const grantList = (await grantsAfter.json()) as Array<{ id: string; path: string }>;
-      const createdGrant = grantList.find((g) => g.path === "/Routes/fixture-mounted/Use");
+      const createdGrant = grantList.find((g) => g.path === "/Routes/fixture-mounted");
       expect(createdGrant).toBeTruthy();
       const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(createdGrant!.id)}`);
       expect(revoked.status()).toBe(200);
@@ -111,7 +111,7 @@ test.describe("Core Docked App UI flows", () => {
       await page.getByRole("button", { name: "Filter" }).click();
       await revokeFilter;
       await expect(
-        page.getByRole("cell", { name: new RegExp(`revoked /Routes/fixture-mounted/Use from role "${roleName}"`) }),
+        page.getByRole("cell", { name: new RegExp(`revoked /Routes/fixture-mounted from role "${roleName}"`) }),
       ).toBeVisible();
     } finally {
       await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(role.id)}`);

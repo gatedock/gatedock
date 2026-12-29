@@ -15,7 +15,7 @@ func TestRemoveDockedAppDropsNavProxyAndAudits(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
-	upstream := startNavFixture(t, "Calc", "Calculator", "/Routes/{app-id}/Calc")
+	upstream := startNavFixture(t, "Calc", "Calculator", "")
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
 		`{"id":"calc-nav","base_url":"`+upstream.URL+`"}`)
@@ -66,7 +66,7 @@ func TestDisableDockedAppDropsNavAndProxy(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
-	upstream := startNavFixture(t, "Calc", "Calculator", "/Routes/{app-id}/Calc")
+	upstream := startNavFixture(t, "Calc", "Calculator", "")
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
 		`{"id":"calc-disable","base_url":"`+upstream.URL+`"}`)
@@ -109,10 +109,8 @@ func TestRefreshDockedAppUpdatesNav(t *testing.T) {
 				"discoveryVersion": "0.5", "name": "Calc", "defaultUIMode": "server-rendered",
 				"navigation": []map[string]any{{
 					"category": "Calculators", "label": label, "path": "/",
-					"requiredPermission": "/Routes/{app-id}/Calc",
 				}},
-				"permissions": []map[string]string{{"path": "/Routes/{app-id}/Calc", "label": "Calc"}},
-				"routes":      []map[string]any{{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"}},
+				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "Calc"}},
 			})
 			return
 		}
@@ -147,7 +145,7 @@ func TestGrantChangeUpdatesNavOnNextRequest(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
-	upstream := startNavFixture(t, "Calc", "Calculator", "/Routes/{app-id}/Calc")
+	upstream := startNavFixture(t, "Calc", "Calculator", "")
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
 		`{"id":"calc-grant","base_url":"`+upstream.URL+`"}`)
@@ -170,7 +168,7 @@ func TestGrantChangeUpdatesNavOnNextRequest(t *testing.T) {
 	}
 
 	grantRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin,
-		`{"principal_type":"user","principal_id":"`+user.ID+`","path":"/Routes/calc-grant/Calc"}`)
+		`{"principal_type":"user","principal_id":"`+user.ID+`","path":"/Routes/calc-grant"}`)
 	if grantRR.Code != 200 {
 		t.Fatalf("grant: %d %s", grantRR.Code, grantRR.Body.String())
 	}
@@ -195,7 +193,7 @@ func TestGroupAndRoleMembershipUpdateNav(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
-	upstream := startNavFixture(t, "Calc", "Calculator", "/Routes/{app-id}/Calc")
+	upstream := startNavFixture(t, "Calc", "Calculator", "")
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
 		`{"id":"calc-member","base_url":"`+upstream.URL+`"}`)
@@ -223,7 +221,7 @@ func TestGroupAndRoleMembershipUpdateNav(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin,
-		`{"principal_type":"group","principal_id":"`+group.ID+`","path":"/Routes/calc-member/Calc"}`); rr.Code != 200 {
+		`{"principal_type":"group","principal_id":"`+group.ID+`","path":"/Routes/calc-member"}`); rr.Code != 200 {
 		t.Fatalf("group grant: %d %s", rr.Code, rr.Body.String())
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/users/"+user.ID+"/groups", admin,
@@ -249,7 +247,7 @@ func TestGroupAndRoleMembershipUpdateNav(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin,
-		`{"principal_type":"role","principal_id":"`+role.ID+`","path":"/Routes/calc-member/Calc"}`); rr.Code != 200 {
+		`{"principal_type":"role","principal_id":"`+role.ID+`","path":"/Routes/calc-member"}`); rr.Code != 200 {
 		t.Fatalf("role grant: %d %s", rr.Code, rr.Body.String())
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/users/"+user.ID+"/roles", admin,
@@ -310,14 +308,16 @@ func startNavFixture(t *testing.T, name, label, required string) *httptest.Serve
 	t.Helper()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
+			nav := map[string]any{
+				"category": "Calculators", "label": label, "path": "/",
+			}
+			if required != "" {
+				nav["requiredPermission"] = required
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": name, "defaultUIMode": "server-rendered",
-				"navigation": []map[string]any{{
-					"category": "Calculators", "label": label, "path": "/",
-					"requiredPermission": required,
-				}},
-				"permissions": []map[string]string{{"path": required, "label": label}},
-				"routes":      []map[string]any{{"path": "/*", "methods": []string{"GET"}, "requires": required}},
+				"navigation":  []map[string]any{nav},
+				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": label}},
 			})
 			return
 		}

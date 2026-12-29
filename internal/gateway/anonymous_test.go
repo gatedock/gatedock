@@ -55,11 +55,10 @@ func registerDemoApp(t *testing.T, srv *gateway.Server, st store.Store) *http.He
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"name":          "Demo",
 				"defaultUIMode": "server-rendered",
-				"routes":        []map[string]any{{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Use"}},
 				"navigation": []map[string]any{{
-					"category": "Demo", "label": "Demo", "path": "/", "requiredPermission": "/Routes/{app-id}/Use",
+					"category": "Demo", "label": "Demo", "path": "/",
 				}},
-				"permissions": []map[string]string{{"path": "/Routes/{app-id}/Use", "label": "Use"}},
+				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "Use"}},
 			})
 			return
 		}
@@ -139,7 +138,7 @@ func TestAnonymousConsoleAllowAnonymous(t *testing.T) {
 		t.Fatalf("empty anonymous nav, got %+v", nav)
 	}
 
-	grantAnonymous(t, st, "/Routes/demo/Use")
+	grantAnonymous(t, st, "/Routes/demo/*")
 	reloadPolicy(t, srv)
 
 	rr = httptest.NewRecorder()
@@ -183,7 +182,7 @@ func TestAnonymousDockedAppIndependentOfConsoleSetting(t *testing.T) {
 			t.Fatalf("allow=%v ungranted: %d", allow, rr.Code)
 		}
 
-		grantAnonymous(t, st, "/Routes/demo/Use")
+		grantAnonymous(t, st, "/Routes/demo/*")
 		reloadPolicy(t, srv)
 		rr = httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/apps/demo/", nil))
@@ -207,7 +206,7 @@ func TestSignedInUserInheritsAnonymousGrant(t *testing.T) {
 	h := srv.Handler()
 	registerDemoApp(t, srv, st)
 	user := seedLocalUser(t, st, "viewer", "viewer")
-	grantAnonymous(t, st, "/Routes/demo/Use")
+	grantAnonymous(t, st, "/Routes/demo/*")
 	reloadPolicy(t, srv)
 
 	c := loginAs(t, h, "viewer", "viewer")
@@ -219,7 +218,7 @@ func TestSignedInUserInheritsAnonymousGrant(t *testing.T) {
 		t.Fatalf("signed-in inherit anonymous: %d %s user=%s", rr.Code, rr.Body.String(), user.ID)
 	}
 
-	ex := srv.IAM.Explain(context.Background(), user.ID, "/Routes/demo/Use")
+	ex := srv.IAM.Explain(context.Background(), user.ID, "/Routes/demo/*")
 	if !ex.Allowed {
 		t.Fatalf("explain: %+v", ex)
 	}
@@ -290,7 +289,7 @@ func TestBuiltInRoleAPIGuards(t *testing.T) {
 		t.Fatalf("delete built-in: %d %s", rr.Code, rr.Body.String())
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", cookie,
-		`{"principal_type":"role","principal_id":"`+anon.ID+`","path":"/Routes/demo/Use"}`); rr.Code != 200 {
+		`{"principal_type":"role","principal_id":"`+anon.ID+`","path":"/Routes/demo/*"}`); rr.Code != 200 {
 		t.Fatalf("grant built-in: %d %s", rr.Code, rr.Body.String())
 	}
 
@@ -345,7 +344,7 @@ func TestAuthenticatedInheritGrantsSignedInUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", cookie,
-		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/demo/Use"}`); rr.Code != 200 {
+		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/demo/*"}`); rr.Code != 200 {
 		t.Fatalf("grant custom: %d %s", rr.Code, rr.Body.String())
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+iam.BuiltInAuthenticatedID+"/inherits", cookie,
@@ -361,7 +360,7 @@ func TestAuthenticatedInheritGrantsSignedInUser(t *testing.T) {
 		t.Fatalf("after inherit: %d %s", rr.Code, rr.Body.String())
 	}
 
-	ex := srv.IAM.Explain(context.Background(), user.ID, "/Routes/demo/Use")
+	ex := srv.IAM.Explain(context.Background(), user.ID, "/Routes/demo/*")
 	if !ex.Allowed {
 		t.Fatalf("explain: %+v", ex)
 	}
@@ -380,7 +379,7 @@ func TestAuthenticatedInheritGrantsSignedInUser(t *testing.T) {
 		t.Fatalf("explain chain missing Authenticated -> Demo Users: %+v", ex.Chains)
 	}
 
-	holders, err := srv.IAM.PrincipalsWithPermission(context.Background(), "/Routes/demo/Use")
+	holders, err := srv.IAM.PrincipalsWithPermission(context.Background(), "/Routes/demo/*")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +420,7 @@ func TestAnonymousInheritGrantsLoggedOutAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", cookie,
-		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/demo/Use"}`); rr.Code != 200 {
+		`{"principal_type":"role","principal_id":"`+custom.ID+`","path":"/Routes/demo/*"}`); rr.Code != 200 {
 		t.Fatalf("grant custom: %d %s", rr.Code, rr.Body.String())
 	}
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles/"+iam.BuiltInAnonymousID+"/inherits", cookie,
@@ -435,7 +434,7 @@ func TestAnonymousInheritGrantsLoggedOutAccess(t *testing.T) {
 		t.Fatalf("logged out after inherit: %d %s", rr.Code, rr.Body.String())
 	}
 
-	ex := srv.IAM.Explain(context.Background(), iam.BuiltInAnonymousID, "/Routes/demo/Use")
+	ex := srv.IAM.Explain(context.Background(), iam.BuiltInAnonymousID, "/Routes/demo/*")
 	if !ex.Allowed {
 		t.Fatalf("anonymous explain: %+v", ex)
 	}

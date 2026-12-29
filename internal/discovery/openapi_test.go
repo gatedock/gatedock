@@ -26,13 +26,6 @@ func TestRewriteOpenAPIForGateway(t *testing.T) {
 }
 
 func TestFilterOpenAPI(t *testing.T) {
-	req := "/Calc/*"
-	doc := &Document{
-		Routes: []Route{
-			{Path: "/api/add", Methods: []string{"GET", "POST"}, Requires: &req, Scripts: true},
-			{Path: "/api/secret", Methods: []string{"GET"}, Requires: strPtr("/Secret/*")},
-		},
-	}
 	raw := []byte(`{
 		"openapi":"3.0.3",
 		"paths":{
@@ -46,11 +39,10 @@ func TestFilterOpenAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	allow := func(appID, path string) bool {
-		return appID == "calc-api" && path == "/Calc/*"
+		return appID == "calc-api" && path == "/Routes/calc-api/api/add"
 	}
-	hasAny := func(appID string) bool { return appID == "calc-api" }
 
-	filtered, err := FilterOpenAPI(rewritten, "calc-api", doc, allow, hasAny)
+	filtered, err := FilterOpenAPI(rewritten, "calc-api", allow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +59,7 @@ func TestFilterOpenAPI(t *testing.T) {
 		t.Fatal("orphan should be filtered out")
 	}
 
-	entry, err := BuildCatalogEntry("calc-api", "API Calculator", "0.1.0", rewritten, doc, allow, hasAny)
+	entry, err := BuildCatalogEntry("calc-api", "API Calculator", "0.1.0", rewritten, allow)
 	if err != nil || entry == nil {
 		t.Fatalf("catalog: %v %#v", err, entry)
 	}
@@ -83,15 +75,10 @@ func TestFilterOpenAPI(t *testing.T) {
 }
 
 func TestFilterOpenAPIDenyAll(t *testing.T) {
-	req := "/Calc/*"
-	doc := &Document{
-		Routes: []Route{{Path: "/api/add", Methods: []string{"GET"}, Requires: &req}},
-	}
 	raw := []byte(`{"openapi":"3.0.3","paths":{"/api/add":{"get":{}}}}`)
 	rewritten, _ := RewriteOpenAPIForGateway(raw, "calc-api")
-	entry, err := BuildCatalogEntry("calc-api", "X", "1", rewritten, doc,
+	entry, err := BuildCatalogEntry("calc-api", "X", "1", rewritten,
 		func(string, string) bool { return false },
-		func(string) bool { return false },
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -100,5 +87,3 @@ func TestFilterOpenAPIDenyAll(t *testing.T) {
 		t.Fatalf("expected nil catalog when denied, got %+v", entry)
 	}
 }
-
-func strPtr(s string) *string { return &s }

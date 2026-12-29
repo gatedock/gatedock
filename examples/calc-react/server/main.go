@@ -74,12 +74,11 @@ func (s *server) discovery(w http.ResponseWriter, r *http.Request) {
 		"packages":         map[string]string{"go": "1.22", "react": "19.0.0"},
 		"navigation": []map[string]any{
 			{
-				"category":           "Calculators",
-				"label":              "React Calculator",
-				"path":               "/",
-				"requiredPermission": "/Routes/{app-id}/Calc",
-				"order":              10,
-				"icon":               "calculator",
+				"category": "Calculators",
+				"label":    "React Calculator",
+				"path":     "/",
+				"order":    10,
+				"icon":     "calculator",
 			},
 		},
 		"permissions": "permissions.json",
@@ -87,13 +86,12 @@ func (s *server) discovery(w http.ResponseWriter, r *http.Request) {
 			{
 				"slug":        "user",
 				"name":        "Calculator User",
-				"permissions": []string{"/Routes/{app-id}/Calc"},
+				"permissions": []string{
+					"/Routes/{app-id}",
+					"/Routes/{app-id}/ui/calc-react.js",
+					"/Routes/{app-id}/api/add",
+				},
 			},
-		},
-		"routes": []map[string]any{
-			{"path": "/api/*", "methods": []string{"GET", "POST"}, "requires": "/Routes/{app-id}/Calc", "scripts": true},
-			{"path": "/ui/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
-			{"path": "/*", "methods": []string{"GET"}, "requires": "/Routes/{app-id}/Calc"},
 		},
 		"health": "/healthz",
 	})
@@ -101,7 +99,9 @@ func (s *server) discovery(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) permissions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, []map[string]string{
-		{"path": "/Routes/{app-id}/Calc", "label": "Calculator"},
+		{"path": "/Routes/{app-id}", "label": "Calculator"},
+		{"path": "/Routes/{app-id}/ui/calc-react.js", "label": "Calculator UI bundle"},
+		{"path": "/Routes/{app-id}/api/add", "label": "Add"},
 	})
 }
 
