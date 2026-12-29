@@ -184,7 +184,11 @@ func reasonSummary(chain []ExplainHop, grantPath, requested string, kinds []stri
 		case store.PrincipalGroup:
 			via = append(via, "group "+name)
 		case store.PrincipalRole:
-			via = append(via, "role "+name)
+			if IsBuiltInManagedBy(builtInManagedBy(h)) || isBuiltInHop(h) {
+				via = append(via, "built-in role "+builtInHopLabel(h))
+			} else {
+				via = append(via, "role "+name)
+			}
 		default:
 			if name != "" {
 				via = append(via, name)
@@ -195,10 +199,35 @@ func reasonSummary(chain []ExplainHop, grantPath, requested string, kinds []stri
 		return grantLabel
 	}
 	prefix := strings.Join(via, " → ")
+	if strings.HasPrefix(via[0], "built-in role ") {
+		return fmt.Sprintf("via %s", prefix)
+	}
 	if containsKind(kinds, "inheritance") {
 		return fmt.Sprintf("custom role inheritance %s via %s", prefix, grantLabel)
 	}
 	return fmt.Sprintf("%s via %s", prefix, grantLabel)
+}
+
+func isBuiltInHop(h ExplainHop) bool {
+	return h.Slug == BuiltInAnonymousSlug || h.Slug == BuiltInAuthenticatedSlug ||
+		h.PrincipalID == BuiltInAnonymousID || h.PrincipalID == BuiltInAuthenticatedID
+}
+
+func builtInHopLabel(h ExplainHop) string {
+	if h.DisplayName != "" {
+		return h.DisplayName
+	}
+	if h.Slug == BuiltInAuthenticatedSlug || h.PrincipalID == BuiltInAuthenticatedID {
+		return BuiltInAuthenticatedLabel
+	}
+	return BuiltInAnonymousLabel
+}
+
+func builtInManagedBy(h ExplainHop) string {
+	if isBuiltInHop(h) {
+		return ManagedBySystem
+	}
+	return ""
 }
 
 func containsKind(kinds []string, want string) bool {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Me, NavItem, Pin, Branding } from "../api";
-import { navItemKey } from "../api";
+import { isAuthenticated, navItemKey, signInHref } from "../api";
 
 type TopBarProps = {
   me: Me;
@@ -90,36 +90,44 @@ export function TopBar({
       </nav>
 
       <div className="topbar-user" ref={menuRef}>
-        <button
-          type="button"
-          className="user-menu-trigger"
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          onClick={() => setMenuOpen((o) => !o)}
-        >
-          <span className="user-avatar" aria-hidden>
-            {initials}
-          </span>
-          <span>{displayName}</span>
-        </button>
-        {menuOpen ? (
-          <div className="user-menu-dropdown" role="menu">
-            <div className="user-menu-meta">
-              <div className="user-menu-name">{displayName}</div>
-              {me.email ? <div className="user-menu-email">{me.email}</div> : null}
-            </div>
+        {isAuthenticated(me) ? (
+          <>
             <button
               type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                onLogout();
-              }}
+              className="user-menu-trigger"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              onClick={() => setMenuOpen((o) => !o)}
             >
-              Sign out
+              <span className="user-avatar" aria-hidden>
+                {initials}
+              </span>
+              <span>{displayName}</span>
             </button>
-          </div>
-        ) : null}
+            {menuOpen ? (
+              <div className="user-menu-dropdown" role="menu">
+                <div className="user-menu-meta">
+                  <div className="user-menu-name">{displayName}</div>
+                  {me.email ? <div className="user-menu-email">{me.email}</div> : null}
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onLogout();
+                  }}
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <a className="user-menu-trigger topbar-signin" href={signInHref()}>
+            Sign in
+          </a>
+        )}
       </div>
     </header>
   );

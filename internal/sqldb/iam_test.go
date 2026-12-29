@@ -128,10 +128,22 @@ func TestPrefixedIAMIDsOnCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(roles) != 1 {
+	if len(roles) != 3 {
 		t.Fatalf("roles=%d", len(roles))
 	}
-	mustPrefix(t, roles[0].ID, "rol_")
+	var seeded store.Role
+	builtIn := 0
+	for _, r := range roles {
+		if r.BuiltIn {
+			builtIn++
+			continue
+		}
+		mustPrefix(t, r.ID, "rol_")
+		seeded = r
+	}
+	if builtIn != 2 || seeded.ID == "" {
+		t.Fatalf("expected admin role plus two built-in roles: %+v", roles)
+	}
 
 	grants, err := st.ListAllGrants(ctx)
 	if err != nil {

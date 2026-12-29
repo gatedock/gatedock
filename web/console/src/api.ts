@@ -4,6 +4,7 @@ export type Me = {
   email: string;
   display_name: string;
   caller_type: string;
+  authenticated?: boolean;
 };
 
 export type NavItem = {
@@ -81,10 +82,22 @@ let sessionClosed = false;
 let redirectingToLogin = false;
 const inflight = new Set<AbortController>();
 
+export function isAuthenticated(me: Me | null | undefined): boolean {
+  if (!me) return false;
+  if (typeof me.authenticated === "boolean") return me.authenticated;
+  return me.caller_type !== "anonymous";
+}
+
+export function signInHref(returnPath?: string): string {
+  const ret = returnPath ?? `${window.location.pathname}${window.location.search}`;
+  if (!ret || ret === "/") return "/login";
+  return `/login?return=${encodeURIComponent(ret)}`;
+}
+
 function redirectToLogin() {
   if (redirectingToLogin) return;
   redirectingToLogin = true;
-  window.location.replace("/login");
+  window.location.replace(signInHref());
 }
 
 function abortInflight() {

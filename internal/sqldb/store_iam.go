@@ -477,10 +477,16 @@ func (s *DB) roleFromPrincipal(p *store.Principal) store.Role {
 	if p.ManagedBy != "" {
 		name = strings.TrimPrefix(p.Slug, p.ManagedBy+":")
 	}
+	builtIn := iam.IsBuiltInManagedBy(p.ManagedBy)
+	appID := p.ManagedBy
+	if builtIn {
+		appID = ""
+	}
 	return store.Role{
 		ID: p.ID, Name: name, Label: p.DisplayName, Description: p.Description,
-		AppID: p.ManagedBy, ManagedBy: p.ManagedBy, Slug: p.Slug,
-		IsPreset: p.ManagedBy != "", CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		AppID: appID, ManagedBy: p.ManagedBy, Slug: p.Slug,
+		IsPreset: p.ManagedBy != "" && !builtIn, BuiltIn: builtIn,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
 
@@ -494,6 +500,9 @@ func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
 	}
 	if strings.Contains(name, ":") {
 		return fmt.Errorf("custom role name cannot contain ':'")
+	}
+	if iam.IsReservedRoleName(name) || iam.IsReservedRoleName(r.Label) {
+		return fmt.Errorf("role name %q is reserved for a built-in system role", name)
 	}
 	r.Name = name
 	if r.ID == "" {
@@ -566,6 +575,9 @@ func (s *DB) UpdateRole(ctx context.Context, r *store.Role) error {
 	if err != nil {
 		return err
 	}
+	if iam.IsBuiltInManagedBy(existing.ManagedBy) {
+		return store.BuiltInRoleError{Name: existing.Label, Action: "rename or edit"}
+	}
 	if existing.ManagedBy != "" {
 		return store.ImmutableRoleError{AppID: existing.ManagedBy, Action: "edit"}
 	}
@@ -575,6 +587,9 @@ func (s *DB) UpdateRole(ctx context.Context, r *store.Role) error {
 	}
 	if strings.Contains(name, ":") {
 		return fmt.Errorf("custom role name cannot contain ':'")
+	}
+	if iam.IsReservedRoleName(name) || iam.IsReservedRoleName(r.Label) {
+		return fmt.Errorf("role name %q is reserved for a built-in system role", name)
 	}
 	r.Name = name
 	r.UpdatedAt = now()
@@ -600,6 +615,9 @@ func (s *DB) DeleteRole(ctx context.Context, id string) error {
 	existing, err := s.GetRole(ctx, id)
 	if err != nil {
 		return err
+	}
+	if iam.IsBuiltInManagedBy(existing.ManagedBy) {
+		return store.BuiltInRoleError{Name: existing.Label, Action: "delete"}
 	}
 	if existing.ManagedBy != "" {
 		return store.ImmutableRoleError{AppID: existing.ManagedBy, Action: "delete"}
@@ -673,6 +691,9 @@ func (s *DB) AddRoleNesting(ctx context.Context, parentRoleID, childRoleID strin
 }
 
 func (s *DB) RemoveRoleNesting(ctx context.Context, parentRoleID, childRoleID string) error {
+	if err := s.rejectBuiltInEdge(ctx, parentRoleID, childRoleID); err != nil {
+		return err
+	}
 	if err := s.rejectManagedSubject(ctx, parentRoleID, "edit inheritance of"); err != nil {
 		return err
 	}
@@ -749,6 +770,9 @@ func (s *DB) CreatePrincipalEdge(ctx context.Context, e *store.PrincipalEdge) er
 	if e.ID == "" {
 		e.ID = iam.NewEdgeID()
 	}
+	if err := s.rejectBuiltInEdge(ctx, e.SubjectID, e.InheritsFromID); err != nil {
+		return err
+	}
 	if err := s.rejectManagedSubject(ctx, e.SubjectID, "edit inheritance of"); err != nil {
 		return err
 	}
@@ -780,17 +804,73 @@ func (s *DB) rejectManagedSubject(ctx context.Context, principalID, action strin
 	if err != nil {
 		return err
 	}
-	if p.Type == store.PrincipalRole && p.ManagedBy != "" {
+	// Built-in roles may inherit other roles; app-provided roles stay immutable.
+	if p.Type == store.PrincipalRole && p.ManagedBy != "" && !iam.IsBuiltInManagedBy(p.ManagedBy) {
 		return store.ImmutableRoleError{AppID: p.ManagedBy, Action: action}
 	}
 	return nil
 }
 
 func (s *DB) rejectManagedGrantPrincipal(ctx context.Context, principalID, action string) error {
-	return s.rejectManagedSubject(ctx, principalID, action)
+	p, err := s.GetPrincipal(ctx, principalID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Built-in roles accept grants; only app-provided roles are grant-immutable.
+	if p.Type == store.PrincipalRole && p.ManagedBy != "" && !iam.IsBuiltInManagedBy(p.ManagedBy) {
+		return store.ImmutableRoleError{AppID: p.ManagedBy, Action: action}
+	}
+	return nil
+}
+
+func (s *DB) rejectBuiltInEdge(ctx context.Context, subjectID, inheritsFromID string) error {
+	if err := s.rejectIfBuiltIn(ctx, inheritsFromID, "assign or inherit"); err != nil {
+		return err
+	}
+	subject, err := s.GetPrincipal(ctx, subjectID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !iam.IsBuiltInPrincipal(*subject) {
+		return nil
+	}
+	target, err := s.GetPrincipal(ctx, inheritsFromID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if target.Type != store.PrincipalRole {
+		return store.BuiltInRoleError{Name: firstNonEmpty(subject.DisplayName, subject.Slug), Action: "inherit a non-role principal"}
+	}
+	return nil
+}
+
+func (s *DB) rejectIfBuiltIn(ctx context.Context, principalID, action string) error {
+	p, err := s.GetPrincipal(ctx, principalID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if iam.IsBuiltInPrincipal(*p) {
+		return store.BuiltInRoleError{Name: firstNonEmpty(p.DisplayName, p.Slug), Action: action}
+	}
+	return nil
 }
 
 func (s *DB) DeletePrincipalEdge(ctx context.Context, subjectID, inheritsFromID, source string) error {
+	if err := s.rejectBuiltInEdge(ctx, subjectID, inheritsFromID); err != nil {
+		return err
+	}
 	if err := s.rejectManagedSubject(ctx, subjectID, "edit inheritance of"); err != nil {
 		return err
 	}

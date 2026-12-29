@@ -32,8 +32,12 @@ const PRINCIPAL_TYPES: { value: PrincipalType; label: string }[] = [
   { value: "service_account", label: "Service Account" },
 ];
 
+function isBuiltInRole(role: Role | undefined): boolean {
+  return Boolean(role && (role.built_in || role.managed_by === "system"));
+}
+
 function isManagedRole(role: Role | undefined): boolean {
-  return Boolean(role && (role.managed_by || role.app_id || role.is_preset));
+  return Boolean(role && !isBuiltInRole(role) && (role.managed_by || role.app_id || role.is_preset));
 }
 
 /**
@@ -64,6 +68,7 @@ export function GrantsTab() {
   );
   const managed = isManagedRole(selectedRole);
   const managedBy = selectedRole?.managed_by || selectedRole?.app_id || "";
+  const anonymousRole = isBuiltInRole(selectedRole) && (selectedRole?.slug === "system:anonymous" || selectedRole?.name === "anonymous");
 
   const pickerLabel =
     principalType === "role"
@@ -78,7 +83,9 @@ export function GrantsTab() {
     if (principalType === "role") {
       return roles.map((r) => ({
         id: r.id,
-        label: `${r.label || r.name}${isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`,
+        label: `${r.label || r.name}${
+          isBuiltInRole(r) ? " (built-in)" : isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""
+        }`,
       }));
     }
     if (principalType === "group") {
@@ -221,6 +228,15 @@ export function GrantsTab() {
 
   async function grantSelected() {
     if (managed) return;
+    if (anonymousRole) {
+      if (
+        !window.confirm(
+          "Granting a permission to Anonymous makes it public to signed-out visitors. Continue?",
+        )
+      ) {
+        return;
+      }
+    }
     try {
       for (const path of selectedAvail) {
         await api("/apps/iam/api/grants", {
@@ -265,6 +281,11 @@ export function GrantsTab() {
       {managed ? (
         <p className="gd-muted">
           Grants on this role are managed by {managedBy} and cannot be changed here.
+        </p>
+      ) : null}
+      {anonymousRole ? (
+        <p className="gd-muted">
+          Warning: grants on Anonymous are public to signed-out visitors.
         </p>
       ) : null}
       <div className="gd-toolbar">

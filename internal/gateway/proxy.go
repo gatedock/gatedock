@@ -31,19 +31,31 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 	req.Header.Del("Authorization")
 	req.Header.Del("Cookie")
 
-	req.Header.Set("X-GateDock-User", id.Username)
-	req.Header.Set("X-GateDock-User-ID", id.UserID)
-	req.Header.Set("X-GateDock-Email", id.Email)
-	req.Header.Set("X-GateDock-Name", id.Name)
+	userID, username, email, name := id.UserID, id.Username, id.Email, id.Name
+	authenticated := true
+	if iam.IsAnonymousCaller(id.CallerType) {
+		userID, username, email, name = iam.AnonymousActorID, iam.AnonymousActorName, "", "Anonymous"
+		authenticated = false
+	}
+	req.Header.Set("X-GateDock-User", username)
+	req.Header.Set("X-GateDock-User-ID", userID)
+	req.Header.Set("X-GateDock-Email", email)
+	req.Header.Set("X-GateDock-Name", name)
 	req.Header.Set("X-GateDock-Caller-Type", id.CallerType)
+	if authenticated {
+		req.Header.Set("X-GateDock-Authenticated", "true")
+	} else {
+		req.Header.Set("X-GateDock-Authenticated", "false")
+	}
 	req.Header.Set("X-GateDock-Request-ID", requestID)
 	req.Header.Set("X-Request-Id", requestID)
 	if embedded {
 		req.Header.Set("X-GateDock-Embedded", "1")
 	}
 	token, err := s.Signer.Sign(appID, assertion.Claims{
-		UserID: id.UserID, Username: id.Username, Email: id.Email,
-		Name: id.Name, CallerType: id.CallerType, PrincipalType: id.PrincipalType, RequestID: requestID,
+		UserID: userID, Username: username, Email: email,
+		Name: name, CallerType: id.CallerType, PrincipalType: id.PrincipalType,
+		Authenticated: authenticated, RequestID: requestID,
 	})
 	if err == nil {
 		req.Header.Set("X-GateDock-Assertion", token)
@@ -96,6 +108,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(auth.WithIdentity(r.Context(), id))
+	anon := iam.IsAnonymousCaller(id.CallerType)
 
 	// Core Docked Apps are served in-process.
 	if handler, ok := s.CoreHandlers[appID]; ok {
@@ -103,6 +116,25 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		if !allowed && appID == "apidocs" {
 			// Page itself is visible when the user has any OpenAPI operations; content is filtered by /api/openapi.
 			allowed = userSeesOpenAPIDocs(id.Grants, s.Registry.Snapshot()) || s.hasAnyAppRoute(id, "apidocs")
+		}
+		if anon {
+			if r.Method == http.MethodGet && isCoreAppDocument(rest) && s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) {
+				if allowed {
+					cap := &statusCapture{ResponseWriter: w, status: 200}
+					s.serveConsoleIndex(cap, r)
+					status := cap.status
+					if status == 0 {
+						status = 200
+					}
+					s.auditRequest(r, requestID, parentID, id, appID, status, "allow", "", cap.note, start)
+					return
+				}
+				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
+				return
+			}
+			s.auditRequest(r, requestID, parentID, id, appID, 401, "deny", store.DenyUnauthenticated, "", start)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
 		}
 		if !allowed {
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
@@ -166,6 +198,10 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			need = iam.RoutePermissionPath(appID, need)
 		}
 		if !s.identityAllows(id, need) && !iam.MatchAnyRoutes(id.Grants, appID, *rt.Requires) {
+			if anon {
+				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
+				return
+			}
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -174,6 +210,10 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		// Default: require some Routes grant covering the path if no explicit requires.
 		// When requires is null, allow any authenticated caller with any Routes grant to the app, or /*
 		if !s.hasAnyAppRoute(id, appID) {
+			if anon {
+				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
+				return
+			}
 			s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "", start)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -235,6 +275,30 @@ func isEmbedded(r *http.Request) bool {
 	return r.URL.Query().Get("embedded") == "1" || r.Header.Get("Sec-Fetch-Dest") == "iframe"
 }
 
+func isBrowserDocument(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "document", "iframe":
+		return true
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// denyAnonymous rejects an unauthenticated /apps/ request. When the Console
+// allows anonymous visitors, a browser navigation to a Page they cannot see
+// goes to login and returns afterwards instead of showing 403.
+func (s *Server) denyAnonymous(w http.ResponseWriter, r *http.Request, requestID, parentID string, id *auth.Identity, appID string, start time.Time) {
+	if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && isBrowserDocument(r) {
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusFound, "deny", store.DenyUnauthenticated, "", start)
+		http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
+		return
+	}
+	s.auditRequest(r, requestID, parentID, id, appID, 401, "deny", store.DenyUnauthenticated, "", start)
+	http.Error(w, "unauthorized", http.StatusUnauthorized)
+}
+
 func (s *Server) allowRoute(id *auth.Identity, appID, path, method string) bool {
 	_ = method
 	need := iam.RoutePermissionPath(appID, path)
@@ -271,6 +335,8 @@ func (s *Server) lookupDockedApp(r *http.Request, appID string) (*store.DockedAp
 }
 
 // resolveAppCaller authenticates /apps/ callers without the shared requireAuth redirect.
+// Requests with no session cookie and no Bearer token become the anonymous caller.
+// Present but invalid credentials stay unauthenticated and do not fall through.
 func (s *Server) resolveAppCaller(r *http.Request) (*auth.Identity, string) {
 	id, err := s.Sessions.Resolve(r)
 	if err == nil {
@@ -279,7 +345,37 @@ func (s *Server) resolveAppCaller(r *http.Request) (*auth.Identity, string) {
 	if errors.Is(err, store.ErrTokenRevoked) {
 		return nil, store.DenyTokenRevoked
 	}
-	return nil, store.DenyUnauthenticated
+	if s.requestHasCredentials(r) {
+		return nil, store.DenyUnauthenticated
+	}
+	return s.anonymousIdentity(), ""
+}
+
+func (s *Server) requestHasCredentials(r *http.Request) bool {
+	if authz := r.Header.Get("Authorization"); len(authz) > 7 && strings.EqualFold(authz[:7], "Bearer ") {
+		return true
+	}
+	name := s.Cfg.CookieName
+	if name == "" {
+		name = "gatedock_session"
+	}
+	if c, err := r.Cookie(name); err == nil && c.Value != "" {
+		return true
+	}
+	return false
+}
+
+func (s *Server) anonymousIdentity() *auth.Identity {
+	id := &auth.Identity{
+		UserID: iam.AnonymousActorID, Username: iam.AnonymousActorName, Name: "Anonymous",
+		PrincipalType: iam.AnonymousActorID, CallerType: store.CallerAnonymous,
+	}
+	if snap := s.snapshot(); snap != nil {
+		if roleID := snap.AnonymousRoleID(); roleID != "" {
+			id.Grants = snap.EffectiveGrants(roleID)
+		}
+	}
+	return id
 }
 
 func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *auth.Identity, appID string, status int, decision, denyReason, note string, start time.Time) {

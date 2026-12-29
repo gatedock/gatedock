@@ -79,6 +79,7 @@ stop_pidfile() {
 
 cleanup() {
   stop_pidfile "$PID_DIR/gatedock.pid"
+  stop_pidfile "$PID_DIR/gatedock-anon.pid"
   stop_pidfile "$PID_DIR/fixture-mounted.pid"
   stop_pidfile "$PID_DIR/fixture-ssr.pid"
   stop_pidfile "$PID_DIR/fixture-api.pid"
@@ -94,6 +95,8 @@ require_e2e_app_ports_free() {
   check_ports_free \
     "$GATEWAY_LISTEN_PORT" "GateDock Gateway" \
     "scripts/e2e.sh starts the Gateway on :${GATEWAY_LISTEN_PORT} (same port as scripts/dev.sh)." \
+    8081 "GateDock Gateway (console.allow_anonymous)" \
+    "scripts/e2e.sh starts a second Gateway on :8081 for anonymous Console tests." \
     || rc=1
   if [[ "$BASE_PORT" != "$GATEWAY_LISTEN_PORT" ]]; then
     check_ports_free \
@@ -146,6 +149,7 @@ detect_compose
 
 # Stop leftovers from a previous E2E run or from scripts/dev.sh before binding.
 stop_pidfile "$PID_DIR/gatedock.pid"
+stop_pidfile "$PID_DIR/gatedock-anon.pid"
 stop_pidfile "$PID_DIR/fixture-mounted.pid"
 stop_pidfile "$PID_DIR/fixture-ssr.pid"
 stop_pidfile "$PID_DIR/fixture-api.pid"
@@ -206,6 +210,16 @@ wait_http_for_pid "$BASE_URL/healthz" "GateDock" \
   "$(cat "$PID_DIR/gatedock.pid")" "$GATEWAY_LISTEN_PORT" 60 1
 echo "GateDock is ready"
 
+echo "Starting GateDock with console.allow_anonymous…"
+rm -f "$RUN_DIR/gatedock-anon.db" "$RUN_DIR/gatedock-anon.db-shm" "$RUN_DIR/gatedock-anon.db-wal"
+./gatedock --config e2e/gatedock-anon.yaml --listen :8081 --db "$RUN_DIR/gatedock-anon.db" \
+  --public-url "http://localhost:8081" \
+  >"$LOG_DIR/gatedock-anon.log" 2>&1 &
+echo $! >"$PID_DIR/gatedock-anon.pid"
+wait_http_for_pid "http://localhost:8081/healthz" "GateDock anonymous Console" \
+  "$(cat "$PID_DIR/gatedock-anon.pid")" 8081 60 1
+echo "GateDock anonymous Console is ready"
+
 echo "Registering Docked Apps and seeding the restricted user…"
 COOKIE_JAR="$RUN_DIR/admin.cookies"
 curl -sf -c "$COOKIE_JAR" -H 'Content-Type: application/json' \
@@ -223,6 +237,22 @@ register_app() {
 register_app fixture-mounted "http://127.0.0.1:8091"
 register_app fixture-ssr "http://127.0.0.1:8092"
 register_app fixture-api "http://127.0.0.1:8093"
+
+ANON_URL="http://localhost:8081"
+ANON_COOKIE_JAR="$RUN_DIR/admin-anon.cookies"
+curl -sf -c "$ANON_COOKIE_JAR" -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"admin"}' \
+  "$ANON_URL/api/auth/login" >/dev/null
+register_anon_app() {
+  local id="$1" url="$2"
+  curl -sf -b "$ANON_COOKIE_JAR" -H 'Content-Type: application/json' \
+    -d "{\"id\":\"$id\",\"base_url\":\"$url\",\"discovery_key\":\"dev-secret\"}" \
+    "$ANON_URL/apps/inventory/api/apps" >/dev/null
+  curl -sf -b "$ANON_COOKIE_JAR" -X POST "$ANON_URL/apps/inventory/api/apps/$id/refresh" >/dev/null
+}
+register_anon_app fixture-mounted "http://127.0.0.1:8091"
+register_anon_app fixture-ssr "http://127.0.0.1:8092"
+register_anon_app fixture-api "http://127.0.0.1:8093"
 
 USER_JSON="$(curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"username":"restricted","email":"restricted@example.com","display_name":"Restricted User","password":"restricted-e2e"}' \

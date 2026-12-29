@@ -35,6 +35,7 @@ export type Role = {
   managed_by?: string;
   slug?: string;
   is_preset: boolean;
+  built_in?: boolean;
 };
 
 export type ServiceAccount = {

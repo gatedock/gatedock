@@ -19,6 +19,10 @@ func TestMigrateIdempotent(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	ctx := context.Background()
+	start, err := st.GetPolicyVersion(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -29,8 +33,21 @@ func TestMigrateIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 1 {
-		t.Fatalf("policy_version=%d", v)
+	if v != start {
+		t.Fatalf("policy_version=%d want %d", v, start)
+	}
+	roles, err := st.ListRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtIn := 0
+	for _, r := range roles {
+		if r.BuiltIn {
+			builtIn++
+		}
+	}
+	if builtIn != 2 {
+		t.Fatalf("built-in roles=%d", builtIn)
 	}
 }
 

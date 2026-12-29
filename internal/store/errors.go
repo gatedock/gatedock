@@ -36,3 +36,26 @@ func (e ImmutableRoleError) Error() string {
 }
 
 func (e ImmutableRoleError) Unwrap() error { return ErrManaged }
+
+// ErrBuiltIn is returned when a write targets a built-in Anonymous or Authenticated role.
+var ErrBuiltIn = errors.New("built-in role is immutable")
+
+// BuiltInRoleError describes a rejected write against a built-in system role.
+type BuiltInRoleError struct {
+	Name   string
+	Action string
+}
+
+func (e BuiltInRoleError) Error() string {
+	name := e.Name
+	if name == "" {
+		name = "system"
+	}
+	action := e.Action
+	if action == "" {
+		action = "edit"
+	}
+	return "cannot " + action + " built-in role " + name
+}
+
+func (e BuiltInRoleError) Unwrap() error { return ErrBuiltIn }

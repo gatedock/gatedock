@@ -187,6 +187,7 @@ See [`config.example.yaml`](config.example.yaml).
 | `GATEDOCK_AUDIT_FILE` | Optional JSONL audit file sink (off by default) |
 | `GATEDOCK_AUDIT_STDOUT` | Optional JSONL audit lines on stdout (off by default) |
 | `GATEDOCK_AUDIT_RETENTION_DAYS` | Prune SQLite audit rows older than N days (`0` = keep) |
+| `console.allow_anonymous` / `GATEDOCK_CONSOLE_ALLOW_ANONYMOUS` | Let signed-out visitors open the Console (default `false`) |
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 

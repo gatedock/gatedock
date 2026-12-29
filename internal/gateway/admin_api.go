@@ -18,7 +18,10 @@ func writeIAMError(w http.ResponseWriter, err error) {
 		return
 	}
 	var managed store.ImmutableRoleError
+	var builtIn store.BuiltInRoleError
 	switch {
+	case errors.As(err, &builtIn), errors.Is(err, store.ErrBuiltIn):
+		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusForbidden)
 	case errors.As(err, &managed), errors.Is(err, store.ErrManaged):
 		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusForbidden)
 	case errors.Is(err, store.ErrCycle):
@@ -404,6 +407,10 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", 404)
 			return
 		}
+		if iam.IsBuiltInRole(*role) {
+			writeIAMError(w, store.BuiltInRoleError{Name: role.Label, Action: "rename or edit"})
+			return
+		}
 		if role.ManagedBy != "" {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit"})
 			return
@@ -470,7 +477,7 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 		}
 		writeJSON(w, inherited)
 	case http.MethodPost:
-		if role.ManagedBy != "" {
+		if role.ManagedBy != "" && !iam.IsBuiltInRole(*role) {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
 			return
 		}
@@ -496,7 +503,7 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
-		if role.ManagedBy != "" {
+		if role.ManagedBy != "" && !iam.IsBuiltInRole(*role) {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
 			return
 		}
