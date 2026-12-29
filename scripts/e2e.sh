@@ -5,6 +5,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# shellcheck source=scripts/lib/ports.sh
+. "$ROOT/scripts/lib/ports.sh"
+
 RUN_DIR="$ROOT/e2e/run"
 LOG_DIR="$RUN_DIR/logs"
 PID_DIR="$RUN_DIR/pids"
@@ -14,6 +17,10 @@ BASE_URL="${E2E_BASE_URL:-http://localhost:8080}"
 COMPOSE_FILE="$ROOT/e2e/docker-compose.yml"
 # Same override as scripts/dev.sh (e.g. COMPOSE_CMD="nerdctl compose").
 COMPOSE_CMD="${COMPOSE_CMD:-}"
+GATEWAY_LISTEN_PORT=8080
+BASE_PORT="$(url_tcp_port "$BASE_URL")"
+DEX_PORT=5556
+SAML_PORT=8088
 
 detect_compose() {
   if [[ -n "$COMPOSE_CMD" ]]; then
@@ -44,13 +51,14 @@ wait_http() {
   local url="$1"
   local name="$2"
   local tries="${3:-60}"
-  local i
-  for i in $(seq 1 "$tries"); do
+  local n=0
+  while [[ "$n" -lt "$tries" ]]; do
     if curl -sf "$url" >/dev/null 2>&1; then
       echo "$name is ready"
       return 0
     fi
     sleep 1
+    n=$((n + 1))
   done
   echo "timed out waiting for $name ($url)" >&2
   return 1
@@ -74,14 +82,77 @@ cleanup() {
   stop_pidfile "$PID_DIR/fixture-mounted.pid"
   stop_pidfile "$PID_DIR/fixture-ssr.pid"
   stop_pidfile "$PID_DIR/fixture-api.pid"
-  if [[ "${E2E_KEEP_IDPS:-}" != "1" ]]; then
+  sweep_e2e_stack
+  sweep_dev_stack
+  if [[ "${E2E_KEEP_IDPS:-}" != "1" && -n "$COMPOSE_CMD" ]]; then
     compose down --remove-orphans >/dev/null 2>&1 || true
   fi
+}
+
+require_e2e_app_ports_free() {
+  local rc=0
+  check_ports_free \
+    "$GATEWAY_LISTEN_PORT" "GateDock Gateway" \
+    "scripts/e2e.sh starts the Gateway on :${GATEWAY_LISTEN_PORT} (same port as scripts/dev.sh)." \
+    || rc=1
+  if [[ "$BASE_PORT" != "$GATEWAY_LISTEN_PORT" ]]; then
+    check_ports_free \
+      "$BASE_PORT" "GateDock Gateway (E2E_BASE_URL)" \
+      "Point E2E_BASE_URL at a free Gateway URL, or free TCP port ${BASE_PORT}." \
+      || rc=1
+  fi
+  check_ports_free \
+    8091 "E2E fixture-mounted" \
+    "scripts/e2e.sh starts fixture-mounted on :8091 (same port as calc-react in scripts/dev.sh)." \
+    8092 "E2E fixture-ssr" \
+    "scripts/e2e.sh starts fixture-ssr on :8092 (same port as calc-php in scripts/dev.sh)." \
+    8093 "E2E fixture-api" \
+    "scripts/e2e.sh starts fixture-api on :8093 (same port as calc-api in scripts/dev.sh)." \
+    || rc=1
+  return "$rc"
+}
+
+require_idp_port() {
+  local port="$1"
+  local role="$2"
+  local url="$3"
+  if ! port_in_use "$port"; then
+    return 0
+  fi
+  if curl -sf "$url" >/dev/null 2>&1; then
+    echo "${role} already answering on :${port}; reusing it."
+    return 0
+  fi
+  report_port_busy "$port" "$role" \
+    "Free TCP port ${port}, or stop a leftover IdP container (e2e/docker-compose.yml)."
+  return 1
+}
+
+require_e2e_ports_free() {
+  local rc=0
+  require_e2e_app_ports_free || rc=1
+  require_idp_port "$DEX_PORT" "Dex OIDC IdP" \
+    "http://localhost:${DEX_PORT}/dex/.well-known/openid-configuration" || rc=1
+  require_idp_port "$SAML_PORT" "SAML IdP" \
+    "http://localhost:${SAML_PORT}/simplesaml/saml2/idp/metadata.php" || rc=1
+  return "$rc"
 }
 
 if [[ "${E2E_NO_CLEANUP:-}" != "1" ]]; then
   trap cleanup EXIT
 fi
+
+detect_compose
+
+# Stop leftovers from a previous E2E run or from scripts/dev.sh before binding.
+stop_pidfile "$PID_DIR/gatedock.pid"
+stop_pidfile "$PID_DIR/fixture-mounted.pid"
+stop_pidfile "$PID_DIR/fixture-ssr.pid"
+stop_pidfile "$PID_DIR/fixture-api.pid"
+sweep_e2e_stack
+sweep_dev_stack
+sleep 0.3
+require_e2e_ports_free
 
 echo "Building Console, Core Docked Apps, and GateDock…"
 if [[ "${E2E_SKIP_BUILD:-}" != "1" ]]; then
@@ -96,7 +167,9 @@ fi
 mkdir -p bin
 go build -o bin/e2e-fixture ./e2e/fixtures
 
-detect_compose
+# Recheck immediately before bind: a long build can race with another listener.
+require_e2e_ports_free
+
 echo "Starting Dex and SAML IdP containers with: $COMPOSE_CMD"
 compose up -d
 wait_http "http://localhost:5556/dex/.well-known/openid-configuration" "Dex"
@@ -113,9 +186,15 @@ echo $! >"$PID_DIR/fixture-ssr.pid"
   >"$LOG_DIR/fixture-api.log" 2>&1 &
 echo $! >"$PID_DIR/fixture-api.pid"
 
-wait_http "http://127.0.0.1:8091/healthz" "fixture-mounted"
-wait_http "http://127.0.0.1:8092/healthz" "fixture-ssr"
-wait_http "http://127.0.0.1:8093/healthz" "fixture-api"
+wait_http_for_pid "http://127.0.0.1:8091/healthz" "fixture-mounted" \
+  "$(cat "$PID_DIR/fixture-mounted.pid")" 8091 60 1
+echo "fixture-mounted is ready"
+wait_http_for_pid "http://127.0.0.1:8092/healthz" "fixture-ssr" \
+  "$(cat "$PID_DIR/fixture-ssr.pid")" 8092 60 1
+echo "fixture-ssr is ready"
+wait_http_for_pid "http://127.0.0.1:8093/healthz" "fixture-api" \
+  "$(cat "$PID_DIR/fixture-api.pid")" 8093 60 1
+echo "fixture-api is ready"
 
 echo "Starting GateDock…"
 rm -f "$RUN_DIR/gatedock.db" "$RUN_DIR/gatedock.db-shm" "$RUN_DIR/gatedock.db-wal"
@@ -123,7 +202,9 @@ rm -f "$RUN_DIR/gatedock.db" "$RUN_DIR/gatedock.db-shm" "$RUN_DIR/gatedock.db-wa
   --public-url "$BASE_URL" \
   >"$LOG_DIR/gatedock.log" 2>&1 &
 echo $! >"$PID_DIR/gatedock.pid"
-wait_http "$BASE_URL/healthz" "GateDock"
+wait_http_for_pid "$BASE_URL/healthz" "GateDock" \
+  "$(cat "$PID_DIR/gatedock.pid")" "$GATEWAY_LISTEN_PORT" 60 1
+echo "GateDock is ready"
 
 echo "Registering Docked Apps and seeding the restricted user…"
 COOKIE_JAR="$RUN_DIR/admin.cookies"

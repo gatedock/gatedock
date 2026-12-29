@@ -48,6 +48,25 @@ report with `cd e2e && npx playwright show-report`.
 Use **localhost** (not `127.0.0.1`) in the browser so the session cookie, OIDC
 redirect URI, and SAML ACS stay on one host.
 
+## Port conflicts and teardown
+
+`scripts/e2e.sh` needs Gateway `:8080`, fixtures `:8091`–`:8093`, Dex `:5556`, and
+the SAML IdP `:8088`. Those Gateway and fixture ports are the same ones
+`scripts/dev.sh` uses. The script checks them before building or binding and
+exits with the owning process when `lsof` is available, including loopback-only
+listeners from editor port-forwarding.
+
+On start and on exit it stops leftover E2E processes (`./bin/e2e-fixture`,
+`./gatedock --config e2e/gatedock.yaml`) and leftover local-dev processes from
+`scripts/dev.sh`. It does not kill unrelated listeners. Dex and SAML are reused
+when those ports already answer the IdP discovery URLs; otherwise a busy IdP
+port is an error.
+
+Leave the stack up with `E2E_NO_CLEANUP=1`. Tear it down later by re-running
+`./scripts/e2e.sh` (cleanup runs on exit) or by stopping the PIDs in
+`e2e/run/pids/` and running compose down in `e2e/`. Keep IdP containers across
+runs with `E2E_KEEP_IDPS=1`.
+
 ## What the suite covers
 
 - Local login/logout, Dex OIDC redirect + callback, SAML HTTP-POST ACS
