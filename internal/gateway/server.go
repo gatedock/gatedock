@@ -4,6 +4,8 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
@@ -168,6 +170,11 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		s.refreshPolicyIfChanged(r.Context())
 		id, err := s.Sessions.Resolve(r)
 		if err != nil {
+			denyReason := store.DenyUnauthenticated
+			if errors.Is(err, store.ErrTokenRevoked) {
+				denyReason = store.DenyTokenRevoked
+			}
+			s.auditAuthDenied(r, denyReason)
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
@@ -266,6 +273,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.Local.Enabled() {
+		s.Audit.Auth(r.Context(), "", "", "login.failed", auth.ClientIP(r), map[string]string{
+			"method": "local", "deny_reason": "local_disabled",
+		})
 		http.Error(w, `{"error":"local authentication is disabled"}`, http.StatusForbidden)
 		return
 	}
@@ -279,7 +289,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := auth.ClientIP(r)
 	if err := s.Local.LoginLocal(w, r, body.Username, body.Password); err != nil {
-		s.Audit.Auth(r.Context(), "", body.Username, "login.failed", ip, map[string]string{"method": "local"})
+		s.Audit.Auth(r.Context(), "", body.Username, "login.failed", ip, map[string]string{
+			"method": "local", "deny_reason": "invalid_credentials",
+		})
 		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
 		return
 	}
@@ -499,6 +511,9 @@ func (s *Server) handlePins(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+		s.auditConsole(r, "pins.update", fmt.Sprintf("updated Console pins (%d)", len(pins)), map[string]any{
+			"count": len(pins),
+		})
 		writeJSON(w, pins)
 	default:
 		http.Error(w, "method not allowed", 405)
@@ -618,6 +633,13 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		keys := make([]string, 0, len(body.Preferences))
+		for k := range body.Preferences {
+			keys = append(keys, k)
+		}
+		s.auditConsole(r, "preferences.update", "updated preferences in namespace "+quotedAuditRef("", body.Namespace, ""), map[string]any{
+			"namespace": body.Namespace, "keys": keys,
+		})
 		prefs, err := s.Store.ListUserPreferences(r.Context(), id.UserID, body.Namespace)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

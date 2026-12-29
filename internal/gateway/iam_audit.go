@@ -4,10 +4,21 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
+	"github.com/gatedock/gatedock/internal/audit"
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/store"
 )
+
+type mutationAuditKey struct{}
+
+// mutationAuditFlag lets Core Docked App handlers suppress the duplicate
+// request audit row after they emit one control-plane mutation event.
+type mutationAuditFlag struct {
+	emitted   bool
+	requestID string
+}
 
 func quotedAuditRef(kind, name, id string) string {
 	switch {
@@ -141,12 +152,65 @@ func (s *Server) tokenOwnerAuditRef(ctx context.Context, tok *store.APIToken) st
 }
 
 func (s *Server) auditIAM(r *http.Request, action, note string, detail any) {
+	s.auditControl(r, audit.AppIAM, action, note, detail)
+}
+
+func (s *Server) auditInventory(r *http.Request, action, note string, detail any) {
+	s.auditControl(r, audit.AppInventory, action, note, detail)
+}
+
+func (s *Server) auditConsole(r *http.Request, action, note string, detail any) {
+	s.auditControl(r, audit.AppConsole, action, note, detail)
+}
+
+func (s *Server) auditControl(r *http.Request, appID, action, note string, detail any) {
 	if s.Audit == nil {
 		return
 	}
-	actorID, actorName := "", ""
-	if id := auth.FromContext(r.Context()); id != nil {
-		actorID, actorName = id.UserID, id.Username
+	ev := audit.ControlEvent{
+		AppID: appID, Method: r.Method, Action: action, Note: note,
+		ClientIP: auth.ClientIP(r), EventType: "iam", Detail: detail,
 	}
-	s.Audit.IAM(r.Context(), actorID, actorName, action, note, detail)
+	if id := auth.FromContext(r.Context()); id != nil {
+		ev.ActorUserID, ev.ActorUsername = id.UserID, id.Username
+		ev.CallerType = id.CallerType
+		ev.TokenID = id.TokenID
+	}
+	if flag, ok := r.Context().Value(mutationAuditKey{}).(*mutationAuditFlag); ok && flag != nil {
+		ev.RequestID = flag.requestID
+		flag.emitted = true
+	}
+	s.Audit.Control(r.Context(), ev)
+}
+
+func (s *Server) auditAuthDenied(r *http.Request, denyReason string) {
+	if s.Audit == nil {
+		return
+	}
+	if denyReason == "" {
+		denyReason = store.DenyUnauthenticated
+	}
+	detail := map[string]string{
+		"deny_reason": denyReason,
+		"path":        r.URL.Path,
+		"method":      r.Method,
+	}
+	s.Audit.Auth(r.Context(), "", "", "auth.denied", auth.ClientIP(r), detail)
+}
+
+func inventoryPatchAudit(appID string, enabled *bool, changed []string) (action, note string) {
+	ref := quotedAuditRef("", appID, "")
+	if enabled != nil {
+		if *enabled {
+			return "app.enable", "enabled Docked App " + ref
+		}
+		return "app.disable", "disabled Docked App " + ref
+	}
+	if len(changed) == 0 {
+		return "app.update", "updated Docked App " + ref
+	}
+	if len(changed) == 1 && changed[0] == "discovery key" {
+		return "app.discovery_key", "updated discovery key for Docked App " + ref
+	}
+	return "app.update", "updated " + strings.Join(changed, ", ") + " for Docked App " + ref
 }

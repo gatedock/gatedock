@@ -122,10 +122,11 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 		if p.Audit != nil {
 			detail := map[string]string{
 				"method": "saml",
-				"error":  err.Error(),
 			}
 			if reason := DenyReasonOf(err); reason != "" {
 				detail["deny_reason"] = reason
+			} else {
+				detail["deny_reason"] = "saml_failed"
 			}
 			p.Audit.Auth(r.Context(), "", "", "login.failed", ClientIP(r), detail)
 		}

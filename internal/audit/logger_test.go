@@ -191,6 +191,53 @@ func TestAuthAndIAMEvents(t *testing.T) {
 	if iamPath != "token.create" || iamNote != `created token "ci" (tok_1)` {
 		t.Fatalf("iam path=%q note=%q", iamPath, iamNote)
 	}
+	for _, e := range events {
+		if e.EventType == "iam" && e.AppID != "iam" {
+			t.Fatalf("iam app_id=%q", e.AppID)
+		}
+		if e.EventType == "auth" {
+			if e.AppID != "auth" {
+				t.Fatalf("auth app_id=%q", e.AppID)
+			}
+			if e.AuditNote == "" || e.AuditNote == e.Path {
+				t.Fatalf("auth note should be readable, got %q for %s", e.AuditNote, e.Path)
+			}
+		}
+	}
+}
+
+func TestSanitizeRedactsSecrets(t *testing.T) {
+	in := `minted gd_abcDEF123 and Bearer gd_abcDEF123 jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig password=hunter2`
+	got := audit.Sanitize(in)
+	for _, leak := range []string{"gd_abcDEF123", "hunter2", "eyJhbGciOiJIUzI1NiJ9"} {
+		if strings.Contains(got, leak) {
+			t.Fatalf("leaked %q in %q", leak, got)
+		}
+	}
+}
+
+func TestRecordSanitizesSecrets(t *testing.T) {
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	l := audit.New(audit.Options{Store: st})
+	l.Record(context.Background(), &store.AuditEvent{
+		AuditNote:  "used gd_supersecrettokenvalue",
+		DetailJSON: `{"token":"gd_supersecrettokenvalue"}`,
+		EventType:  "request",
+	})
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("%+v", events)
+	}
+	if strings.Contains(events[0].AuditNote, "gd_supersecrettokenvalue") || strings.Contains(events[0].DetailJSON, "gd_supersecrettokenvalue") {
+		t.Fatalf("secret persisted: %+v", events[0])
+	}
 }
 
 func TestDeleteAuditBefore(t *testing.T) {

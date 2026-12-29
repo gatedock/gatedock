@@ -154,6 +154,9 @@ func (l *Logger) Record(ctx context.Context, e *store.AuditEvent) {
 	if e.EventType == "" {
 		e.EventType = "request"
 	}
+	e.AuditNote = Sanitize(e.AuditNote)
+	e.DetailJSON = Sanitize(e.DetailJSON)
+	e.ActorUsername = Sanitize(e.ActorUsername)
 	if l.store != nil {
 		if err := l.store.InsertAudit(context.WithoutCancel(ctx), e); err != nil {
 			log.Printf("audit insert: %v", err)
@@ -220,49 +223,119 @@ func marshalEvent(e *store.AuditEvent) ([]byte, error) {
 	return json.Marshal(payload)
 }
 
-// IAM records an IAM mutation (event_type=iam).
+// Control-plane app_id values used so Audit Log Viewer filters can find
+// Gateway and Core Docked App events. Proxied Docked App traffic keeps the
+// Docked App instance id.
+const (
+	AppIAM       = "iam"
+	AppInventory = "inventory"
+	AppAudit     = "audit"
+	AppAuth      = "auth"
+	AppConsole   = "console"
+)
+
+// ControlEvent is a Gateway-authored mutation or auth lifecycle record.
+type ControlEvent struct {
+	ActorUserID   string
+	ActorUsername string
+	CallerType    string
+	TokenID       string
+	AppID         string
+	Method        string
+	Action        string
+	Note          string
+	ClientIP      string
+	RequestID     string
+	Status        int
+	Decision      string
+	DenyReason    string
+	EventType     string
+	Detail        any
+}
+
+// IAM records an IAM mutation (event_type=iam) with app_id=iam.
 // note is the human-readable audit_note shown in the Audit Log; action stays on Path.
 func (l *Logger) IAM(ctx context.Context, actorUserID, actorUsername, action, note string, detail any) {
-	dj, _ := json.Marshal(detail)
-	if note == "" {
-		note = action
-	}
-	l.Record(ctx, &store.AuditEvent{
-		ActorUserID:   actorUserID,
-		ActorUsername: actorUsername,
-		CallerType:    store.CallerUser,
-		AppID:         "iam",
-		Method:        "IAM",
-		Path:          action,
-		Status:        200,
-		Decision:      "allow",
-		EventType:     "iam",
-		DetailJSON:    string(dj),
-		AuditNote:     note,
+	l.Control(ctx, ControlEvent{
+		ActorUserID: actorUserID, ActorUsername: actorUsername,
+		AppID: AppIAM, Method: "IAM", Action: action, Note: note,
+		EventType: "iam", Detail: detail,
 	})
 }
 
-// Auth records a control-plane auth event (login, login.failed, logout).
+// Control records one Gateway control-plane event (IAM, inventory, console, or auth).
+func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
+	if ev.Note == "" {
+		ev.Note = ev.Action
+	}
+	if ev.CallerType == "" {
+		ev.CallerType = store.CallerUser
+	}
+	if ev.Status == 0 {
+		ev.Status = 200
+	}
+	if ev.Decision == "" {
+		ev.Decision = "allow"
+	}
+	if ev.EventType == "" {
+		ev.EventType = "iam"
+	}
+	if ev.AppID == "" {
+		ev.AppID = AppIAM
+	}
+	if ev.Method == "" {
+		ev.Method = "IAM"
+	}
+	dj, _ := json.Marshal(ev.Detail)
+	l.Record(ctx, &store.AuditEvent{
+		RequestID:     ev.RequestID,
+		ActorUserID:   ev.ActorUserID,
+		ActorUsername: ev.ActorUsername,
+		CallerType:    ev.CallerType,
+		TokenID:       ev.TokenID,
+		AppID:         ev.AppID,
+		Method:        ev.Method,
+		Path:          ev.Action,
+		Status:        ev.Status,
+		Decision:      ev.Decision,
+		DenyReason:    ev.DenyReason,
+		SourceIP:      ev.ClientIP,
+		EventType:     ev.EventType,
+		DetailJSON:    string(dj),
+		AuditNote:     ev.Note,
+	})
+}
+
+// Auth records a control-plane auth event (login, login.failed, logout, auth.denied).
 func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, clientIP string, detail any) {
-	dj, _ := json.Marshal(detail)
 	decision := "allow"
 	status := 200
-	if action == "login.failed" {
+	denyReason := ""
+	if action == "login.failed" || action == "auth.denied" {
 		decision = "deny"
 		status = 401
+		denyReason = denyReasonFromDetail(detail)
+		if denyReason == "" && action == "auth.denied" {
+			denyReason = store.DenyUnauthenticated
+		}
 	}
-	l.Record(ctx, &store.AuditEvent{
-		ActorUserID:   actorUserID,
-		ActorUsername: actorUsername,
-		CallerType:    store.CallerUser,
-		AppID:         "auth",
-		Method:        "AUTH",
-		Path:          action,
-		Status:        status,
-		Decision:      decision,
-		SourceIP:      clientIP,
-		EventType:     "auth",
-		DetailJSON:    string(dj),
-		AuditNote:     action,
+	l.Control(ctx, ControlEvent{
+		ActorUserID: actorUserID, ActorUsername: actorUsername,
+		AppID: AppAuth, Method: "AUTH", Action: action,
+		Note: AuthNote(action, actorUsername, detail), ClientIP: clientIP,
+		Status: status, Decision: decision, DenyReason: denyReason,
+		EventType: "auth", Detail: detail,
 	})
+}
+
+func denyReasonFromDetail(detail any) string {
+	switch d := detail.(type) {
+	case map[string]string:
+		return d["deny_reason"]
+	case map[string]any:
+		if v, ok := d["deny_reason"].(string); ok {
+			return v
+		}
+	}
+	return ""
 }

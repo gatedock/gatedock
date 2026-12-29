@@ -25,7 +25,7 @@ Sink writes are buffered and non-blocking: a full buffer drops lines and logs a 
 
 Flat SIEM-friendly fields include `timestamp`, `event_type` (`request` / `auth` / `iam`), `request_id`, `auth_type`, `token_id` (id only, never the secret), `client_ip` / `source_ip`, `decision`, optional `deny_reason` (`unauthenticated`, `missing_permission`, `token_revoked`), `audit_note`, and nested `actor` for RFC 01 compatibility. `request_id` is also forwarded to Docked Apps as `X-GateDock-Request-ID` and `X-Request-Id`.
 
-Control-plane events use `event_type=auth` (`login`, `login.failed`, `logout`) and `event_type=iam` (role/group/grant/token/app changes).
+Control-plane events use `event_type=auth` (`login`, `login.failed`, `logout`, `auth.denied`) and `event_type=iam` (role/group/grant/token/app/console changes). Coverage, `app_id` values, and action names are listed in [audit.md](audit.md).
 
 ## Grafana Alloy — file tail
 
