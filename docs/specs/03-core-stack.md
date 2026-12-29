@@ -40,6 +40,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 - **Merged navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
 - \`mounted\` Docked Apps load as ESM bundles into the viewport.
 - \`server-rendered\` Docked Apps load in a full-bleed same-origin iframe (RFC 02 §7).
+- Docked Apps may ask the Console to open any Page in a modal overlay or floating window (\`openWindow\`). The Console owns the window chrome; see [\`docs/windows.md\`](../windows.md).
 - Talks to the Gateway's Console API: \`/api/console/me\`, \`/api/console/nav\`, \`/api/console/pins\`, plus inventory and dependency health warnings.
 
 ## Gateway

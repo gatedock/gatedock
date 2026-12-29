@@ -152,6 +152,7 @@ func (s *Server) routes() {
 	// Auth is resolved inside handleApps / handleMCP so deny reasons (incl. token_revoked) are audited.
 	s.Mux.HandleFunc("/apps/", s.handleApps)
 	s.Mux.HandleFunc("/mcp", s.handleMCP)
+	s.Mux.HandleFunc("/_gatedock/gatedock.js", s.handleGateDockJS)
 	s.Mux.Handle("/", s.consoleHandler())
 }
 
@@ -747,7 +748,7 @@ func (s *Server) allowIAMQuery(id *auth.Identity, principalID string) bool {
 
 func (s *Server) consoleHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/apps/") || r.URL.Path == "/mcp" {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/apps/") || strings.HasPrefix(r.URL.Path, "/_gatedock/") || r.URL.Path == "/mcp" {
 			http.NotFound(w, r)
 			return
 		}

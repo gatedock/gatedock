@@ -594,6 +594,154 @@ a.nav-page-link {
   font-size: 0.875rem;
 }
 
+/* Console-owned Page windows and modal overlays */
+.gd-window-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 70;
+}
+
+.gd-window-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  pointer-events: auto;
+}
+
+.gd-window-drag-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  cursor: grabbing;
+  pointer-events: auto;
+  background: transparent;
+}
+
+.gd-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  min-height: 200px;
+  background: #fff;
+  color: var(--gd-content-text);
+  border: 1px solid var(--gd-content-border);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.gd-window.modal {
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%);
+}
+
+.gd-window.full {
+  inset: 12px !important;
+  width: auto !important;
+  height: auto !important;
+  transform: none;
+}
+
+.gd-window-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 14px;
+  background: var(--gd-header);
+  color: var(--gd-chrome-text);
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.gd-window.modal .gd-window-titlebar,
+.gd-window.full .gd-window-titlebar {
+  cursor: default;
+}
+
+.gd-window-title {
+  flex: 1;
+  margin: 0;
+  font-family: var(--gd-font-display);
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gd-window-dirty {
+  color: #fbbf24;
+}
+
+.gd-window-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.gd-window-icon-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gd-chrome-muted);
+}
+
+.gd-window-icon-btn:hover,
+.gd-window-icon-btn:focus-visible {
+  background: color-mix(in srgb, var(--gd-chrome-text) 12%, transparent);
+  color: var(--gd-chrome-text);
+}
+
+.gd-window-body,
+.gd-window-page,
+.gd-window-mounted {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+
+.gd-window-iframe {
+  flex: 1;
+  width: 100%;
+  border: none;
+  display: block;
+  background: #fff;
+}
+
+.gd-window-mounted {
+  overflow: auto;
+}
+
+@media (max-width: 768px) {
+  .gd-window,
+  .gd-window.modal,
+  .gd-window.full {
+    inset: 0 !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    transform: none;
+    border-radius: 0;
+  }
+
+  .gd-window-titlebar {
+    cursor: default;
+  }
+}
+
 @media (max-width: 768px) {
   .topbar-menu-btn {
     display: flex;

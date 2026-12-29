@@ -1623,3 +1623,31 @@ func TestAuditEventsTimeRangeValidation(t *testing.T) {
 		t.Fatalf("valid range: %d %s", ok.Code, ok.Body.String())
 	}
 }
+
+func TestGateDockHelperScript(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/_gatedock/gatedock.js", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("gatedock.js: %d %s", rr.Code, rr.Body.String())
+	}
+	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "javascript") {
+		t.Fatalf("content-type: %s", ct)
+	}
+	body := rr.Body.String()
+	for _, needle := range []string{"openWindow", "closeWindow", "setDirty", "setTitle", "event.origin", "postMessage"} {
+		if !strings.Contains(body, needle) {
+			t.Fatalf("gatedock.js missing %q", needle)
+		}
+	}
+
+	missing := httptest.NewRequest(http.MethodGet, "/_gatedock/missing.js", nil)
+	miss := httptest.NewRecorder()
+	h.ServeHTTP(miss, missing)
+	if miss.Code != 404 {
+		t.Fatalf("unknown helper path: want 404, got %d", miss.Code)
+	}
+}

@@ -76,6 +76,8 @@ runs with `E2E_KEEP_IDPS=1`.
   `fixture-api` via PAT and API Docs
 - IAM Admin grant persistence and Audit Log Viewer notes
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant
+- Console Page windows: modal overlay, two floating windows, drag, close with
+  `{ changed }`, 403 inside a window, server-rendered `gatedock.js`
 
 ## CI
 

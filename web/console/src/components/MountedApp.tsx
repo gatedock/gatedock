@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Me, NavItem } from "../api";
+import type { Me } from "../api";
+import type { OpenWindowOptions, WindowCloseResult } from "../windows/types";
 
-type MountedModule = {
+export type MountedModule = {
   mount: (el: HTMLElement, ctx: MountContext) => void;
   unmount: (el: HTMLElement) => void;
 };
 
-type MountContext = {
+export type MountContext = {
   mountPrefix: string;
   path: string;
   user: {
@@ -16,30 +17,59 @@ type MountContext = {
     name: string;
   };
   navigate: (path: string) => void;
+  openWindow: (path: string, opts?: OpenWindowOptions) => Promise<WindowCloseResult>;
+  closeWindow: (opts?: { changed?: boolean }) => void;
+  setDirty: (dirty?: boolean) => void;
+  setTitle: (title: string) => void;
+  inWindow: boolean;
+};
+
+export type MountedPage = {
+  appId: string;
+  path: string;
+  entry?: string;
+  label: string;
 };
 
 type MountedAppProps = {
-  selected: NavItem;
+  page: MountedPage;
   me: Me;
+  chrome: "viewport" | "window";
+  inWindow?: boolean;
+  openWindow: MountContext["openWindow"];
+  closeWindow?: MountContext["closeWindow"];
+  setDirty?: MountContext["setDirty"];
+  setTitle?: MountContext["setTitle"];
 };
 
-function entryURL(item: NavItem): string {
-  const entry = item.entry || "";
+export function entryURL(page: MountedPage): string {
+  const entry = page.entry || "";
   // Absolute URLs are used for Vite HMR (calc-react :5174, Core Docked Apps :5175).
   // Production Core Docked Apps keep a relative /ui/<id>.js entry.
   if (entry.startsWith("http://") || entry.startsWith("https://")) {
     return entry;
   }
-  const prefix = `/apps/${item.app_id}`;
+  const prefix = `/apps/${page.appId}`;
   if (entry.startsWith("/")) {
     return `${prefix}${entry}`;
   }
   return `${prefix}/${entry}`;
 }
 
-export function MountedApp({ selected, me }: MountedAppProps) {
+export function MountedApp({
+  page,
+  me,
+  chrome,
+  inWindow = false,
+  openWindow,
+  closeWindow,
+  setDirty,
+  setTitle,
+}: MountedAppProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const ctxRef = useRef({ openWindow, closeWindow, setDirty, setTitle });
+  ctxRef.current = { openWindow, closeWindow, setDirty, setTitle };
 
   // Layout effect so unmount() runs before Console React removes the host node.
   // That matters when Core Docked Apps share this Console's React singleton.
@@ -52,15 +82,15 @@ export function MountedApp({ selected, me }: MountedAppProps) {
     (async () => {
       setError(null);
       try {
-        const url = entryURL(selected);
+        const url = entryURL(page);
         mod = (await import(/* @vite-ignore */ url)) as MountedModule;
         if (cancelled || !hostRef.current) return;
         if (typeof mod.mount !== "function") {
           throw new Error("Docked App entry does not export mount()");
         }
-        mod.mount(hostRef.current, {
-          mountPrefix: `/apps/${selected.app_id}`,
-          path: selected.path,
+        const ctx: MountContext = {
+          mountPrefix: `/apps/${page.appId}`,
+          path: page.path,
           user: {
             id: me.id,
             username: me.username,
@@ -70,7 +100,13 @@ export function MountedApp({ selected, me }: MountedAppProps) {
           navigate: () => {
             /* Console owns top-level navigation in v0.1 */
           },
-        });
+          openWindow: (path, opts) => ctxRef.current.openWindow(path, opts),
+          closeWindow: (opts) => ctxRef.current.closeWindow?.(opts),
+          setDirty: (dirty) => ctxRef.current.setDirty?.(dirty),
+          setTitle: (title) => ctxRef.current.setTitle?.(title),
+          inWindow,
+        };
+        mod.mount(hostRef.current, ctx);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load Docked App");
@@ -90,19 +126,25 @@ export function MountedApp({ selected, me }: MountedAppProps) {
         host.replaceChildren();
       }
     };
-  }, [selected, me]);
+  }, [page.appId, page.path, page.entry, page.label, me, inWindow]);
+
+  const body = error ? (
+    <div className="viewport-placeholder">
+      <h2>{page.label}</h2>
+      <p>Could not load mounted Docked App.</p>
+      <p style={{ fontSize: "0.8125rem" }}>{error}</p>
+    </div>
+  ) : (
+    <div ref={hostRef} className={chrome === "window" ? "gd-window-mounted" : "viewport-mounted"} />
+  );
+
+  if (chrome === "window") {
+    return <div className="gd-window-page">{body}</div>;
+  }
 
   return (
     <main className="viewport" aria-label="Docked App viewport">
-      {error ? (
-        <div className="viewport-placeholder">
-          <h2>{selected.label}</h2>
-          <p>Could not load mounted Docked App.</p>
-          <p style={{ fontSize: "0.8125rem" }}>{error}</p>
-        </div>
-      ) : (
-        <div ref={hostRef} className="viewport-mounted" />
-      )}
+      {body}
     </main>
   );
 }

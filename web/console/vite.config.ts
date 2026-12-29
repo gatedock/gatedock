@@ -21,6 +21,7 @@ const PROXY_PATHS = [
   "/logged-out",
   "/healthz",
   "/.well-known",
+  "/_gatedock",
 ] as const;
 
 /** Bare specifiers Core Docked Apps (and the production Console) import. */
