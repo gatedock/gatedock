@@ -189,7 +189,22 @@ Air rebuilds `./cmd/gatedock` into `./tmp/gatedock` and restarts with `--dev`. C
 2. **Mounted Core Docked Apps** — open IAM Admin / App Inventory / Audit / API Docs; each mounts as a mounted React app (no iframe). calc-php still uses a same-origin iframe. Edit a file under `web/core-apps/src/` (for example `web/core-apps/src/apidocs/ApiDocsApp.tsx`) and confirm HMR updates without a full Gateway restart.
 3. **Mounted calc-react** — React Calculator mounts; add numbers; audit note appears. Edit `examples/calc-react/src/App.tsx` and confirm HMR updates without a full Gateway restart.
 
+## Port conflicts
+
+`scripts/dev.sh` exits before binding listeners when a required TCP port is already taken. Local mode needs Gateway `:8080`, calculators `:8091`–`:8093`, and Vite `:5173`–`:5175`. Compose mode needs the Gateway port and Console `:5173`. The error names the port and, when `lsof` is installed, the owning process and PID (including listeners bound only on `127.0.0.1` or `[::1]`).
+
+Typical causes:
+
+- A leftover `./scripts/dev.sh` or `./scripts/e2e.sh` run. Both scripts sweep each other's known processes (`./gatedock --dev`, `./bin/calc-*`, `./bin/e2e-fixture`, `./gatedock --config e2e/gatedock.yaml`) on start and on cleanup. They do not kill unrelated apps such as an editor.
+- Editor port-forwarding. Cursor and similar tools can forward `127.0.0.1:8080` and `[::1]:8080` from a remote environment. Health checks would otherwise succeed against that remote Gateway.
+- Another local server on a Vite port. Override with `GATEDOCK_CONSOLE_PORT`, `GATEDOCK_CALC_REACT_PORT`, or `GATEDOCK_CORE_APPS_PORT`.
+
+Inspect a listener with `lsof -nP -iTCP:8080 -sTCP:LISTEN`. Stop that process, or disable the editor forward, then re-run `make dev`.
+
+The script also fails if a process it started exits early (for example a bind error), and it waits until `/healthz` is served by that Gateway rather than by whatever already owned the port.
+
 ## Related
 
 - Production-style local demo (no Vite): [`scripts/dev-up.sh`](../scripts/dev-up.sh)
 - Flags: [`README.md`](../README.md#configuration)
+- Playwright E2E ports and teardown: [`docs/e2e.md`](e2e.md)
