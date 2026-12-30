@@ -263,7 +263,9 @@ const emptyForm = {
   nav_tags: [],
   new_tag: "",
   enabled: true,
-  allow_anonymous: false
+  allow_anonymous: false,
+  fallback_app: "",
+  raw_paths: ""
 };
 function uniqueTags(tags) {
   const seen = /* @__PURE__ */ new Set();
@@ -311,7 +313,9 @@ function WebConsolesApp() {
       nav_tags: uniqueTags(row.nav_tags ?? []),
       new_tag: "",
       enabled: row.enabled,
-      allow_anonymous: row.allow_anonymous
+      allow_anonymous: row.allow_anonymous,
+      fallback_app: row.fallback_app || "",
+      raw_paths: (row.raw_paths ?? []).join("\n")
     });
   }
   function toggleTag(tag) {
@@ -338,32 +342,27 @@ function WebConsolesApp() {
     setError(null);
     try {
       const nav_tags = uniqueTags(form.nav_tags);
+      const raw_paths = form.raw_paths.split(/[\n,]/).map((p) => p.trim()).filter(Boolean);
+      const payload = {
+        display_name: form.display_name,
+        prefix: form.prefix,
+        entrypoint: form.entrypoint,
+        css: form.css,
+        enabled: form.enabled,
+        allow_anonymous: form.allow_anonymous,
+        nav_tags,
+        fallback_app: form.fallback_app.trim(),
+        raw_paths
+      };
       if (editing === "new") {
         await api("/apps/inventory/api/consoles", {
           method: "POST",
-          body: JSON.stringify({
-            id: form.id,
-            display_name: form.display_name,
-            prefix: form.prefix,
-            entrypoint: form.entrypoint,
-            css: form.css,
-            enabled: form.enabled,
-            allow_anonymous: form.allow_anonymous,
-            nav_tags
-          })
+          body: JSON.stringify({ id: form.id, ...payload })
         });
       } else if (editing) {
         await api(`/apps/inventory/api/consoles/${encodeURIComponent(editing)}`, {
           method: "PATCH",
-          body: JSON.stringify({
-            display_name: form.display_name,
-            prefix: form.prefix,
-            entrypoint: form.entrypoint,
-            css: form.css,
-            enabled: form.enabled,
-            allow_anonymous: form.allow_anonymous,
-            nav_tags
-          })
+          body: JSON.stringify(payload)
         });
       }
       setEditing(null);
@@ -469,6 +468,22 @@ function WebConsolesApp() {
           " ",
           "Allow anonymous"
         ] }),
+        /* @__PURE__ */ jsx(Field, { label: "Fallback app (optional Docked App id)", children: /* @__PURE__ */ jsx(
+          TextInput,
+          {
+            value: form.fallback_app,
+            placeholder: "legacy-app",
+            onChange: (e) => setForm({ ...form, fallback_app: e.target.value })
+          }
+        ) }),
+        /* @__PURE__ */ jsx(Field, { label: "Raw paths (optional, comma-separated patterns)", children: /* @__PURE__ */ jsx(
+          TextInput,
+          {
+            value: form.raw_paths,
+            placeholder: "/download/*, *.csv",
+            onChange: (e) => setForm({ ...form, raw_paths: e.target.value })
+          }
+        ) }),
         /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void save(), children: "Save" }),
         /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => setEditing(null), children: "Cancel" })
       ] }) : null,
@@ -501,6 +516,11 @@ function WebConsolesApp() {
               id: "nav",
               header: "Nav tags",
               value: (c) => (c.nav_tags ?? []).length ? c.nav_tags.join(", ") : "all"
+            },
+            {
+              id: "fallback_app",
+              header: "Fallback",
+              value: (c) => c.fallback_app || ""
             },
             {
               id: "actions",

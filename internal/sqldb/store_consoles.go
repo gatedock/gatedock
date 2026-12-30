@@ -8,26 +8,26 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-func navTagsJSON(tags []string) string {
-	if tags == nil {
-		tags = []string{}
+func stringListJSON(items []string) string {
+	if items == nil {
+		items = []string{}
 	}
-	b, err := json.Marshal(tags)
+	b, err := json.Marshal(items)
 	if err != nil {
 		return "[]"
 	}
 	return string(b)
 }
 
-func parseNavTags(raw string) []string {
+func parseStringList(raw string) []string {
 	if raw == "" {
 		return []string{}
 	}
-	var tags []string
-	if err := json.Unmarshal([]byte(raw), &tags); err != nil || tags == nil {
+	var items []string
+	if err := json.Unmarshal([]byte(raw), &items); err != nil || items == nil {
 		return []string{}
 	}
-	return tags
+	return items
 }
 
 func (s *DB) CreateWebConsole(ctx context.Context, c *store.WebConsole) error {
@@ -36,10 +36,11 @@ func (s *DB) CreateWebConsole(ctx context.Context, c *store.WebConsole) error {
 	}
 	c.UpdatedAt = now()
 	_, err := s.exec(ctx, `
-INSERT INTO web_consoles (id, display_name, prefix, entrypoint, css, enabled, nav_tags_json, allow_anonymous, builtin, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), navTagsJSON(c.NavTags),
-		boolInt(c.AllowAnonymous), boolInt(c.Builtin), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
+INSERT INTO web_consoles (id, display_name, prefix, entrypoint, css, enabled, nav_tags_json, allow_anonymous, fallback_app, raw_paths_json, builtin, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), stringListJSON(c.NavTags),
+		boolInt(c.AllowAnonymous), c.FallbackApp, stringListJSON(c.RawPaths),
+		boolInt(c.Builtin), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
 	return err
 }
 
@@ -48,8 +49,8 @@ func scanWebConsole(scanner interface {
 }) (*store.WebConsole, error) {
 	var c store.WebConsole
 	var enabled, allowAnonymous, builtin int
-	var navJSON, created, updated string
-	err := scanner.Scan(&c.ID, &c.DisplayName, &c.Prefix, &c.Entrypoint, &c.CSS, &enabled, &navJSON, &allowAnonymous, &builtin, &created, &updated)
+	var navJSON, rawJSON, created, updated string
+	err := scanner.Scan(&c.ID, &c.DisplayName, &c.Prefix, &c.Entrypoint, &c.CSS, &enabled, &navJSON, &allowAnonymous, &c.FallbackApp, &rawJSON, &builtin, &created, &updated)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
@@ -59,14 +60,15 @@ func scanWebConsole(scanner interface {
 	c.Enabled = enabled != 0
 	c.AllowAnonymous = allowAnonymous != 0
 	c.Builtin = builtin != 0
-	c.NavTags = parseNavTags(navJSON)
+	c.NavTags = parseStringList(navJSON)
+	c.RawPaths = parseStringList(rawJSON)
 	c.CreatedAt = parseTime(created)
 	c.UpdatedAt = parseTime(updated)
 	return &c, nil
 }
 
 const webConsoleSelect = `
-SELECT id, display_name, prefix, entrypoint, css, enabled, nav_tags_json, allow_anonymous, builtin, created_at, updated_at
+SELECT id, display_name, prefix, entrypoint, css, enabled, nav_tags_json, allow_anonymous, fallback_app, raw_paths_json, builtin, created_at, updated_at
 FROM web_consoles`
 
 func (s *DB) GetWebConsole(ctx context.Context, id string) (*store.WebConsole, error) {
@@ -100,10 +102,11 @@ func (s *DB) ListWebConsoles(ctx context.Context) ([]store.WebConsole, error) {
 func (s *DB) UpdateWebConsole(ctx context.Context, c *store.WebConsole) error {
 	c.UpdatedAt = now()
 	res, err := s.exec(ctx, `
-UPDATE web_consoles SET display_name=?, prefix=?, entrypoint=?, css=?, enabled=?, nav_tags_json=?, allow_anonymous=?, builtin=?, updated_at=?
+UPDATE web_consoles SET display_name=?, prefix=?, entrypoint=?, css=?, enabled=?, nav_tags_json=?, allow_anonymous=?, fallback_app=?, raw_paths_json=?, builtin=?, updated_at=?
 WHERE id=?`,
-		c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), navTagsJSON(c.NavTags),
-		boolInt(c.AllowAnonymous), boolInt(c.Builtin), fmtTime(c.UpdatedAt), c.ID)
+		c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), stringListJSON(c.NavTags),
+		boolInt(c.AllowAnonymous), c.FallbackApp, stringListJSON(c.RawPaths),
+		boolInt(c.Builtin), fmtTime(c.UpdatedAt), c.ID)
 	if err != nil {
 		return err
 	}
@@ -141,6 +144,7 @@ func (s *DB) EnsureDefaultWebConsole(ctx context.Context) error {
 		Prefix:      "/",
 		Enabled:     true,
 		NavTags:     []string{},
+		RawPaths:    []string{},
 		Builtin:     true,
 	})
 }

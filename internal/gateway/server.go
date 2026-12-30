@@ -930,6 +930,9 @@ func (s *Server) consoleHandler() http.Handler {
 			return
 		}
 		c := s.consoleForPath(r, r.URL.Path)
+		if s.serveFallbackIfNeeded(w, r, c) {
+			return
+		}
 		s.serveMatchedConsole(w, r, c)
 	})
 }

@@ -18,6 +18,8 @@ type webConsoleCreate struct {
 	Enabled        *bool    `json:"enabled"`
 	NavTags        []string `json:"nav_tags"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
+	FallbackApp    string   `json:"fallback_app"`
+	RawPaths       []string `json:"raw_paths"`
 }
 
 type webConsolePatch struct {
@@ -28,6 +30,8 @@ type webConsolePatch struct {
 	Enabled        *bool    `json:"enabled"`
 	NavTags        []string `json:"nav_tags"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
+	FallbackApp    *string  `json:"fallback_app"`
+	RawPaths       []string `json:"raw_paths"`
 }
 
 func (s *Server) handleAdminConsoles(w http.ResponseWriter, r *http.Request) {
@@ -164,9 +168,18 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 	if err != nil {
 		return nil, err
 	}
+	fallback, err := s.cleanFallbackApp(r, body.FallbackApp)
+	if err != nil {
+		return nil, err
+	}
+	rawPaths, err := cleanRawPaths(body.RawPaths)
+	if err != nil {
+		return nil, err
+	}
 	return &store.WebConsole{
 		ID: id, DisplayName: name, Prefix: prefix, Entrypoint: entry, CSS: css,
 		Enabled: enabled, NavTags: tags, AllowAnonymous: allow,
+		FallbackApp: fallback, RawPaths: rawPaths,
 	}, nil
 }
 
@@ -215,7 +228,54 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 		}
 		c.NavTags = tags
 	}
+	if body.FallbackApp != nil {
+		fallback, err := s.cleanFallbackApp(r, *body.FallbackApp)
+		if err != nil {
+			return err
+		}
+		c.FallbackApp = fallback
+	}
+	if body.RawPaths != nil {
+		rawPaths, err := cleanRawPaths(body.RawPaths)
+		if err != nil {
+			return err
+		}
+		c.RawPaths = rawPaths
+	}
 	return nil
+}
+
+func (s *Server) cleanFallbackApp(r *http.Request, raw string) (string, error) {
+	id := strings.TrimSpace(raw)
+	if id == "" {
+		return "", nil
+	}
+	if err := ValidateConsoleID(id); err != nil {
+		return "", errString("fallback_app must be a Docked App id")
+	}
+	if s.Store != nil {
+		if _, err := s.Store.GetDockedApp(r.Context(), id); err != nil {
+			return "", errString("fallback_app must be a registered Docked App")
+		}
+	}
+	return id, nil
+}
+
+func cleanRawPaths(paths []string) ([]string, error) {
+	out := make([]string, 0, len(paths))
+	seen := map[string]bool{}
+	for _, raw := range paths {
+		p := strings.TrimSpace(raw)
+		if p == "" || seen[p] {
+			continue
+		}
+		if strings.Contains(p, "..") || strings.ContainsAny(p, "?#\\") || len(p) > 256 {
+			return nil, errString("raw_paths entries must be path patterns")
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func cleanNavTags(tags []string) ([]string, error) {

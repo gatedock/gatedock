@@ -74,6 +74,41 @@ test.describe("admin-configured Web Consoles", () => {
     }
   });
 
+  test("fallback app keeps legacy URLs inside console chrome", async ({ page }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    await page.request.delete("/apps/inventory/api/consoles/desk");
+
+    const created = await page.request.post("/apps/inventory/api/consoles", {
+      data: {
+        id: "desk",
+        display_name: "Desk Console",
+        prefix: "/desk",
+        fallback_app: "fixture-ssr",
+      },
+    });
+    expect(created.status(), await created.text()).toBe(200);
+
+    try {
+      await page.goto("/desk/other.php");
+      await expect(page).toHaveURL(/\/desk\/other\.php$/);
+      await expect(consoleNav(page)).toBeVisible();
+      const frame = page.frameLocator("iframe.viewport-iframe");
+      await expect(frame.getByRole("heading", { name: "Legacy other" })).toBeVisible();
+      await expect(frame.locator("#legacy-logo")).toHaveJSProperty("naturalWidth", 1);
+
+      await frame.getByRole("link", { name: "Next page" }).click();
+      await expect(frame.getByRole("heading", { name: "Legacy next" })).toBeVisible();
+      await expect(page).toHaveURL(/\/desk\/other\.php$/);
+
+      await page.reload();
+      await expect(page).toHaveURL(/\/desk\/other\.php$/);
+      await expect(consoleNav(page)).toBeVisible();
+      await expect(page.frameLocator("iframe.viewport-iframe").getByRole("heading", { name: "Legacy other" })).toBeVisible();
+    } finally {
+      await page.request.delete("/apps/inventory/api/consoles/desk");
+    }
+  });
+
   test("admin can open the Web Consoles page", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.goto("/apps/inventory/consoles");

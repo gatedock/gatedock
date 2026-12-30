@@ -484,7 +484,59 @@ func (f *fixture) ssr(w http.ResponseWriter, r *http.Request) {
 	case "/edit":
 		f.ssrEdit(w, user)
 	default:
+		if f.ssrLegacy(w, r, user) {
+			return
+		}
 		http.NotFound(w, r)
+	}
+}
+
+// Tiny 1x1 PNG used by the fallback-app Playwright fixture.
+var legacyLogoPNG = []byte{
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+	0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+	0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+	0x42, 0x60, 0x82,
+}
+
+func (f *fixture) ssrLegacy(w http.ResponseWriter, r *http.Request, user string) bool {
+	p := r.URL.Path
+	switch {
+	case strings.HasSuffix(p, "/images/logo.png") || p == "/images/logo.png":
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(legacyLogoPNG)
+		return true
+	case strings.HasSuffix(p, "/other.php") || p == "/other.php":
+		dir := strings.TrimSuffix(p, "/other.php")
+		if dir == "" {
+			dir = ""
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"/><title>Legacy other</title></head>
+<body>
+  <h1>Legacy other</h1>
+  <p>Signed in via GateDock as <strong>%s</strong></p>
+  <p><img id="legacy-logo" src="%s/images/logo.png" alt="logo" width="16" height="16"/></p>
+  <p><a id="legacy-next" href="%s/next.php">Next page</a></p>
+</body>
+</html>`, html.EscapeString(user), html.EscapeString(dir), html.EscapeString(dir))
+		return true
+	case strings.HasSuffix(p, "/next.php") || p == "/next.php":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"/><title>Legacy next</title></head>
+<body>
+  <h1>Legacy next</h1>
+  <p>Signed in via GateDock as <strong>%s</strong></p>
+</body>
+</html>`, html.EscapeString(user))
+		return true
+	default:
+		return false
 	}
 }
 

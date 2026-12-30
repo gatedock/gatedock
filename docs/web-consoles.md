@@ -2,7 +2,7 @@
 
 Web Consoles are admin-configured shells. Docked Apps never declare them. GateDock always ships the built-in embedded Console, stored as id `default` at prefix `/`. Admins can edit that record, remount the built-in Console at another prefix, replace `/` with a custom JS entrypoint, or register extra Consoles such as `/ops` and `/self-serv`.
 
-Custom Mount Paths for Docked Apps are a separate concern and are not part of this guide.
+A Console `fallback_app` covers the main custom-mount-path use case for legacy URLs. Prefix stripping and a general Mount Path rewrite remain separate.
 
 ## Configuration
 
@@ -26,6 +26,8 @@ Each Console stores:
 | `enabled` | Disabled Consoles are not served |
 | `nav_tags` | Optional list of navigation tags. Empty means every Page the user is permitted to see |
 | `allow_anonymous` | Default `false`. See below |
+| `fallback_app` | Optional Docked App id for legacy URLs under this Console's prefix |
+| `raw_paths` | Optional path patterns that always return the fallback app's raw response |
 
 The built-in Console cannot be deleted. If no enabled Console claims `/`, GateDock still serves the built-in Console at the site root.
 
@@ -78,6 +80,47 @@ Inside a Console mounted at a prefix, Page URLs in the address bar keep that pre
 The built-in Console reads `window.gatedock.prefix` for nav links, `history` updates, reload, and back/forward. A document navigation to `<prefix>/apps/<id>/<rest>` serves that Console's HTML. The Console then loads the Page at the canonical `/apps/<id>/<rest>` route. Authorization stays `/Routes/<id>/<rest>`. App API, asset, iframe, and module requests keep using canonical `/apps/<id>/...`.
 
 A copied `/ops/apps/<id>/...` link opens in the `/ops` Console. Login redirects keep the prefixed return path, so sign-in returns to the same Console and Page.
+
+## Legacy apps: fallback app
+
+A Console can name a Docked App as `fallback_app`. That setting is for apps that still emit their own absolute paths, such as `/self-serv/other.php` and `/self-serv/images/logo.png`.
+
+Under a Console prefix, a request is handled for the fallback app when all of these are true:
+
+- `fallback_app` is set
+- the path is under the Console prefix
+- the path is not the Console bootstrap (`/self-serv` or `/self-serv/`)
+- the path is not `<prefix>/apps/...`
+
+The Gateway proxies the request to the fallback app with the full path intact. It does not strip the Console prefix. `/self-serv/other.php` is forwarded upstream as `/self-serv/other.php`. Authorization uses `/Routes/<fallback-app-id>/<path relative to the prefix>`, so that request is checked against `/Routes/<fallback-app-id>/other.php`. Identity headers, the assertion, audit, and the usual proxy behavior apply.
+
+The built-in Console shows a fallback page in a server-rendered iframe whose `src` is the same URL as the address bar. Custom Console modules should do the same.
+
+### Chrome versus raw content
+
+The Gateway uses the browser's fetch metadata to choose Console chrome or the raw proxied response:
+
+| Request | Result |
+|---|---|
+| `GET` or `HEAD` with `Sec-Fetch-Dest: document` | Console chrome. The iframe loads the same URL |
+| `Sec-Fetch-Dest: iframe` or `frame` | Raw proxied response. Links and redirects inside the frame stay in the frame |
+| Any other dest, including `image`, `style`, `script`, or an empty dest from `fetch`/XHR | Raw |
+| No `Sec-Fetch-Dest` header (`curl`, scripts, older browsers) | Raw |
+| Top-level `POST` or another non-GET document request | Raw |
+| Top-level `GET` for an obvious non-HTML extension | Raw |
+| Path matches a `raw_paths` pattern | Raw |
+
+Non-HTML extensions live in one Gateway list: `.pdf`, `.csv`, `.zip`, `.xlsx`, `.xls`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.ico`, `.webp`, `.bmp`, `.css`, `.js`, `.mjs`, `.map`, `.json`, `.xml`, `.txt`, `.md`, `.woff`, `.woff2`, `.ttf`, `.eot`, `.otf`, `.mp3`, `.mp4`, `.webm`, `.wasm`.
+
+`raw_paths` patterns match the full request path or the path relative to the prefix. A pattern may be an exact path, a `path.Match` glob such as `/download/*` or `*.csv`, or a prefix ending in `/*`.
+
+The address bar stays on `/self-serv/other.php`, so reload and bookmarks reopen the same Console page. With no `fallback_app`, unknown paths under the prefix still serve the Console as before.
+
+Anonymous visitors follow the Console `allow_anonymous` setting for chrome. Raw fallback requests follow the fallback app's Anonymous grants, the same way direct Docked App routes do.
+
+A copied `/self-serv/other.php` link opens that Console. Login redirects keep the return path.
+
+This covers the main custom-mount-path use case: a legacy app can keep its public URLs under a Console prefix. Prefix stripping and a general Mount Path rewrite remain separate.
 
 ## Nav tags
 

@@ -20,12 +20,13 @@ type consoleBoot struct {
 	DisplayName    string `json:"display_name"`
 	AllowAnonymous bool   `json:"allow_anonymous"`
 	Builtin        bool   `json:"builtin"`
+	FallbackApp    string `json:"fallback_app"`
 }
 
 func bootFromConsole(c *store.WebConsole) consoleBoot {
 	return consoleBoot{
 		Console: c.ID, Prefix: c.Prefix, DisplayName: c.DisplayName,
-		AllowAnonymous: c.AllowAnonymous, Builtin: c.Builtin,
+		AllowAnonymous: c.AllowAnonymous, Builtin: c.Builtin, FallbackApp: c.FallbackApp,
 	}
 }
 
@@ -56,7 +57,7 @@ func (s *Server) defaultConsole(r *http.Request) *store.WebConsole {
 func fallbackDefaultConsole() *store.WebConsole {
 	return &store.WebConsole{
 		ID: store.DefaultWebConsoleID, DisplayName: "GateDock Console",
-		Prefix: "/", Enabled: true, Builtin: true, NavTags: []string{},
+		Prefix: "/", Enabled: true, Builtin: true, NavTags: []string{}, RawPaths: []string{},
 	}
 }
 

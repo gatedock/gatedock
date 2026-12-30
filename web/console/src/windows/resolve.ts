@@ -1,5 +1,5 @@
 import type { NavItem } from "../api";
-import { canonicalConsolePath } from "../api";
+import { canonicalConsolePath, consoleBoot, isFallbackPagePath } from "../api";
 import type { ResolvedPage } from "./types";
 
 /** Parse a same-origin GateDock Page path such as `/apps/<id>/...` or `<prefix>/apps/<id>/...`. */
@@ -49,7 +49,23 @@ function matchesNavHref(routePath: string, navHref: string): boolean {
  */
 export function resolvePage(path: string, nav: NavItem[]): ResolvedPage | null {
   const parsed = parseAppRoute(path);
-  if (!parsed) return null;
+  if (!parsed) {
+    try {
+      const url = new URL(path, window.location.origin);
+      if (url.origin === window.location.origin && isFallbackPagePath(url.pathname)) {
+        return {
+          appId: consoleBoot().fallback_app,
+          appPath: `${url.pathname}${url.search}`,
+          href: `${url.pathname}${url.search}${url.hash}`,
+          label: consoleBoot().display_name || "Page",
+          uiMode: "server-rendered",
+        };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
 
   const items = nav.filter((item) => item.app_id === parsed.appId && item.kind !== "menu" && !!item.path);
   const routePath = parsed.href.split("?")[0].split("#")[0];

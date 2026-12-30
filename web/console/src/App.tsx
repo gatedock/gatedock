@@ -3,6 +3,7 @@ import {
   canonicalConsolePath,
   consoleBoot,
   consolePageURL,
+  isFallbackPagePath,
   getBranding,
   getMe,
   getNav,
@@ -234,6 +235,8 @@ export function App() {
             window.location.replace(signInHref(loc));
             return;
           }
+        } else if (isFallbackPagePath(window.location.pathname)) {
+          setPageHref(loc);
         }
 
         const collapsedPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_COLLAPSED);
@@ -294,6 +297,11 @@ export function App() {
       const canonicalPath = canonicalConsolePath(window.location.pathname);
       const canonicalLoc = `${canonicalPath}${window.location.search}`;
       if (!canonicalPath.startsWith("/apps/")) {
+        if (isFallbackPagePath(window.location.pathname)) {
+          setPageHref(`${window.location.pathname}${window.location.search}`);
+          setSelected(null);
+          return;
+        }
         setPageHref(null);
         setSelected(null);
         return;

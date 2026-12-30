@@ -1,0 +1,260 @@
+package gateway_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/gatedock/gatedock/internal/gateway"
+	"github.com/gatedock/gatedock/internal/iam"
+	"github.com/gatedock/gatedock/internal/store"
+)
+
+type fallbackUpstream struct {
+	mu   sync.Mutex
+	path string
+	meth string
+}
+
+func (u *fallbackUpstream) last() (string, string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.path, u.meth
+}
+
+func setupFallbackConsole(t *testing.T) (*gateway.Server, http.Handler, *http.Cookie, *fallbackUpstream, store.Store) {
+	t.Helper()
+	srv, _, st := setup(t)
+	up := &fallbackUpstream{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/.well-known/") {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"name":          "Legacy",
+				"defaultUIMode": "server-rendered",
+				"permissions":   []map[string]string{{"path": "/Routes/{app-id}", "label": "Use"}},
+			})
+			return
+		}
+		up.mu.Lock()
+		up.path = r.URL.Path
+		up.meth = r.Method
+		up.mu.Unlock()
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("legacy:" + r.URL.Path))
+	}))
+	t.Cleanup(upstream.Close)
+	if err := st.CreateDockedApp(context.Background(), &store.DockedApp{
+		ID: "legacy", BaseURL: upstream.URL, Enabled: true, DiscoveryPath: "/.well-known/gatedock/metadata.json",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Registry.RefreshOne(context.Background(), "legacy"); err != nil {
+		t.Fatal(err)
+	}
+	reloadPolicy(t, srv)
+	h := srv.Handler()
+	cookie := login(t, h)
+	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"desk","display_name":"Desk Console","prefix":"/desk","fallback_app":"legacy","raw_paths":["/download/*"]}`)
+	if create.Code != 200 {
+		t.Fatalf("create console: %d %s", create.Code, create.Body.String())
+	}
+	return srv, h, cookie, up, st
+}
+
+func fallbackGET(path, dest string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Accept", "text/html")
+	if dest != "" {
+		req.Header.Set("Sec-Fetch-Mode", "navigate")
+		req.Header.Set("Sec-Fetch-Dest", dest)
+	}
+	return req
+}
+
+func TestFallbackConsoleAPIRoundTrip(t *testing.T) {
+	_, h, cookie, _, _ := setupFallbackConsole(t)
+	rr := doJSON(t, h, http.MethodGet, "/apps/inventory/api/consoles/desk", cookie, "")
+	if rr.Code != 200 {
+		t.Fatalf("get: %d %s", rr.Code, rr.Body.String())
+	}
+	var c store.WebConsole
+	if err := json.Unmarshal(rr.Body.Bytes(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.FallbackApp != "legacy" || len(c.RawPaths) != 1 || c.RawPaths[0] != "/download/*" {
+		t.Fatalf("console=%+v", c)
+	}
+	patch := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/consoles/desk", cookie,
+		`{"fallback_app":"legacy","raw_paths":["/files/*","*.csv"]}`)
+	if patch.Code != 200 {
+		t.Fatalf("patch: %d %s", patch.Code, patch.Body.String())
+	}
+}
+
+func TestFallbackDispatchRules(t *testing.T) {
+	_, h, cookie, up, _ := setupFallbackConsole(t)
+
+	serve := func(req *http.Request) *httptest.ResponseRecorder {
+		req.AddCookie(cookie)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr
+	}
+
+	chrome := serve(fallbackGET("/desk/other.php", "document"))
+	if chrome.Code != 200 || !strings.Contains(chrome.Body.String(), `"console":"desk"`) {
+		t.Fatalf("document GET chrome: %d %s", chrome.Code, chrome.Body.String())
+	}
+	if strings.Contains(chrome.Body.String(), "legacy:") {
+		t.Fatalf("document GET proxied raw: %s", chrome.Body.String())
+	}
+
+	for _, dest := range []string{"iframe", "frame", "image", "style", "script", "empty"} {
+		req := fallbackGET("/desk/other.php", dest)
+		if dest == "empty" {
+			req.Header.Set("Sec-Fetch-Dest", "")
+			req.Header.Set("Sec-Fetch-Mode", "cors")
+		}
+		rr := serve(req)
+		if rr.Code != 200 || rr.Body.String() != "legacy:/desk/other.php" {
+			t.Fatalf("dest %s: %d %s", dest, rr.Code, rr.Body.String())
+		}
+		path, _ := up.last()
+		if path != "/desk/other.php" {
+			t.Fatalf("dest %s upstream path=%q", dest, path)
+		}
+	}
+
+	missing := httptest.NewRequest(http.MethodGet, "/desk/other.php", nil)
+	missing.Header.Set("Accept", "text/html")
+	rr := serve(missing)
+	if rr.Code != 200 || rr.Body.String() != "legacy:/desk/other.php" {
+		t.Fatalf("missing dest: %d %s", rr.Code, rr.Body.String())
+	}
+
+	post := httptest.NewRequest(http.MethodPost, "/desk/other.php", strings.NewReader("x=1"))
+	post.Header.Set("Sec-Fetch-Mode", "navigate")
+	post.Header.Set("Sec-Fetch-Dest", "document")
+	rr = serve(post)
+	if rr.Code != 200 || rr.Body.String() != "legacy:/desk/other.php" {
+		t.Fatalf("POST document: %d %s", rr.Code, rr.Body.String())
+	}
+	_, meth := up.last()
+	if meth != http.MethodPost {
+		t.Fatalf("POST method=%s", meth)
+	}
+
+	for _, ext := range []string{".pdf", ".csv", ".zip", ".xlsx", ".docx", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".css", ".js", ".json", ".xml", ".txt"} {
+		req := fallbackGET("/desk/file"+ext, "document")
+		rr = serve(req)
+		if rr.Code != 200 || rr.Body.String() != "legacy:/desk/file"+ext {
+			t.Fatalf("ext %s: %d %s", ext, rr.Code, rr.Body.String())
+		}
+	}
+
+	rawPath := serve(fallbackGET("/desk/download/report", "document"))
+	if rawPath.Code != 200 || rawPath.Body.String() != "legacy:/desk/download/report" {
+		t.Fatalf("raw_paths: %d %s", rawPath.Code, rawPath.Body.String())
+	}
+
+	boot := serve(fallbackGET("/desk", "document"))
+	if boot.Code != 200 || !strings.Contains(boot.Body.String(), `"console":"desk"`) {
+		t.Fatalf("bootstrap: %d %s", boot.Code, boot.Body.String())
+	}
+
+	apps := serve(fallbackGET("/desk/apps/legacy/", "document"))
+	if apps.Code != 200 || !strings.Contains(apps.Body.String(), `"console":"desk"`) {
+		t.Fatalf("prefixed apps page: %d %s", apps.Code, apps.Body.String())
+	}
+}
+
+func TestFallbackAuthorizationPathMapping(t *testing.T) {
+	srv, h, _, up, st := setupFallbackConsole(t)
+	user := seedLocalUser(t, st, "deskuser", "deskuser")
+	if err := st.CreateGrant(context.Background(), &store.Grant{
+		ID: iam.NewGrantID(), PrincipalType: store.PrincipalUser, PrincipalID: user.ID, Path: "/Routes/legacy/other.php",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reloadPolicy(t, srv)
+	cookie := loginAs(t, h, "deskuser", "deskuser")
+
+	ok := fallbackGET("/desk/other.php", "iframe")
+	ok.AddCookie(cookie)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, ok)
+	if rr.Code != 200 || rr.Body.String() != "legacy:/desk/other.php" {
+		t.Fatalf("granted relative path: %d %s", rr.Code, rr.Body.String())
+	}
+	path, _ := up.last()
+	if path != "/desk/other.php" {
+		t.Fatalf("upstream path=%q", path)
+	}
+
+	denied := fallbackGET("/desk/secret.php", "iframe")
+	denied.AddCookie(cookie)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, denied)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("ungranted relative path: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestFallbackUnsetKeepsConsole(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	cookie := login(t, h)
+	registerDemoApp(t, srv, st)
+	reloadPolicy(t, srv)
+	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"desk","display_name":"Desk Console","prefix":"/desk"}`)
+	if create.Code != 200 {
+		t.Fatalf("create: %d %s", create.Code, create.Body.String())
+	}
+	req := fallbackGET("/desk/other.php", "document")
+	req.AddCookie(cookie)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"console":"desk"`) {
+		t.Fatalf("no fallback: %d %s", rr.Code, rr.Body.String())
+	}
+	if strings.Contains(rr.Body.String(), "ok") && !strings.Contains(rr.Body.String(), "window.gatedock") {
+		t.Fatalf("no fallback proxied: %s", rr.Body.String())
+	}
+}
+
+func TestFallbackAnonymousGrant(t *testing.T) {
+	srv, h, cookie, _, st := setupFallbackConsole(t)
+	on := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/consoles/desk", cookie, `{"allow_anonymous":true}`)
+	if on.Code != 200 {
+		t.Fatalf("allow anonymous: %d %s", on.Code, on.Body.String())
+	}
+	grantAnonymous(t, st, "/Routes/legacy/other.php")
+	reloadPolicy(t, srv)
+
+	chrome := fallbackGET("/desk/other.php", "document")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, chrome)
+	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"console":"desk"`) {
+		t.Fatalf("anonymous chrome: %d %s", rr.Code, rr.Body.String())
+	}
+
+	raw := fallbackGET("/desk/other.php", "iframe")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, raw)
+	if rr.Code != 200 || rr.Body.String() != "legacy:/desk/other.php" {
+		t.Fatalf("anonymous raw granted: %d %s", rr.Code, rr.Body.String())
+	}
+
+	denied := fallbackGET("/desk/secret.php", "iframe")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, denied)
+	if rr.Code != http.StatusFound && rr.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous raw denied: %d %s", rr.Code, rr.Body.String())
+	}
+}

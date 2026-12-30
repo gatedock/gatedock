@@ -195,6 +195,8 @@ CREATE TABLE IF NOT EXISTS web_consoles (
   enabled INTEGER NOT NULL DEFAULT 1,
   nav_tags_json TEXT NOT NULL,
   allow_anonymous INTEGER NOT NULL DEFAULT 0,
+  fallback_app VARCHAR(128) NOT NULL DEFAULT '',
+  raw_paths_json TEXT NOT NULL,
   builtin INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(64) NOT NULL,
   updated_at VARCHAR(64) NOT NULL,

@@ -172,6 +172,7 @@ export type ConsoleBoot = {
   display_name: string;
   allow_anonymous: boolean;
   builtin: boolean;
+  fallback_app: string;
 };
 
 declare global {
@@ -188,7 +189,23 @@ export function consoleBoot(): ConsoleBoot {
     display_name: (raw?.display_name || "").trim(),
     allow_anonymous: !!raw?.allow_anonymous,
     builtin: raw?.builtin !== false,
+    fallback_app: (raw?.fallback_app || "").trim(),
   };
+}
+
+/** True when this Console URL is a fallback-app page rather than bootstrap or /apps/. */
+export function isFallbackPagePath(pathname: string): boolean {
+  const boot = consoleBoot();
+  if (!boot.fallback_app) return false;
+  const prefix = boot.prefix || "/";
+  if (prefix === "/") {
+    if (pathname === "/" || pathname === "/apps" || pathname.startsWith("/apps/")) return false;
+    return pathname.startsWith("/");
+  }
+  if (pathname === prefix || pathname === `${prefix}/`) return false;
+  if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return false;
+  const rest = pathname.slice(prefix.length) || "/";
+  return rest !== "/apps" && !rest.startsWith("/apps/");
 }
 
 /** Address-bar URL for a canonical `/apps/<id>/...` Page inside this Console. */
@@ -285,6 +302,14 @@ export function navItemKey(item: Pick<NavItem, "app_id" | "path">): string {
 }
 
 export function embeddedHref(href: string): string {
+  try {
+    const url = new URL(href, window.location.origin);
+    if (isFallbackPagePath(url.pathname)) {
+      return href;
+    }
+  } catch {
+    /* keep the usual embedded query */
+  }
   const sep = href.includes("?") ? "&" : "?";
   return `${href}${sep}embedded=1`;
 }

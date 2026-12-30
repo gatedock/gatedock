@@ -372,6 +372,8 @@ type WebConsole struct {
 	Enabled        bool      `json:"enabled"`
 	NavTags        []string  `json:"nav_tags"`
 	AllowAnonymous bool      `json:"allow_anonymous"`
+	FallbackApp    string    `json:"fallback_app"`
+	RawPaths       []string  `json:"raw_paths"`
 	Builtin        bool      `json:"builtin"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
