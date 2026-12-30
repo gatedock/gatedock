@@ -386,7 +386,7 @@ func TestAuditDenyUnauthenticatedAndAuthEvents(t *testing.T) {
 	}
 	foundDeny := false
 	for _, e := range events {
-		if e.Decision == "deny" && e.DenyReason == store.DenyUnauthenticated {
+		if e.Outcome == "deny" && e.AuditNote == store.DenyUnauthenticated {
 			foundDeny = true
 		}
 	}
@@ -1091,10 +1091,10 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	}
 	foundDeny := false
 	for _, e := range events {
-		if e.Method == "tools/call" && e.Path == "calc-api__admin_reset" && e.Decision == "deny" {
+		if e.Method == "tools/call" && e.Path == "calc-api__admin_reset" && e.Outcome == "deny" {
 			foundDeny = true
-			if e.DenyReason != store.DenyMissingPermission {
-				t.Fatalf("deny_reason: %q", e.DenyReason)
+			if e.AuditNote != store.DenyMissingPermission && !strings.HasPrefix(e.AuditNote, store.DenyMissingPermission+":") {
+				t.Fatalf("note: %q", e.AuditNote)
 			}
 			if e.TokenID != tok.ID {
 				t.Fatalf("token_id: %q want %q", e.TokenID, tok.ID)
@@ -1134,7 +1134,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	}
 	foundAllow := false
 	for _, e := range events {
-		if e.Method == "tools/call" && e.Path == "calc-api__add" && e.Decision == "allow" && e.AuditNote == "mcp-add-ok" {
+		if e.Method == "tools/call" && e.Path == "calc-api__add" && e.Outcome == "allow" && e.AuditNote == "mcp-add-ok" {
 			foundAllow = true
 			if e.TokenID != tok.ID || e.ActorUsername != "mcpuser" {
 				t.Fatalf("allow audit actor: %+v", e)
@@ -1538,7 +1538,7 @@ func TestAuditEventsTimeRangeFilter(t *testing.T) {
 		t.Helper()
 		if err := st.InsertAudit(ctx, &store.AuditEvent{
 			Timestamp: ts, ActorUserID: user, ActorUsername: user, AppID: app,
-			Decision: decision, Path: path, AuditNote: note + suffix, EventType: "request",
+			Outcome: decision, Path: path, AuditNote: note + suffix, EventType: "request",
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -1578,7 +1578,7 @@ func TestAuditEventsTimeRangeFilter(t *testing.T) {
 		t.Fatalf("window events=%+v", got)
 	}
 
-	rr = doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&app_id=app-a&decision=deny&since="+since+"&until="+until, c, "")
+	rr = doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&app_id=app-a&outcome=deny&since="+since+"&until="+until, c, "")
 	got = matching(decode(rr))
 	if len(got) != 1 || got[0].Path != "/mid" {
 		t.Fatalf("composed events=%+v", got)

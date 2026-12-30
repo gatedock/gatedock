@@ -344,11 +344,10 @@ Every web and API call through the Gateway writes one structured JSON audit even
 | `app_id` | Docked App instance |
 | `method`, `path` | What was called |
 | `status` | HTTP status |
-| `decision` | `allow` / `deny` |
+| `outcome` | `allow` / `deny` / `error` |
 | `source_ip` | Client IP |
 | `latency_ms` | Duration |
-| `audit_note` | Optional text from the Docked App's `X-GateDock-Audit-Note` response header, e.g. `"Allocated 10.192.64.55 to web-04"` |
-| `deny_reason` | On denials: `unauthenticated`, `missing_permission`, or `token_revoked` |
+| `audit_note` | App note from `X-GateDock-Audit-Note`, a filled status reason for app responses of 400 or higher, or a Gateway note that starts with a reason code. |
 | `client_ip` | Client address (also `source_ip`); `auth_type` mirrors `caller_type` |
 
 - **Metadata only — no raw request/response bodies**, which can hold passwords or PII. The optional `X-GateDock-Audit-Note` gives rich context without that risk.

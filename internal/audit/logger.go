@@ -154,7 +154,7 @@ func (l *Logger) Record(ctx context.Context, e *store.AuditEvent) {
 	if e.EventType == "" {
 		e.EventType = "request"
 	}
-	e.AuditNote = Sanitize(e.AuditNote)
+	e.AuditNote = LimitNote(e.AuditNote)
 	e.DetailJSON = Sanitize(e.DetailJSON)
 	e.ActorUsername = Sanitize(e.ActorUsername)
 	if l.store != nil {
@@ -204,15 +204,15 @@ func marshalEvent(e *store.AuditEvent) ([]byte, error) {
 		"method":       e.Method,
 		"path":         e.Path,
 		"status":       e.Status,
-		"decision":     e.Decision,
+		"outcome":      e.Outcome,
 		"client_ip":    e.SourceIP,
 		"source_ip":    e.SourceIP,
 		"latency_ms":   e.LatencyMS,
 		"audit_note":   e.AuditNote,
 		"event_type":   e.EventType,
 	}
-	if e.DenyReason != "" {
-		payload["deny_reason"] = e.DenyReason
+	if reason := store.AuditReason(e.AuditNote); reason != "" {
+		payload["reason"] = reason
 	}
 	if e.DetailJSON != "" {
 		var detail any
@@ -247,8 +247,7 @@ type ControlEvent struct {
 	ClientIP      string
 	RequestID     string
 	Status        int
-	Decision      string
-	DenyReason    string
+	Outcome       string
 	EventType     string
 	Detail        any
 }
@@ -274,8 +273,8 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 	if ev.Status == 0 {
 		ev.Status = 200
 	}
-	if ev.Decision == "" {
-		ev.Decision = "allow"
+	if ev.Outcome == "" {
+		ev.Outcome = store.OutcomeAllow
 	}
 	if ev.EventType == "" {
 		ev.EventType = "iam"
@@ -297,8 +296,7 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 		Method:        ev.Method,
 		Path:          ev.Action,
 		Status:        ev.Status,
-		Decision:      ev.Decision,
-		DenyReason:    ev.DenyReason,
+		Outcome:       ev.Outcome,
 		SourceIP:      ev.ClientIP,
 		EventType:     ev.EventType,
 		DetailJSON:    string(dj),
@@ -308,22 +306,23 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 
 // Auth records a control-plane auth event (login, login.failed, logout, auth.denied).
 func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, clientIP string, detail any) {
-	decision := "allow"
+	outcome := store.OutcomeAllow
 	status := 200
-	denyReason := ""
+	note := AuthNote(action, actorUsername, detail)
 	if action == "login.failed" || action == "auth.denied" {
-		decision = "deny"
+		outcome = store.OutcomeDeny
 		status = 401
-		denyReason = denyReasonFromDetail(detail)
-		if denyReason == "" && action == "auth.denied" {
-			denyReason = store.DenyUnauthenticated
+		reason := denyReasonFromDetail(detail)
+		if reason == "" {
+			reason = store.DenyUnauthenticated
 		}
+		note = store.ReasonNote(reason, note)
 	}
 	l.Control(ctx, ControlEvent{
 		ActorUserID: actorUserID, ActorUsername: actorUsername,
 		AppID: AppAuth, Method: "AUTH", Action: action,
-		Note: AuthNote(action, actorUsername, detail), ClientIP: clientIP,
-		Status: status, Decision: decision, DenyReason: denyReason,
+		Note: note, ClientIP: clientIP,
+		Status: status, Outcome: outcome,
 		EventType: "auth", Detail: detail,
 	})
 }

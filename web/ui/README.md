@@ -24,7 +24,6 @@ React and react-dom stay external, using the same Console import map that mounte
 | `features.columnChooser` | `true` | Show/hide columns. |
 | `features.resize` | `true` | Drag column edges to resize. |
 | `features.reorder` | `true` | Drag headers to reorder. |
-| `features.pinning` | `true` | Pin columns left or right from the column chooser. |
 | `features.filters` | `true` | Per-column filter inputs. Hidden until **Show filters**. |
 | `features.virtualize` | `true` | Virtualize long lists. |
 | `features.sorting` | `true` | Click a header to sort. |
@@ -36,9 +35,9 @@ React and react-dom stay external, using the same Console import map that mounte
 
 Each column needs `id`, `header`, and `value`. `value` is a field name or a function that returns `string | number | boolean | Date | null`. Sorting, filtering, and CSV always use `value`, so numbers and Dates keep their types. Dates display and export as ISO. `null` shows as empty. Omit `cell` to render `value` as text. `sortable` and `filterable` default to true; a grid-level `features` flag that is off wins. `width` sets the default column width. `hidden` hides the column by default; the user can show it from Columns, and saved prefs override that default. `filter: { type: "select", options? }` uses an exact-match dropdown with **Any** as the first choice.
 
-Column visibility, **Show filters** / **Hide filters**, **Reset columns**, and **Export CSV** are in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. The menu is keyboard accessible: Enter or Space opens it, arrow keys move, and Esc closes it. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the **⋯** button is omitted. Hiding filters clears the active filter values.
+Column visibility, **Show filters** / **Hide filters**, **Reset columns**, and **Export CSV** are in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. **Columns** shows each column as a toggle chip. Visible chips use the Console accent and a check mark; hidden chips are muted grey. The last visible column cannot be hidden. The menu is keyboard accessible: Enter or Space opens it, arrow keys or Tab move, Space or Enter toggles a chip, and Esc closes it and returns focus to the **⋯** button. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the **⋯** button is omitted. Hiding filters clears the active filter values.
 
-Layouts (visibility, widths, order, pinning, sort, filter-row visibility) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. **Reset columns** restores the declared defaults.
+Layouts (visibility, widths, order, sort, filter-row visibility) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. Older saved pinning keys are ignored. **Reset columns** restores the declared defaults.
 
 When no rows match, the header and filter row stay visible. The body shows **No matching rows**. Users can edit the filter inputs to change or clear the filters.
 

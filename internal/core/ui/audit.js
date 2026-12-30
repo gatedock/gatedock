@@ -175,9 +175,10 @@ function csvExportUrl(query, now) {
 function eventKey(event) {
   return String(event.id ?? `${event.timestamp}:${event.path}:${event.audit_note ?? ""}`);
 }
-function decisionTone(decision) {
-  if (decision === "allow") return "success";
-  if (decision === "deny") return "danger";
+function outcomeTone(outcome) {
+  if (outcome === "allow") return "success";
+  if (outcome === "deny") return "danger";
+  if (outcome === "error") return "warning";
   return "neutral";
 }
 function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
@@ -474,13 +475,12 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
               cell: (e) => /* @__PURE__ */ jsx(Badge, { tone: httpStatusTone(e.status), children: e.status })
             },
             {
-              id: "decision",
-              header: "Decision",
-              value: "decision",
-              filter: { type: "select", options: ["allow", "deny"] },
-              cell: (e) => e.decision ? /* @__PURE__ */ jsx(Badge, { tone: decisionTone(e.decision), children: e.decision }) : null
+              id: "outcome",
+              header: "Outcome",
+              value: "outcome",
+              filter: { type: "select", options: ["allow", "deny", "error"] },
+              cell: (e) => e.outcome ? /* @__PURE__ */ jsx(Badge, { tone: outcomeTone(e.outcome), children: e.outcome }) : null
             },
-            { id: "deny_reason", header: "Deny", value: "deny_reason" },
             { id: "audit_note", header: "Note", value: "audit_note" }
           ],
           rows: events,

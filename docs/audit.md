@@ -53,10 +53,27 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `logout` | allow | Session destroyed |
 | `auth.denied` | deny | Missing, invalid, or revoked PAT/session on Gateway `/api/…` routes |
 
-`/apps/<id>/` and `/mcp` authentication failures continue to write `event_type=request` rows with `decision=deny` and `deny_reason` (`unauthenticated`, `token_revoked`, or `missing_permission`). A `/apps/<id>/` denial for a missing path grant sets `audit_note` to `required /Routes/<id>/…`.
+`/apps/<id>/` and `/mcp` authentication failures write `event_type=request` rows with `outcome=deny`. Gateway deny and error notes start with a stable reason code.
+
+## Outcome
+
+Audit rows use `outcome` instead of `decision`. `deny_reason` is gone; the reason lives in `audit_note`.
+
+| Outcome | Meaning | Who writes the Note |
+|---|---|---|
+| `allow` | The Gateway forwarded the request and the app answered with a status below 500, including the app's own 4xx. | The app, optionally, via `X-GateDock-Audit-Note`. If that header is absent and the status is 400 or higher, the Gateway fills the note from the upstream reason phrase, or from `http.StatusText` when the status line has no phrase. Statuses below 400 are not filled. |
+| `deny` | The Gateway refused access. The request never reached the app. | The Gateway, always, starting with a reason code |
+| `error` | The app returned 5xx, or the Gateway could not complete the request. | The app via `X-GateDock-Audit-Note` for app 5xx, with the same status-phrase fill when the header is absent. The Gateway writes a reason code for its own failures. |
+
+Gateway reason codes:
+
+- deny: `unauthenticated`, `missing_permission`, `token_revoked`, `session_expired`, `unknown_app`, `bad_path`, `unknown_tool`, `app_unavailable`, `bad_request`
+- error: `upstream_unreachable`, `upstream_timeout`, `upstream_bad_response`
+
+A note is the code alone, or `code: detail`. SIEM JSON may also include `reason` with just the code. App notes stay free text, sanitized and length-limited.
 
 Anonymous `/apps/<id>/` requests use actor `anonymous` and `caller_type=anonymous`. Grants on the built-in Anonymous or Authenticated roles use the same `grant.create` / `grant.delete` notes as other principals. Inheritance changes on those roles use the same `role.inherit` / `role.uninherit` actions, for example `role "system:authenticated" (…) inherited "Helpdesk Tier 1" (…)`.
 
 ## Request events
 
-Every allowed or denied `/apps/<id>/…` and `/mcp` call writes `event_type=request`. Docked Apps may set `X-GateDock-Audit-Note` for a human-readable summary. Core Docked App **mutations** skip the extra request row so the readable control-plane event is the single record of that change.
+Every forwarded, denied, or failed `/apps/<id>/…` and `/mcp` call writes `event_type=request`. Docked Apps may set `X-GateDock-Audit-Note` for a human-readable summary. If the app sends no note and the response status is 400 or higher, the Gateway fills the note from the reply reason. Core Docked App **mutations** skip the extra request row so the readable control-plane event is the single record of that change.

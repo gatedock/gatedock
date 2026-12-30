@@ -21,7 +21,7 @@ func TestAuditCSVExportPermissionAndStreaming(t *testing.T) {
 		if err := st.InsertAudit(ctx, &store.AuditEvent{
 			Timestamp: time.Now().UTC(), ActorUserID: "admin", ActorUsername: "admin",
 			AppID: "iam", Method: "POST", Path: "user.create", Status: 200,
-			Decision: "allow", AuditNote: note, EventType: "iam",
+			Outcome: "allow", AuditNote: note, EventType: "iam",
 		}); err != nil {
 			t.Fatal(err)
 		}

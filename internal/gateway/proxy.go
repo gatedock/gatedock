@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gatedock/gatedock/internal/assertion"
+	"github.com/gatedock/gatedock/internal/audit"
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
@@ -63,8 +64,9 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 
 type statusCapture struct {
 	http.ResponseWriter
-	status int
-	note   string
+	status     int
+	note       string
+	statusLine string
 }
 
 func (c *statusCapture) WriteHeader(code int) {
@@ -81,6 +83,14 @@ func (c *statusCapture) Write(b []byte) (int, error) {
 	return c.ResponseWriter.Write(b)
 }
 
+func (c *statusCapture) auditNote() string {
+	status := c.status
+	if status == 0 {
+		status = 200
+	}
+	return filledAppNote(c.note, status, c.statusLine)
+}
+
 // handleApps proxies /apps/<id>/… with Routes enforcement.
 func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
@@ -89,6 +99,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 
 	canon, canonErr := CanonicalizeAppsRequest(r)
 	if canonErr != nil {
+		s.auditRequest(r, requestID, parentID, nil, appIDFromAppsPath(r.URL.Path), http.StatusBadRequest, store.OutcomeDeny, store.ReasonNote(store.DenyBadPath, canonErr.Error()), start)
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -100,7 +111,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	s.refreshPolicyIfChanged(r.Context())
 	id, denyReason := s.resolveAppCaller(r)
 	if id == nil {
-		s.auditRequest(r, requestID, parentID, nil, appID, 401, "deny", denyReason, "", start)
+		s.auditRequest(r, requestID, parentID, nil, appID, 401, store.OutcomeDeny, store.ReasonNote(denyReason, ""), start)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -124,13 +135,13 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 					if status == 0 {
 						status = 200
 					}
-					s.auditRequest(r, requestID, parentID, id, appID, status, "allow", "", cap.note, start)
+					s.auditRequest(r, requestID, parentID, id, appID, status, forwardedOutcome(status), cap.auditNote(), start)
 					return
 				}
 				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
 				return
 			}
-			s.auditRequest(r, requestID, parentID, id, appID, 401, "deny", store.DenyUnauthenticated, "", start)
+			s.auditRequest(r, requestID, parentID, id, appID, 401, store.OutcomeDeny, store.DenyUnauthenticated, start)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -148,7 +159,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			if status == 0 {
 				status = 200
 			}
-			s.auditRequest(r, requestID, parentID, id, appID, status, "allow", "", cap.note, start)
+			s.auditRequest(r, requestID, parentID, id, appID, status, forwardedOutcome(status), cap.auditNote(), start)
 			return
 		}
 		// Inject identity into request for core handlers.
@@ -164,7 +175,11 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			// Successful Core Docked App mutations emit one control-plane event.
 			return
 		}
-		s.auditRequest(r, requestID, parentID, id, appID, cap.status, "allow", "", cap.note, start)
+		status := cap.status
+		if status == 0 {
+			status = 200
+		}
+		s.auditRequest(r, requestID, parentID, id, appID, status, forwardedOutcome(status), cap.auditNote(), start)
 		return
 	}
 
@@ -173,13 +188,13 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		app, present := policy.Apps[appID]
 		if !present || !app.Enabled {
 			s.Registry.Remove(appID)
-			s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
+			s.auditRequest(r, requestID, parentID, id, appID, 404, store.OutcomeDeny, store.ReasonNote(store.DenyUnknownApp, appID), start)
 			http.NotFound(w, r)
 			return
 		}
 	}
 	if !ok || snap.Doc == nil || !snap.Enabled {
-		s.auditRequest(r, requestID, parentID, id, appID, 404, "deny", "", "", start)
+		s.auditRequest(r, requestID, parentID, id, appID, 404, store.OutcomeDeny, store.ReasonNote(store.DenyUnknownApp, appID), start)
 		http.NotFound(w, r)
 		return
 	}
@@ -197,11 +212,13 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 
 	app, err := s.lookupDockedApp(r, appID)
 	if err != nil {
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusBadGateway, store.OutcomeError, store.ErrorUpstreamUnreachable, start)
 		http.Error(w, "app unavailable", http.StatusBadGateway)
 		return
 	}
 	target, err := url.Parse(strings.TrimRight(app.BaseURL, "/"))
 	if err != nil {
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusBadGateway, store.OutcomeError, store.ErrorUpstreamBadResponse, start)
 		http.Error(w, "bad upstream", http.StatusBadGateway)
 		return
 	}
@@ -209,6 +226,8 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	originalDirector := proxy.Director
 	embedded := isEmbedded(r)
+	var upstreamStatusLine string
+	var gatewayFailure string
 	proxy.Director = func(req *http.Request) {
 		originalDirector(req)
 		req.URL.Path = rest
@@ -216,7 +235,13 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		req.Host = target.Host
 		s.injectIdentity(req, id, appID, requestID, embedded)
 	}
+	proxy.ErrorHandler = func(rw http.ResponseWriter, req *http.Request, err error) {
+		status, note := upstreamFailure(err)
+		gatewayFailure = note
+		rw.WriteHeader(status)
+	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
+		upstreamStatusLine = resp.Status
 		// Rewrite Location headers pointing at upstream host.
 		if loc := resp.Header.Get("Location"); loc != "" {
 			if u, err := url.Parse(loc); err == nil {
@@ -243,7 +268,14 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	if status == 0 {
 		status = 200
 	}
-	s.auditRequest(r, requestID, parentID, id, appID, status, "allow", "", cap.note, start)
+	cap.statusLine = upstreamStatusLine
+	note := cap.auditNote()
+	outcome := forwardedOutcome(status)
+	if gatewayFailure != "" {
+		outcome = store.OutcomeError
+		note = gatewayFailure
+	}
+	s.auditRequest(r, requestID, parentID, id, appID, status, outcome, note, start)
 }
 
 func isEmbedded(r *http.Request) bool {
@@ -266,16 +298,16 @@ func isBrowserDocument(r *http.Request) bool {
 // goes to login and returns afterwards instead of showing 403.
 func (s *Server) denyAnonymous(w http.ResponseWriter, r *http.Request, requestID, parentID string, id *auth.Identity, appID string, start time.Time) {
 	if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && isBrowserDocument(r) {
-		s.auditRequest(r, requestID, parentID, id, appID, http.StatusFound, "deny", store.DenyUnauthenticated, "", start)
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusFound, store.OutcomeDeny, store.DenyUnauthenticated, start)
 		http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
 		return
 	}
-	s.auditRequest(r, requestID, parentID, id, appID, 401, "deny", store.DenyUnauthenticated, "", start)
+	s.auditRequest(r, requestID, parentID, id, appID, 401, store.OutcomeDeny, store.DenyUnauthenticated, start)
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
 
 func (s *Server) auditDeniedPath(r *http.Request, requestID, parentID string, id *auth.Identity, appID, need string, start time.Time) {
-	s.auditRequest(r, requestID, parentID, id, appID, 403, "deny", store.DenyMissingPermission, "required "+need, start)
+	s.auditRequest(r, requestID, parentID, id, appID, 403, store.OutcomeDeny, store.ReasonNote(store.DenyMissingPermission, need), start)
 }
 
 func hasAnyAppRoute(grants []iam.EffectiveGrant, appID string) bool {
@@ -348,13 +380,13 @@ func (s *Server) anonymousIdentity() *auth.Identity {
 	return id
 }
 
-func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *auth.Identity, appID string, status int, decision, denyReason, note string, start time.Time) {
+func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *auth.Identity, appID string, status int, outcome, note string, start time.Time) {
 	e := &store.AuditEvent{
 		RequestID: requestID, ParentRequestID: parentID,
 		AppID: appID, Method: r.Method, Path: r.URL.Path,
-		Status: status, Decision: decision, DenyReason: denyReason,
+		Status: status, Outcome: outcome,
 		SourceIP:  auth.ClientIP(r),
-		LatencyMS: time.Since(start).Milliseconds(), AuditNote: note, EventType: "request",
+		LatencyMS: time.Since(start).Milliseconds(), AuditNote: audit.LimitNote(note), EventType: "request",
 	}
 	if id != nil {
 		e.ActorUserID = id.UserID

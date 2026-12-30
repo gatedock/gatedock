@@ -4,6 +4,8 @@
 
 This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the RFC 01/02 **v0.5** Docking Protocol (`metadata.json` and top-level hybrid keys) and the **v0.4** permission model (single-string path grants).
 
+Audit rows now use `outcome` (`allow`, `deny`, `error`) instead of `decision`, and `deny_reason` is removed. Gateway deny and error notes start with a reason code in `audit_note`. This is a pre-1.0 breaking change.
+
 ## Quickstart (dev binary)
 
 ```bash

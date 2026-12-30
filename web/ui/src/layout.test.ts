@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { defaultLayout, mergeColumnOrder, parseLayout } from "./layout";
+import {
+  defaultLayout,
+  ensureVisibleColumns,
+  mergeColumnOrder,
+  parseLayout,
+} from "./layout";
 import type { DataGridColumn } from "./types";
 
 const columns: DataGridColumn<{ id: string }>[] = [
@@ -28,6 +33,7 @@ describe("layout persistence helpers", () => {
     expect(parsed.columnSizing).toEqual({ a: 220 });
     expect(parsed.filtersVisible).toBe(true);
     expect("pageSize" in parsed).toBe(false);
+    expect("columnPinning" in parsed).toBe(false);
   });
 
   it("appends new columns that were not in the saved order", () => {
@@ -40,5 +46,22 @@ describe("layout persistence helpers", () => {
 
   it("hides the filter row by default", () => {
     expect(defaultLayout(columns).filtersVisible).toBe(false);
+  });
+
+  it("ignores saved pinning and restores one visible column", () => {
+    const fallback = defaultLayout(columns);
+    const parsed = parseLayout(
+      {
+        columnVisibility: { a: false, b: false, c: false },
+        columnPinning: { left: ["a"], right: ["c"] },
+      },
+      fallback,
+    );
+    expect("columnPinning" in parsed).toBe(false);
+    expect(ensureVisibleColumns(parsed.columnVisibility, columns)).toEqual({
+      a: true,
+      b: false,
+      c: false,
+    });
   });
 });

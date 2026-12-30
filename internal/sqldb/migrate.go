@@ -176,36 +176,6 @@ func (s *DB) migrateSchema(ctx context.Context) error {
 
 func (s *DB) upgradeLegacySQLite(ctx context.Context, conn *sql.Conn) error {
 	_, _ = conn.ExecContext(ctx, `ALTER TABLE docked_apps ADD COLUMN openapi_json TEXT NOT NULL DEFAULT ''`)
-	return s.ensureAuditColumns(ctx, conn)
-}
-
-func (s *DB) ensureAuditColumns(ctx context.Context, conn *sql.Conn) error {
-	rows, err := conn.QueryContext(ctx, `PRAGMA table_info(audit_events)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	hasDeny := false
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull, pk int
-		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return err
-		}
-		if name == "deny_reason" {
-			hasDeny = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if !hasDeny {
-		if _, err := conn.ExecContext(ctx, `ALTER TABLE audit_events ADD COLUMN deny_reason TEXT NOT NULL DEFAULT ''`); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 

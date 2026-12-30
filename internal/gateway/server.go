@@ -167,6 +167,8 @@ func (s *Server) Handler() http.Handler {
 		if isAppsRequest(r) {
 			canon, err := CanonicalizeAppsRequest(r)
 			if err != nil {
+				start := time.Now()
+				s.auditRequest(r, iam.NewID(), r.Header.Get("X-GateDock-Request-ID"), nil, appIDFromAppsPath(r.URL.Path), http.StatusBadRequest, store.OutcomeDeny, store.ReasonNote(store.DenyBadPath, err.Error()), start)
 				http.Error(w, "bad request", http.StatusBadRequest)
 				return
 			}

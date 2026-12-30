@@ -13,7 +13,6 @@ export function defaultLayout<T>(columns: DataGridColumn<T>[]): DataGridLayout {
     columnVisibility,
     columnOrder: columns.map((col) => col.id),
     columnSizing: {},
-    columnPinning: { left: [], right: [] },
     sorting: [],
     filtersVisible: false,
   };
@@ -60,25 +59,26 @@ function asSorting(value: unknown): DataGridSort[] {
 export function parseLayout(raw: unknown, fallback: DataGridLayout): DataGridLayout {
   if (!raw || typeof raw !== "object") return fallback;
   const rec = raw as Record<string, unknown>;
-  const pinning =
-    rec.columnPinning && typeof rec.columnPinning === "object"
-      ? (rec.columnPinning as { left?: unknown; right?: unknown })
-      : {};
   const order = asStringArray(rec.columnOrder);
   return {
     columnVisibility: asVisibility(rec.columnVisibility),
     columnOrder: order.length ? order : fallback.columnOrder,
     columnSizing: asSizing(rec.columnSizing),
-    columnPinning: {
-      left: asStringArray(pinning.left),
-      right: asStringArray(pinning.right),
-    },
     sorting: asSorting(rec.sorting),
     filtersVisible:
       typeof rec.filtersVisible === "boolean"
         ? rec.filtersVisible
         : fallback.filtersVisible,
   };
+}
+
+export function ensureVisibleColumns(
+  visibility: Record<string, boolean>,
+  columns: { id: string }[],
+): Record<string, boolean> {
+  if (columns.length === 0) return visibility;
+  if (columns.some((col) => visibility[col.id] !== false)) return visibility;
+  return { ...visibility, [columns[0].id]: true };
 }
 
 export function mergeColumnOrder(saved: string[], currentIds: string[]): string[] {

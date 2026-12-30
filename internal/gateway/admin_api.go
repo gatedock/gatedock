@@ -993,12 +993,11 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 	}
 	filter := store.AuditFilter{
 		UserID: q.Get("user_id"), AppID: q.Get("app_id"),
-		Decision: q.Get("decision"), Path: q.Get("path"),
+		Outcome: q.Get("outcome"), Path: q.Get("path"),
 		AuditNote: q.Get("audit_note"), Since: since, Until: until,
 		Limit: defaultLimit, Sort: q.Get("sort"), Cursor: q.Get("cursor"),
 		EventType: q.Get("event_type"), Method: q.Get("method"),
 		Status: q.Get("status"), Username: firstNonEmpty(q.Get("actor_username"), q.Get("username")),
-		DenyReason: q.Get("deny_reason"),
 	}
 	if order := strings.ToLower(q.Get("order")); order == "asc" {
 		filter.Desc = false
@@ -1047,13 +1046,12 @@ var auditCSVColumnSet = map[string]func(store.AuditEvent) string{
 	"method":         func(e store.AuditEvent) string { return e.Method },
 	"path":           func(e store.AuditEvent) string { return e.Path },
 	"status":         func(e store.AuditEvent) string { return strconv.Itoa(e.Status) },
-	"decision":       func(e store.AuditEvent) string { return e.Decision },
-	"deny_reason":    func(e store.AuditEvent) string { return e.DenyReason },
+	"outcome":        func(e store.AuditEvent) string { return e.Outcome },
 	"audit_note":     func(e store.AuditEvent) string { return e.AuditNote },
 }
 
 func parseAuditCSVColumns(raw string) []string {
-	defaults := []string{"timestamp", "event_type", "actor_username", "app_id", "method", "path", "status", "decision", "deny_reason", "audit_note"}
+	defaults := []string{"timestamp", "event_type", "actor_username", "app_id", "method", "path", "status", "outcome", "audit_note"}
 	if strings.TrimSpace(raw) == "" {
 		return defaults
 	}

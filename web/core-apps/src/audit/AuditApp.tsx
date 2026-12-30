@@ -140,9 +140,10 @@ function eventKey(event: AuditEvent): string {
   return String(event.id ?? `${event.timestamp}:${event.path}:${event.audit_note ?? ""}`);
 }
 
-function decisionTone(decision: string) {
-  if (decision === "allow") return "success" as const;
-  if (decision === "deny") return "danger" as const;
+function outcomeTone(outcome: string) {
+  if (outcome === "allow") return "success" as const;
+  if (outcome === "deny") return "danger" as const;
+  if (outcome === "error") return "warning" as const;
   return "neutral" as const;
 }
 
@@ -453,14 +454,13 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               cell: (e) => <Badge tone={httpStatusTone(e.status)}>{e.status}</Badge>,
             },
             {
-              id: "decision",
-              header: "Decision",
-              value: "decision",
-              filter: { type: "select", options: ["allow", "deny"] },
+              id: "outcome",
+              header: "Outcome",
+              value: "outcome",
+              filter: { type: "select", options: ["allow", "deny", "error"] },
               cell: (e) =>
-                e.decision ? <Badge tone={decisionTone(e.decision)}>{e.decision}</Badge> : null,
+                e.outcome ? <Badge tone={outcomeTone(e.outcome)}>{e.outcome}</Badge> : null,
             },
-            { id: "deny_reason", header: "Deny", value: "deny_reason" },
             { id: "audit_note", header: "Note", value: "audit_note" },
           ]}
           rows={events}

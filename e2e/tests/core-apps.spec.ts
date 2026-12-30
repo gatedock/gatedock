@@ -145,7 +145,7 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
     await expect(page.getByRole("cell", { name: "admin", exact: true })).toHaveCount(1);
     await expect(page.locator(".gd-badge").filter({ hasText: "allow" }).first()).toBeVisible();
-    await page.getByLabel("Filter Decision").selectOption("allow");
+    await page.getByLabel("Filter Outcome").selectOption("allow");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
     const missing = `no-such-audit-note-${Date.now()}`;
@@ -158,6 +158,12 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByRole("button", { name: "Grid actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Columns", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Reset columns" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Visible columns" })).toBeVisible();
+    await page.getByRole("button", { name: "Hide column Note" }).click();
+    await expect(page.getByRole("columnheader", { name: /Note/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Show column Note" }).click();
+    await expect(page.getByRole("columnheader", { name: /Note/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByLabel("Filter Note").fill(note);
     await expect(page.getByLabel("Filter Note")).toHaveValue(note);

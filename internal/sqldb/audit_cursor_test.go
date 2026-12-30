@@ -26,7 +26,7 @@ func TestListAuditCursorStableAcrossInserts(t *testing.T) {
 		ev := store.AuditEvent{
 			Timestamp: ts, ActorUserID: "admin", ActorUsername: "admin",
 			AppID: "iam", Method: "POST", Path: "user.create", Status: 200,
-			Decision: "allow", AuditNote: note + suffix, EventType: "iam",
+			Outcome: "allow", AuditNote: note + suffix, EventType: "iam",
 		}
 		if err := st.InsertAudit(ctx, &ev); err != nil {
 			t.Fatal(err)

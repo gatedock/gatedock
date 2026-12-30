@@ -45,6 +45,7 @@ import {
 } from "./filter";
 import {
   defaultLayout,
+  ensureVisibleColumns,
   mergeColumnOrder,
   parseLayout,
   readCachedLayout,
@@ -136,7 +137,6 @@ function SortableHeader<T>({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: header.column.id, disabled: !reorder });
-  const pinned = header.column.getIsPinned();
   const style: CSSProperties = {
     width: header.getSize(),
     transform: CSS.Translate.toString(transform),
@@ -147,13 +147,6 @@ function SortableHeader<T>({
     <th
       ref={setNodeRef}
       style={style}
-      className={
-        pinned === "left"
-          ? "gd-grid-pin-left"
-          : pinned === "right"
-            ? "gd-grid-pin-right"
-            : undefined
-      }
     >
       {reorder ? (
         <button
@@ -200,10 +193,13 @@ export function DataGrid<T>({
     const cached = parseLayout(readCachedLayout(gridId), defaults);
     return {
       ...cached,
-      columnVisibility: {
-        ...defaults.columnVisibility,
-        ...cached.columnVisibility,
-      },
+      columnVisibility: ensureVisibleColumns(
+        {
+          ...defaults.columnVisibility,
+          ...cached.columnVisibility,
+        },
+        columns,
+      ),
     };
   });
   const [ready, setReady] = useState(false);
@@ -227,10 +223,13 @@ export function DataGrid<T>({
       if (cancelled) return;
       setLayout({
         ...next,
-        columnVisibility: {
-          ...defaults.columnVisibility,
-          ...next.columnVisibility,
-        },
+        columnVisibility: ensureVisibleColumns(
+          {
+            ...defaults.columnVisibility,
+            ...next.columnVisibility,
+          },
+          columnsRef.current,
+        ),
         columnOrder: mergeColumnOrder(
           next.columnOrder,
           columnsRef.current.map((col) => col.id),
@@ -307,7 +306,6 @@ export function DataGrid<T>({
       columnVisibility: visibility,
       columnOrder: layout.columnOrder,
       columnSizing: layout.columnSizing,
-      columnPinning: layout.columnPinning,
       columnFilters: mode === "client" ? clientFilters : [],
     },
     onSortingChange: (updater) => {
@@ -326,13 +324,16 @@ export function DataGrid<T>({
       setLayout((prev) => ({ ...prev, sorting: next }));
     },
     onColumnVisibilityChange: (updater) => {
-      setLayout((prev) => ({
-        ...prev,
-        columnVisibility:
+      setLayout((prev) => {
+        const next =
           typeof updater === "function"
             ? updater(prev.columnVisibility)
-            : updater,
-      }));
+            : updater;
+        return {
+          ...prev,
+          columnVisibility: ensureVisibleColumns(next, columnsRef.current),
+        };
+      });
     },
     onColumnOrderChange: (updater) => {
       setLayout((prev) => ({
@@ -348,15 +349,6 @@ export function DataGrid<T>({
           typeof updater === "function" ? updater(prev.columnSizing) : updater,
       }));
     },
-    onColumnPinningChange: (updater) => {
-      setLayout((prev) => ({
-        ...prev,
-        columnPinning:
-          typeof updater === "function"
-            ? (updater(prev.columnPinning) as DataGridLayout["columnPinning"])
-            : (updater as DataGridLayout["columnPinning"]),
-      }));
-    },
     onColumnFiltersChange: setClientFilters,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: mode === "client" ? getSortedRowModel() : undefined,
@@ -369,7 +361,6 @@ export function DataGrid<T>({
     enableSorting: features.sorting,
     enableFilters: features.filters,
     enableHiding: features.columnChooser,
-    enableColumnPinning: features.pinning,
   });
 
   const visibleRows = table.getRowModel().rows;
@@ -483,8 +474,7 @@ export function DataGrid<T>({
   const showReset =
     features.columnChooser ||
     features.resize ||
-    features.reorder ||
-    features.pinning;
+    features.reorder;
   const showMenu =
     showReset || features.columnChooser || features.filters || exportEnabled(exportCsv);
   const showHeader = showMenu || Boolean(toolbar);
@@ -511,7 +501,9 @@ export function DataGrid<T>({
   function menuItems(): HTMLElement[] {
     if (!menuRef.current) return [];
     return Array.from(
-      menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      menuRef.current.querySelectorAll<HTMLElement>(
+        '[role="menuitem"], .gd-grid-chip',
+      ),
     );
   }
 
@@ -558,7 +550,11 @@ export function DataGrid<T>({
       if (!menuRef.current) return;
       const items = menuItems();
       if (items.length === 0) return;
-      const active = document.activeElement;
+      const root = menuRef.current.getRootNode();
+      const active =
+        root instanceof ShadowRoot || root instanceof Document
+          ? root.activeElement
+          : document.activeElement;
       const index = items.findIndex((item) => item === active);
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -576,10 +572,20 @@ export function DataGrid<T>({
         if (active.getAttribute("aria-haspopup") === "true") {
           event.preventDefault();
           setChooserOpen(true);
+          queueMicrotask(() => {
+            menuRef.current?.querySelector<HTMLElement>(".gd-grid-chip")?.focus();
+          });
+        } else if (active.classList.contains("gd-grid-chip")) {
+          event.preventDefault();
+          items[(index + 1 + items.length) % items.length]?.focus();
         }
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
-        setChooserOpen(false);
+        if (active instanceof HTMLElement && active.classList.contains("gd-grid-chip")) {
+          items[(index - 1 + items.length) % items.length]?.focus();
+        } else {
+          setChooserOpen(false);
+        }
       }
     }
     document.addEventListener("pointerdown", onPointerDown);
@@ -652,24 +658,11 @@ export function DataGrid<T>({
             : undefined
         }
       >
-        {row.getVisibleCells().map((cell) => {
-          const pinned = cell.column.getIsPinned();
-          return (
-            <td
-              key={cell.id}
-              style={{ width: cell.column.getSize() }}
-              className={
-                pinned === "left"
-                  ? "gd-grid-pin-left"
-                  : pinned === "right"
-                    ? "gd-grid-pin-right"
-                    : undefined
-              }
-            >
-              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-            </td>
-          );
-        })}
+        {row.getVisibleCells().map((cell) => (
+          <td key={cell.id} style={{ width: cell.column.getSize() }}>
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </td>
+        ))}
       </tr>
     );
   }
@@ -733,6 +726,64 @@ export function DataGrid<T>({
               Columns
             </button>
           ) : null}
+          {features.columnChooser && chooserOpen ? (
+            <div className="gd-grid-chooser" role="group" aria-label="Visible columns">
+              {table.getAllLeafColumns().map((column) => {
+                const def = columnMap.get(column.id);
+                if (!def) return null;
+                const visible = column.getIsVisible();
+                const lastVisible =
+                  visible && table.getVisibleLeafColumns().length <= 1;
+                return (
+                  <button
+                    key={column.id}
+                    type="button"
+                    className="gd-grid-chip"
+                    aria-pressed={visible}
+                    aria-disabled={lastVisible || undefined}
+                    aria-label={
+                      visible ? `Hide column ${def.header}` : `Show column ${def.header}`
+                    }
+                    title={
+                      lastVisible
+                        ? "At least one column must stay visible"
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (lastVisible) return;
+                      column.toggleVisibility(!visible);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        lastVisible &&
+                        (event.key === " " || event.key === "Enter")
+                      ) {
+                        event.preventDefault();
+                      }
+                    }}
+                  >
+                    <svg
+                      className="gd-grid-chip-check"
+                      viewBox="0 0 16 16"
+                      width="10"
+                      height="10"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    {def.header}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           {features.filters ? (
             <button
               type="button"
@@ -744,44 +795,6 @@ export function DataGrid<T>({
             >
               {layout.filtersVisible ? "Hide filters" : "Show filters"}
             </button>
-          ) : null}
-          {features.columnChooser && chooserOpen ? (
-            <div className="gd-grid-chooser" role="group" aria-label="Column visibility">
-              {table.getAllLeafColumns().map((column) => {
-                const def = columnMap.get(column.id);
-                if (!def) return null;
-                return (
-                  <label key={column.id}>
-                    <input
-                      type="checkbox"
-                      checked={column.getIsVisible()}
-                      onChange={column.getToggleVisibilityHandler()}
-                    />
-                    {def.header}
-                    {features.pinning ? (
-                      <span className="gd-grid-pin">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            column.pin(column.getIsPinned() === "left" ? false : "left")
-                          }
-                        >
-                          Pin left
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            column.pin(column.getIsPinned() === "right" ? false : "right")
-                          }
-                        >
-                          Pin right
-                        </button>
-                      </span>
-                    ) : null}
-                  </label>
-                );
-              })}
-            </div>
           ) : null}
           {showReset ? (
             <button
@@ -881,19 +894,9 @@ export function DataGrid<T>({
                 <tr className="gd-grid-filter-row">
                   {headers.map((header) => {
                     const def = columnMap.get(header.column.id);
-                    const pinned = header.column.getIsPinned();
                     const label = `Filter ${def?.header ?? header.column.id}`;
                     return (
-                      <th
-                        key={`${header.id}-filter`}
-                        className={
-                          pinned === "left"
-                            ? "gd-grid-pin-left"
-                            : pinned === "right"
-                              ? "gd-grid-pin-right"
-                              : undefined
-                        }
-                      >
+                      <th key={`${header.id}-filter`}>
                         {header.column.getCanFilter() && def ? (
                           isSelectFilter(def) ? (
                             <select

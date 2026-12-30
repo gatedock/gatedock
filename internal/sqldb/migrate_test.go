@@ -103,7 +103,7 @@ CREATE TABLE audit_events (
   method TEXT NOT NULL DEFAULT '',
   path TEXT NOT NULL DEFAULT '',
   status INTEGER NOT NULL DEFAULT 0,
-  decision TEXT NOT NULL DEFAULT '',
+  outcome TEXT NOT NULL DEFAULT '',
   source_ip TEXT NOT NULL DEFAULT '',
   latency_ms INTEGER NOT NULL DEFAULT 0,
   audit_note TEXT NOT NULL DEFAULT '',
@@ -145,7 +145,7 @@ VALUES ('calc-react', 'http://127.0.0.1:8091', '{"uiMode":"federated","name":"Re
 	if doc["uiMode"] != "mounted" {
 		t.Fatalf("uiMode=%v", doc["uiMode"])
 	}
-	if err := st.InsertAudit(ctx, &store.AuditEvent{EventType: "auth", Decision: "allow"}); err != nil {
+	if err := st.InsertAudit(ctx, &store.AuditEvent{EventType: "auth", Outcome: "allow"}); err != nil {
 		t.Fatal(err)
 	}
 }

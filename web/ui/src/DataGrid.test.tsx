@@ -53,11 +53,18 @@ describe("DataGrid", () => {
     expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
     await openActions(user);
     await user.click(screen.getByRole("menuitem", { name: "Columns" }));
-    await user.click(screen.getByRole("checkbox", { name: /Email/ }));
+    const email = screen.getByRole("button", { name: "Hide column Email" });
+    expect(email).toHaveAttribute("aria-pressed", "true");
+    await user.click(email);
     expect(screen.queryByRole("columnheader", { name: /Email/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show column Email" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await waitFor(() => {
       const cached = JSON.parse(localStorage.getItem("gatedock.grid.iam.users") || "{}");
       expect(cached.columnVisibility?.email).toBe(false);
+      expect(cached.columnPinning).toBeUndefined();
     });
   });
 
@@ -110,7 +117,6 @@ describe("DataGrid", () => {
           columnChooser: false,
           resize: false,
           reorder: false,
-          pinning: false,
           filters: false,
         }}
       />,
@@ -162,7 +168,7 @@ describe("DataGrid", () => {
     expect(screen.getByRole("button", { name: "Grid actions" })).toBeVisible();
     await openActions(user);
     await user.click(screen.getByRole("menuitem", { name: "Columns" }));
-    expect(screen.getByRole("group", { name: "Column visibility" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Visible columns" })).toBeVisible();
     await user.keyboard("{Escape}");
     await user.clear(screen.getByLabelText("Filter Name"));
     expect(screen.queryByText("No matching rows")).toBeNull();
@@ -231,8 +237,37 @@ describe("DataGrid", () => {
     expect(screen.queryByRole("columnheader", { name: /Email/ })).toBeNull();
     await openActions(user);
     await user.click(screen.getByRole("menuitem", { name: "Columns" }));
-    await user.click(screen.getByRole("checkbox", { name: /Email/ }));
+    await user.click(screen.getByRole("button", { name: "Show column Email" }));
     expect(screen.getByRole("columnheader", { name: /Email/ })).toBeVisible();
+  });
+
+  it("toggles a column chip with the keyboard and keeps the last column visible", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Columns" }));
+    const email = screen.getByRole("button", { name: "Hide column Email" });
+    email.focus();
+    await user.keyboard(" ");
+    expect(screen.queryByRole("columnheader", { name: /Email/ })).toBeNull();
+    const name = screen.getByRole("button", { name: "Hide column Name" });
+    expect(name).toHaveAttribute("aria-pressed", "true");
+    expect(name).toHaveAttribute("aria-disabled", "true");
+    expect(name).toHaveAttribute("title", "At least one column must stay visible");
+    name.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("columnheader", { name: /Name/ })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: "Grid actions" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Grid actions" })).toHaveFocus();
   });
 
   it("lets saved prefs override a hidden default", async () => {

@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -383,12 +384,50 @@ type Branding struct {
 	CustomCSS   string `json:"custom_css"`
 }
 
-// Deny reasons for request audit events (decision=deny).
+// Gateway audit reason codes. Deny and error notes start with one of these.
 const (
+	OutcomeAllow = "allow"
+	OutcomeDeny  = "deny"
+	OutcomeError = "error"
+
 	DenyUnauthenticated   = "unauthenticated"
 	DenyMissingPermission = "missing_permission"
 	DenyTokenRevoked      = "token_revoked"
+	DenySessionExpired    = "session_expired"
+	DenyUnknownApp        = "unknown_app"
+	DenyBadPath           = "bad_path"
+	DenyUnknownTool       = "unknown_tool"
+	DenyAppUnavailable    = "app_unavailable"
+	DenyBadRequest        = "bad_request"
+
+	ErrorUpstreamUnreachable = "upstream_unreachable"
+	ErrorUpstreamTimeout     = "upstream_timeout"
+	ErrorUpstreamBadResponse = "upstream_bad_response"
 )
+
+// ReasonNote builds a Gateway audit note that starts with a stable reason code.
+func ReasonNote(code, detail string) string {
+	if detail == "" {
+		return code
+	}
+	return code + ": " + detail
+}
+
+// AuditReason returns the leading Gateway reason code from a note, if any.
+func AuditReason(note string) string {
+	code := note
+	if i := strings.IndexAny(note, ": "); i >= 0 {
+		code = note[:i]
+	}
+	switch code {
+	case DenyUnauthenticated, DenyMissingPermission, DenyTokenRevoked, DenySessionExpired,
+		DenyUnknownApp, DenyBadPath, DenyUnknownTool, DenyAppUnavailable, DenyBadRequest,
+		ErrorUpstreamUnreachable, ErrorUpstreamTimeout, ErrorUpstreamBadResponse:
+		return code
+	default:
+		return ""
+	}
+}
 
 // AuditEvent is one SIEM-ready audit record.
 type AuditEvent struct {
@@ -405,8 +444,7 @@ type AuditEvent struct {
 	Method          string    `json:"method"`
 	Path            string    `json:"path"`
 	Status          int       `json:"status"`
-	Decision        string    `json:"decision"`
-	DenyReason      string    `json:"deny_reason,omitempty"`
+	Outcome         string    `json:"outcome"`
 	SourceIP        string    `json:"source_ip"`
 	LatencyMS       int64     `json:"latency_ms"`
 	AuditNote       string    `json:"audit_note,omitempty"`
@@ -416,23 +454,22 @@ type AuditEvent struct {
 
 // AuditFilter narrows audit queries.
 type AuditFilter struct {
-	UserID     string
-	AppID      string
-	Decision   string
-	Path       string
-	AuditNote  string
-	Since      time.Time // inclusive lower bound; zero means unbounded
-	Until      time.Time // inclusive upper bound; zero means unbounded
-	Limit      int
-	Offset     int
-	Cursor     string // opaque keyset cursor from the previous page
-	Sort       string // allowlisted column; empty means id
-	Desc       bool   // default true when Sort is empty
-	EventType  string
-	Method     string
-	Status     string
-	Username   string
-	DenyReason string
+	UserID    string
+	AppID     string
+	Outcome   string
+	Path      string
+	AuditNote string
+	Since     time.Time // inclusive lower bound; zero means unbounded
+	Until     time.Time // inclusive upper bound; zero means unbounded
+	Limit     int
+	Offset    int
+	Cursor    string // opaque keyset cursor from the previous page
+	Sort      string // allowlisted column; empty means id
+	Desc      bool   // default true when Sort is empty
+	EventType string
+	Method    string
+	Status    string
+	Username  string
 	// Unlimited skips the default LIMIT so CSV export can stream every match.
 	Unlimited bool
 }

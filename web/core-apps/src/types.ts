@@ -133,8 +133,7 @@ export type AuditEvent = {
   method: string;
   path: string;
   status: number;
-  decision: string;
-  deny_reason?: string;
+  outcome: string;
   audit_note?: string;
 };
 

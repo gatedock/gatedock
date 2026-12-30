@@ -22,8 +22,6 @@ export type DataGridFeatures = {
   resize?: boolean;
   /** Drag-to-reorder columns. Default true. */
   reorder?: boolean;
-  /** Pin columns left or right. Default true. */
-  pinning?: boolean;
   /** Per-column filter inputs. Default true. */
   filters?: boolean;
   /** Virtualize body rows. Default true. */
@@ -91,7 +89,6 @@ export type DataGridLayout = {
   columnVisibility: Record<string, boolean>;
   columnOrder: string[];
   columnSizing: Record<string, number>;
-  columnPinning: { left: string[]; right: string[] };
   sorting: DataGridSort[];
   /** Whether the filter row is shown. Default false. */
   filtersVisible: boolean;
@@ -135,7 +132,6 @@ export const DEFAULT_FEATURES: Required<DataGridFeatures> = {
   columnChooser: true,
   resize: true,
   reorder: true,
-  pinning: true,
   filters: true,
   virtualize: true,
   sorting: true,

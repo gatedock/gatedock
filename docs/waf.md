@@ -48,9 +48,9 @@ Pick the product your team already operates when you can. The options below are 
 
 Run [CrowdSec AppSec](https://docs.crowdsec.net/docs/appsec/intro/) on the reverse proxy in front of GateDock (Nginx, Apache, Traefik, HAProxy, and similar bouncers). In-band AppSec rules can block the current request; scenarios and bouncers handle longer bans and rate limits.
 
-GateDock’s optional JSONL audit sinks ([docs/audit-sinks.md](audit-sinks.md)) emit one structured event per line, including `client_ip` / `source_ip`, `event_type` (`request` / `auth` / `iam`), `decision`, and `deny_reason` (`unauthenticated`, `missing_permission`, `token_revoked`). Enable `GATEDOCK_AUDIT_FILE` or `GATEDOCK_AUDIT_STDOUT` and point CrowdSec at that stream.
+GateDock’s optional JSONL audit sinks ([docs/audit-sinks.md](audit-sinks.md)) emit one structured event per line, including `client_ip` / `source_ip`, `event_type` (`request` / `auth` / `iam`), `outcome`, and `reason` (`unauthenticated`, `missing_permission`, `token_revoked`). Enable `GATEDOCK_AUDIT_FILE` or `GATEDOCK_AUDIT_STDOUT` and point CrowdSec at that stream.
 
-This repository ships no first-party CrowdSec parser for GateDock logs. Write a parser (or ship the same JSONL to your SIEM) that maps those fields, then use scenarios for repeated `auth` `login.failed` events or bursts of `decision=deny`. Until [trusted-proxy support](#client-ips-behind-a-waf) lands, treat `client_ip` as spoofable when clients can set `X-Forwarded-For`.
+This repository ships no first-party CrowdSec parser for GateDock logs. Write a parser (or ship the same JSONL to your SIEM) that maps those fields, then use scenarios for repeated `auth` `login.failed` events or bursts of `outcome=deny`. Until [trusted-proxy support](#client-ips-behind-a-waf) lands, treat `client_ip` as spoofable when clients can set `X-Forwarded-For`.
 
 ### F5 Distributed Cloud
 

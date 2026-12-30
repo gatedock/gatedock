@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gatedock/gatedock/internal/store"
@@ -44,7 +43,7 @@ func TestPathAuthNoRoutesAppIsLockedDown(t *testing.T) {
 	}
 	found := false
 	for _, e := range events {
-		if e.Decision == "deny" && e.DenyReason == store.DenyMissingPermission && strings.Contains(e.AuditNote, "required /Routes/bare/secret") {
+		if e.Outcome == "deny" && e.AuditNote == "missing_permission: /Routes/bare/secret" {
 			found = true
 			break
 		}
