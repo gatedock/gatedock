@@ -31,7 +31,7 @@ func assertListAuditTimeRange(t *testing.T, st *DB) {
 		t.Helper()
 		if err := st.InsertAudit(ctx, &store.AuditEvent{
 			Timestamp: ts, ActorUserID: user, ActorUsername: user, AppID: app,
-			Decision: decision, Path: path, AuditNote: eventNote, EventType: "request",
+			Outcome: decision, Path: path, AuditNote: eventNote, EventType: "request",
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +72,7 @@ func assertListAuditTimeRange(t *testing.T, st *DB) {
 	}
 
 	composed, err := st.ListAudit(ctx, store.AuditFilter{
-		AuditNote: note, AppID: "app-a", Decision: "deny",
+		AuditNote: note, AppID: "app-a", Outcome: "deny",
 		Since: base.Add(-time.Hour), Until: base.Add(time.Hour), Limit: 20,
 	})
 	if err != nil {

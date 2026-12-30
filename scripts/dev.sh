@@ -146,6 +146,11 @@ ensure_console_embed() {
     mkdir -p cmd/gatedock/console
     cp -R web/console/dist/. cmd/gatedock/console/
   fi
+  if [[ ! -f internal/core/ui/runtime/gatedock-ui.js ]]; then
+    log "Building @gatedock/ui runtime into internal/core/ui/runtime (embed requirement)…"
+    ensure_npm web/ui
+    (cd web/ui && npm run build)
+  fi
   if [[ ! -f internal/core/ui/iam.js ]]; then
     log "Building Core Docked Apps into internal/core/ui (embed requirement)…"
     ensure_npm web/core-apps
@@ -260,6 +265,7 @@ fi
 
 # --- local mode ---
 ensure_console_embed
+ensure_npm web/ui
 ensure_npm web/core-apps
 
 log "Building GateDock…"

@@ -6,9 +6,9 @@ import { resolve } from "node:path";
  * Production: each Core Docked App is a library-mode ESM bundle.
  * `CORE_APP` selects which entry to compile (see build.mjs).
  *
- * React is marked external so the Console import map can supply one shared
- * copy. Shared UI components are bundled into each app file so GateDock can
- * serve a single module URL per app (`/apps/<id>/ui/<id>.js`).
+ * React and `@gatedock/ui` are marked external so the Console import map can
+ * supply one shared copy. GateDock serves a single module URL per app
+ * (`/apps/<id>/ui/<id>.js`).
  *
  * Dev (`vite`): serve source with HMR on :5175. GateDock advertises absolute
  * entries when GATEDOCK_CORE_APPS_DEV_URL is set (see scripts/dev.sh) so the
@@ -74,6 +74,11 @@ export default defineConfig(({ command }) => {
         "process.env.NODE_ENV": JSON.stringify("development"),
       },
       server: mountedDevServer(coreAppsPort()),
+      resolve: {
+        alias: {
+          "@gatedock/ui": resolve(__dirname, "../ui/src/index.ts"),
+        },
+      },
       optimizeDeps: {
         entries: APPS.map((app) => `src/${app}/entry.tsx`),
       },
@@ -105,6 +110,7 @@ export default defineConfig(({ command }) => {
           "react-dom/client",
           "react/jsx-runtime",
           "react/jsx-dev-runtime",
+          "@gatedock/ui",
         ],
       },
     },

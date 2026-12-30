@@ -147,6 +147,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "app.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/apps/audit-cover-app", AppID: "inventory", Action: "app.delete"},
 		{Name: "pins.update", Method: http.MethodPut, Path: "/api/console/pins", Body: `[{"app_id":"iam","path":"/","label":"IAM"}]`, AppID: "console", Action: "pins.update"},
 		{Name: "preferences.update", Method: http.MethodPatch, Path: "/api/me/preferences", Body: `{"namespace":"console","preferences":{"sidebar_collapsed":true}}`, AppID: "console", Action: "preferences.update"},
+		{Name: "prefs.update", Method: http.MethodPut, Path: "/api/me/prefs/iam.users", Body: `{"value":{"columnOrder":["username"]}}`, AppID: "console", Action: "prefs.update"},
 	}
 
 	// Seed calls above already exercised create routes; assert those first.
@@ -269,10 +270,13 @@ func TestAuditAppIDFiltering(t *testing.T) {
 	if apiIAM.Code != 200 {
 		t.Fatalf("audit api: %d %s", apiIAM.Code, apiIAM.Body.String())
 	}
-	var listed []store.AuditEvent
-	if err := json.Unmarshal(apiIAM.Body.Bytes(), &listed); err != nil {
+	var listedBody struct {
+		Events []store.AuditEvent `json:"events"`
+	}
+	if err := json.Unmarshal(apiIAM.Body.Bytes(), &listedBody); err != nil {
 		t.Fatal(err)
 	}
+	listed := listedBody.Events
 	if !hasAction(listed, "role.create") {
 		t.Fatalf("viewer iam filter missing role.create")
 	}

@@ -24,7 +24,7 @@ func TestRecordSQLiteOnlyQuietDefault(t *testing.T) {
 	l := audit.New(audit.Options{Store: st})
 	l.Record(context.Background(), &store.AuditEvent{
 		RequestID: "r1", AppID: "demo", Method: "GET", Path: "/apps/demo/",
-		Status: 200, Decision: "allow", SourceIP: "127.0.0.1", EventType: "request",
+		Status: 200, Outcome: "allow", SourceIP: "127.0.0.1", EventType: "request",
 	})
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 10})
 	if err != nil {
@@ -47,7 +47,7 @@ func TestRecordSurvivesCanceledContext(t *testing.T) {
 	cancel()
 	l.Record(ctx, &store.AuditEvent{
 		RequestID: "canceled-client", AppID: "demo", Method: "GET", Path: "/apps/demo/big.js",
-		Status: 200, Decision: "allow", EventType: "request",
+		Status: 200, Outcome: "allow", EventType: "request",
 	})
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 10})
 	if err != nil {
@@ -77,9 +77,9 @@ func TestFileSinkJSONLFields(t *testing.T) {
 
 	l.Record(context.Background(), &store.AuditEvent{
 		RequestID: "req-42", AppID: "demo", Method: "GET", Path: "/apps/demo/x",
-		Status: 403, Decision: "deny", DenyReason: store.DenyMissingPermission,
+		Status: 403, Outcome: "deny",
 		SourceIP: "10.0.0.1", CallerType: store.CallerPAT, TokenID: "tok_abc",
-		ActorUserID: "u1", ActorUsername: "alice", AuditNote: "blocked",
+		ActorUserID: "u1", ActorUsername: "alice", AuditNote: "missing_permission: /Routes/demo/x",
 		EventType: "request",
 	})
 	raw := waitFileNonEmpty(t, path)
@@ -88,13 +88,13 @@ func TestFileSinkJSONLFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(line), &m); err != nil {
 		t.Fatalf("json: %v line=%s", err, line)
 	}
-	if m["request_id"] != "req-42" || m["deny_reason"] != store.DenyMissingPermission {
+	if m["request_id"] != "req-42" || m["outcome"] != "deny" || m["reason"] != store.DenyMissingPermission {
 		t.Fatalf("%v", m)
 	}
 	if m["client_ip"] != "10.0.0.1" || m["auth_type"] != store.CallerPAT {
 		t.Fatalf("%v", m)
 	}
-	if m["token_id"] != "tok_abc" || m["audit_note"] != "blocked" {
+	if m["token_id"] != "tok_abc" || m["audit_note"] != "missing_permission: /Routes/demo/x" {
 		t.Fatalf("%v", m)
 	}
 }
@@ -116,7 +116,7 @@ func TestFileSinkReopen(t *testing.T) {
 		l.Close()
 	})
 
-	l.Record(context.Background(), &store.AuditEvent{RequestID: "a", EventType: "request", Decision: "allow"})
+	l.Record(context.Background(), &store.AuditEvent{RequestID: "a", EventType: "request", Outcome: "allow"})
 	waitFileNonEmpty(t, path)
 
 	rotated := path + ".1"
@@ -124,7 +124,7 @@ func TestFileSinkReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.ReopenFile()
-	l.Record(context.Background(), &store.AuditEvent{RequestID: "b", EventType: "request", Decision: "allow"})
+	l.Record(context.Background(), &store.AuditEvent{RequestID: "b", EventType: "request", Outcome: "allow"})
 	waitFileNonEmpty(t, path)
 
 	oldRaw, _ := os.ReadFile(rotated)
@@ -248,11 +248,11 @@ func TestDeleteAuditBefore(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	old := &store.AuditEvent{
 		Timestamp: time.Now().UTC().Add(-48 * time.Hour),
-		RequestID: "old", EventType: "request", Decision: "allow",
+		RequestID: "old", EventType: "request", Outcome: "allow",
 	}
 	fresh := &store.AuditEvent{
 		Timestamp: time.Now().UTC(),
-		RequestID: "new", EventType: "request", Decision: "allow",
+		RequestID: "new", EventType: "request", Outcome: "allow",
 	}
 	if err := st.InsertAudit(context.Background(), old); err != nil {
 		t.Fatal(err)

@@ -114,7 +114,7 @@ Examples: `ipam__allocate_address`, `rc-east__list_extensions`, `calc-api__add`.
 
 - **GateDock owns `instance_id`** at registration (RFC 02 §1). The Docked App's local MCP tool name stays stable inside the app; only the Gateway-facing name is prefixed.
 - `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) `openapi_url`, applies the prefix, then **drops tools the caller cannot invoke** under effective grants ∩ token scope.
-- `tools/call` rejects unknown names, wrong prefix, disabled/stale/unhealthy apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `decision: deny` pattern as `/apps/…`.
+- `tools/call` rejects unknown names, wrong prefix, disabled/stale/unhealthy apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `outcome: deny` pattern as `/apps/…`.
 - Double-underscore is deliberate: instance ids are slugs without `__`, so splitting on the first `__` is unambiguous.
 
 ## 4. Authentication: PATs first, MCP OAuth later
@@ -160,7 +160,7 @@ Notes:
 - The top-level segment stays **`/Routes/...`** for URL- and tool-level Gateway enforcement. Do not invent a parallel `/MCP/...` permission segment in v1 — operators already grant paths such as `/Routes/ipam/API`, `/Routes/f5/LoadBalancers`, or IAM-generated wildcards such as `/Routes/ipam/*`.
 - Custom domain segments (`/Accounting/...`, `/Folders/...`, `/Extensions/...`) remain Docked App concerns through the IAM API. Instance-scoped domain paths include `{app-id}`; org-wide domain paths omit it.
 - Matching always runs on resolved path strings (no braces). Literal `{` and `}` are forbidden in resolved permission paths; the only allowed brace token in App Discovery or `_meta.gatedock.requires` is `{app-id}` (RFC 01 §2).
-- Denied `tools/call` → audit `decision: deny`, HTTP/JSON-RPC error; do not proxy upstream.
+- Denied `tools/call` → audit `outcome: deny`, HTTP/JSON-RPC error; do not proxy upstream. App 4xx is `allow`. App 5xx and Gateway upstream failures are `error`.
 
 ## 6. Audit logging
 
@@ -173,7 +173,7 @@ Every MCP request that authenticates (and every deny after auth) writes through 
 | `app_id` | Target Docked App instance for `tools/call`; empty or `mcp` for purely local methods like `initialize` / aggregated `tools/list`. This is request metadata, separate from grant storage (RFC 01 §9) |
 | `method` | MCP JSON-RPC method (`tools/call`, `tools/list`, …) |
 | `path` | Public tool name for calls (e.g. `calc-api__add`), or `/mcp` for list/initialize |
-| `decision` | `allow` / `deny` |
+| `outcome` | `allow` / `deny` / `error` |
 | `audit_note` | Optional upstream `X-GateDock-Audit-Note`, same as today's proxy |
 
 **Metadata only** — no tool argument dumps in the audit table (arguments can hold secrets). Docked Apps that want a human-readable summary set `X-GateDock-Audit-Note` on the upstream response, identical to Gateway API traffic.

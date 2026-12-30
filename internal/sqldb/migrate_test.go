@@ -2,9 +2,6 @@ package sqldb
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -51,101 +48,61 @@ func TestMigrateIdempotent(t *testing.T) {
 	}
 }
 
-func TestLegacySQLiteUpgradePreservesData(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "legacy.db")
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = raw.Exec(`
-CREATE TABLE users (
-  id TEXT PRIMARY KEY,
-  username TEXT NOT NULL UNIQUE,
-  email TEXT NOT NULL DEFAULT '',
-  display_name TEXT NOT NULL DEFAULT '',
-  password_hash TEXT NOT NULL DEFAULT '',
-  disabled INTEGER NOT NULL DEFAULT 0,
-  is_local INTEGER NOT NULL DEFAULT 1,
-  oidc_subject TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE TABLE docked_apps (
-  id TEXT PRIMARY KEY,
-  base_url TEXT NOT NULL,
-  discovery_path TEXT NOT NULL DEFAULT '/.well-known/gatedock',
-  discovery_key TEXT NOT NULL DEFAULT '',
-  nav_prefix TEXT NOT NULL DEFAULT '',
-  category_override TEXT NOT NULL DEFAULT '',
-  core INTEGER NOT NULL DEFAULT 0,
-  enabled INTEGER NOT NULL DEFAULT 1,
-  discovery_json TEXT NOT NULL DEFAULT '',
-  permissions_json TEXT NOT NULL DEFAULT '',
-  last_discovery_at TEXT,
-  stale INTEGER NOT NULL DEFAULT 0,
-  healthy INTEGER NOT NULL DEFAULT 0,
-  health_message TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE TABLE audit_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  timestamp TEXT NOT NULL,
-  request_id TEXT NOT NULL DEFAULT '',
-  parent_request_id TEXT NOT NULL DEFAULT '',
-  actor_user_id TEXT NOT NULL DEFAULT '',
-  actor_username TEXT NOT NULL DEFAULT '',
-  caller_type TEXT NOT NULL DEFAULT '',
-  token_id TEXT NOT NULL DEFAULT '',
-  on_behalf_of TEXT NOT NULL DEFAULT '',
-  app_id TEXT NOT NULL DEFAULT '',
-  method TEXT NOT NULL DEFAULT '',
-  path TEXT NOT NULL DEFAULT '',
-  status INTEGER NOT NULL DEFAULT 0,
-  decision TEXT NOT NULL DEFAULT '',
-  source_ip TEXT NOT NULL DEFAULT '',
-  latency_ms INTEGER NOT NULL DEFAULT 0,
-  audit_note TEXT NOT NULL DEFAULT '',
-  event_type TEXT NOT NULL DEFAULT 'request',
-  detail_json TEXT NOT NULL DEFAULT ''
-);
-INSERT INTO users (id, username, email, display_name, password_hash, disabled, is_local, oidc_subject, created_at, updated_at)
-VALUES ('u1', 'admin', '', 'Admin', 'hash', 0, 1, '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
-INSERT INTO docked_apps (id, base_url, discovery_json, created_at, updated_at)
-VALUES ('calc-react', 'http://127.0.0.1:8091', '{"uiMode":"federated","name":"React Calculator"}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
-`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = raw.Close()
-
-	st, err := Open(path)
+func TestMigrateAppliesBaseSchema(t *testing.T) {
+	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	ctx := context.Background()
-	u, err := st.GetUserByUsername(ctx, "admin")
+	var versions []string
+	rows, err := st.sqlDB.Query(`SELECT version FROM schema_migrations ORDER BY version`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.ID != "u1" {
-		t.Fatalf("user=%+v", u)
+	defer rows.Close()
+	for rows.Next() {
+		var version string
+		if err := rows.Scan(&version); err != nil {
+			t.Fatal(err)
+		}
+		versions = append(versions, version)
 	}
-	app, err := st.GetDockedApp(ctx, "calc-react")
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 1 || versions[0] != "0001" {
+		t.Fatalf("schema_migrations=%v", versions)
+	}
+
+	cols := map[string]bool{}
+	colRows, err := st.sqlDB.Query(`PRAGMA table_info(audit_events)`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(app.DiscoveryJSON), &doc); err != nil {
+	defer colRows.Close()
+	for colRows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt any
+		if err := colRows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		cols[name] = true
+	}
+	if err := colRows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if doc["uiMode"] != "mounted" {
-		t.Fatalf("uiMode=%v", doc["uiMode"])
+	if !cols["outcome"] || cols["decision"] || cols["deny_reason"] {
+		t.Fatalf("audit columns=%v", cols)
 	}
-	if err := st.InsertAudit(ctx, &store.AuditEvent{EventType: "auth", Decision: "allow"}); err != nil {
+
+	var prefs string
+	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name='user_prefs'`).Scan(&prefs); err != nil {
+		t.Fatal(err)
+	}
+	var index string
+	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ts_id'`).Scan(&index); err != nil {
 		t.Fatal(err)
 	}
 }

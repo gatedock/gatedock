@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { EffectiveGrant, User } from "../types";
-import { Table } from "../shared/Table";
+import { Badge, DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 
@@ -48,12 +48,24 @@ export function UsersTab() {
       {users.length === 0 ? (
         <EmptyState>No users yet.</EmptyState>
       ) : (
-        <Table
+        <DataGrid
+          gridId="iam.users"
+          exportCsv={{ filename: "iam-users.csv" }}
           columns={[
-            { header: "Username", cell: (u) => u.username },
-            { header: "Email", cell: (u) => u.email },
-            { header: "Name", cell: (u) => u.display_name },
-            { header: "Status", cell: (u) => (u.disabled ? "disabled" : "active") },
+            { id: "username", header: "Username", value: "username" },
+            { id: "email", header: "Email", value: "email" },
+            { id: "name", header: "Name", value: "display_name" },
+            {
+              id: "status",
+              header: "Status",
+              value: (u) => (u.disabled ? "disabled" : "active"),
+              filter: { type: "select", options: ["active", "disabled"] },
+              cell: (u) => (
+                <Badge tone={u.disabled ? "danger" : "success"}>
+                  {u.disabled ? "disabled" : "active"}
+                </Badge>
+              ),
+            },
           ]}
           rows={users}
           rowKey={(u) => u.id}
@@ -72,13 +84,16 @@ export function UsersTab() {
             <EmptyState>This user has no effective grants.</EmptyState>
           ) : null}
           {grants && grants.length > 0 ? (
-            <Table
+            <DataGrid
+              gridId="iam.users.grants"
               columns={[
-                { header: "Path", cell: (g) => g.path },
-                { header: "Category", cell: (g) => g.category },
-                { header: "App", cell: (g) => g.app_id },
+                { id: "path", header: "Path", value: "path" },
+                { id: "category", header: "Category", value: "category" },
+                { id: "app", header: "App", value: "app_id" },
                 {
+                  id: "source",
                   header: "Source",
+                  value: (g) => (g.inherited ? g.inherited_from || g.source_name : "direct"),
                   cell: (g) =>
                     g.inherited ? (
                       <span

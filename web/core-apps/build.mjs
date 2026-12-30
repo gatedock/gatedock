@@ -1,5 +1,5 @@
 // Build one mounted ESM bundle per Core Docked App.
-// Each bundle is self-contained except for React, which the Console shares.
+// Each bundle is self-contained except for React and @gatedock/ui, which the Console shares.
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";

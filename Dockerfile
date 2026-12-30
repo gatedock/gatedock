@@ -3,14 +3,17 @@
 
 FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /src
+COPY web/ui/package.json web/ui/package-lock.json* ./web/ui/
 COPY web/console/package.json web/console/package-lock.json* ./web/console/
 COPY web/core-apps/package.json web/core-apps/package-lock.json* ./web/core-apps/
+RUN cd web/ui && npm install
 RUN cd web/console && npm install
-RUN cd web/core-apps && npm install
+COPY web/ui/ ./web/ui/
+RUN cd web/ui && npm run build
 COPY web/console/ ./web/console/
 COPY web/core-apps/ ./web/core-apps/
 RUN cd web/console && npm run build
-RUN cd web/core-apps && npm run build
+RUN cd web/core-apps && npm install && npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
 ARG TARGETOS=linux

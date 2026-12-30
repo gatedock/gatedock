@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -382,6 +383,39 @@ func (s *DB) UpsertUserPreferences(ctx context.Context, userID, namespace string
 	})
 }
 
+func (s *DB) GetUserPref(ctx context.Context, userID, key string) (*store.UserPref, error) {
+	var (
+		p   store.UserPref
+		raw string
+		ts  string
+	)
+	err := s.queryRow(ctx, `SELECT `+s.keyCol()+`, value_json, updated_at FROM user_prefs WHERE user_id=? AND `+s.keyCol()+`=?`, userID, key).
+		Scan(&p.Key, &raw, &ts)
+	if err == sql.ErrNoRows {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	p.Value = json.RawMessage(raw)
+	p.UpdatedAt = parseTime(ts)
+	return &p, nil
+}
+
+func (s *DB) PutUserPref(ctx context.Context, userID, key string, value json.RawMessage) error {
+	if key == "" {
+		return fmt.Errorf("preference key required")
+	}
+	if len(value) == 0 {
+		value = json.RawMessage("null")
+	}
+	if !json.Valid(value) {
+		return fmt.Errorf("invalid JSON for key %q", key)
+	}
+	_, err := s.exec(ctx, s.dialect.PrefsUpsertSQL(s.keyCol()), userID, key, string(value), fmtTime(now()))
+	return err
+}
+
 // --- Pins ---
 
 func (s *DB) ListPins(ctx context.Context, userID string) ([]store.Pin, error) {
@@ -428,12 +462,12 @@ func (s *DB) InsertAudit(ctx context.Context, e *store.AuditEvent) error {
 	}
 	args := []any{
 		fmtTime(e.Timestamp), e.RequestID, e.ParentRequestID, e.ActorUserID, e.ActorUsername, e.CallerType, e.TokenID,
-		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Decision, e.DenyReason, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON,
+		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Outcome, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON,
 	}
 	insert := `
 INSERT INTO audit_events (timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, decision, deny_reason, source_ip, latency_ms, audit_note, event_type, detail_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if !s.dialect.SupportsLastInsertID() {
 		var id int64
 		if err := s.queryRow(ctx, insert+` RETURNING id`, args...).Scan(&id); err != nil {
@@ -451,10 +485,29 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	return nil
 }
 
-func (s *DB) ListAudit(ctx context.Context, filter store.AuditFilter) ([]store.AuditEvent, error) {
-	q := `SELECT id, timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, decision, deny_reason, source_ip, latency_ms, audit_note, event_type, detail_json
-FROM audit_events WHERE 1=1`
+func auditSortColumn(sort string) string {
+	switch sort {
+	case "timestamp", "event_type", "actor_username", "app_id", "method", "path",
+		"status", "outcome", "audit_note", "id":
+		return sort
+	default:
+		return "id"
+	}
+}
+
+func auditCursorArg(col, value string) any {
+	if col == "status" || col == "id" {
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return value
+		}
+		return n
+	}
+	return value
+}
+
+func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
+	q := ` WHERE 1=1`
 	var args []any
 	if filter.UserID != "" {
 		q += ` AND actor_user_id=?`
@@ -464,9 +517,9 @@ FROM audit_events WHERE 1=1`
 		q += ` AND app_id=?`
 		args = append(args, filter.AppID)
 	}
-	if filter.Decision != "" {
-		q += ` AND decision=?`
-		args = append(args, filter.Decision)
+	if filter.Outcome != "" {
+		q += ` AND outcome=?`
+		args = append(args, filter.Outcome)
 	}
 	if filter.Path != "" {
 		q += ` AND path LIKE ?`
@@ -475,6 +528,26 @@ FROM audit_events WHERE 1=1`
 	if filter.AuditNote != "" {
 		q += ` AND audit_note LIKE ?`
 		args = append(args, "%"+filter.AuditNote+"%")
+	}
+	if filter.EventType != "" {
+		q += ` AND event_type=?`
+		args = append(args, filter.EventType)
+	}
+	if filter.Method != "" {
+		q += ` AND method=?`
+		args = append(args, filter.Method)
+	}
+	if filter.Status != "" {
+		if s.dialect.Name() == "mysql" {
+			q += ` AND CAST(status AS CHAR) LIKE ?`
+		} else {
+			q += ` AND CAST(status AS TEXT) LIKE ?`
+		}
+		args = append(args, "%"+filter.Status+"%")
+	}
+	if filter.Username != "" {
+		q += ` AND actor_username LIKE ?`
+		args = append(args, "%"+filter.Username+"%")
 	}
 	// Timestamps are stored as UTC RFC 3339 text on every dialect, so the same
 	// string comparison used by retention also applies the time-range window.
@@ -486,14 +559,51 @@ FROM audit_events WHERE 1=1`
 		q += ` AND timestamp<=?`
 		args = append(args, fmtTime(filter.Until))
 	}
-	q += ` ORDER BY id DESC`
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = 100
+	return q, args
+}
+
+func (s *DB) ListAudit(ctx context.Context, filter store.AuditFilter) ([]store.AuditEvent, error) {
+	where, args := s.auditWhere(filter)
+	col := auditSortColumn(filter.Sort)
+	dir := "DESC"
+	if filter.Sort != "" && !filter.Desc {
+		dir = "ASC"
 	}
-	q += fmt.Sprintf(` LIMIT %d`, limit)
-	if filter.Offset > 0 {
-		q += fmt.Sprintf(` OFFSET %d`, filter.Offset)
+	if filter.Cursor != "" {
+		cursor, err := store.DecodeAuditCursor(filter.Cursor, filter)
+		if err != nil {
+			return nil, err
+		}
+		op := "<"
+		if dir == "ASC" {
+			op = ">"
+		}
+		if col == "id" {
+			where += ` AND id ` + op + ` ?`
+			args = append(args, cursor.ID)
+		} else {
+			where += ` AND (` + col + ` ` + op + ` ? OR (` + col + ` = ? AND id ` + op + ` ?))`
+			arg := auditCursorArg(col, cursor.Value)
+			args = append(args, arg, arg, cursor.ID)
+		}
+	}
+	q := `SELECT id, timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
+  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json
+FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
+	if col != "id" {
+		q += `, id ` + dir
+	}
+	if !filter.Unlimited {
+		limit := filter.Limit
+		if limit <= 0 {
+			limit = 100
+		}
+		q += fmt.Sprintf(` LIMIT %d`, limit)
+		if filter.Cursor == "" && filter.Offset > 0 {
+			q += fmt.Sprintf(` OFFSET %d`, filter.Offset)
+		}
+	} else if filter.Cursor == "" && filter.Offset > 0 {
+		q += fmt.Sprintf(` LIMIT 1000000 OFFSET %d`, filter.Offset)
 	}
 	rows, err := s.query(ctx, q, args...)
 	if err != nil {
@@ -505,13 +615,39 @@ FROM audit_events WHERE 1=1`
 		var e store.AuditEvent
 		var ts string
 		if err := rows.Scan(&e.ID, &ts, &e.RequestID, &e.ParentRequestID, &e.ActorUserID, &e.ActorUsername, &e.CallerType, &e.TokenID,
-			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Decision, &e.DenyReason, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON); err != nil {
+			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Outcome, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON); err != nil {
 			return nil, err
 		}
 		e.Timestamp = parseTime(ts)
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+func (s *DB) CountAudit(ctx context.Context, filter store.AuditFilter) (int, error) {
+	where, args := s.auditWhere(filter)
+	var n int
+	if err := s.queryRow(ctx, `SELECT COUNT(*) FROM audit_events`+where, args...).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func (s *DB) CountAuditCapped(ctx context.Context, filter store.AuditFilter, cap int) (int, bool, error) {
+	if cap <= 0 {
+		n, err := s.CountAudit(ctx, filter)
+		return n, false, err
+	}
+	where, args := s.auditWhere(filter)
+	q := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_events%s LIMIT %d) capped`, where, cap+1)
+	var n int
+	if err := s.queryRow(ctx, q, args...).Scan(&n); err != nil {
+		return 0, false, err
+	}
+	if n > cap {
+		return cap, true, nil
+	}
+	return n, false, nil
 }
 
 func defaultUIMode(mode string) string {

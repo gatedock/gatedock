@@ -41,6 +41,7 @@ type Server struct {
 	Audit        *audit.Logger
 	CoreHandlers map[string]http.Handler
 	Console      fs.FS
+	UIRuntime    fs.FS
 	Mux          *http.ServeMux
 }
 
@@ -141,6 +142,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
 	s.Mux.HandleFunc("/api/console/branding/logo", s.handleBrandingLogo)
 	s.Mux.HandleFunc("/api/me/preferences", s.handlePreferencesRoute)
+	s.Mux.HandleFunc("/api/me/prefs/", s.requireAuth(s.handleMePrefs))
 	s.Mux.HandleFunc("/api/me/tokens", s.requireAuth(s.handleMeTokens))
 	s.Mux.HandleFunc("/api/me/tokens/", s.requireAuth(s.handleMeToken))
 
@@ -155,6 +157,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/apps/", s.handleApps)
 	s.Mux.HandleFunc("/mcp", s.handleMCP)
 	s.Mux.HandleFunc("/_gatedock/gatedock.js", s.handleGateDockJS)
+	s.Mux.HandleFunc("/console/ui/", s.handleConsoleUI)
 	s.Mux.Handle("/", s.consoleHandler())
 }
 
@@ -164,6 +167,8 @@ func (s *Server) Handler() http.Handler {
 		if isAppsRequest(r) {
 			canon, err := CanonicalizeAppsRequest(r)
 			if err != nil {
+				start := time.Now()
+				s.auditRequest(r, iam.NewID(), r.Header.Get("X-GateDock-Request-ID"), nil, appIDFromAppsPath(r.URL.Path), http.StatusBadRequest, store.OutcomeDeny, store.ReasonNote(store.DenyBadPath, err.Error()), start)
 				http.Error(w, "bad request", http.StatusBadRequest)
 				return
 			}

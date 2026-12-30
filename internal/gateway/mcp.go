@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gatedock/gatedock/internal/audit"
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/iam"
@@ -31,14 +32,14 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if origin := r.Header.Get("Origin"); origin != "" && !s.mcpOriginAllowed(origin) {
-		s.auditMCP(r, requestID, parentID, nil, "mcp", "POST", "/mcp", 403, "deny", store.DenyUnauthenticated, "", start)
+		s.auditMCP(r, requestID, parentID, nil, "mcp", "POST", "/mcp", 403, store.OutcomeDeny, store.DenyUnauthenticated, start)
 		http.Error(w, "forbidden origin", http.StatusForbidden)
 		return
 	}
 
 	id, denyReason := s.resolveMCPCaller(r)
 	if id == nil {
-		s.auditMCP(r, requestID, parentID, nil, "mcp", "POST", "/mcp", 401, "deny", denyReason, "", start)
+		s.auditMCP(r, requestID, parentID, nil, "mcp", "POST", "/mcp", 401, store.OutcomeDeny, store.ReasonNote(denyReason, ""), start)
 		w.Header().Set("WWW-Authenticate", `Bearer realm="gatedock"`)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -58,14 +59,14 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 
 	// Notifications have no id and must not receive a response body.
 	if msg.ID == nil && strings.HasPrefix(msg.Method, "notifications/") {
-		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 202, "allow", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 202, store.OutcomeAllow, "", start)
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 
 	switch msg.Method {
 	case "initialize":
-		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, "allow", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, store.OutcomeAllow, "", start)
 		writeMCPResult(w, msg.ID, map[string]any{
 			"protocolVersion": mcpProtocolVersion,
 			"capabilities": map[string]any{
@@ -77,16 +78,16 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			},
 		})
 	case "ping":
-		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, "allow", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, store.OutcomeAllow, "", start)
 		writeMCPResult(w, msg.ID, map[string]any{})
 	case "tools/list":
 		tools := s.listMCPTools(id)
-		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, "allow", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, store.OutcomeAllow, "", start)
 		writeMCPResult(w, msg.ID, map[string]any{"tools": tools})
 	case "tools/call":
 		s.handleMCPToolsCall(w, r, id, msg, requestID, parentID, start)
 	default:
-		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", msg.Method, "/mcp", 200, store.OutcomeDeny, store.ReasonNote(store.DenyBadRequest, "method not found"), start)
 		writeMCPError(w, msg.ID, -32601, "method not found")
 	}
 }
@@ -106,25 +107,25 @@ type mcpCallParams struct {
 func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *auth.Identity, msg mcpJSONRPC, requestID, parentID string, start time.Time) {
 	var params mcpCallParams
 	if err := json.Unmarshal(msg.Params, &params); err != nil || params.Name == "" {
-		s.auditMCP(r, requestID, parentID, id, "mcp", "tools/call", "/mcp", 200, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", "tools/call", "/mcp", 200, store.OutcomeDeny, store.ReasonNote(store.DenyBadRequest, "invalid params"), start)
 		writeMCPError(w, msg.ID, -32602, "invalid params")
 		return
 	}
 	appID, localName, ok := discovery.SplitPublicToolName(params.Name)
 	if !ok {
-		s.auditMCP(r, requestID, parentID, id, "mcp", "tools/call", params.Name, 200, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, "mcp", "tools/call", params.Name, 200, store.OutcomeDeny, store.ReasonNote(store.DenyBadRequest, "invalid tool name"), start)
 		writeMCPError(w, msg.ID, -32602, "invalid tool name")
 		return
 	}
 
 	snap, found := s.Registry.Get(appID)
 	if !found || !snap.Enabled || snap.Doc == nil || snap.Doc.MCPURL == "" {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, store.OutcomeDeny, store.ReasonNote(store.DenyUnknownApp, appID), start)
 		writeMCPError(w, msg.ID, -32000, "unknown tool")
 		return
 	}
 	if snap.Stale || !snap.Healthy {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, store.OutcomeDeny, store.ReasonNote(store.DenyAppUnavailable, appID), start)
 		writeMCPError(w, msg.ID, -32000, "docked app unavailable")
 		return
 	}
@@ -137,27 +138,28 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 		}
 	}
 	if tool == nil {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, store.OutcomeDeny, store.ReasonNote(store.DenyUnknownTool, params.Name), start)
 		writeMCPError(w, msg.ID, -32000, "unknown tool")
 		return
 	}
 
 	allow := s.mcpAllow(id)
 	if !discovery.ToolAllowed(*tool, appID, allow) {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 403, "deny", store.DenyMissingPermission, "", start)
+		need := discovery.ToolRequires(*tool, appID)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 403, store.OutcomeDeny, store.ReasonNote(store.DenyMissingPermission, need), start)
 		writeMCPError(w, msg.ID, -32001, "permission denied")
 		return
 	}
 
 	app, err := s.Store.GetDockedApp(r.Context(), appID)
 	if err != nil {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, store.OutcomeError, store.ErrorUpstreamUnreachable, start)
 		writeMCPError(w, msg.ID, -32000, "app unavailable")
 		return
 	}
 	upstreamURL := discovery.ResolveURL(app.BaseURL, snap.Doc.MCPURL)
 	if upstreamURL == "" {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, store.OutcomeError, store.ErrorUpstreamBadResponse, start)
 		writeMCPError(w, msg.ID, -32000, "bad mcp_url")
 		return
 	}
@@ -196,14 +198,15 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(ureq)
 	if err != nil {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, "deny", "", "", start)
+		status, note := upstreamFailure(err)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, status, store.OutcomeError, note, start)
 		writeMCPError(w, msg.ID, -32000, "upstream error")
 		return
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, "deny", "", "", start)
+		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 502, store.OutcomeError, store.ErrorUpstreamBadResponse, start)
 		writeMCPError(w, msg.ID, -32000, "upstream error")
 		return
 	}
@@ -212,11 +215,8 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 	if status == 0 {
 		status = 200
 	}
-	decision := "allow"
-	if status >= 400 {
-		decision = "deny"
-	}
-	s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, status, decision, "", note, start)
+	note = filledAppNote(note, status, resp.Status)
+	s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, status, forwardedOutcome(status), note, start)
 
 	// Prefer returning the upstream JSON-RPC envelope when valid; otherwise wrap as error.
 	if json.Valid(respBody) {
@@ -328,13 +328,13 @@ func (s *Server) mcpOriginAllowed(origin string) bool {
 	return strings.EqualFold(u.Host, pu.Host)
 }
 
-func (s *Server) auditMCP(r *http.Request, requestID, parentID string, id *auth.Identity, appID, method, path string, status int, decision, denyReason, note string, start time.Time) {
+func (s *Server) auditMCP(r *http.Request, requestID, parentID string, id *auth.Identity, appID, method, path string, status int, outcome, note string, start time.Time) {
 	e := &store.AuditEvent{
 		RequestID: requestID, ParentRequestID: parentID,
 		AppID: appID, Method: method, Path: path,
-		Status: status, Decision: decision, DenyReason: denyReason,
+		Status: status, Outcome: outcome,
 		SourceIP:  auth.ClientIP(r),
-		LatencyMS: time.Since(start).Milliseconds(), AuditNote: note, EventType: "request",
+		LatencyMS: time.Since(start).Milliseconds(), AuditNote: audit.LimitNote(note), EventType: "request",
 	}
 	if id != nil {
 		e.ActorUserID = id.UserID

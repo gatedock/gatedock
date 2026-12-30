@@ -43,6 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check case-insensitive path collisions
+        run: bash scripts/check-case-collisions.sh
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -53,12 +56,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
+            web/ui/package-lock.json
             web/console/package-lock.json
             web/core-apps/package-lock.json
 
       - name: Build Console and Core Docked Apps
         run: |
-          cd web/console && npm ci && npm run build
+          cd web/ui && npm ci && npm test && npm run build
+          cd ../console && npm ci && npm run build
           cd ../core-apps && npm ci && npm run build
           cd ../..
           rm -rf cmd/gatedock/console
@@ -95,12 +100,12 @@ jobs:
       - name: Build
         run: npm run build
 
-  core-apps:
-    name: Core Docked Apps build
+  ui:
+    name: UI package build and test
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web/core-apps
+        working-directory: web/ui
     steps:
       - uses: actions/checkout@v4
 
@@ -108,13 +113,35 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: web/core-apps/package-lock.json
+          cache-dependency-path: web/ui/package-lock.json
 
       - name: Install
         run: npm ci
 
+      - name: Test
+        run: npm test
+
       - name: Build
         run: npm run build
+
+  core-apps:
+    name: Core Docked Apps build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            web/ui/package-lock.json
+            web/core-apps/package-lock.json
+
+      - name: Install and build
+        run: |
+          cd web/ui && npm ci && npm run build
+          cd ../core-apps && npm ci && npm run build
 
   helm:
     name: Helm lint and template
@@ -159,6 +186,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
+            web/ui/package-lock.json
             web/console/package-lock.json
             web/core-apps/package-lock.json
             e2e/package-lock.json

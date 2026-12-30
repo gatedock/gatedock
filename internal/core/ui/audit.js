@@ -4,7 +4,8 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 import { jsxs, jsx } from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { useState, useRef, useCallback, useEffect } from "react";
-const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-time-range {\n  display: flex;\n  gap: 0.35rem;\n  flex-wrap: wrap;\n  align-items: center;\n  margin-bottom: 0.75rem;\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n';
+import { resolveDateFilter, DEFAULT_BATCH_SIZE, DataGrid, DEFAULT_DATE_PRESETS, Badge, httpMethodTone, httpStatusTone, dateFilterQuery } from "@gatedock/ui";
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-audit-toolbar {\n  display: flex;\n  gap: 0.65rem;\n  flex-wrap: wrap;\n  align-items: center;\n}\n\n.gd-audit-refresh {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.35rem;\n  font-size: 0.75rem;\n  padding: 0.3rem 0.55rem;\n}\n\n.gd-switch {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.4rem;\n  border: 0;\n  background: transparent;\n  color: var(--gd-slate);\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  cursor: pointer;\n  padding: 0.15rem 0.1rem;\n}\n\n.gd-switch:focus-visible {\n  outline: 2px solid var(--gd-sky);\n  outline-offset: 2px;\n}\n\n.gd-switch-track {\n  position: relative;\n  width: 1.85rem;\n  height: 1.05rem;\n  border-radius: 999px;\n  background: #cbd5e1;\n  transition: background-color 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-track {\n  background: var(--gd-sky);\n}\n\n.gd-switch-thumb {\n  position: absolute;\n  top: 0.12rem;\n  left: 0.12rem;\n  width: 0.8rem;\n  height: 0.8rem;\n  border-radius: 50%;\n  background: #fff;\n  transition: transform 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-thumb {\n  transform: translateX(0.8rem);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-switch-track,\n  .gd-switch-thumb {\n    transition: none;\n  }\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field textarea {\n  width: 100%;\n  min-height: 4.5rem;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n';
 const mounted = /* @__PURE__ */ new Map();
 function paint(instance) {
   instance.style.textContent = css;
@@ -46,9 +47,6 @@ class ApiError extends Error {
 }
 async function api(path, init) {
   const headers = new Headers(init == null ? void 0 : init.headers);
-  if ((init == null ? void 0 : init.body) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
   }
@@ -83,309 +81,359 @@ function Button({
   const classes = ["gd-btn", variant === "primary" ? "gd-btn-primary" : "", className].filter(Boolean).join(" ");
   return /* @__PURE__ */ jsx("button", { type, className: classes, ...rest, children });
 }
-function Table({
-  columns,
-  rows,
-  rowKey,
-  onRowClick,
-  rowClassName
-}) {
-  return /* @__PURE__ */ jsx("div", { className: "gd-table-wrap", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
-    /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsx("tr", { children: columns.map((col) => /* @__PURE__ */ jsx("th", { children: col.header }, col.header)) }) }),
-    /* @__PURE__ */ jsx("tbody", { children: rows.map((row, index) => {
-      const extra = rowClassName == null ? void 0 : rowClassName(row);
-      const clickable = Boolean(onRowClick);
-      const className = [clickable ? "clickable" : "", extra].filter(Boolean).join(" ");
-      return /* @__PURE__ */ jsx(
-        "tr",
-        {
-          className: className || void 0,
-          onClick: onRowClick ? () => onRowClick(row) : void 0,
-          children: columns.map((col) => /* @__PURE__ */ jsx("td", { children: col.cell(row) }, col.header))
-        },
-        rowKey(row, index)
-      );
-    }) })
-  ] }) });
-}
-function EmptyState({ children }) {
-  return /* @__PURE__ */ jsx("div", { className: "gd-empty gd-muted", children });
-}
 function ErrorState({ message }) {
   return /* @__PURE__ */ jsx("div", { className: "gd-error", role: "alert", children: message });
-}
-function Field({ label, children }) {
-  return /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
-    label,
-    children
-  ] });
-}
-function Select(props) {
-  return /* @__PURE__ */ jsx("select", { ...props });
 }
 function Panel({ children }) {
   return /* @__PURE__ */ jsx("div", { className: "gd-panel", children });
 }
-const PRESETS = [
-  { id: "5m", label: "Last 5m" },
-  { id: "15m", label: "Last 15m" },
-  { id: "1h", label: "Last 1h" },
-  { id: "24h", label: "Last 24h" },
-  { id: "7d", label: "Last 7d" },
-  { id: "all", label: "All" },
-  { id: "custom", label: "Custom" }
-];
-const RELATIVE_MS = {
-  "5m": 5 * 60 * 1e3,
-  "15m": 15 * 60 * 1e3,
-  "1h": 60 * 60 * 1e3,
-  "24h": 24 * 60 * 60 * 1e3,
-  "7d": 7 * 24 * 60 * 60 * 1e3
-};
 const REFRESH_MS = 5e3;
-const DEFAULT_QUERY = {
-  userId: "",
-  appId: "",
-  decision: "",
-  path: "",
-  note: "",
-  preset: "15m",
-  customStart: "",
-  customEnd: ""
+const KNOWN_APP_IDS = ["iam", "inventory", "audit", "apidocs", "console", "auth", "mcp"];
+const TIME_FILTER = resolveDateFilter({ type: "date", default: "15m" });
+const DEFAULT_GRID = {
+  sorting: { id: "timestamp", desc: true },
+  filters: { timestamp: "15m" }
 };
 function isAbortError(err) {
   return err instanceof Error && err.name === "AbortError";
 }
-function localDatetimeToRFC3339(value) {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
+function timeBounds(grid, now) {
+  return dateFilterQuery(grid.filters.timestamp ?? "15m", TIME_FILTER, now);
 }
-function timeBounds(query, now) {
-  if (query.preset === "all") return {};
-  if (query.preset === "custom") {
-    const since = localDatetimeToRFC3339(query.customStart) ?? void 0;
-    const until = localDatetimeToRFC3339(query.customEnd) ?? void 0;
-    if (query.customStart && !since) return { error: "Invalid start time" };
-    if (query.customEnd && !until) return { error: "Invalid end time" };
-    if (since && until && since > until) {
-      return { error: "Start time must be before or equal to end time" };
-    }
-    return { since, until };
-  }
-  return { since: new Date(now.getTime() - RELATIVE_MS[query.preset]).toISOString() };
-}
-function buildEventsPath(query, now) {
-  const bounds = timeBounds(query, now);
-  if (bounds.error) return { error: bounds.error };
+function buildEventsPath(grid, now, cursor, batchSize) {
   const q = new URLSearchParams();
-  if (query.userId) q.set("user_id", query.userId);
-  if (query.appId) q.set("app_id", query.appId);
-  if (query.decision) q.set("decision", query.decision);
-  if (query.path) q.set("path", query.path);
-  if (query.note) q.set("audit_note", query.note);
+  const bounds = timeBounds(grid, now);
   if (bounds.since) q.set("since", bounds.since);
   if (bounds.until) q.set("until", bounds.until);
-  return { path: `/apps/audit/api/events?${q.toString()}` };
+  q.set("limit", String(batchSize));
+  if (cursor) q.set("cursor", cursor);
+  if (grid.sorting) {
+    q.set("sort", grid.sorting.id);
+    q.set("order", grid.sorting.desc ? "desc" : "asc");
+  }
+  for (const [key, value] of Object.entries(grid.filters)) {
+    if (!value || key === "timestamp") continue;
+    q.set(key, value);
+  }
+  return `/apps/audit/api/events?${q.toString()}`;
 }
-function AuditApp() {
-  const [userId, setUserId] = useState("");
-  const [appId, setAppId] = useState("");
-  const [decision, setDecision] = useState("");
-  const [path, setPath] = useState("");
-  const [note, setNote] = useState("");
-  const [preset, setPreset] = useState("15m");
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
+function csvExportUrl() {
+  return "/apps/audit/api/events.csv";
+}
+function eventKey(event) {
+  return String(event.id ?? `${event.timestamp}:${event.path}:${event.audit_note ?? ""}`);
+}
+function outcomeTone(outcome) {
+  if (outcome === "allow") return "success";
+  if (outcome === "deny") return "danger";
+  if (outcome === "error") return "warning";
+  return "neutral";
+}
+function RefreshIcon() {
+  return /* @__PURE__ */ jsxs(
+    "svg",
+    {
+      viewBox: "0 0 24 24",
+      width: "14",
+      height: "14",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      children: [
+        /* @__PURE__ */ jsx("path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }),
+        /* @__PURE__ */ jsx("path", { d: "M21 3v5h-5" }),
+        /* @__PURE__ */ jsx("path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }),
+        /* @__PURE__ */ jsx("path", { d: "M8 16H3v5" })
+      ]
+    }
+  );
+}
+function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [events, setEvents] = useState([]);
+  const [total, setTotal] = useState(void 0);
+  const [totalCapped, setTotalCapped] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [grid, setGrid] = useState(DEFAULT_GRID);
   const [error, setError] = useState(null);
-  const appliedRef = useRef(DEFAULT_QUERY);
+  const [appOptions, setAppOptions] = useState(KNOWN_APP_IDS);
+  const gridRef = useRef(DEFAULT_GRID);
+  const eventsRef = useRef([]);
+  const cursorRef = useRef("");
   const abortRef = useRef(null);
   const inFlightRef = useRef(false);
-  const draftQuery = useCallback(
-    (nextPreset = preset) => ({
-      userId,
-      appId,
-      decision,
-      path,
-      note,
-      preset: nextPreset,
-      customStart,
-      customEnd
-    }),
-    [userId, appId, decision, path, note, preset, customStart, customEnd]
+  const scrolledPastFirstRef = useRef(false);
+  const fetchPage = useCallback(
+    async (nextGrid, cursor, signal) => {
+      const res = await fetch(buildEventsPath(nextGrid, /* @__PURE__ */ new Date(), cursor, batchSize), {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        signal
+      });
+      if (!res.ok) {
+        throw new Error(await res.text() || res.statusText);
+      }
+      const body = await res.json();
+      return {
+        events: body.events ?? [],
+        nextCursor: body.next_cursor ?? "",
+        total: body.total,
+        totalCapped: Boolean(body.total_capped)
+      };
+    },
+    [batchSize]
   );
-  const fetchEvents = useCallback(async (query, replaceInFlight) => {
-    var _a;
-    if (inFlightRef.current && !replaceInFlight) {
-      return;
+  const loadFirst = useCallback(
+    async (nextGrid, replaceInFlight) => {
+      var _a;
+      if (inFlightRef.current && !replaceInFlight) return;
+      if (replaceInFlight) (_a = abortRef.current) == null ? void 0 : _a.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      inFlightRef.current = true;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const page = await fetchPage(nextGrid, "", ac.signal);
+        if (ac.signal.aborted) return;
+        eventsRef.current = page.events;
+        cursorRef.current = page.nextCursor;
+        scrolledPastFirstRef.current = false;
+        setEvents(page.events);
+        setHasMore(Boolean(page.nextCursor));
+        setTotal(page.total);
+        setTotalCapped(page.totalCapped);
+        setError(null);
+      } catch (e) {
+        if (isAbortError(e) || ac.signal.aborted) return;
+        const message = e instanceof Error ? e.message : "Failed to load audit log";
+        setError(message);
+        setLoadError(message);
+      } finally {
+        if (abortRef.current === ac) {
+          inFlightRef.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [fetchPage]
+  );
+  const loadMore = useCallback(async () => {
+    if (inFlightRef.current || !cursorRef.current) return;
+    const ac = new AbortController();
+    abortRef.current = ac;
+    inFlightRef.current = true;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const page = await fetchPage(gridRef.current, cursorRef.current, ac.signal);
+      if (ac.signal.aborted) return;
+      const seen = new Set(eventsRef.current.map(eventKey));
+      const appended = page.events.filter((event) => !seen.has(eventKey(event)));
+      const next = [...eventsRef.current, ...appended];
+      eventsRef.current = next;
+      cursorRef.current = page.nextCursor;
+      scrolledPastFirstRef.current = true;
+      setEvents(next);
+      setHasMore(Boolean(page.nextCursor));
+      if (page.total != null) setTotal(page.total);
+      setTotalCapped(page.totalCapped);
+    } catch (e) {
+      if (isAbortError(e) || ac.signal.aborted) return;
+      setLoadError(e instanceof Error ? e.message : "Failed to load more audit events");
+    } finally {
+      if (abortRef.current === ac) {
+        inFlightRef.current = false;
+        setLoading(false);
+      }
     }
-    const built = buildEventsPath(query, /* @__PURE__ */ new Date());
-    if (built.error || !built.path) {
-      setError(built.error ?? "Invalid time range");
-      return;
-    }
-    if (replaceInFlight) {
-      (_a = abortRef.current) == null ? void 0 : _a.abort();
-    }
+  }, [fetchPage]);
+  const refreshHead = useCallback(async () => {
+    if (inFlightRef.current) return;
     const ac = new AbortController();
     abortRef.current = ac;
     inFlightRef.current = true;
     try {
-      const list = await api(built.path, { signal: ac.signal });
+      const page = await fetchPage(gridRef.current, "", ac.signal);
       if (ac.signal.aborted) return;
-      setEvents(list ?? []);
+      if (!scrolledPastFirstRef.current) {
+        eventsRef.current = page.events;
+        cursorRef.current = page.nextCursor;
+        setEvents(page.events);
+        setHasMore(Boolean(page.nextCursor));
+      } else {
+        const seen = new Set(eventsRef.current.map(eventKey));
+        const fresh = page.events.filter((event) => !seen.has(eventKey(event)));
+        if (fresh.length) {
+          const next = [...fresh, ...eventsRef.current];
+          eventsRef.current = next;
+          setEvents(next);
+        }
+      }
+      if (page.total != null) setTotal(page.total);
+      setTotalCapped(page.totalCapped);
       setError(null);
     } catch (e) {
       if (isAbortError(e) || ac.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Failed to load audit log");
     } finally {
-      if (abortRef.current === ac) {
-        inFlightRef.current = false;
-      }
+      if (abortRef.current === ac) inFlightRef.current = false;
     }
-  }, []);
-  const applyQuery = useCallback(
-    (query) => {
-      appliedRef.current = query;
-      void fetchEvents(query, true);
-    },
-    [fetchEvents]
-  );
+  }, [fetchPage]);
   useEffect(() => {
-    applyQuery(DEFAULT_QUERY);
+    void loadFirst(DEFAULT_GRID, true);
     return () => {
       var _a;
       (_a = abortRef.current) == null ? void 0 : _a.abort();
     };
-  }, [applyQuery]);
+  }, [loadFirst]);
+  useEffect(() => {
+    let cancelled = false;
+    api("/apps/inventory/api/apps").then((apps) => {
+      if (cancelled) return;
+      const ids = new Set(KNOWN_APP_IDS);
+      for (const app2 of apps ?? []) {
+        if (app2.id) ids.add(app2.id);
+      }
+      setAppOptions([...ids].sort((a, b) => a.localeCompare(b)));
+    }).catch(() => {
+      if (!cancelled) setAppOptions([...KNOWN_APP_IDS].sort((a, b) => a.localeCompare(b)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     if (!autoRefresh) return;
     const id = window.setInterval(() => {
-      void fetchEvents(appliedRef.current, false);
+      void refreshHead();
     }, REFRESH_MS);
     return () => {
       window.clearInterval(id);
     };
-  }, [autoRefresh, fetchEvents]);
+  }, [autoRefresh, refreshHead]);
+  const timeToolbar = /* @__PURE__ */ jsxs("div", { className: "gd-audit-toolbar", children: [
+    /* @__PURE__ */ jsxs(
+      Button,
+      {
+        className: "gd-audit-refresh",
+        "aria-label": "Refresh",
+        onClick: () => {
+          void loadFirst(gridRef.current, true);
+        },
+        children: [
+          /* @__PURE__ */ jsx(RefreshIcon, {}),
+          "Refresh"
+        ]
+      }
+    ),
+    /* @__PURE__ */ jsxs(
+      "button",
+      {
+        type: "button",
+        className: "gd-switch",
+        role: "switch",
+        "aria-checked": autoRefresh,
+        onClick: () => setAutoRefresh((on) => !on),
+        children: [
+          /* @__PURE__ */ jsx("span", { className: "gd-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ jsx("span", { className: "gd-switch-thumb" }) }),
+          "Auto refresh"
+        ]
+      }
+    )
+  ] });
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
     /* @__PURE__ */ jsx(PageHeader, { title: "Audit Log" }),
     /* @__PURE__ */ jsxs(Panel, { children: [
-      /* @__PURE__ */ jsxs("div", { className: "gd-time-range", role: "group", "aria-label": "Time range", children: [
-        PRESETS.map((p) => /* @__PURE__ */ jsx(
-          Button,
-          {
-            className: preset === p.id ? "active" : void 0,
-            "aria-pressed": preset === p.id,
-            onClick: () => {
-              setPreset(p.id);
-              if (p.id !== "custom") {
-                applyQuery(draftQuery(p.id));
+      error && events.length === 0 ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+      /* @__PURE__ */ jsx(
+        DataGrid,
+        {
+          gridId: "audit.events",
+          density: "compact",
+          mode: "server",
+          batchSize,
+          toolbar: timeToolbar,
+          exportCsv: {
+            filename: "audit-events.csv",
+            url: csvExportUrl()
+          },
+          columns: [
+            {
+              id: "timestamp",
+              header: "Time",
+              width: 260,
+              value: "timestamp",
+              filter: {
+                type: "date",
+                presets: DEFAULT_DATE_PRESETS,
+                range: true,
+                default: "15m"
               }
             },
-            children: p.label
-          },
-          p.id
-        )),
-        /* @__PURE__ */ jsx(
-          Button,
-          {
-            className: autoRefresh ? "active" : void 0,
-            "aria-pressed": autoRefresh,
-            onClick: () => setAutoRefresh((on) => !on),
-            children: autoRefresh ? "Auto-refresh on" : "Auto-refresh"
-          }
-        )
-      ] }),
-      preset === "custom" ? /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-        /* @__PURE__ */ jsx(Field, { label: "Start", children: /* @__PURE__ */ jsx(
-          "input",
-          {
-            type: "datetime-local",
-            step: 1,
-            value: customStart,
-            onChange: (e) => setCustomStart(e.target.value)
-          }
-        ) }),
-        /* @__PURE__ */ jsx(Field, { label: "End", children: /* @__PURE__ */ jsx(
-          "input",
-          {
-            type: "datetime-local",
-            step: 1,
-            value: customEnd,
-            onChange: (e) => setCustomEnd(e.target.value)
-          }
-        ) })
-      ] }) : null,
-      /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
-        /* @__PURE__ */ jsx(
-          "input",
-          {
-            placeholder: "user id",
-            value: userId,
-            onChange: (e) => setUserId(e.target.value)
-          }
-        ),
-        /* @__PURE__ */ jsx(
-          "input",
-          {
-            placeholder: "app id",
-            value: appId,
-            onChange: (e) => setAppId(e.target.value)
-          }
-        ),
-        /* @__PURE__ */ jsxs(Select, { value: decision, onChange: (e) => setDecision(e.target.value), children: [
-          /* @__PURE__ */ jsx("option", { value: "", children: "any decision" }),
-          /* @__PURE__ */ jsx("option", { value: "allow", children: "allow" }),
-          /* @__PURE__ */ jsx("option", { value: "deny", children: "deny" })
-        ] }),
-        /* @__PURE__ */ jsx(
-          "input",
-          {
-            placeholder: "path contains",
-            value: path,
-            onChange: (e) => setPath(e.target.value)
-          }
-        ),
-        /* @__PURE__ */ jsx(
-          "input",
-          {
-            placeholder: "audit note contains",
-            value: note,
-            onChange: (e) => setNote(e.target.value)
-          }
-        ),
-        /* @__PURE__ */ jsx(
-          Button,
-          {
-            variant: "primary",
-            onClick: () => {
-              applyQuery(draftQuery());
+            { id: "event_type", header: "Type", value: "event_type" },
+            { id: "actor_username", header: "User", value: "actor_username" },
+            {
+              id: "app_id",
+              header: "App",
+              value: "app_id",
+              filter: { type: "select", options: appOptions }
             },
-            children: "Filter"
-          }
-        )
-      ] }),
-      error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
-      events.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No audit events match these filters." }) : /* @__PURE__ */ jsx(
-        Table,
-        {
-          columns: [
-            { header: "Time", cell: (e) => String(e.timestamp ?? "") },
-            { header: "Type", cell: (e) => e.event_type || "" },
-            { header: "User", cell: (e) => e.actor_username || "" },
-            { header: "App", cell: (e) => e.app_id || "" },
-            { header: "Method", cell: (e) => e.method || "" },
-            { header: "Path", cell: (e) => e.path || "" },
-            { header: "Status", cell: (e) => String(e.status ?? "") },
-            { header: "Decision", cell: (e) => e.decision || "" },
-            { header: "Deny", cell: (e) => e.deny_reason || "" },
-            { header: "Note", cell: (e) => e.audit_note || "" }
+            {
+              id: "method",
+              header: "Method",
+              value: "method",
+              cell: (e) => e.method ? /* @__PURE__ */ jsx(Badge, { tone: httpMethodTone(e.method), children: e.method }) : null
+            },
+            { id: "path", header: "Path", value: "path" },
+            {
+              id: "status",
+              header: "Status",
+              value: "status",
+              cell: (e) => /* @__PURE__ */ jsx(Badge, { tone: httpStatusTone(e.status), children: e.status })
+            },
+            {
+              id: "outcome",
+              header: "Outcome",
+              value: "outcome",
+              filter: { type: "select", options: ["allow", "deny", "error"] },
+              cell: (e) => e.outcome ? /* @__PURE__ */ jsx(Badge, { tone: outcomeTone(e.outcome), children: e.outcome }) : null
+            },
+            { id: "audit_note", header: "Note", value: "audit_note" }
           ],
           rows: events,
-          rowKey: (e, i) => `${e.timestamp}:${e.path}:${i}`
+          rowKey: (e) => eventKey(e),
+          server: {
+            sorting: grid.sorting,
+            filters: grid.filters,
+            since: grid.since,
+            until: grid.until,
+            hasMore,
+            loading,
+            error: loadError,
+            total,
+            totalCapped,
+            onChange: (next) => {
+              gridRef.current = next;
+              setGrid(next);
+              void loadFirst(next, true);
+            },
+            onLoadMore: () => {
+              void loadMore();
+            },
+            onRetry: () => {
+              if (eventsRef.current.length === 0) {
+                void loadFirst(gridRef.current, true);
+              } else {
+                void loadMore();
+              }
+            }
+          }
         }
       )
     ] })

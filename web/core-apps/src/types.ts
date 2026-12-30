@@ -125,6 +125,7 @@ export type MintedToken = {
 };
 
 export type AuditEvent = {
+  id?: number;
   timestamp: string;
   event_type: string;
   actor_username: string;
@@ -132,8 +133,7 @@ export type AuditEvent = {
   method: string;
   path: string;
   status: number;
-  decision: string;
-  deny_reason?: string;
+  outcome: string;
   audit_note?: string;
 };
 

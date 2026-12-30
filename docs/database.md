@@ -17,17 +17,15 @@ Drivers are pure Go (`modernc.org/sqlite`, `github.com/jackc/pgx/v5`, `github.co
 
 Existing `GATEDOCK_DB` SQLite paths keep working unchanged.
 
-## Migrations
+## Schema
 
-Numbered SQL files are embedded per dialect and applied automatically on startup. Applied versions are recorded in `schema_migrations`.
+Each dialect has one base schema, `0001_init.sql`, applied automatically on startup. Applied versions are recorded in `schema_migrations`. Until the first release, schema changes edit that file directly. See [contributing](contributing.md).
 
 Startup takes a database lock so concurrent Gateway pods do not race on DDL:
 
 - Postgres: `pg_advisory_lock`
 - MySQL / MariaDB: `GET_LOCK`
 - SQLite: single-writer file locking plus `busy_timeout`
-
-Existing SQLite databases created by earlier GateDock versions upgrade in place: missing columns are added, cached App Discovery `uiMode: federated` is rewritten to `mounted`, and rows are preserved.
 
 ## Multi-pod notes
 
@@ -38,6 +36,8 @@ Postgres or MySQL is the right store when more than one Gateway replica shares s
 - The Ed25519 assertion key is loaded from `GATEDOCK_ASSERTION_KEY` or `GATEDOCK_ASSERTION_KEY_FILE` when set. Otherwise GateDock generates a key once and stores it in `gateway_meta` so every replica publishes the same JWKS.
 - `policy_version` is a monotonic counter bumped on IAM, token, service-account, and Docked App writes. Each Gateway pod polls it every few seconds and atomically swaps an in-memory `PolicySnapshot` so route matching and grant checks stay in RAM.
 - IAM rows live in `principals`, `user_identities`, `principal_edges`, path-only `grants`, and `api_tokens`. Foreign keys use `ON DELETE CASCADE`.
+- Per-user DataGrid layouts live in `user_prefs` (`user_id`, `key`, JSON `value_json`, `updated_at`).
+- Audit rows store `outcome` (`allow`, `deny`, `error`). There is no `deny_reason` column.
 
 SQLite remains single-writer. Keep one replica (Helm default) when using the default file database.
 

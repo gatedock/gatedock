@@ -4,6 +4,8 @@
 
 This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the RFC 01/02 **v0.5** Docking Protocol (`metadata.json` and top-level hybrid keys) and the **v0.4** permission model (single-string path grants).
 
+Audit rows now use `outcome` (`allow`, `deny`, `error`) instead of `decision`, and `deny_reason` is removed. Gateway deny and error notes start with a reason code in `audit_note`. This is a pre-1.0 breaking change.
+
 ## Quickstart (dev binary)
 
 ```bash
@@ -237,7 +239,7 @@ SQLite audit logging is always on. Optional Alloy/SIEM JSONL sinks and retention
 
 ## Database
 
-SQLite is the default. Postgres and MySQL/MariaDB are supported through `db_url` / `GATEDOCK_DB_URL`. Embedded migrations run automatically on startup. See [docs/database.md](docs/database.md).
+SQLite is the default. Postgres and MySQL/MariaDB are supported through `db_url` / `GATEDOCK_DB_URL`. The base schema is applied automatically on startup. See [docs/database.md](docs/database.md).
 
 ## WAF
 
@@ -245,6 +247,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 
 ## Specs
 
+- [Shared UI and DataGrid](docs/ui.md)
 - [Dev mode (Vite HMR)](docs/dev-mode.md)
 - [Playwright end-to-end tests](docs/e2e.md)
 - [WAF in front of the Gateway](docs/waf.md)
@@ -254,6 +257,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 - [RFC 04 — MCP Front Door](docs/specs/04-mcp-front-door.md)
 - [Audit sinks (Alloy / SIEM)](docs/audit-sinks.md)
 - [Database (SQLite, Postgres, MySQL)](docs/database.md)
+- [Contributing](docs/contributing.md)
 
 ## License
 

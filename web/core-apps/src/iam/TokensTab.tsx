@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { MintedToken, Token } from "../types";
 import { Button } from "../shared/Button";
-import { Table } from "../shared/Table";
+import { DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 
@@ -68,13 +68,19 @@ export function TokensTab() {
       {tokens.length === 0 ? (
         <EmptyState>No API tokens yet.</EmptyState>
       ) : (
-        <Table
+        <DataGrid
+          gridId="iam.tokens"
+          exportCsv={{ filename: "iam-tokens.csv" }}
           columns={[
-            { header: "Name", cell: (t) => t.name },
-            { header: "Prefix", cell: (t) => t.prefix },
-            { header: "Created", cell: (t) => String(t.created_at ?? "") },
+            { id: "name", header: "Name", value: "name" },
+            { id: "prefix", header: "Prefix", value: "prefix" },
+            { id: "created", header: "Created", value: "created_at" },
             {
+              id: "actions",
               header: "Actions",
+              value: () => null,
+              sortable: false,
+              filterable: false,
               cell: (t) => (
                 <Button
                   onClick={(e) => {

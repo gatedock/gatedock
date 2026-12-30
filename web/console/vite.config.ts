@@ -22,6 +22,7 @@ const PROXY_PATHS = [
   "/healthz",
   "/.well-known",
   "/_gatedock",
+  "/console",
 ] as const;
 
 /** Bare specifiers Core Docked Apps (and the production Console) import. */
@@ -40,6 +41,7 @@ const IMPORT_MAP = {
     "react-dom/client": "/vendor/react-dom-client.js",
     "react/jsx-runtime": "/vendor/jsx-runtime.js",
     "react/jsx-dev-runtime": "/vendor/jsx-dev-runtime.js",
+    "@gatedock/ui": "/console/ui/v1/gatedock-ui.js",
   },
 };
 

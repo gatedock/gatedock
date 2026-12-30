@@ -1,9 +1,14 @@
 package audit
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
+
+// MaxNoteLen is the stored audit note limit.
+const MaxNoteLen = 512
 
 var (
 	patTokenRE = regexp.MustCompile(`gd_[A-Za-z0-9_\-]+`)
@@ -23,6 +28,37 @@ func Sanitize(s string) string {
 	out = bearerRE.ReplaceAllString(out, "${1}[redacted]")
 	out = secretKVRE.ReplaceAllString(out, "${1}[redacted]")
 	return out
+}
+
+// LimitNote sanitizes and length-limits an audit note.
+func LimitNote(s string) string {
+	s = Sanitize(s)
+	if utf8.RuneCountInString(s) <= MaxNoteLen {
+		return s
+	}
+	runes := []rune(s)
+	return string(runes[:MaxNoteLen])
+}
+
+// StatusReason returns the upstream reason phrase, or http.StatusText when the
+// status line has no phrase (HTTP/2).
+func StatusReason(statusLine string, code int) string {
+	statusLine = strings.TrimSpace(statusLine)
+	if i := strings.IndexByte(statusLine, ' '); i >= 0 {
+		if phrase := strings.TrimSpace(statusLine[i+1:]); phrase != "" {
+			return phrase
+		}
+	}
+	return http.StatusText(code)
+}
+
+// FillFailureNote uses the app note when present. For status >= 400 with no
+// app note, it fills the sanitized reason phrase. Statuses under 400 stay empty.
+func FillFailureNote(note string, status int, statusLine string) string {
+	if strings.TrimSpace(note) != "" || status < 400 {
+		return note
+	}
+	return LimitNote(StatusReason(statusLine, status))
 }
 
 // AuthNote builds a human-readable audit_note for auth lifecycle events.

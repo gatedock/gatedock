@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, loginLocal, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, auditEvents, hideGridFilters, loginLocal, openGridMenu, openNav, showGridFilters, uniqueRunId } from "../helpers";
 
 test.describe("Core Docked App UI flows", () => {
   test.beforeEach(async ({ page }) => {
@@ -57,7 +57,7 @@ test.describe("Core Docked App UI flows", () => {
         `/apps/audit/api/events?audit_note=${encodeURIComponent(roleName)}`,
       );
       expect(grantEvents.status()).toBe(200);
-      const grantNotes = ((await grantEvents.json()) as Array<{ path: string; audit_note?: string }>).map(
+      const grantNotes = (await auditEvents(grantEvents)).map(
         (e) => `${e.path} ${e.audit_note ?? ""}`,
       );
       expect(
@@ -74,19 +74,19 @@ test.describe("Core Docked App UI flows", () => {
         `/apps/audit/api/events?app_id=iam&audit_note=${encodeURIComponent(roleName)}`,
       );
       expect(iamFiltered.status()).toBe(200);
-      const iamRows = (await iamFiltered.json()) as Array<{ app_id?: string; path: string; audit_note?: string }>;
+      const iamRows = await auditEvents(iamFiltered);
       expect(iamRows.some((e) => e.app_id === "iam" && e.path === "grant.create")).toBeTruthy();
 
       await openNav(page, "Audit Log");
       await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-      await page.getByPlaceholder("app id").fill("iam");
-      await page.getByPlaceholder("audit note contains").fill(roleName);
+      await showGridFilters(page);
       const grantFilter = page.waitForRequest((req) => {
         if (!req.url().includes("/apps/audit/api/events")) return false;
         const params = new URL(req.url()).searchParams;
         return params.get("app_id") === "iam" && params.get("audit_note") === roleName;
       });
-      await page.getByRole("button", { name: "Filter" }).click();
+      await page.getByLabel("Filter App").selectOption("iam");
+      await page.getByLabel("Filter Note").fill(roleName);
       await grantFilter;
       await expect(
         page.getByRole("cell", { name: new RegExp(`granted /Routes/fixture-mounted to role "${roleName}"`) }),
@@ -101,14 +101,12 @@ test.describe("Core Docked App UI flows", () => {
       const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(createdGrant!.id)}`);
       expect(revoked.status()).toBe(200);
 
-      await page.getByPlaceholder("app id").fill("iam");
-      await page.getByPlaceholder("audit note contains").fill(roleName);
       const revokeFilter = page.waitForRequest((req) => {
         if (!req.url().includes("/apps/audit/api/events")) return false;
         const params = new URL(req.url()).searchParams;
         return params.get("app_id") === "iam" && params.get("audit_note") === roleName;
       });
-      await page.getByRole("button", { name: "Filter" }).click();
+      await page.getByRole("button", { name: "Refresh" }).click();
       await revokeFilter;
       await expect(
         page.getByRole("cell", { name: new RegExp(`revoked /Routes/fixture-mounted from role "${roleName}"`) }),
@@ -133,11 +131,44 @@ test.describe("Core Docked App UI flows", () => {
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Last 15m" })).toHaveAttribute("aria-pressed", "true");
-    await page.getByPlaceholder("audit note contains").fill(note);
-    await page.getByRole("button", { name: "Filter" }).click();
+    await hideGridFilters(page);
+    await expect(page.locator(".gd-grid-date-indicator")).toHaveText("Last 15m");
+    await expect(page.getByPlaceholder("audit note contains")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Filter", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Filter Note")).toHaveCount(0);
+    await showGridFilters(page);
+    const noteFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return new URL(req.url()).searchParams.get("audit_note") === note;
+    });
+    await page.getByLabel("Filter Note").fill(note);
+    await noteFilter;
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
     await expect(page.getByRole("cell", { name: "admin", exact: true })).toHaveCount(1);
+    await expect(page.locator(".gd-badge").filter({ hasText: "allow" }).first()).toBeVisible();
+    await page.getByLabel("Filter Outcome").selectOption("allow");
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+
+    const missing = `no-such-audit-note-${Date.now()}`;
+    await page.getByLabel("Filter Note").fill(missing);
+    await expect(page.getByText("No matching rows")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: /Note/ })).toBeVisible();
+    await expect(page.getByLabel("Filter Note")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Grid actions" })).toHaveCount(0);
+    await openGridMenu(page);
+    await expect(page.getByRole("menuitem", { name: "Columns", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Reset columns" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Visible columns" })).toBeVisible();
+    await page.getByRole("button", { name: "Hide column Note" }).click();
+    await expect(page.getByRole("columnheader", { name: /Note/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Show column Note" }).click();
+    await expect(page.getByRole("columnheader", { name: /Note/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Filter Note").fill(note);
+    await expect(page.getByLabel("Filter Note")).toHaveValue(note);
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
   });
 
   test("Audit Log Viewer time range and auto-refresh", async ({ page }) => {
@@ -160,41 +191,85 @@ test.describe("Core Docked App UI flows", () => {
     const initial = await firstLoad;
     expect(new URL(initial.url()).searchParams.get("since")).toBeTruthy();
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Last 15m" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByRole("button", { name: "Auto-refresh" })).toHaveAttribute("aria-pressed", "false");
+    await hideGridFilters(page);
+    await expect(page.locator(".gd-grid-date-indicator")).toHaveText("Last 15m");
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Auto refresh" })).toHaveAttribute("aria-checked", "false");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
-    await page.getByPlaceholder("audit note contains").fill(note);
+    await showGridFilters(page);
+    await expect(page.getByLabel("Filter Time")).toHaveValue("15m");
+    await page.getByLabel("Filter Note").fill(note);
     const last5m = page.waitForRequest(
       (req) => req.url().includes("/apps/audit/api/events") && req.url().includes("since="),
     );
-    await page.getByRole("button", { name: "Last 5m" }).click();
+    await page.getByLabel("Filter Time").selectOption("5m");
     const first = await last5m;
     expect(new URL(first.url()).searchParams.get("audit_note")).toBe(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Custom" }).click();
+    await page.getByLabel("Filter Time").selectOption("__range__");
+    const rangeDialog = page.getByRole("dialog", { name: "Time range" });
+    await expect(rangeDialog).toBeVisible();
+    expect(
+      await rangeDialog.evaluate((dialog) => {
+        const root = dialog.getRootNode();
+        const grid =
+          root instanceof ShadowRoot
+            ? root.querySelector(".gd-grid")
+            : document.querySelector(".gd-grid");
+        return Boolean(grid) && !grid!.contains(dialog);
+      }),
+    ).toBe(true);
     await page.getByLabel("Start").fill("2020-01-01T00:00");
     await page.getByLabel("End").fill("2020-01-01T01:00");
-    await page.getByRole("button", { name: "Filter" }).click();
+    await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByRole("cell", { name: note })).toHaveCount(0);
-    await expect(page.getByText("No audit events match these filters.")).toBeVisible();
+    await expect(page.getByText("No matching rows")).toBeVisible();
+    await expect(page.getByLabel("Filter Note")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "All" }).click();
+    await page.getByLabel("Filter Time").selectOption("all");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Last 5m" }).click();
+    await page.getByLabel("Filter Time").selectOption("5m");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
     const refreshTick = page.waitForRequest((req) => {
       if (!req.url().includes("/apps/audit/api/events")) return false;
       const params = new URL(req.url()).searchParams;
       return params.get("audit_note") === note && Boolean(params.get("since"));
     });
-    await page.getByRole("button", { name: "Auto-refresh" }).click();
-    await expect(page.getByRole("button", { name: "Auto-refresh on" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("switch", { name: "Auto refresh" }).click();
+    await expect(page.getByRole("switch", { name: "Auto refresh" })).toHaveAttribute("aria-checked", "true");
     const tick = await refreshTick;
     expect(new URL(tick.url()).searchParams.get("since")).toBeTruthy();
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+  });
+
+  test("Audit Log loads the next batch when scrolled", async ({ page }) => {
+    const first = await page.request.get("/apps/audit/api/events?limit=1");
+    expect(first.status()).toBe(200);
+    const firstBody = (await first.json()) as { total?: number; total_capped?: boolean };
+    if ((firstBody.total ?? 0) < 201 && !firstBody.total_capped) {
+      for (let i = 0; i < 210; i++) {
+        const hit = await page.request.get("/apps/fixture-mounted/");
+        expect(hit.ok() || hit.status() === 404).toBeTruthy();
+      }
+    }
+
+    await openNav(page, "Audit Log");
+    await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
+    await showGridFilters(page);
+    await page.getByLabel("Filter Time").selectOption("all");
+    await expect(page.getByText(/Showing /)).toBeVisible();
+    const nextBatch = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return Boolean(new URL(req.url()).searchParams.get("cursor"));
+    });
+    await page.locator(".gd-table-wrap").evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await nextBatch;
+    await expect(page.getByText(/Showing /)).toBeVisible();
   });
 });

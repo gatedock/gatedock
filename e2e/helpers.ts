@@ -46,3 +46,36 @@ export async function newLoggedInPage(browser: Browser, username: string, passwo
   await loginLocal(page, username, password);
   return { context, page };
 }
+
+/** Audit list API returns `{ events, next_cursor, total, total_capped }`. */
+export async function auditEvents<T = { path: string; audit_note?: string; app_id?: string }>(
+  res: { json: () => Promise<unknown> },
+): Promise<T[]> {
+  const body = await res.json();
+  if (Array.isArray(body)) return body as T[];
+  if (body && typeof body === "object" && Array.isArray((body as { events?: unknown }).events)) {
+    return (body as { events: T[] }).events;
+  }
+  return [];
+}
+
+export async function openGridMenu(page: Page) {
+  await page.locator(".gd-table thead tr").first().click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Grid actions" })).toBeVisible();
+}
+
+export async function showGridFilters(page: Page) {
+  const filter = page.locator(".gd-grid-filter-row");
+  if (await filter.count()) return;
+  await openGridMenu(page);
+  await page.getByRole("menuitem", { name: "Show filters" }).click();
+  await expect(page.locator(".gd-grid-filter-row")).toBeVisible();
+}
+
+export async function hideGridFilters(page: Page) {
+  const filter = page.locator(".gd-grid-filter-row");
+  if (!(await filter.count())) return;
+  await openGridMenu(page);
+  await page.getByRole("menuitem", { name: "Hide filters" }).click();
+  await expect(page.locator(".gd-grid-filter-row")).toHaveCount(0);
+}

@@ -3,8 +3,7 @@ import { api } from "../api";
 import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
-import { Table } from "../shared/Table";
-import { Badge } from "../shared/Badge";
+import { Badge, DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
@@ -133,42 +132,57 @@ export function InventoryApp() {
         {apps.length === 0 && !error ? (
           <EmptyState>No Docked Apps in the inventory.</EmptyState>
         ) : (
-          <Table
+          <DataGrid
+            gridId="inventory.apps"
+            exportCsv={{ filename: "inventory-apps.csv" }}
             columns={[
-              { header: "ID", cell: (a) => a.id },
+              { id: "id", header: "ID", value: "id" },
               {
+                id: "name",
                 header: "Name",
-                cell: (a) => parseDiscovery(a.discovery_json).name || a.id,
+                value: (a) => parseDiscovery(a.discovery_json).name || a.id,
               },
               {
+                id: "version",
                 header: "Version",
-                cell: (a) => a.version || parseDiscovery(a.discovery_json).version || "—",
+                value: (a) => a.version || parseDiscovery(a.discovery_json).version || "—",
               },
               {
+                id: "ui_mode",
                 header: "UI Mode",
-                cell: (a) =>
+                value: (a) =>
                   a.default_ui_mode ||
                   parseDiscovery(a.discovery_json).defaultUIMode ||
                   parseDiscovery(a.discovery_json).uiMode ||
                   "—",
+                filter: { type: "select" },
               },
               {
+                id: "health",
                 header: "Health",
+                value: (a) => (a.healthy ? "healthy" : "down"),
+                filter: { type: "select", options: ["healthy", "down"] },
                 cell: (a) => (
-                  <Badge tone={a.healthy ? "ok" : "bad"}>
+                  <Badge tone={a.healthy ? "success" : "danger"}>
                     {a.healthy ? "healthy" : "down"}
                   </Badge>
                 ),
               },
               {
+                id: "stale",
                 header: "Stale",
+                value: (a) => (a.stale ? "stale" : "fresh"),
                 cell: (a) => (
-                  <Badge tone={a.stale ? "warn" : "ok"}>{a.stale ? "stale" : "fresh"}</Badge>
+                  <Badge tone={a.stale ? "warning" : "success"}>{a.stale ? "stale" : "fresh"}</Badge>
                 ),
               },
-              { header: "Core", cell: (a) => (a.core ? "yes" : "no") },
+              { id: "core", header: "Core", value: (a) => (a.core ? "yes" : "no") },
               {
+                id: "actions",
                 header: "Actions",
+                value: () => null,
+                sortable: false,
+                filterable: false,
                 cell: (a) => (
                   <>
                     <Button disabled={busy} onClick={() => void refreshOne(a.id)}>

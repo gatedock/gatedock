@@ -5,7 +5,7 @@ import type { AssignablePermission } from "../types";
 import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
-import { Table } from "../shared/Table";
+import { DataGrid } from "@gatedock/ui";
 
 type CatalogResponse = {
   permissions: AssignablePermission[];
@@ -90,13 +90,23 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
       {groups.map(([category, rows]) => (
         <section key={category} className="gd-stack">
           <h4 className="gd-perm-category">{category === "*" ? "All" : `/${category}`}</h4>
-          <Table
+          <DataGrid
+            gridId={`iam.permissions.${category === "*" ? "all" : category.replace(/[^A-Za-z0-9._-]/g, "-")}`}
+            exportCsv={{ filename: "iam-permissions.csv" }}
             columns={[
-              { header: "Permission", cell: (r) => r.path },
-              { header: "Label", cell: (r) => r.label },
-              { header: "Apps", cell: (r) => (r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—") },
+              { id: "path", header: "Permission", value: "path" },
+              { id: "label", header: "Label", value: "label" },
               {
+                id: "apps",
+                header: "Apps",
+                value: (r) => (r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—"),
+              },
+              {
+                id: "holders",
                 header: "Holders",
+                value: () => null,
+                sortable: false,
+                filterable: false,
                 cell: (r) => (
                   <Button
                     variant="primary"

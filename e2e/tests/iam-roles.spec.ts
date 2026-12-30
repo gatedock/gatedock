@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, RESTRICTED, consoleNav, loginLocal, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, auditEvents, consoleNav, loginLocal, openNav, uniqueRunId } from "../helpers";
 
 test.describe("IAM app-provided and custom roles", () => {
   test.beforeEach(async ({ page }) => {
@@ -61,7 +61,7 @@ test.describe("IAM app-provided and custom roles", () => {
         `/apps/audit/api/events?audit_note=${encodeURIComponent(customName)}`,
       );
       expect(inheritEvents.status()).toBe(200);
-      const inheritNotes = ((await inheritEvents.json()) as Array<{ path: string; audit_note?: string }>).map(
+      const inheritNotes = (await auditEvents(inheritEvents)).map(
         (e) => `${e.path} ${e.audit_note ?? ""}`,
       );
       expect(
