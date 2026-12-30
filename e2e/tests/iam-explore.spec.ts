@@ -55,7 +55,9 @@ test.describe("IAM Explore Permissions", () => {
       await openNav(page, "Users & Permissions");
       await page.getByRole("button", { name: "Explore Permissions" }).click();
       await expect(page.getByRole("heading", { name: "Explore Permissions" })).toBeVisible();
+      await page.getByLabel("Search permissions").fill("/Routes/iam");
       await expect(page.getByRole("cell", { name: "/Routes/iam", exact: true })).toBeVisible();
+      await page.getByLabel("Search permissions").fill("");
       await expect(page.getByRole("cell", { name: "/Accounting/800101", exact: true })).toBeVisible();
 
       await page.getByLabel("Search permissions").fill("800101");

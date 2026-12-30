@@ -17,7 +17,12 @@ import {
   type Branding,
   ApiError,
 } from "./api";
-import { Sidebar, groupNavByCategory } from "./components/Sidebar";
+import {
+  Sidebar,
+  SIDEBAR_DEFAULT_WIDTH,
+  clampSidebarWidth,
+  groupNavByCategory,
+} from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { Viewport } from "./components/Viewport";
 import { WindowManagerProvider } from "./windows/WindowManager";
@@ -27,7 +32,11 @@ const DEFAULT_NAV = "#0F172A";
 const DEFAULT_ACCENT = "#0EA5E9";
 const PREF_NAMESPACE = "console";
 const PREF_SIDEBAR_COLLAPSED = "sidebar_collapsed";
+const PREF_SIDEBAR_WIDTH = "sidebar_width";
+const PREF_SIDEBAR_MENUS = "sidebar_menus";
 const LS_SIDEBAR_COLLAPSED = "gatedock.console.sidebar_collapsed";
+const LS_SIDEBAR_WIDTH = "gatedock.console.sidebar_width";
+const LS_SIDEBAR_MENUS = "gatedock.console.sidebar_menus";
 
 function readCollapsedMirror(): boolean {
   try {
@@ -40,6 +49,43 @@ function readCollapsedMirror(): boolean {
 function writeCollapsedMirror(collapsed: boolean) {
   try {
     localStorage.setItem(LS_SIDEBAR_COLLAPSED, collapsed ? "1" : "0");
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+function readWidthMirror(): number {
+  try {
+    const raw = localStorage.getItem(LS_SIDEBAR_WIDTH);
+    if (!raw) return SIDEBAR_DEFAULT_WIDTH;
+    return clampSidebarWidth(Number(raw));
+  } catch {
+    return SIDEBAR_DEFAULT_WIDTH;
+  }
+}
+
+function writeWidthMirror(width: number) {
+  try {
+    localStorage.setItem(LS_SIDEBAR_WIDTH, String(width));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+function readMenusMirror(): string[] {
+  try {
+    const raw = localStorage.getItem(LS_SIDEBAR_MENUS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeMenusMirror(keys: string[]) {
+  try {
+    localStorage.setItem(LS_SIDEBAR_MENUS, JSON.stringify(keys));
   } catch {
     /* ignore quota / private mode */
   }
@@ -101,6 +147,8 @@ export function App() {
   const [pageHref, setPageHref] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsedMirror);
+  const [sidebarWidth, setSidebarWidth] = useState(readWidthMirror);
+  const [expandedMenus, setExpandedMenus] = useState<string[]>(readMenusMirror);
 
   const applyBranding = useCallback((b: Branding) => {
     const root = document.documentElement;
@@ -168,6 +216,7 @@ export function App() {
         if (loc.startsWith("/apps/")) {
           setPageHref(loc);
           const match = navRes.find((item) => {
+            if (item.kind === "menu" || !item.path) return false;
             const href = item.href || `/apps/${item.app_id}${item.path}`;
             const base = href.split("?")[0].replace(/\/+$/, "") || "/";
             const route = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -185,6 +234,18 @@ export function App() {
         if (collapsedPref && typeof collapsedPref.value === "boolean") {
           setSidebarCollapsed(collapsedPref.value);
           writeCollapsedMirror(collapsedPref.value);
+        }
+        const widthPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_WIDTH);
+        if (widthPref && typeof widthPref.value === "number") {
+          const next = clampSidebarWidth(widthPref.value);
+          setSidebarWidth(next);
+          writeWidthMirror(next);
+        }
+        const menusPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_MENUS);
+        if (menusPref && Array.isArray(menusPref.value)) {
+          const next = menusPref.value.filter((v): v is string => typeof v === "string");
+          setExpandedMenus(next);
+          writeMenusMirror(next);
         }
       } catch (e) {
         if (cancelled) return;
@@ -253,19 +314,44 @@ export function App() {
     [me, pins, persistPins],
   );
 
+  const persistPref = useCallback(
+    (key: string, value: unknown) => {
+      if (!isAuthenticated(me)) return;
+      void patchPreferences(PREF_NAMESPACE, { [key]: value }).catch((e) => {
+        if (e instanceof ApiError && e.status === 401) return;
+        setError(e instanceof Error ? e.message : "Failed to save preferences");
+      });
+    },
+    [me],
+  );
+
+  const changeSidebarWidth = useCallback(
+    (width: number, persist: boolean) => {
+      const next = clampSidebarWidth(width);
+      setSidebarWidth(next);
+      writeWidthMirror(next);
+      if (persist) persistPref(PREF_SIDEBAR_WIDTH, next);
+    },
+    [persistPref],
+  );
+
+  const changeExpandedMenus = useCallback(
+    (keys: string[], persist: boolean) => {
+      setExpandedMenus(keys);
+      writeMenusMirror(keys);
+      if (persist) persistPref(PREF_SIDEBAR_MENUS, keys);
+    },
+    [persistPref],
+  );
+
   const toggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {
       const next = !prev;
       writeCollapsedMirror(next);
-      if (isAuthenticated(me)) {
-        void patchPreferences(PREF_NAMESPACE, { [PREF_SIDEBAR_COLLAPSED]: next }).catch((e) => {
-          if (e instanceof ApiError && e.status === 401) return;
-          setError(e instanceof Error ? e.message : "Failed to save preferences");
-        });
-      }
+      persistPref(PREF_SIDEBAR_COLLAPSED, next);
       return next;
     });
-  }, [me]);
+  }, [persistPref]);
 
   const handleLogout = useCallback(() => {
     void logout();
@@ -316,13 +402,18 @@ export function App() {
           <Sidebar
             groups={groups}
             selectedKey={selectedKey}
+            selectedItem={selected}
             pins={pins}
             open={sidebarOpen}
             collapsed={sidebarCollapsed}
+            width={sidebarWidth}
+            expandedMenus={expandedMenus}
             onSelect={openNavItem}
             onTogglePin={togglePin}
             onClose={() => setSidebarOpen(false)}
             onToggleCollapsed={toggleSidebarCollapsed}
+            onWidthChange={changeSidebarWidth}
+            onExpandedMenusChange={changeExpandedMenus}
           />
           <Viewport selected={selected} pageHref={pageHref} nav={nav} me={me} />
         </div>

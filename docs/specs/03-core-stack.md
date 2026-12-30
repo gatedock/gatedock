@@ -36,7 +36,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## Console
 
-- React + TypeScript + Vite. Thin shell: top bar with user-pinned quick-access shortcuts, unified flat 2-level sidebar (\`Category → Page\`) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App.
+- React + TypeScript + Vite. Thin shell: top bar with user-pinned quick-access shortcuts, unified sidebar (\`Category → Page\`, with optional \`menu\` sub-menus) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App. The left nav width is user-resizable.
 - **Merged navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
 - \`mounted\` Docked Apps load as ESM bundles into the viewport.
 - \`server-rendered\` Docked Apps load in a full-bleed same-origin iframe (RFC 02 §7).

@@ -299,6 +299,7 @@ a.nav-page-link {
   background: var(--gd-nav-bg);
   color: var(--gd-nav-text);
   overflow: hidden;
+  position: relative;
   transition: width 0.2s ease, box-shadow 0.2s ease, transform 0.22s ease;
 }
 
@@ -405,6 +406,73 @@ a.nav-page-link {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.nav-submenu {
+  margin-bottom: 2px;
+}
+
+.nav-submenu-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gd-nav-text);
+  text-align: left;
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+.nav-submenu-btn:hover,
+.nav-submenu-btn:focus-visible {
+  background: color-mix(in srgb, var(--gd-nav-text) 8%, transparent);
+}
+
+.nav-submenu-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--gd-nav-muted);
+  transition: transform 0.15s ease;
+}
+
+.nav-submenu.open > .nav-submenu-btn .nav-submenu-chevron {
+  transform: rotate(90deg);
+}
+
+.nav-submenu-children {
+  position: relative;
+  margin: 2px 0 4px 10px;
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in srgb, var(--gd-nav-muted) 42%, transparent);
+}
+
+.sidebar-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.sidebar-resize-handle:hover,
+.sidebar-resize-handle:focus-visible {
+  background: color-mix(in srgb, var(--gd-accent) 45%, transparent);
+}
+
+.sidebar-resize-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  cursor: col-resize;
+  pointer-events: auto;
+  background: transparent;
 }
 
 .nav-pin-btn {
@@ -803,6 +871,10 @@ a.nav-page-link {
   }
 
   .sidebar-collapse-btn {
+    display: none;
+  }
+
+  .sidebar-resize-handle {
     display: none;
   }
 }

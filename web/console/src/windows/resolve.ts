@@ -49,7 +49,7 @@ export function resolvePage(path: string, nav: NavItem[]): ResolvedPage | null {
   const parsed = parseAppRoute(path);
   if (!parsed) return null;
 
-  const items = nav.filter((item) => item.app_id === parsed.appId);
+  const items = nav.filter((item) => item.app_id === parsed.appId && item.kind !== "menu" && !!item.path);
   const routePath = parsed.href.split("?")[0].split("#")[0];
   let best: NavItem | null = null;
   for (const item of items) {
