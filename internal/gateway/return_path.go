@@ -4,131 +4,30 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"unicode"
+
+	"github.com/gatedock/gatedock/internal/auth"
 )
 
-const returnCookieName = "gatedock_return"
+const legacyReturnCookieName = "gatedock_return"
 
-// SafeReturnPath accepts only a same-origin relative path. It rejects open
-// redirects such as absolute URLs, protocol-relative URLs, and backslash tricks,
-// plus login, API, auth, well-known, and static asset targets.
+// SafeReturnPath accepts only a same-origin relative path.
 func SafeReturnPath(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "/"
-	}
-	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
-		return "/"
-	}
-	for _, c := range raw {
-		if c < 0x20 || c == 0x7f || c == '\\' || unicode.IsSpace(c) {
-			return "/"
-		}
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.IsAbs() || u.Host != "" || u.Scheme != "" || u.User != nil {
-		return "/"
-	}
-	if u.Path == "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
-		return "/"
-	}
-	if isUnsafeReturnTarget(u.Path) {
-		return "/"
-	}
-	out := u.EscapedPath()
-	if u.RawQuery != "" {
-		out += "?" + u.RawQuery
-	}
-	if out == "" {
-		return "/"
-	}
-	return out
-}
-
-func isUnsafeReturnTarget(path string) bool {
-	if path == "" {
-		return true
-	}
-	clean := path
-	if clean != "/" {
-		clean = strings.TrimRight(clean, "/")
-		if clean == "" {
-			clean = "/"
-		}
-	}
-	switch {
-	case clean == "/login" || strings.HasPrefix(clean, "/login/"):
-		return true
-	case clean == "/logged-out" || strings.HasPrefix(clean, "/logged-out/"):
-		return true
-	case clean == "/logout" || strings.HasPrefix(clean, "/logout/"):
-		return true
-	case clean == "/.well-known" || strings.HasPrefix(clean, "/.well-known/"):
-		return true
-	case clean == "/api" || strings.HasPrefix(clean, "/api/"):
-		return true
-	case clean == "/auth" || strings.HasPrefix(clean, "/auth/"):
-		return true
-	case isStaticAssetPath(clean):
-		return true
-	}
-	return false
-}
-
-func isStaticAssetPath(path string) bool {
-	if path == "/favicon.svg" || path == "/favicon.ico" || path == "/gatedock-mark-light.svg" {
-		return true
-	}
-	if path == "/console/ui" || strings.HasPrefix(path, "/console/ui/") {
-		return true
-	}
-	if path == "/_gatedock" || strings.HasPrefix(path, "/_gatedock/") {
-		return true
-	}
-	lower := strings.ToLower(path)
-	for _, ext := range []string{
-		".js", ".mjs", ".css", ".map", ".svg", ".png", ".jpg", ".jpeg", ".gif",
-		".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".wasm", ".tgz",
-	} {
-		if strings.HasSuffix(lower, ext) {
-			return true
-		}
-	}
-	return false
+	return auth.SafeReturnPath(raw)
 }
 
 func returnPathFromRequest(r *http.Request) string {
-	if r == nil {
+	if r == nil || r.URL == nil {
 		return "/"
 	}
-	if q := strings.TrimSpace(r.URL.Query().Get("return")); q != "" {
-		if ret := SafeReturnPath(q); ret != "/" || q == "/" {
-			return ret
-		}
-		// A rejected query return must not clobber a previously stored path.
-	}
-	if c, err := r.Cookie(returnCookieName); err == nil {
-		return SafeReturnPath(c.Value)
-	}
-	return "/"
+	return SafeReturnPath(r.URL.Query().Get("return"))
 }
 
-func setReturnCookie(w http.ResponseWriter, path string, secure bool) {
-	path = SafeReturnPath(path)
+// clearLegacyReturnCookie drops a leftover gatedock_return cookie from
+// earlier builds. Return paths now travel only in the query string and SSO
+// round-trip parameters.
+func clearLegacyReturnCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     returnCookieName,
-		Value:    path,
-		Path:     "/",
-		MaxAge:   600,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
-}
-
-func clearReturnCookie(w http.ResponseWriter, secure bool) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     returnCookieName,
+		Name:     legacyReturnCookieName,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
@@ -185,22 +84,23 @@ func (s *Server) loginRedirectURL(r *http.Request, returnPath string) string {
 	return loginURLReason(returnPath, reason)
 }
 
-// clearReturnOnRedirect drops gatedock_return once SSO finishes with a redirect.
-type clearReturnOnRedirect struct {
+// clearLegacyReturnOnRedirect drops a leftover gatedock_return cookie once
+// SSO finishes with a redirect.
+type clearLegacyReturnOnRedirect struct {
 	http.ResponseWriter
 	secure  bool
 	cleared bool
 }
 
-func (c *clearReturnOnRedirect) WriteHeader(code int) {
+func (c *clearLegacyReturnOnRedirect) WriteHeader(code int) {
 	if !c.cleared && code >= 300 && code < 400 {
-		clearReturnCookie(c.ResponseWriter, c.secure)
+		clearLegacyReturnCookie(c.ResponseWriter, c.secure)
 		c.cleared = true
 	}
 	c.ResponseWriter.WriteHeader(code)
 }
 
-func (c *clearReturnOnRedirect) Write(b []byte) (int, error) {
+func (c *clearLegacyReturnOnRedirect) Write(b []byte) (int, error) {
 	if !c.cleared {
 		c.WriteHeader(http.StatusOK)
 	}

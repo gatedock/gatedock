@@ -24,6 +24,7 @@ type OIDCProvider struct {
 	Sessions    *SessionManager
 	Provisioner *Provisioner
 	Audit       LoginAuditor
+	StateKey    []byte
 
 	mu       sync.Mutex
 	provider *oidc.Provider
@@ -99,7 +100,7 @@ func (p *OIDCProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error 
 		return fmt.Errorf("OIDC provider not initialized")
 	}
 
-	state, err := randomURLString(24)
+	id, err := randomURLString(24)
 	if err != nil {
 		return err
 	}
@@ -111,16 +112,21 @@ func (p *OIDCProvider) BeginLogin(w http.ResponseWriter, r *http.Request) error 
 	if p.Sessions == nil || p.Sessions.Store == nil {
 		return fmt.Errorf("OIDC provider missing Sessions")
 	}
+	ret := oidcReturnPath(r)
+	state, err := SignReturnState(p.stateKey(), id, ret)
+	if err != nil {
+		return err
+	}
 	payload, err := json.Marshal(oidcPending{
 		Verifier: verifier,
 		Nonce:    nonce,
-		Return:   oidcReturnPath(r),
+		Return:   ret,
 		Expires:  time.Now().Add(10 * time.Minute),
 	})
 	if err != nil {
 		return err
 	}
-	if err := p.Sessions.Store.PutLoginState(r.Context(), state, "oidc", string(payload), time.Now().Add(10*time.Minute)); err != nil {
+	if err := p.Sessions.Store.PutLoginState(r.Context(), id, "oidc", string(payload), time.Now().Add(10*time.Minute)); err != nil {
 		return err
 	}
 
@@ -185,7 +191,12 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusInternalServerError, "OIDC session store missing", "invalid_state", nil)
 		return
 	}
-	st, err := p.Sessions.Store.TakeLoginState(r.Context(), state)
+	id, stateReturn, ok := VerifyReturnState(p.stateKey(), state)
+	if !ok {
+		fail(http.StatusForbidden, "OIDC state mismatch or expired", "invalid_state", nil)
+		return
+	}
+	st, err := p.Sessions.Store.TakeLoginState(r.Context(), id)
 	if err != nil {
 		fail(http.StatusForbidden, "OIDC state mismatch or expired", "invalid_state", nil)
 		return
@@ -261,34 +272,27 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	if p.Audit != nil {
 		p.Audit.Auth(ctx, user.ID, user.Username, "login", ip, map[string]string{"method": "oidc"})
 	}
-	http.Redirect(w, r, oidcSafeReturn(pending.Return), http.StatusFound)
+	http.Redirect(w, r, SafeReturnPath(stateReturn), http.StatusFound)
+}
+
+func (p *OIDCProvider) stateKey() []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.StateKey) == 0 {
+		key, err := randomStateKey()
+		if err != nil {
+			return nil
+		}
+		p.StateKey = key
+	}
+	return p.StateKey
 }
 
 func oidcReturnPath(r *http.Request) string {
-	if r == nil {
+	if r == nil || r.URL == nil {
 		return "/"
 	}
-	return oidcSafeReturn(r.URL.Query().Get("return"))
-}
-
-func oidcSafeReturn(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
-		return "/"
-	}
-	for _, c := range raw {
-		if c < 0x20 || c == 0x7f || c == '\\' || c == ' ' || c == '\t' {
-			return "/"
-		}
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.IsAbs() || u.Host != "" || u.Scheme != "" || u.User != nil {
-		return "/"
-	}
-	if u.Path == "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
-		return "/"
-	}
-	return u.RequestURI()
+	return SafeReturnPath(r.URL.Query().Get("return"))
 }
 
 // ClaimsFromOIDC maps verified OIDC claims into SSOClaims.

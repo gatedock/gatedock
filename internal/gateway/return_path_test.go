@@ -27,6 +27,9 @@ func TestSafeReturnPath(t *testing.T) {
 		"/assets/index.js":                                  "/",
 		"http://localhost/apps/x":                           "/",
 		"/apps/foo\\bar":                                    "/",
+		"/%2f%2fevil.example":                               "/",
+		"/%2F%2Fevil.example/phish":                         "/",
+		"/apps/iam/%2e%2e":                                  "/apps/iam/%2e%2e",
 	}
 	for in, want := range cases {
 		if got := SafeReturnPath(in); got != want {

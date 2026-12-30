@@ -382,7 +382,6 @@ func (s *Server) redirectAppsToLogin(w http.ResponseWriter, r *http.Request) {
 		s.Sessions.DestroySession(w, r)
 	}
 	ret := s.appsReturnPath(r)
-	setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	http.Redirect(w, r, s.loginRedirectURL(r, ret), http.StatusFound)
 }
 

@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"encoding/xml"
@@ -21,6 +22,7 @@ import (
 	"github.com/beevik/etree"
 	"github.com/crewjam/saml"
 	"github.com/crewjam/saml/samlsp"
+	"github.com/crewjam/saml/testsaml"
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/config"
 	"github.com/gatedock/gatedock/internal/iam"
@@ -278,6 +280,158 @@ func TestSAMLBeginLoginTracksConsoleReturnURI(t *testing.T) {
 	if tracked.URI != "/" {
 		t.Fatalf("tracked URI=%q, want / so ACS does not bounce back to /auth/saml/login", tracked.URI)
 	}
+}
+
+func TestSAMLRoundTripReturnsToOriginalPath(t *testing.T) {
+	provider, idp := startSAMLTestProvider(t)
+	loc := beginSAMLLogin(t, provider, "/apps/audit/?tab=recent")
+	relay, samlResponse := issueSAMLResponse(t, idp, loc)
+	form := url.Values{"SAMLResponse": {samlResponse}, "RelayState": {relay}}
+	req := httptest.NewRequest(http.MethodPost, "https://sp.example.com/auth/saml/acs", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	provider.ServeACS(rr, req)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("ACS status=%d body=%s", rr.Code, rr.Body.String())
+	}
+	if got := rr.Header().Get("Location"); got != "/apps/audit/?tab=recent" {
+		t.Fatalf("ACS redirect=%q", got)
+	}
+}
+
+func TestSAMLTamperedRelayStateRejected(t *testing.T) {
+	provider, idp := startSAMLTestProvider(t)
+	loc := beginSAMLLogin(t, provider, "/apps/audit/")
+	relay, samlResponse := issueSAMLResponse(t, idp, loc)
+	tampered := relay[:len(relay)-2] + "zz"
+	form := url.Values{"SAMLResponse": {samlResponse}, "RelayState": {tampered}}
+	req := httptest.NewRequest(http.MethodPost, "https://sp.example.com/auth/saml/acs", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	provider.ServeACS(rr, req)
+	if loc := rr.Header().Get("Location"); loc == "/apps/audit/" || strings.Contains(loc, "evil") {
+		t.Fatalf("tampered RelayState redirected to %q", loc)
+	}
+	if rr.Code == http.StatusFound && rr.Header().Get("Location") != "/" {
+		t.Fatalf("tampered RelayState status=%d loc=%q", rr.Code, rr.Header().Get("Location"))
+	}
+}
+
+func startSAMLTestProvider(t *testing.T) (*auth.SAMLProvider, saml.IdentityProvider) {
+	t.Helper()
+	dir := t.TempDir()
+	idpKey, idpCert := mustTestKeyCert(t, "idp.example")
+	spKey, spCert := mustTestKeyCert(t, "sp.example")
+	writePEM(t, filepath.Join(dir, "idp.crt"), "CERTIFICATE", idpCert.Raw)
+	writePEMKey(t, filepath.Join(dir, "idp.key"), idpKey)
+	writePEM(t, filepath.Join(dir, "sp.crt"), "CERTIFICATE", spCert.Raw)
+	writePEMKey(t, filepath.Join(dir, "sp.key"), spKey)
+
+	idp := saml.IdentityProvider{
+		Key:         idpKey,
+		Certificate: idpCert,
+		MetadataURL: *mustURL(t, "https://idp.example.com/metadata"),
+		SSOURL:      *mustURL(t, "https://idp.example.com/sso"),
+	}
+	md, err := xml.MarshalIndent(idp.Metadata(), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idpMetaPath := filepath.Join(dir, "idp-metadata.xml")
+	if err := os.WriteFile(idpMetaPath, md, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	provider := &auth.SAMLProvider{
+		Cfg: config.SAMLConfig{
+			Enabled:       true,
+			MetadataFile:  idpMetaPath,
+			EntityID:      "https://sp.example.com/auth/saml/metadata",
+			ACSURL:        "https://sp.example.com/auth/saml/acs",
+			SPMetadataURL: "https://sp.example.com/auth/saml/metadata",
+			CertFile:      filepath.Join(dir, "sp.crt"),
+			KeyFile:       filepath.Join(dir, "sp.key"),
+			SignRequests:  true,
+		},
+		PublicURL: "https://sp.example.com",
+		Sessions: &auth.SessionManager{
+			Store: st, IAM: &iam.Service{Store: st},
+			CookieName: "gatedock_session", MaxTTL: time.Hour, IdleTTL: time.Hour,
+		},
+		Provisioner: &auth.Provisioner{Store: st},
+		StateKey:    []byte("0123456789abcdef0123456789abcdef"),
+	}
+	if err := provider.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	spMeta := provider.Middleware().ServiceProvider.Metadata()
+	idp.ServiceProviderProvider = &staticSPProvider{meta: spMeta}
+	return provider, idp
+}
+
+func beginSAMLLogin(t *testing.T, provider *auth.SAMLProvider, ret string) *url.URL {
+	t.Helper()
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "https://sp.example.com/auth/saml/login?return="+url.QueryEscape(ret), nil)
+	if err := provider.BeginLogin(rr, req); err != nil {
+		t.Fatal(err)
+	}
+	if rr.Code != http.StatusFound {
+		t.Fatalf("BeginLogin status=%d body=%s", rr.Code, rr.Body.String())
+	}
+	loc, err := url.Parse(rr.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
+func issueSAMLResponse(t *testing.T, idp saml.IdentityProvider, loginLoc *url.URL) (relay, samlResponse string) {
+	t.Helper()
+	idpReq, err := saml.NewIdpAuthnRequest(&idp, httptest.NewRequest(http.MethodGet, loginLoc.String(), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := idpReq.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	session := &saml.Session{
+		ID:         "sess-1",
+		NameID:     "alice@example.edu",
+		UserName:   "alice@example.edu",
+		CreateTime: time.Now().UTC(),
+	}
+	if err := (saml.DefaultAssertionMaker{}).MakeAssertion(idpReq, session); err != nil {
+		t.Fatal(err)
+	}
+	idpReq.Assertion.AttributeStatements = []saml.AttributeStatement{{
+		Attributes: []saml.Attribute{
+			{FriendlyName: "eduPersonPrincipalName", Values: []saml.AttributeValue{{Value: "alice@example.edu"}}},
+			{FriendlyName: "mail", Values: []saml.AttributeValue{{Value: "alice@example.edu"}}},
+			{FriendlyName: "displayName", Values: []saml.AttributeValue{{Value: "Alice Example"}}},
+		},
+	}}
+	if err := idpReq.MakeAssertionEl(); err != nil {
+		t.Fatal(err)
+	}
+	if err := idpReq.MakeResponse(); err != nil {
+		t.Fatal(err)
+	}
+	doc := etree.NewDocument()
+	doc.SetRoot(idpReq.ResponseEl)
+	raw, err := doc.WriteToBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testsaml.ParseRedirectRequest(loginLoc); err != nil {
+		t.Fatal(err)
+	}
+	return idpReq.RelayState, base64.StdEncoding.EncodeToString(raw)
 }
 
 type staticSPProvider struct {

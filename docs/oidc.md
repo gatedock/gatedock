@@ -14,10 +14,10 @@ Prefer `/auth/oidc/callback` as `redirect_url`.
 ## Flow
 
 1. Browser hits `/auth/oidc/login`.
-2. GateDock discovers the OP from `oidc.issuer`, generates PKCE (`S256`), `state`, and `nonce`, stores that handshake in the database, and redirects to the authorization endpoint.
+2. GateDock discovers the OP from `oidc.issuer`, generates PKCE (`S256`), `state`, and `nonce`, stores that handshake in the database, and redirects to the authorization endpoint. The `return` query path is carried inside an HMAC-signed `state` blob.
 3. After consent, the OP redirects to `oidc.redirect_url` with `code` + `state`.
 4. GateDock verifies `state`, exchanges the code (with PKCE verifier), verifies the ID token (issuer, audience, signature, `nonce`), maps claims, provisions/syncs the user, and sets the session cookie.
-5. Browser is redirected to `/`.
+5. Browser is redirected to the validated `return` path, or `/` when none was supplied.
 
 ## Configuration
 

@@ -45,9 +45,8 @@ func TestAppsBrowserNavigationRedirectsToLogin(t *testing.T) {
 	if strings.Contains(rr.Header().Get("Location"), "reason=") {
 		t.Fatalf("missing session must not set reason: %q", rr.Header().Get("Location"))
 	}
-	ret := cookieByName(rr, "gatedock_return")
-	if ret == nil || ret.Value != "/apps/audit/" {
-		t.Fatalf("return cookie=%v", ret)
+	if cookieByName(rr, "gatedock_return") != nil {
+		t.Fatal("login redirect must not set gatedock_return")
 	}
 
 	loginPage := httptest.NewRecorder()
@@ -92,9 +91,8 @@ func TestAppsStaleSessionCookieRedirectsAndClears(t *testing.T) {
 	if cleared == nil || cleared.MaxAge >= 0 && cleared.Value != "" {
 		t.Fatalf("stale session cookie not cleared: %+v", cleared)
 	}
-	ret := cookieByName(rr, "gatedock_return")
-	if ret == nil || ret.Value != "/apps/audit/" {
-		t.Fatalf("return cookie=%v", ret)
+	if cookieByName(rr, "gatedock_return") != nil {
+		t.Fatal("stale-session redirect must not set gatedock_return")
 	}
 
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "audit", Limit: 10})
@@ -255,23 +253,19 @@ func TestAppsLoginReturnsToOriginalPathAndClearsReturnCookie(t *testing.T) {
 	}
 
 	loginPage := httptest.NewRequest(http.MethodGet, "/login?return=%2Fapps%2Faudit%2F%3Ftab%3Drecent", nil)
-	if c := cookieByName(nr, "gatedock_return"); c != nil {
-		loginPage.AddCookie(c)
-	}
 	lp := httptest.NewRecorder()
 	h.ServeHTTP(lp, loginPage)
 	if lp.Code != 200 {
 		t.Fatalf("login page: %d", lp.Code)
 	}
+	if !strings.Contains(lp.Body.String(), `id="ret" value="/apps/audit/?tab=recent"`) {
+		t.Fatalf("login page missing return field: %s", lp.Body.String())
+	}
 
 	body := bytes.NewBufferString(`{"username":"admin","password":"admin","return":"/apps/audit/?tab=recent"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
 	req.Header.Set("Content-Type", "application/json")
-	if c := cookieByName(lp, "gatedock_return"); c != nil {
-		req.AddCookie(c)
-	} else if c := cookieByName(nr, "gatedock_return"); c != nil {
-		req.AddCookie(c)
-	}
+	req.AddCookie(&http.Cookie{Name: "gatedock_return", Value: "/should-not-be-used"})
 	lr := httptest.NewRecorder()
 	h.ServeHTTP(lr, req)
 	if lr.Code != 200 {
@@ -284,7 +278,7 @@ func TestAppsLoginReturnsToOriginalPathAndClearsReturnCookie(t *testing.T) {
 	}
 	cleared := cookieByName(lr, "gatedock_return")
 	if cleared == nil || cleared.MaxAge >= 0 && cleared.Value != "" {
-		t.Fatalf("return cookie not cleared: %+v", cleared)
+		t.Fatalf("legacy return cookie not cleared: %+v", cleared)
 	}
 
 	session := cookieByName(lr, "gatedock_session")
@@ -297,6 +291,42 @@ func TestAppsLoginReturnsToOriginalPathAndClearsReturnCookie(t *testing.T) {
 	h.ServeHTTP(pr, page)
 	if pr.Code != 200 {
 		t.Fatalf("returned page: %d %s", pr.Code, pr.Body.String())
+	}
+}
+
+func TestParallelLoginReturnsDoNotClobber(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, browserGET("/apps/audit/"))
+	second := httptest.NewRecorder()
+	h.ServeHTTP(second, browserGET("/apps/iam/"))
+	if first.Header().Get("Location") != "/login?return=%2Fapps%2Faudit%2F" {
+		t.Fatalf("first Location=%q", first.Header().Get("Location"))
+	}
+	if second.Header().Get("Location") != "/login?return=%2Fapps%2Fiam%2F" {
+		t.Fatalf("second Location=%q", second.Header().Get("Location"))
+	}
+
+	login := func(ret string) string {
+		body := bytes.NewBufferString(`{"username":"admin","password":"admin","return":"` + ret + `"}`)
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != 200 {
+			t.Fatalf("login %s: %d %s", ret, rr.Code, rr.Body.String())
+		}
+		var out map[string]string
+		_ = json.Unmarshal(rr.Body.Bytes(), &out)
+		return out["redirect"]
+	}
+	if got := login("/apps/audit/"); got != "/apps/audit/" {
+		t.Fatalf("first tab redirect=%q", got)
+	}
+	if got := login("/apps/iam/"); got != "/apps/iam/" {
+		t.Fatalf("second tab redirect=%q", got)
 	}
 }
 
@@ -331,6 +361,21 @@ func TestAppsReturnPathRejectsOpenRedirect(t *testing.T) {
 	if out["redirect"] != "/" {
 		t.Fatalf("protocol-relative redirect leaked: %q", out["redirect"])
 	}
+
+	for _, evil := range []string{`/\evil.example`, `/apps/foo\bar`, `/%2f%2fevil.example`, `/\\evil`} {
+		payload, err := json.Marshal(map[string]string{"username": "admin", "password": "admin", "return": evil})
+		if err != nil {
+			t.Fatal(err)
+		}
+		loginReq = httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(payload))
+		loginReq.Header.Set("Content-Type", "application/json")
+		lr = httptest.NewRecorder()
+		h.ServeHTTP(lr, loginReq)
+		_ = json.Unmarshal(lr.Body.Bytes(), &out)
+		if out["redirect"] != "/" {
+			t.Fatalf("open redirect %q leaked: %q", evil, out["redirect"])
+		}
+	}
 }
 
 func TestBackgroundFetchDoesNotOverwriteReturnCookie(t *testing.T) {
@@ -343,16 +388,14 @@ func TestBackgroundFetchDoesNotOverwriteReturnCookie(t *testing.T) {
 	if nr.Code != http.StatusFound {
 		t.Fatalf("nav: %d", nr.Code)
 	}
-	ret := cookieByName(nr, "gatedock_return")
-	if ret == nil || ret.Value != "/apps/audit/" {
-		t.Fatalf("return cookie=%v", ret)
+	if loc := nr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F" {
+		t.Fatalf("Location=%q", loc)
 	}
 
 	fetch := httptest.NewRequest(http.MethodGet, "/apps/audit/", nil)
 	fetch.Header.Set("Accept", "text/html")
 	fetch.Header.Set("Sec-Fetch-Mode", "cors")
 	fetch.Header.Set("Sec-Fetch-Dest", "empty")
-	fetch.AddCookie(ret)
 	fr := httptest.NewRecorder()
 	h.ServeHTTP(fr, fetch)
 	if fr.Code != http.StatusUnauthorized {
@@ -361,33 +404,25 @@ func TestBackgroundFetchDoesNotOverwriteReturnCookie(t *testing.T) {
 	if loc := fr.Header().Get("Location"); loc != "" {
 		t.Fatalf("background fetch redirected to %q", loc)
 	}
-	if overwritten := cookieByName(fr, "gatedock_return"); overwritten != nil {
-		t.Fatalf("background fetch touched return cookie: %+v", overwritten)
-	}
 
 	consoleFetch := httptest.NewRequest(http.MethodGet, "/", nil)
 	consoleFetch.Header.Set("Accept", "application/json")
 	consoleFetch.Header.Set("Sec-Fetch-Mode", "cors")
 	consoleFetch.Header.Set("Sec-Fetch-Dest", "empty")
-	consoleFetch.AddCookie(ret)
 	cr := httptest.NewRecorder()
 	h.ServeHTTP(cr, consoleFetch)
 	if cr.Code != http.StatusUnauthorized {
 		t.Fatalf("console background fetch: want 401, got %d loc=%q", cr.Code, cr.Header().Get("Location"))
 	}
-	if cookieByName(cr, "gatedock_return") != nil {
-		t.Fatal("console background fetch touched return cookie")
-	}
 
-	loginPage := httptest.NewRequest(http.MethodGet, "/login?return=%2F.well-known%2Fappspecific%2Fcom.chrome.devtools.json", nil)
-	loginPage.AddCookie(ret)
+	loginPage := httptest.NewRequest(http.MethodGet, "/login?return=%2Fapps%2Faudit%2F", nil)
 	lp := httptest.NewRecorder()
 	h.ServeHTTP(lp, loginPage)
 	if lp.Code != 200 {
 		t.Fatalf("login page: %d", lp.Code)
 	}
-	if overwritten := cookieByName(lp, "gatedock_return"); overwritten != nil && overwritten.Value != "/apps/audit/" && overwritten.MaxAge >= 0 {
-		t.Fatalf("rejected return query overwrote cookie: %+v", overwritten)
+	if !strings.Contains(lp.Body.String(), `id="ret" value="/apps/audit/"`) {
+		t.Fatalf("login page lost return path: %s", lp.Body.String())
 	}
 }
 
@@ -399,7 +434,6 @@ func TestChromeDevToolsProbeIsPlainNotFound(t *testing.T) {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Sec-Fetch-Mode", "cors")
 	req.Header.Set("Sec-Fetch-Dest", "empty")
-	req.AddCookie(&http.Cookie{Name: "gatedock_return", Value: "/apps/audit/"})
 	req.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)

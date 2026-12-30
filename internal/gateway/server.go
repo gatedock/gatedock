@@ -79,12 +79,12 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
 		OIDC: &auth.OIDCProvider{
 			Cfg: cfg.OIDC, Sessions: sessions, Provisioner: provisioner,
-			Audit: auditLog,
+			Audit: auditLog, StateKey: signer.LoginStateKey(),
 		},
 		SAML: &auth.SAMLProvider{
 			Cfg: cfg.SAML, PublicURL: cfg.PublicURL,
 			Sessions: sessions, Provisioner: provisioner,
-			Audit: auditLog,
+			Audit: auditLog, StateKey: signer.LoginStateKey(),
 		},
 		Registry:     discovery.NewRegistry(st),
 		Signer:       signer,
@@ -262,7 +262,7 @@ func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleChromeDevToolsProbe answers Chrome DevTools' automatic workspace probe.
-// It must not authenticate, redirect, or touch gatedock_return.
+// It must not authenticate, redirect, or change the login return path.
 func (s *Server) handleChromeDevToolsProbe(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
@@ -327,11 +327,6 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data.OIDCEnabled = s.OIDC.Enabled()
 	data.ReturnPath = returnPathFromRequest(r)
 	data.ReasonMessage = loginReasonMessage(r.URL.Query().Get("reason"))
-	if data.ReturnPath != "/" {
-		setReturnCookie(w, data.ReturnPath, s.Cfg.CookieSecure)
-	} else if c, err := r.Cookie(returnCookieName); err == nil && SafeReturnPath(c.Value) == "/" {
-		clearReturnCookie(w, s.Cfg.CookieSecure)
-	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := loginTmpl.Execute(w, data); err != nil {
 		log.Printf("login page: %v", err)
@@ -386,10 +381,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Audit.Auth(r.Context(), userID, body.Username, "login", ip, map[string]string{"method": "local"})
 	ret := SafeReturnPath(body.Return)
-	if ret == "/" {
-		ret = returnPathFromRequest(r)
-	}
-	clearReturnCookie(w, s.Cfg.CookieSecure)
+	clearLegacyReturnCookie(w, s.Cfg.CookieSecure)
 	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
 }
 
@@ -406,7 +398,6 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		q.Set("return", ret)
 		r.URL.RawQuery = q.Encode()
-		setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	}
 	if err := s.OIDC.BeginLogin(w, r); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -418,7 +409,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "OIDC is not enabled", http.StatusNotFound)
 		return
 	}
-	s.OIDC.HandleCallback(&clearReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
+	s.OIDC.HandleCallback(&clearLegacyReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
 }
 
 func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
@@ -434,7 +425,6 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		q.Set("return", ret)
 		r.URL.RawQuery = q.Encode()
-		setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	}
 	if err := s.SAML.BeginLogin(w, r); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -458,7 +448,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SAML is not enabled", http.StatusNotFound)
 		return
 	}
-	s.SAML.ServeACS(&clearReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
+	s.SAML.ServeACS(&clearLegacyReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -1166,6 +1156,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
   {{if .LocalEnabled}}
   {{if or .SAMLEnabled .OIDCEnabled}}<div class="divider">or local account</div>{{end}}
   <form id="f">
+    <input type="hidden" id="ret" value="{{.ReturnPath}}"/>
     <label for="u">Username</label>
     <input id="u" name="username" autocomplete="username" required/>
     <label for="p">Password</label>
@@ -1178,8 +1169,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
     ev.preventDefault();
     const username=document.getElementById('u').value;
     const password=document.getElementById('p').value;
-    const params=new URLSearchParams(location.search);
-    const ret=params.get('return')||'/';
+    const ret=document.getElementById('ret').value||'/';
     const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password,return:ret})});
     if(!res.ok){document.getElementById('e').textContent='Invalid username or password';return}
     const body=await res.json().catch(()=>({}));

@@ -21,6 +21,29 @@ test.describe("apps login redirect", () => {
     expect(cookies.find((c) => c.name === "gatedock_session")?.value).toBeTruthy();
   });
 
+  test("two tabs keep independent return paths", async ({ browser }) => {
+    const context = await browser.newContext();
+    const first = await context.newPage();
+    const second = await context.newPage();
+    await first.goto("/apps/audit/");
+    await second.goto("/apps/iam/");
+    await expect(first).toHaveURL(/\/login\?return=/);
+    await expect(second).toHaveURL(/\/login\?return=/);
+    expect(first.url()).toContain(encodeURIComponent("/apps/audit/"));
+    expect(second.url()).toContain(encodeURIComponent("/apps/iam/"));
+
+    await first.getByLabel("Username").fill(ADMIN.username);
+    await first.getByLabel("Password").fill(ADMIN.password);
+    await first.getByRole("button", { name: "Sign in" }).click();
+    await expect(first).toHaveURL(/\/apps\/audit\/?/);
+
+    await second.getByLabel("Username").fill(ADMIN.username);
+    await second.getByLabel("Password").fill(ADMIN.password);
+    await second.getByRole("button", { name: "Sign in" }).click();
+    await expect(second).toHaveURL(/\/apps\/iam\/?/);
+    await context.close();
+  });
+
   test("stale session cookie shows the expired sign-in message and returns to the original page", async ({
     page,
   }) => {
@@ -80,8 +103,8 @@ test.describe("apps login redirect", () => {
       await fetch("/apps/audit/", { headers: { Accept: "application/json" } });
     });
 
-    const cookies = await page.context().cookies();
-    expect(cookies.find((c) => c.name === "gatedock_return")?.value).toBe("/apps/audit/");
+    await expect(page).toHaveURL(/\/login\?return=/);
+    expect(page.url()).toContain(encodeURIComponent("/apps/audit/"));
 
     await page.getByLabel("Username").fill(ADMIN.username);
     await page.getByLabel("Password").fill(ADMIN.password);
