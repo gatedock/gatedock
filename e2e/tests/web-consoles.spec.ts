@@ -212,11 +212,11 @@ test.describe("admin-configured Web Consoles", () => {
 
     await expect(dialog.getByRole("combobox", { name: /^Default Docked App/ })).toBeVisible();
     await expect(dialog.getByText("Docked App that serves any path under this Web Console's prefix that isn't a Web Console page.")).toBeVisible();
-    await expect(dialog.getByText("Paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply.")).toBeVisible();
+    await expect(dialog.getByText("Comma-separated paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply.")).toBeVisible();
     const raw = dialog.getByRole("textbox", { name: /^Direct Paths/ });
     await raw.click();
-    await raw.pressSequentially("/download/*");
-    await expect(raw).toHaveValue("/download/*");
+    await raw.pressSequentially("/download/*, *.csv");
+    await expect(raw).toHaveValue("/download/*, *.csv");
     await expect(raw).toBeFocused();
     const stillFits = await dialog.locator(".gd-grid-dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth);
     expect(stillFits).toBe(true);
@@ -264,15 +264,20 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog.getByRole("textbox", { name: /^Prefix/ })).toBeFocused();
 
     await dialog.getByRole("textbox", { name: /^Prefix/ }).fill(`/${id}`);
+    await dialog.getByRole("textbox", { name: /^Direct Paths/ }).fill(" /download/* , , *.csv ");
     await expect(saveError).toHaveCount(0);
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("cell", { name: id, exact: true })).toBeVisible();
+    const created = await page.request.get(`/apps/inventory/api/consoles/${id}`);
+    expect(created.ok()).toBe(true);
+    expect((await created.json()).direct_paths).toEqual(["/download/*", "*.csv"]);
 
     const row = page.getByRole("row").filter({ hasText: id });
     await row.getByRole("button", { name: "Edit" }).click();
     const edit = page.getByRole("dialog", { name: /Edit / });
     await expect(edit).toBeVisible();
+    await expect(edit.getByRole("textbox", { name: /^Direct Paths/ })).toHaveValue("/download/*, *.csv");
     await edit.getByRole("textbox", { name: /^Display name/ }).fill("Dialog Console Edited");
     await edit.getByRole("button", { name: "Save" }).click();
     await expect(edit).toHaveCount(0);

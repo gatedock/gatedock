@@ -465,7 +465,7 @@ function WebConsolesApp() {
       enabled: row.enabled,
       allow_anonymous: row.allow_anonymous,
       default_app: row.default_app || "",
-      direct_paths: (row.direct_paths ?? []).join("\n")
+      direct_paths: (row.direct_paths ?? []).join(", ")
     });
     setFieldErrors({});
     setSaveFailed(false);
@@ -871,7 +871,7 @@ function WebConsolesApp() {
               Field,
               {
                 label: "Direct Paths",
-                hint: "Paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply.",
+                hint: "Comma-separated paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply.",
                 error: fieldErrors.direct_paths,
                 children: /* @__PURE__ */ jsx(
                   TextArea,

@@ -28,7 +28,7 @@ Each Web Console stores:
 | `nav_tags_exclude` | Optional exclude list. Hides entries that carry any listed tag. Exclude wins over include. A tag cannot be in both lists |
 | `allow_anonymous` | Default `false`. See below |
 | `default_app` | Default Docked App in the admin dialog. Optional Docked App id that serves any path under this Web Console's prefix that isn't a Web Console page |
-| `direct_paths` | Direct Paths in the admin dialog. Optional path patterns served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply |
+| `direct_paths` | Direct Paths in the admin dialog. Optional comma-separated path patterns served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply |
 
 The built-in Web Console cannot be deleted. If no enabled Web Console claims `/`, GateDock still serves the built-in Web Console at the site root.
 
