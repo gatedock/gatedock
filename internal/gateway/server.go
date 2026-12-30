@@ -79,12 +79,12 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},
 		OIDC: &auth.OIDCProvider{
 			Cfg: cfg.OIDC, Sessions: sessions, Provisioner: provisioner,
-			Audit: auditLog,
+			Audit: auditLog, StateKey: signer.LoginStateKey(),
 		},
 		SAML: &auth.SAMLProvider{
 			Cfg: cfg.SAML, PublicURL: cfg.PublicURL,
 			Sessions: sessions, Provisioner: provisioner,
-			Audit: auditLog,
+			Audit: auditLog, StateKey: signer.LoginStateKey(),
 		},
 		Registry:     discovery.NewRegistry(st),
 		Signer:       signer,
@@ -110,6 +110,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 
 func (s *Server) routes() {
 	s.Mux.HandleFunc("/.well-known/jwks.json", s.handleJWKS)
+	s.Mux.HandleFunc("/.well-known/appspecific/com.chrome.devtools.json", s.handleChromeDevToolsProbe)
 	s.Mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})
@@ -212,11 +213,11 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 				denyReason = store.DenyTokenRevoked
 			}
 			s.auditAuthDenied(r, denyReason)
-			if strings.HasPrefix(r.URL.Path, "/api/") {
+			if strings.HasPrefix(r.URL.Path, "/api/") || !isBrowserDocument(r) {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
-			http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
+			http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)
 			return
 		}
 		next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
@@ -258,6 +259,12 @@ func consoleIDFromRequest(r *http.Request) string {
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.Signer.JWKS())
+}
+
+// handleChromeDevToolsProbe answers Chrome DevTools' automatic workspace probe.
+// It must not authenticate, redirect, or change the login return path.
+func (s *Server) handleChromeDevToolsProbe(w http.ResponseWriter, r *http.Request) {
+	http.NotFound(w, r)
 }
 
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
@@ -319,9 +326,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data.SAMLEnabled = s.SAML.Enabled()
 	data.OIDCEnabled = s.OIDC.Enabled()
 	data.ReturnPath = returnPathFromRequest(r)
-	if data.ReturnPath != "/" {
-		setReturnCookie(w, data.ReturnPath, s.Cfg.CookieSecure)
-	}
+	data.ReasonMessage = loginReasonMessage(r.URL.Query().Get("reason"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := loginTmpl.Execute(w, data); err != nil {
 		log.Printf("login page: %v", err)
@@ -376,10 +381,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Audit.Auth(r.Context(), userID, body.Username, "login", ip, map[string]string{"method": "local"})
 	ret := SafeReturnPath(body.Return)
-	if ret == "/" {
-		ret = returnPathFromRequest(r)
-	}
-	clearReturnCookie(w, s.Cfg.CookieSecure)
+	clearLegacyReturnCookie(w, s.Cfg.CookieSecure)
 	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
 }
 
@@ -396,7 +398,6 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		q.Set("return", ret)
 		r.URL.RawQuery = q.Encode()
-		setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	}
 	if err := s.OIDC.BeginLogin(w, r); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -408,7 +409,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "OIDC is not enabled", http.StatusNotFound)
 		return
 	}
-	s.OIDC.HandleCallback(w, r)
+	s.OIDC.HandleCallback(&clearLegacyReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
 }
 
 func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
@@ -424,7 +425,6 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		q.Set("return", ret)
 		r.URL.RawQuery = q.Encode()
-		setReturnCookie(w, ret, s.Cfg.CookieSecure)
 	}
 	if err := s.SAML.BeginLogin(w, r); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -448,7 +448,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SAML is not enabled", http.StatusNotFound)
 		return
 	}
-	s.SAML.ServeACS(w, r)
+	s.SAML.ServeACS(&clearLegacyReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -943,7 +943,11 @@ func (s *Server) consoleHandler() http.Handler {
 					http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
 					return
 				}
-				http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
+				if !isBrowserDocument(r) {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)
 				return
 			}
 		}
@@ -1084,18 +1088,19 @@ func (s *Server) startLoginStateCleanup(ctx context.Context) {
 }
 
 type loginPageData struct {
-	Title        string
-	OrgTitle     string
-	Subtitle     string
-	LogoURL      string
-	HeaderBG     string
-	Accent       string
-	FontFamily   string
-	CustomCSS    template.CSS
-	LocalEnabled bool
-	SAMLEnabled  bool
-	OIDCEnabled  bool
-	ReturnPath   string
+	Title         string
+	OrgTitle      string
+	Subtitle      string
+	LogoURL       string
+	HeaderBG      string
+	Accent        string
+	FontFamily    string
+	CustomCSS     template.CSS
+	LocalEnabled  bool
+	SAMLEnabled   bool
+	OIDCEnabled   bool
+	ReturnPath    string
+	ReasonMessage string
 }
 
 const authPageCSS = `
@@ -1141,6 +1146,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
       {{if .Subtitle}}<div class="subtitle">{{.Subtitle}}</div>{{end}}
     </div>
   </div>
+  {{if .ReasonMessage}}<div class="err" role="alert">{{.ReasonMessage}}</div>{{end}}
   {{if or .SAMLEnabled .OIDCEnabled}}
   <div class="sso">
     {{if .SAMLEnabled}}<a href="/auth/saml/login{{if ne .ReturnPath "/"}}?return={{.ReturnPath | urlquery}}{{end}}">Sign in with SAML</a>{{end}}
@@ -1150,6 +1156,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
   {{if .LocalEnabled}}
   {{if or .SAMLEnabled .OIDCEnabled}}<div class="divider">or local account</div>{{end}}
   <form id="f">
+    <input type="hidden" id="ret" value="{{.ReturnPath}}"/>
     <label for="u">Username</label>
     <input id="u" name="username" autocomplete="username" required/>
     <label for="p">Password</label>
@@ -1162,8 +1169,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
     ev.preventDefault();
     const username=document.getElementById('u').value;
     const password=document.getElementById('p').value;
-    const params=new URLSearchParams(location.search);
-    const ret=params.get('return')||'/';
+    const ret=document.getElementById('ret').value||'/';
     const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password,return:ret})});
     if(!res.ok){document.getElementById('e').textContent='Invalid username or password';return}
     const body=await res.json().catch(()=>({}));

@@ -18,6 +18,7 @@ const samlLoginTTL = 10 * time.Minute
 // Gateway pod can complete ACS after the IdP POST.
 type dbSAMLRequestTracker struct {
 	Store store.Store
+	Key   []byte
 }
 
 func (t dbSAMLRequestTracker) TrackRequest(w http.ResponseWriter, r *http.Request, samlRequestID string) (string, error) {
@@ -28,10 +29,11 @@ func (t dbSAMLRequestTracker) TrackRequest(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return "", err
 	}
+	ret := samlReturnURI(r)
 	tracked := samlsp.TrackedRequest{
 		Index:         index,
 		SAMLRequestID: samlRequestID,
-		URI:           samlReturnURI(r),
+		URI:           ret,
 	}
 	payload, err := json.Marshal(tracked)
 	if err != nil {
@@ -40,14 +42,22 @@ func (t dbSAMLRequestTracker) TrackRequest(w http.ResponseWriter, r *http.Reques
 	if err := t.Store.PutLoginState(r.Context(), index, samlLoginKind, string(payload), time.Now().Add(samlLoginTTL)); err != nil {
 		return "", err
 	}
-	return index, nil
+	relay, err := SignReturnState(t.Key, index, ret)
+	if err != nil {
+		return "", err
+	}
+	return relay, nil
 }
 
 func (t dbSAMLRequestTracker) StopTrackingRequest(w http.ResponseWriter, r *http.Request, index string) error {
 	if t.Store == nil {
 		return fmt.Errorf("SAML request tracker missing store")
 	}
-	return t.Store.DeleteLoginState(r.Context(), index)
+	id, _, ok := VerifyReturnState(t.Key, index)
+	if !ok {
+		return fmt.Errorf("SAML RelayState mismatch")
+	}
+	return t.Store.DeleteLoginState(r.Context(), id)
 }
 
 func (t dbSAMLRequestTracker) GetTrackedRequests(r *http.Request) []samlsp.TrackedRequest {
@@ -71,6 +81,7 @@ func (t dbSAMLRequestTracker) GetTrackedRequests(r *http.Request) []samlsp.Track
 			continue
 		}
 		tr.Index = st.ID
+		tr.URI = SafeReturnPath(tr.URI)
 		out = append(out, tr)
 	}
 	return out
@@ -80,7 +91,11 @@ func (t dbSAMLRequestTracker) GetTrackedRequest(r *http.Request, index string) (
 	if t.Store == nil {
 		return nil, fmt.Errorf("SAML request tracker missing store")
 	}
-	st, err := t.Store.GetLoginState(r.Context(), index)
+	id, ret, ok := VerifyReturnState(t.Key, index)
+	if !ok {
+		return nil, fmt.Errorf("SAML RelayState mismatch")
+	}
+	st, err := t.Store.GetLoginState(r.Context(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +104,7 @@ func (t dbSAMLRequestTracker) GetTrackedRequest(r *http.Request, index string) (
 		return nil, err
 	}
 	tr.Index = st.ID
+	tr.URI = SafeReturnPath(ret)
 	return &tr, nil
 }
 
@@ -102,22 +118,9 @@ func samlReturnURI(r *http.Request) string {
 	path := r.URL.Path
 	if path == "" || path == "/auth/saml/login" || strings.HasSuffix(path, "/auth/saml/login") {
 		if ret := strings.TrimSpace(r.URL.Query().Get("return")); ret != "" {
-			return samlSafeReturn(ret)
+			return SafeReturnPath(ret)
 		}
 		return "/"
 	}
-	return r.URL.RequestURI()
-}
-
-func samlSafeReturn(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
-		return "/"
-	}
-	for _, c := range raw {
-		if c < 0x20 || c == 0x7f || c == '\\' || c == ' ' || c == '\t' {
-			return "/"
-		}
-	}
-	return raw
+	return SafeReturnPath(r.URL.RequestURI())
 }

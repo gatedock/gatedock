@@ -12,9 +12,24 @@ func TestSafeReturnPath(t *testing.T) {
 		"//evil.example/phish":    "/",
 		"/\\evil":                 "/",
 		" /apps/ok":               "/apps/ok",
-		"/login?return=https://x": "/login?return=https://x",
-		"http://localhost/apps/x": "/",
-		"/apps/foo\\bar":          "/",
+		"/login?return=https://x": "/",
+		"/login":                  "/",
+		"/logged-out":             "/",
+		"/logout":                 "/",
+		"/.well-known/appspecific/com.chrome.devtools.json": "/",
+		"/.well-known/jwks.json":                            "/",
+		"/api/console/me":                                   "/",
+		"/api/auth/login":                                   "/",
+		"/auth/oidc/callback":                               "/",
+		"/console/ui/v1/gatedock-ui.js":                     "/",
+		"/_gatedock/gatedock.js":                            "/",
+		"/favicon.svg":                                      "/",
+		"/assets/index.js":                                  "/",
+		"http://localhost/apps/x":                           "/",
+		"/apps/foo\\bar":                                    "/",
+		"/%2f%2fevil.example":                               "/",
+		"/%2F%2Fevil.example/phish":                         "/",
+		"/apps/iam/%2e%2e":                                  "/apps/iam/%2e%2e",
 	}
 	for in, want := range cases {
 		if got := SafeReturnPath(in); got != want {
@@ -32,5 +47,17 @@ func TestLoginURL(t *testing.T) {
 	}
 	if got := loginURL("https://evil.example"); got != "/login" {
 		t.Fatalf("open redirect leaked: %q", got)
+	}
+	if got := loginURLReason("/apps/audit/", "expired"); got != "/login?return=%2Fapps%2Faudit%2F&reason=expired" {
+		t.Fatalf("loginURLReason=%q", got)
+	}
+	if got := loginURLReason("/", "expired"); got != "/login?reason=expired" {
+		t.Fatalf("loginURLReason(/)=%q", got)
+	}
+	if got := loginURLReason("/apps/audit/", "<script>"); got != "/login?return=%2Fapps%2Faudit%2F" {
+		t.Fatalf("unknown reason leaked: %q", got)
+	}
+	if got := loginReasonMessage("<script>alert(1)</script>"); got != "" {
+		t.Fatalf("injection mapped to %q", got)
 	}
 }

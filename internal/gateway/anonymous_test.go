@@ -92,7 +92,7 @@ func TestAnonymousConsoleRequiresSignInByDefault(t *testing.T) {
 	h := srv.Handler()
 
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.ServeHTTP(rr, browserGET("/"))
 	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/login" {
 		t.Fatalf("GET /: %d loc=%q", rr.Code, rr.Header().Get("Location"))
 	}
@@ -159,6 +159,7 @@ func TestAnonymousConsoleAllowAnonymous(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/apps/iam/", nil)
 	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Sec-Fetch-Mode", "navigate")
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)

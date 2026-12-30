@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -198,6 +199,15 @@ func (s *Signer) Kid() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.kid
+}
+
+// LoginStateKey derives a shared HMAC key for OIDC state and SAML RelayState.
+// Replicas that share the assertion signing key also share this MAC key.
+func (s *Signer) LoginStateKey() []byte {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	sum := sha256.Sum256(append([]byte("gatedock.login-state.v1\x00"), s.priv...))
+	return sum[:]
 }
 
 // Verify checks a JWT against a JWKS document and expected audience.

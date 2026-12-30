@@ -34,6 +34,7 @@ type SAMLProvider struct {
 	Sessions    *SessionManager
 	Provisioner *Provisioner
 	Audit       LoginAuditor
+	StateKey    []byte
 
 	mu   sync.Mutex
 	mw   *samlsp.Middleware
@@ -109,7 +110,14 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 	mw.ServiceProvider.AcsURL = *acsURL
 	mw.ServiceProvider.MetadataURL = *metadataURL
 	mw.ServiceProvider.EntityID = p.Cfg.EntityID
-	mw.RequestTracker = dbSAMLRequestTracker{Store: p.Sessions.Store}
+	if len(p.StateKey) == 0 {
+		key, err := randomStateKey()
+		if err != nil {
+			return fmt.Errorf("SAML login state key: %w", err)
+		}
+		p.StateKey = key
+	}
+	mw.RequestTracker = dbSAMLRequestTracker{Store: p.Sessions.Store, Key: p.StateKey}
 	mw.Session = &gateDockSAMLSession{
 		Sessions:     p.Sessions,
 		Provisioner:  p.Provisioner,

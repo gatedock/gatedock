@@ -1181,7 +1181,7 @@ func TestUnauthenticatedConsoleRedirectsToLogin(t *testing.T) {
 	h := srv.Handler()
 
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.ServeHTTP(rr, browserGET("/"))
 	if rr.Code != http.StatusFound {
 		t.Fatalf("GET / unauthenticated: want 302, got %d body=%q", rr.Code, rr.Body.String())
 	}
@@ -1209,11 +1209,11 @@ func TestUnauthenticatedConsoleRedirectsToLogin(t *testing.T) {
 		t.Fatalf("logout: %d", lr.Code)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req = browserGET("/")
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
-	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/login" {
+	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/login?reason=expired" {
 		t.Fatalf("GET / after logout: %d loc=%q", rr.Code, rr.Header().Get("Location"))
 	}
 

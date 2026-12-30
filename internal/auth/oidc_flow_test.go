@@ -455,3 +455,110 @@ func TestOIDCCallbackInvalidState(t *testing.T) {
 		t.Fatalf("audit=%#v", audit.events)
 	}
 }
+
+func TestOIDCRoundTripReturnsToOriginalPath(t *testing.T) {
+	provider, _ := startOIDCTestProvider(t)
+	assertOIDCReturn(t, provider, "/apps/audit/?tab=recent", "/apps/audit/?tab=recent")
+}
+
+func TestOIDCTamperedStateRejected(t *testing.T) {
+	provider, _ := startOIDCTestProvider(t)
+	loginReq := httptest.NewRequest(http.MethodGet, "https://gatedock.example/auth/oidc/login?return=%2Fapps%2Faudit%2F", nil)
+	loginRec := httptest.NewRecorder()
+	if err := provider.BeginLogin(loginRec, loginReq); err != nil {
+		t.Fatal(err)
+	}
+	authURL := loginRec.Header().Get("Location")
+	noFollow := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	authRes, err := noFollow.Get(authURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer authRes.Body.Close()
+	cbLoc := authRes.Header.Get("Location")
+	cbURL, err := url.Parse(cbLoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := cbURL.Query()
+	state := q.Get("state")
+	if state == "" {
+		t.Fatal("missing state")
+	}
+	q.Set("state", state[:len(state)-2]+"zz")
+	cbURL.RawQuery = q.Encode()
+
+	cbReq := httptest.NewRequest(http.MethodGet, cbURL.String(), nil)
+	cbRec := httptest.NewRecorder()
+	provider.HandleCallback(cbRec, cbReq)
+	if cbRec.Code != http.StatusForbidden {
+		t.Fatalf("tampered state status=%d loc=%q", cbRec.Code, cbRec.Header().Get("Location"))
+	}
+	if loc := cbRec.Header().Get("Location"); loc != "" && loc != "/" {
+		t.Fatalf("tampered state redirected to %q", loc)
+	}
+}
+
+func TestOIDCParallelReturnsStayIndependent(t *testing.T) {
+	provider, _ := startOIDCTestProvider(t)
+	assertOIDCReturn(t, provider, "/apps/audit/", "/apps/audit/")
+	assertOIDCReturn(t, provider, "/apps/iam/", "/apps/iam/")
+}
+
+func startOIDCTestProvider(t *testing.T) (*auth.OIDCProvider, *fakeOIDC) {
+	t.Helper()
+	const clientID = "gatedock"
+	const clientSecret = "s3cret"
+	op := startFakeOIDC(t, clientID, clientSecret)
+	st, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	provider := &auth.OIDCProvider{
+		Cfg: config.OIDCConfig{
+			Enabled: true, Issuer: op.issuer(), ClientID: clientID, ClientSecret: clientSecret,
+			RedirectURL: "https://gatedock.example/auth/oidc/callback",
+		},
+		Sessions: &auth.SessionManager{
+			Store: st, IAM: &iam.Service{Store: st},
+			CookieName: "gatedock_session", MaxTTL: time.Hour, IdleTTL: time.Hour,
+		},
+		Provisioner: &auth.Provisioner{Store: st},
+		StateKey:    []byte("0123456789abcdef0123456789abcdef"),
+	}
+	if err := provider.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return provider, op
+}
+
+func assertOIDCReturn(t *testing.T, provider *auth.OIDCProvider, ret, want string) {
+	t.Helper()
+	loginReq := httptest.NewRequest(http.MethodGet, "https://gatedock.example/auth/oidc/login?return="+url.QueryEscape(ret), nil)
+	loginRec := httptest.NewRecorder()
+	if err := provider.BeginLogin(loginRec, loginReq); err != nil {
+		t.Fatal(err)
+	}
+	authURL := loginRec.Header().Get("Location")
+	noFollow := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	authRes, err := noFollow.Get(authURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer authRes.Body.Close()
+	cbLoc := authRes.Header.Get("Location")
+	cbReq := httptest.NewRequest(http.MethodGet, cbLoc, nil)
+	cbRec := httptest.NewRecorder()
+	provider.HandleCallback(cbRec, cbReq)
+	if cbRec.Code != http.StatusFound {
+		t.Fatalf("callback status=%d body=%s", cbRec.Code, cbRec.Body.String())
+	}
+	if loc := cbRec.Header().Get("Location"); loc != want {
+		t.Fatalf("post-login redirect=%q want %q", loc, want)
+	}
+}
