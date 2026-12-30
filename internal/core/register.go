@@ -93,6 +93,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("inventory", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Docked Apps", Path: "/", Order: 20, Icon: "boxes"},
+					{Category: "Admin", Label: "Web Consoles", Path: "/consoles", Order: 21, Icon: "layout"},
 				},
 				Health:    "/healthz",
 				HealthURL: "/healthz",

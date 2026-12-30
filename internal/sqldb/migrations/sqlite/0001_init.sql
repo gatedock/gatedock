@@ -183,3 +183,17 @@ CREATE TABLE IF NOT EXISTS gateway_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS web_consoles (
+  id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  prefix TEXT NOT NULL UNIQUE,
+  entrypoint TEXT NOT NULL DEFAULT '',
+  css TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  nav_app_ids_json TEXT NOT NULL DEFAULT '[]',
+  allow_anonymous INTEGER NOT NULL DEFAULT 0,
+  builtin INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

@@ -75,6 +75,8 @@ func (s *Server) inventoryAPIMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/apps", s.handleAdminApps)
 	mux.HandleFunc("/api/apps/", s.handleAdminApp)
+	mux.HandleFunc("/api/consoles", s.handleAdminConsoles)
+	mux.HandleFunc("/api/consoles/", s.handleAdminConsole)
 	return mux
 }
 

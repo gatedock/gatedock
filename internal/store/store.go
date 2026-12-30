@@ -87,6 +87,15 @@ type Store interface {
 	UpdateDockedApp(ctx context.Context, a *DockedApp) error
 	DeleteDockedApp(ctx context.Context, id string) error
 
+	// Admin-configured Web Consoles
+	CreateWebConsole(ctx context.Context, c *WebConsole) error
+	GetWebConsole(ctx context.Context, id string) (*WebConsole, error)
+	GetWebConsoleByPrefix(ctx context.Context, prefix string) (*WebConsole, error)
+	ListWebConsoles(ctx context.Context) ([]WebConsole, error)
+	UpdateWebConsole(ctx context.Context, c *WebConsole) error
+	DeleteWebConsole(ctx context.Context, id string) error
+	EnsureDefaultWebConsole(ctx context.Context) error
+
 	// Pins
 	ListPins(ctx context.Context, userID string) ([]Pin, error)
 	SetPins(ctx context.Context, userID string, pins []Pin) error
@@ -348,6 +357,24 @@ type DockedApp struct {
 	HealthMessage    string     `json:"health_message"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+// DefaultWebConsoleID is the built-in embedded Console.
+const DefaultWebConsoleID = "default"
+
+// WebConsole is an admin-configured Console shell mounted at a URL prefix.
+type WebConsole struct {
+	ID             string    `json:"id"`
+	DisplayName    string    `json:"display_name"`
+	Prefix         string    `json:"prefix"`
+	Entrypoint     string    `json:"entrypoint"`
+	CSS            string    `json:"css"`
+	Enabled        bool      `json:"enabled"`
+	NavAppIDs      []string  `json:"nav_app_ids"`
+	AllowAnonymous bool      `json:"allow_anonymous"`
+	Builtin        bool      `json:"builtin"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // Pin is a user-pinned nav shortcut.

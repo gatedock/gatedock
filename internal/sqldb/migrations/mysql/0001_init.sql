@@ -185,3 +185,18 @@ CREATE TABLE IF NOT EXISTS gateway_meta (
   `key` VARCHAR(128) PRIMARY KEY,
   value TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS web_consoles (
+  id VARCHAR(128) PRIMARY KEY,
+  display_name VARCHAR(255) NOT NULL,
+  prefix VARCHAR(191) NOT NULL,
+  entrypoint VARCHAR(512) NOT NULL DEFAULT '',
+  css VARCHAR(512) NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  nav_app_ids_json TEXT NOT NULL,
+  allow_anonymous INTEGER NOT NULL DEFAULT 0,
+  builtin INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(64) NOT NULL,
+  updated_at VARCHAR(64) NOT NULL,
+  UNIQUE KEY uniq_web_consoles_prefix (prefix)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

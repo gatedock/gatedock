@@ -51,7 +51,7 @@ redirect URI, and SAML ACS stay on one host.
 ## Port conflicts and teardown
 
 `scripts/e2e.sh` needs Gateway `:8080`, a second Gateway on `:8081` with
-`console.allow_anonymous: true`, fixtures `:8091`–`:8093`, Dex `:5556`, and
+the default Console `allow_anonymous` enabled, fixtures `:8091`–`:8093`, Dex `:5556`, and
 the SAML IdP `:8088`. The Gateway port is the same one `scripts/dev.sh` uses.
 The script checks them before building or binding and
 exits with the owning process when `lsof` is available, including loopback-only
@@ -75,10 +75,11 @@ runs with `E2E_KEEP_IDPS=1`.
 - Two browser tabs keep independent `/login?return=` destinations through local sign-in
 - Chrome DevTools `/.well-known/appspecific/com.chrome.devtools.json` probes stay 404 and do not replace the saved return path
 - Built-in Anonymous/Authenticated roles, default signed-in Console, and
-  `console.allow_anonymous` signed-out Console / Sign-in `return` query path
+  per-console `allow_anonymous` signed-out Console / Sign-in `return` query path
+- A second Web Console at `/ops` with scoped nav
 - Built-in role inheritance: Authenticated inheriting a fixture role is visible
   to the restricted user after reload; Anonymous inheriting a role is reachable
-  logged out when `console.allow_anonymous` is on
+  logged out when the default Console has `allow_anonymous` on
 - Admin vs restricted browser contexts: sidebar grants, 403 on
   `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,

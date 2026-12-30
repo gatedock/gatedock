@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"io/fs"
 	"log"
 	"mime"
@@ -162,6 +161,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc(samlMetaPath, s.handleSAMLMetadata)
 	s.Mux.HandleFunc(samlACSPath, s.handleSAMLACS)
 
+	s.Mux.HandleFunc("/api/console", s.requireConsole(s.handleConsoleMeta))
 	s.Mux.HandleFunc("/api/console/me", s.requireConsole(s.handleMe))
 	s.Mux.HandleFunc("/api/console/nav", s.requireConsole(s.handleNav))
 	s.Mux.HandleFunc("/api/console/pins", s.requireConsole(s.handlePins))
@@ -250,7 +250,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // requireConsole allows a signed-in session, or an anonymous Console visitor
-// when console.allow_anonymous is true. consoleID is reserved for #59.
+// when the resolved Web Console has allow_anonymous.
 func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.refreshPolicyIfChanged(r.Context())
@@ -259,7 +259,7 @@ func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
 			return
 		}
-		if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
+		if s.consoleAllowAnonymous(r) && !s.requestHasCredentials(r) {
 			next(w, r.WithContext(auth.WithIdentity(r.Context(), s.anonymousIdentity())))
 			return
 		}
@@ -273,13 +273,6 @@ func (s *Server) handlePreferencesRoute(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.requireAuth(s.handlePreferences)(w, r)
-}
-
-// consoleIDFromRequest identifies the Web Console for this request.
-// Until #59, GateDock serves one Console at the site root.
-func consoleIDFromRequest(r *http.Request) string {
-	_ = r
-	return ""
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
@@ -514,7 +507,7 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 		}
 		return s.navItemVisible(id, it)
 	})
-	writeJSON(w, filtered)
+	writeJSON(w, filterNavByConsole(filtered, s.consoleFromRequest(r)))
 }
 
 // navItemVisible reports whether a sidebar Page should appear.
@@ -924,52 +917,11 @@ func (s *Server) consoleHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if s.Console == nil {
-			http.Error(w, "console not embedded", 500)
+		if s.serveConsoleStatic(w, r) {
 			return
 		}
-		// SPA fallback
-		path := strings.TrimPrefix(r.URL.Path, "/")
-		if path == "" {
-			path = "index.html"
-		}
-		serveIndex := path == "index.html"
-		f, err := s.Console.Open(path)
-		if err != nil {
-			serveIndex = true
-			path = "index.html"
-			f, err = s.Console.Open("index.html")
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-		}
-		defer f.Close()
-		stat, err := f.Stat()
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		if stat.IsDir() {
-			http.NotFound(w, r)
-			return
-		}
-		// Unauthenticated document requests must not boot the SPA (which would 401-probe /api/console/*).
-		if serveIndex {
-			if _, err := s.Sessions.Resolve(r); err != nil {
-				if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
-					http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
-					return
-				}
-				if !isBrowserDocument(r) {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
-					return
-				}
-				http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)
-				return
-			}
-		}
-		http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
+		c := s.consoleForPath(r, r.URL.Path)
+		s.serveMatchedConsole(w, r, c)
 	})
 }
 
@@ -977,22 +929,11 @@ func (s *Server) consoleHandler() http.Handler {
 // authenticated the request (Core Docked App Page deep links) skip a second
 // login redirect.
 func (s *Server) serveConsoleIndex(w http.ResponseWriter, r *http.Request) {
-	if s.Console == nil {
-		http.Error(w, "console not embedded", 500)
-		return
+	c := s.consoleAtPrefix(r, "/")
+	if c == nil {
+		c = s.defaultConsole(r)
 	}
-	f, err := s.Console.Open("index.html")
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	stat, err := f.Stat()
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	http.ServeContent(w, r, "index.html", stat.ModTime(), f.(io.ReadSeeker))
+	s.writeConsoleDocument(w, r, c)
 }
 
 // isCoreAppDocument reports whether rest is a Core Docked App UI Page rather

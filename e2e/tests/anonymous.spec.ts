@@ -16,7 +16,7 @@ async function grantAnonymous(request: { post: Function; get: Function }, path: 
   return (await grant.json()) as { id: string };
 }
 
-test.describe("console.allow_anonymous default false", () => {
+test.describe("default Console allow_anonymous false", () => {
   test("unsigned Console redirects to login", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/login/);
@@ -50,7 +50,7 @@ test.describe("console.allow_anonymous default false", () => {
   });
 });
 
-test.describe("console.allow_anonymous true", () => {
+test.describe("default Console allow_anonymous true", () => {
   test.use({ baseURL: ANON_BASE });
 
   test("unsigned Console loads with Sign in and empty landing", async ({ page }) => {

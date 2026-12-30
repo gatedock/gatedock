@@ -105,6 +105,13 @@ func TestMigrateAppliesBaseSchema(t *testing.T) {
 	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ts_id'`).Scan(&index); err != nil {
 		t.Fatal(err)
 	}
+	c, err := st.GetWebConsole(context.Background(), store.DefaultWebConsoleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Builtin || c.Prefix != "/" || c.AllowAnonymous {
+		t.Fatalf("default console=%+v", c)
+	}
 }
 
 func TestPolicyVersionBumpsOnIAMAndApps(t *testing.T) {

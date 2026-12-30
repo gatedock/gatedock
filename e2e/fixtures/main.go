@@ -48,6 +48,7 @@ func main() {
 	switch app.mode {
 	case "mounted":
 		mux.HandleFunc("/ui/fixture-mounted.js", app.mountedJS)
+		mux.HandleFunc("/ui/ops-console.js", app.opsConsoleJS)
 		mux.HandleFunc("/api/add", app.addJSON)
 	case "server-rendered":
 		mux.HandleFunc("/", app.ssr)
@@ -381,6 +382,11 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 func (f *fixture) mountedJS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	_, _ = w.Write([]byte(mountedModule))
+}
+
+func (f *fixture) opsConsoleJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write([]byte(opsConsoleModule))
 }
 
 func (f *fixture) addJSON(w http.ResponseWriter, r *http.Request) {
@@ -724,6 +730,41 @@ export function mount(element, context) {
 export function unmount(element) {
   element.replaceChildren();
 }
+`
+
+const opsConsoleModule = `
+const boot = window.__GATEDOCK_CONSOLE__ || {};
+const consoleId = boot.id || "ops";
+const root = document.getElementById("root");
+
+async function load() {
+  const meRes = await fetch("/api/console/me?console=" + encodeURIComponent(consoleId), {
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "X-GateDock-Console": consoleId },
+  });
+  const navRes = await fetch("/api/console/nav?console=" + encodeURIComponent(consoleId), {
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "X-GateDock-Console": consoleId },
+  });
+  const me = meRes.ok ? await meRes.json() : null;
+  const nav = navRes.ok ? await navRes.json() : [];
+  const title = boot.display_name || "Ops Console";
+  document.title = title;
+  const items = (nav || []).map((item) => {
+    const label = item.label || item.app_id;
+    return "<li data-app-id=\"" + (item.app_id || "") + "\">" + label + "</li>";
+  }).join("");
+  root.innerHTML =
+    "<main aria-label=\"Ops Console\">" +
+    "<h1>" + title + "</h1>" +
+    "<p>Signed in as " + ((me && (me.display_name || me.username)) || "anonymous") + "</p>" +
+    "<nav aria-label=\"Console navigation\"><ul>" + items + "</ul></nav>" +
+    "</main>";
+}
+
+load().catch((err) => {
+  root.textContent = "Ops Console failed: " + err;
+});
 `
 
 func writeJSON(w http.ResponseWriter, v any) {

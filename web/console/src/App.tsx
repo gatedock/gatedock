@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  consoleBoot,
   getBranding,
   getMe,
   getNav,
@@ -190,8 +191,9 @@ export function App() {
       el.remove();
     }
 
-    const title = (b.org_title || "").trim() || "GateDock";
-    document.title = `${title} Console`;
+    const boot = consoleBoot();
+    const title = boot.display_name || `${(b.org_title || "").trim() || "GateDock"} Console`;
+    document.title = title;
   }, []);
 
   useEffect(() => {

@@ -115,7 +115,10 @@ func (s *DB) Migrate(ctx context.Context) error {
 	}
 	// Seed after the migration connection is released so SQLite's single
 	// connection is available for the built-in role upserts.
-	return s.EnsureBuiltInRoles(ctx)
+	if err := s.EnsureBuiltInRoles(ctx); err != nil {
+		return err
+	}
+	return s.EnsureDefaultWebConsole(ctx)
 }
 
 func (s *DB) migrateSchema(ctx context.Context) error {

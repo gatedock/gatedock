@@ -133,7 +133,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 			allowed = userSeesOpenAPIDocs(id, s) || s.hasAnyAppRoute(id, "apidocs")
 		}
 		if anon {
-			if r.Method == http.MethodGet && isCoreAppDocument(rest) && s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) {
+			if r.Method == http.MethodGet && isCoreAppDocument(rest) && s.rootConsoleAllowAnonymous(r) {
 				if allowed {
 					cap := &statusCapture{ResponseWriter: w, status: 200}
 					s.serveConsoleIndex(cap, r)

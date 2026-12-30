@@ -12,7 +12,7 @@ The Audit Log Viewer App column filter matches the event `app_id` exactly. The P
 |---|---|
 | Docked App instance id (for example `calc-api` from [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps)) | Proxied `/apps/<id>/…` and MCP `tools/call` traffic for that app |
 | `iam` | IAM Admin mutations and personal/admin API token mint/revoke |
-| `inventory` | App Inventory add, remove, enable, disable, refresh, and metadata changes |
+| `inventory` | App Inventory add, remove, enable, disable, refresh, metadata changes, and Web Console create/update/delete |
 | `audit` | Reserved for the Audit Log Viewer Core Docked App (read-only; request rows use this id) |
 | `auth` | Login, failed login, logout, SSO callback failures, and PAT/session authentication denials |
 | `console` | Console pin and preference updates |
@@ -39,6 +39,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `app.refresh` | `inventory` | refreshed Docked App |
 | `app.enable` / `app.disable` | `inventory` | enabled / disabled Docked App |
 | `app.update` | `inventory` | updated metadata |
+| `console.create` / `console.update` / `console.delete` | `inventory` | created / updated / deleted Web Console |
 | `pins.update` | `console` | updated Console pins |
 | `preferences.update` | `console` | updated preferences in a namespace (keys only) |
 | `prefs.update` | `console` | updated a per-user pref key (key only) |

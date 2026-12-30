@@ -254,7 +254,219 @@ function InventoryApp() {
     ] })
   ] });
 }
-const app = createMountedApp("inventory", () => /* @__PURE__ */ jsx(InventoryApp, {}));
+const emptyForm = {
+  id: "ops",
+  display_name: "Ops Console",
+  prefix: "/ops",
+  entrypoint: "",
+  css: "",
+  nav_app_ids: "",
+  enabled: true,
+  allow_anonymous: false
+};
+function WebConsolesApp() {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const load = useCallback(async () => {
+    const list = await api("/apps/inventory/api/consoles");
+    setRows(list ?? []);
+  }, []);
+  useEffect(() => {
+    load().catch((e) => {
+      setError(e instanceof Error ? e.message : "Failed to load Web Consoles");
+    });
+  }, [load]);
+  function startCreate() {
+    setEditing("new");
+    setForm(emptyForm);
+  }
+  function startEdit(row) {
+    setEditing(row.id);
+    setForm({
+      id: row.id,
+      display_name: row.display_name,
+      prefix: row.prefix,
+      entrypoint: row.entrypoint,
+      css: row.css,
+      nav_app_ids: (row.nav_app_ids ?? []).join(", "),
+      enabled: row.enabled,
+      allow_anonymous: row.allow_anonymous
+    });
+  }
+  function navIDs() {
+    return form.nav_app_ids.split(",").map((s) => s.trim()).filter(Boolean);
+  }
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (editing === "new") {
+        await api("/apps/inventory/api/consoles", {
+          method: "POST",
+          body: JSON.stringify({
+            id: form.id,
+            display_name: form.display_name,
+            prefix: form.prefix,
+            entrypoint: form.entrypoint,
+            css: form.css,
+            enabled: form.enabled,
+            allow_anonymous: form.allow_anonymous,
+            nav_app_ids: navIDs()
+          })
+        });
+      } else if (editing) {
+        await api(`/apps/inventory/api/consoles/${encodeURIComponent(editing)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            display_name: form.display_name,
+            prefix: form.prefix,
+            entrypoint: form.entrypoint,
+            css: form.css,
+            enabled: form.enabled,
+            allow_anonymous: form.allow_anonymous,
+            nav_app_ids: navIDs()
+          })
+        });
+      }
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(id) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/apps/inventory/api/consoles/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
+    /* @__PURE__ */ jsx(
+      PageHeader,
+      {
+        title: "Web Consoles",
+        description: "Admin-configured Console shells. The built-in Console stays available and can be remounted or pointed at a custom entrypoint."
+      }
+    ),
+    /* @__PURE__ */ jsxs(Panel, { children: [
+      /* @__PURE__ */ jsx("div", { className: "gd-toolbar", children: /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: startCreate, children: "Add Web Console" }) }),
+      editing ? /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
+        editing === "new" ? /* @__PURE__ */ jsx(Field, { label: "Id", children: /* @__PURE__ */ jsx(TextInput, { value: form.id, onChange: (e) => setForm({ ...form, id: e.target.value }) }) }) : null,
+        /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(
+          TextInput,
+          {
+            value: form.display_name,
+            onChange: (e) => setForm({ ...form, display_name: e.target.value })
+          }
+        ) }),
+        /* @__PURE__ */ jsx(Field, { label: "Prefix", children: /* @__PURE__ */ jsx(TextInput, { value: form.prefix, onChange: (e) => setForm({ ...form, prefix: e.target.value }) }) }),
+        /* @__PURE__ */ jsx(Field, { label: "Entrypoint (same-origin path; blank keeps the built-in Console)", children: /* @__PURE__ */ jsx(
+          TextInput,
+          {
+            value: form.entrypoint,
+            onChange: (e) => setForm({ ...form, entrypoint: e.target.value })
+          }
+        ) }),
+        /* @__PURE__ */ jsx(Field, { label: "CSS (optional same-origin path)", children: /* @__PURE__ */ jsx(TextInput, { value: form.css, onChange: (e) => setForm({ ...form, css: e.target.value }) }) }),
+        /* @__PURE__ */ jsx(Field, { label: "Nav app ids (comma-separated; blank shows every permitted app)", children: /* @__PURE__ */ jsx(
+          TextInput,
+          {
+            value: form.nav_app_ids,
+            onChange: (e) => setForm({ ...form, nav_app_ids: e.target.value })
+          }
+        ) }),
+        /* @__PURE__ */ jsxs("label", { children: [
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "checkbox",
+              checked: form.enabled,
+              onChange: (e) => setForm({ ...form, enabled: e.target.checked })
+            }
+          ),
+          " ",
+          "Enabled"
+        ] }),
+        /* @__PURE__ */ jsxs("label", { children: [
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "checkbox",
+              checked: form.allow_anonymous,
+              onChange: (e) => setForm({ ...form, allow_anonymous: e.target.checked })
+            }
+          ),
+          " ",
+          "Allow anonymous"
+        ] }),
+        /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void save(), children: "Save" }),
+        /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => setEditing(null), children: "Cancel" })
+      ] }) : null,
+      error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+      rows.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No Web Consoles configured." }) : /* @__PURE__ */ jsx(
+        DataGrid,
+        {
+          gridId: "inventory.consoles",
+          columns: [
+            { id: "id", header: "ID", value: "id" },
+            { id: "display_name", header: "Name", value: "display_name" },
+            { id: "prefix", header: "Prefix", value: "prefix" },
+            {
+              id: "entrypoint",
+              header: "Entrypoint",
+              value: (c) => c.entrypoint || "(built-in)"
+            },
+            {
+              id: "enabled",
+              header: "Enabled",
+              value: (c) => c.enabled ? "yes" : "no",
+              cell: (c) => /* @__PURE__ */ jsx(Badge, { tone: c.enabled ? "success" : "danger", children: c.enabled ? "yes" : "no" })
+            },
+            {
+              id: "allow_anonymous",
+              header: "Anonymous",
+              value: (c) => c.allow_anonymous ? "yes" : "no"
+            },
+            {
+              id: "nav",
+              header: "Nav apps",
+              value: (c) => (c.nav_app_ids ?? []).length ? c.nav_app_ids.join(", ") : "all"
+            },
+            {
+              id: "actions",
+              header: "Actions",
+              value: () => null,
+              sortable: false,
+              filterable: false,
+              cell: (c) => /* @__PURE__ */ jsxs(Fragment, { children: [
+                /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => startEdit(c), children: "Edit" }),
+                " ",
+                c.builtin ? null : /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void remove(c.id), children: "Delete" })
+              ] })
+            }
+          ],
+          rows,
+          rowKey: (c) => c.id
+        }
+      )
+    ] })
+  ] });
+}
+const app = createMountedApp(
+  "inventory",
+  (ctx) => ctx.path === "/consoles" || ctx.path.startsWith("/consoles/") ? /* @__PURE__ */ jsx(WebConsolesApp, {}) : /* @__PURE__ */ jsx(InventoryApp, {})
+);
 const mount = app.mount;
 const unmount = app.unmount;
 export {

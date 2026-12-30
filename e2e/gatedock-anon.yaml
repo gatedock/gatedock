@@ -1,4 +1,4 @@
-# Second GateDock used only by Playwright tests for console.allow_anonymous.
+# Second GateDock used only by Playwright tests for per-console allow_anonymous.
 listen: ":8081"
 db: "e2e/run/gatedock-anon.db"
 public_url: "http://localhost:8081"
@@ -6,6 +6,3 @@ dev: true
 local_auth: true
 cookie_secure: false
 cookie_name: gatedock_session
-
-console:
-  allow_anonymous: true

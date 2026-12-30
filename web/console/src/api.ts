@@ -127,6 +127,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
       headers: {
         Accept: "application/json",
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        "X-GateDock-Console": consoleBoot().id,
         ...init?.headers,
       },
     });
@@ -166,16 +167,51 @@ export function normalizeBranding(raw: BrandingRaw): Branding {
   };
 }
 
+export type ConsoleBoot = {
+  id: string;
+  prefix: string;
+  display_name: string;
+  allow_anonymous: boolean;
+  nav_app_ids: string[];
+  builtin: boolean;
+};
+
+declare global {
+  interface Window {
+    __GATEDOCK_CONSOLE__?: Partial<ConsoleBoot>;
+  }
+}
+
+export function consoleBoot(): ConsoleBoot {
+  const raw = typeof window !== "undefined" ? window.__GATEDOCK_CONSOLE__ : undefined;
+  return {
+    id: (raw?.id || "default").trim() || "default",
+    prefix: (raw?.prefix || "/").trim() || "/",
+    display_name: (raw?.display_name || "").trim(),
+    allow_anonymous: !!raw?.allow_anonymous,
+    nav_app_ids: Array.isArray(raw?.nav_app_ids) ? raw!.nav_app_ids : [],
+    builtin: raw?.builtin !== false,
+  };
+}
+
+function withConsole(path: string): string {
+  const id = consoleBoot().id;
+  if (!id) return path;
+  return path.includes("?")
+    ? `${path}&console=${encodeURIComponent(id)}`
+    : `${path}?console=${encodeURIComponent(id)}`;
+}
+
 export function getMe(): Promise<Me> {
-  return request<Me>("/api/console/me");
+  return request<Me>(withConsole("/api/console/me"));
 }
 
 export function getNav(): Promise<NavItem[]> {
-  return request<NavItem[]>("/api/console/nav").then((items) => items ?? []);
+  return request<NavItem[]>(withConsole("/api/console/nav")).then((items) => items ?? []);
 }
 
 export function getPins(): Promise<Pin[]> {
-  return request<Pin[]>("/api/console/pins").then((pins) => pins ?? []);
+  return request<Pin[]>(withConsole("/api/console/pins")).then((pins) => pins ?? []);
 }
 
 export function putPins(pins: Pin[]): Promise<Pin[]> {

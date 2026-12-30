@@ -95,7 +95,7 @@ require_e2e_app_ports_free() {
   check_ports_free \
     "$GATEWAY_LISTEN_PORT" "GateDock Gateway" \
     "scripts/e2e.sh starts the Gateway on :${GATEWAY_LISTEN_PORT} (same port as scripts/dev.sh)." \
-    8081 "GateDock Gateway (console.allow_anonymous)" \
+    8081 "GateDock Gateway (anonymous Console)" \
     "scripts/e2e.sh starts a second Gateway on :8081 for anonymous Console tests." \
     || rc=1
   if [[ "$BASE_PORT" != "$GATEWAY_LISTEN_PORT" ]]; then
@@ -214,7 +214,7 @@ wait_http_for_pid "$BASE_URL/healthz" "GateDock" \
   "$(cat "$PID_DIR/gatedock.pid")" "$GATEWAY_LISTEN_PORT" 60 1
 echo "GateDock is ready"
 
-echo "Starting GateDock with console.allow_anonymous…"
+echo "Starting GateDock for anonymous Console tests…"
 rm -f "$RUN_DIR/gatedock-anon.db" "$RUN_DIR/gatedock-anon.db-shm" "$RUN_DIR/gatedock-anon.db-wal"
 ./gatedock --config e2e/gatedock-anon.yaml --listen :8081 --db "$RUN_DIR/gatedock-anon.db" \
   --public-url "http://localhost:8081" \
@@ -257,6 +257,9 @@ register_anon_app() {
 register_anon_app fixture-mounted "http://127.0.0.1:8091"
 register_anon_app fixture-ssr "http://127.0.0.1:8092"
 register_anon_app fixture-api "http://127.0.0.1:8093"
+curl -sf -b "$ANON_COOKIE_JAR" -H 'Content-Type: application/json' \
+  -X PATCH -d '{"allow_anonymous":true}' \
+  "$ANON_URL/apps/inventory/api/consoles/default" >/dev/null
 
 USER_JSON="$(curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
   -d '{"username":"restricted","email":"restricted@example.com","display_name":"Restricted User","password":"restricted-e2e"}' \
