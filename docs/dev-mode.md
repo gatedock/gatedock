@@ -22,8 +22,7 @@ Dock an app that lives outside this repo (repeat `--app`). Example apps, includi
 ```bash
 ./scripts/dev.sh --app sandbox=http://localhost:9090
 make dev ARGS='--app sandbox=http://localhost:9090'
-# Optional App Discovery key:
-./scripts/dev.sh --app wiki=http://localhost:9300,key=dev-secret
+./scripts/dev.sh --app wiki=http://localhost:9300
 ```
 
 `--app` registers each Docked App with `POST /apps/inventory/api/apps` after GateDock is healthy, then refreshes it. Re-running with the same id updates the base URL and refreshes. The startup banner lists docked apps and health; an unreachable app is a warning and startup continues.

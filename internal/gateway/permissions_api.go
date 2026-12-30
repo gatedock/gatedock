@@ -91,7 +91,7 @@ func (s *Server) leavesFromSnapshot(r *http.Request, snap discovery.AppSnapshot)
 		if err != nil {
 			return nil
 		}
-		nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, endpoint, app.DiscoveryKey)
+		nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, endpoint, app.ID)
 		if err != nil {
 			return nil
 		}

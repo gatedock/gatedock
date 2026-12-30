@@ -18,7 +18,7 @@ make
 
 Open [http://localhost:8080](http://localhost:8080) and sign in with **`admin` / `admin`**.
 
-Example Docked Apps live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps). Start one there, then dock it from App Inventory or with `--app`. The sandbox listens on `:9090` and needs no discovery key:
+Example Docked Apps live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps). Start one there, then dock it from App Inventory or with `--app`. The sandbox listens on `:9090`:
 
 ```bash
 # in a gatedock/example-docked-apps checkout
@@ -39,7 +39,7 @@ make dev-compose         # backend in Compose; Console Vite on the host
 make dev ARGS='--app sandbox=http://localhost:9090'   # dock an external app
 ```
 
-`./scripts/dev.sh` and `./scripts/dev-up.sh` accept repeatable `--app <id>=<base-url>` (optional `,key=<discovery-key>`). That is how you dock apps in dev. In Compose, give `--app` a URL the container can reach (`host.lima.internal` or `host.docker.internal` for a process on the host).
+`./scripts/dev.sh` and `./scripts/dev-up.sh` accept repeatable `--app <id>=<base-url>`. That is how you dock apps in dev. In Compose, give `--app` a URL the container can reach (`host.lima.internal` or `host.docker.internal` for a process on the host).
 
 ```bash
 ./scripts/dev.sh --app sandbox=http://localhost:9090

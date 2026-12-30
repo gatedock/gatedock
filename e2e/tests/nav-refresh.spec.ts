@@ -29,7 +29,6 @@ test.describe("Console nav refresh", () => {
         data: {
           id: "fixture-ssr",
           base_url: "http://127.0.0.1:8092",
-          discovery_key: "dev-secret",
         },
       });
       await page.request.post("/apps/inventory/api/apps/fixture-ssr/refresh");

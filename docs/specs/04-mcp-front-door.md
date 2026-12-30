@@ -67,7 +67,7 @@ Two optional fields (already reserved in RFC 02 §2):
 
 | Field | Meaning |
 |---|---|
-| `mcp_url` | Relative or absolute URL of the Docked App's own Streamable HTTP MCP endpoint (e.g. `/mcp`). GateDock fetches `tools/list` from here over the private app network using the discovery credential / injected identity, then renames and filters. |
+| `mcp_url` | Relative or absolute URL of the Docked App's own Streamable HTTP MCP endpoint (e.g. `/mcp`). GateDock fetches `tools/list` from here over the private app network using a Gateway discovery assertion, then renames and filters. |
 | `openapi_url` | Relative or absolute OpenAPI 3.x document (e.g. `/openapi.json`). Used by Console API Docs (#10) and, when `mcp_url` is absent, as a fallback tool source for `/mcp` (§7). |
 
 Rules:
@@ -223,7 +223,7 @@ Skip phases that have no customer. Phase 1 alone closes the spirit of #11.
 2. **Exact `_meta.gatedock` schema** for native MCP tools: **ship the tiny convention.** Prefer `_meta.gatedock.path` (mapped to `/Routes/<app-id>/<path>`). Else `_meta.gatedock.requires`. If both are omitted, require `/Routes/<app-id>/*`. GateDock expands `{app-id}` before matching.
 3. **Which OpenAPI operations become tools** — operations the caller can invoke under `/Routes/<id>/<openapi path>`. OpenAPI synthesis remains phase 2; phase 1 is `mcp_url` only.
 4. **Protocol version pin** — **declare one:** `initialize` returns `protocolVersion: "2025-11-25"` (widest client support). Transport is stateless single-POST JSON (2026-07-28 Streamable HTTP style: no protocol-level sessions, no GET SSE stream in v1).
-5. **Upstream auth to `mcp_url`** — **same strip/inject path as `handleApps`:** discovery shared secret for catalog fetch during App Discovery refresh; `tools/call` forwarding uses Gateway-injected `X-GateDock-*` identity headers and signed `X-GateDock-Assertion` (Bearer/Cookie stripped).
+5. **Upstream auth to `mcp_url`** — **same strip/inject path as `handleApps`:** a Gateway discovery assertion (`caller_type=gateway`, `purpose=discovery`) for catalog fetch during App Discovery refresh; `tools/call` forwarding uses Gateway-injected `X-GateDock-*` identity headers and signed `X-GateDock-Assertion` (Bearer/Cookie stripped).
 
 ## 11. Fit to the current codebase
 

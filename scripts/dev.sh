@@ -41,7 +41,7 @@ Usage: ./scripts/dev.sh [options]
 
   --compose     Start backend via docker/nerdctl compose; run Console Vite on the host.
   --air         Opt-in Go auto-reload with Air (.air.toml). Local mode only.
-  --app <id>=<base-url>[,key=<discovery-key>]
+  --app <id>=<base-url>
                 Register a Docked App after GateDock is healthy. Repeatable.
                 Example: --app sandbox=http://localhost:9090
                 Compose: the Gateway reaches host apps via host.lima.internal

@@ -111,7 +111,6 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   id TEXT PRIMARY KEY,
   base_url TEXT NOT NULL,
   discovery_path TEXT NOT NULL DEFAULT '/.well-known/gatedock',
-  discovery_key TEXT NOT NULL DEFAULT '',
   nav_prefix TEXT NOT NULL DEFAULT '',
   category_override TEXT NOT NULL DEFAULT '',
   core INTEGER NOT NULL DEFAULT 0,

@@ -17,7 +17,7 @@ Usage: ./scripts/dev-up.sh [options]
                 Open http://127.0.0.1:8080 (admin / admin).
                 Example apps: https://github.com/gatedock/example-docked-apps
 
-  --app <id>=<base-url>[,key=<discovery-key>]
+  --app <id>=<base-url>
                 Register a Docked App after GateDock is healthy. Repeatable.
                 Example: --app sandbox=http://localhost:9090
   -h, --help    Show this help.

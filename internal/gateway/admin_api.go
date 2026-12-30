@@ -769,7 +769,6 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			ID               string `json:"id"`
 			BaseURL          string `json:"base_url"`
 			DiscoveryPath    string `json:"discovery_path"`
-			DiscoveryKey     string `json:"discovery_key"`
 			NavPrefix        string `json:"nav_prefix"`
 			CategoryOverride string `json:"category_override"`
 		}
@@ -782,7 +781,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 		}
 		a := &store.DockedApp{
 			ID: body.ID, BaseURL: body.BaseURL, DiscoveryPath: body.DiscoveryPath,
-			DiscoveryKey: body.DiscoveryKey, NavPrefix: body.NavPrefix,
+			NavPrefix:        body.NavPrefix,
 			CategoryOverride: body.CategoryOverride, Enabled: true,
 		}
 		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
@@ -831,7 +830,6 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			BaseURL          *string `json:"base_url"`
 			DiscoveryPath    *string `json:"discovery_path"`
-			DiscoveryKey     *string `json:"discovery_key"`
 			NavPrefix        *string `json:"nav_prefix"`
 			CategoryOverride *string `json:"category_override"`
 			Enabled          *bool   `json:"enabled"`
@@ -845,10 +843,6 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		if body.DiscoveryPath != nil {
 			a.DiscoveryPath = *body.DiscoveryPath
 			changed = append(changed, "discovery path")
-		}
-		if body.DiscoveryKey != nil {
-			a.DiscoveryKey = *body.DiscoveryKey
-			changed = append(changed, "discovery key")
 		}
 		if body.NavPrefix != nil {
 			a.NavPrefix = *body.NavPrefix
@@ -1239,7 +1233,7 @@ func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request
 		for _, c := range snap.Permissions.Categories {
 			if c.Category == catName && c.ChildrenEndpoint != "" {
 				app, _ := s.Store.GetDockedApp(r.Context(), appID)
-				nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, c.ChildrenEndpoint, app.DiscoveryKey)
+				nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, c.ChildrenEndpoint, app.ID)
 				if err != nil {
 					http.Error(w, err.Error(), 502)
 					return
@@ -1250,7 +1244,7 @@ func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request
 			for _, child := range c.Children {
 				if child.ChildrenEndpoint != "" && (c.Category == catName || child.Path == "/"+catName || child.Path == catName) {
 					app, _ := s.Store.GetDockedApp(r.Context(), appID)
-					nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, child.ChildrenEndpoint, app.DiscoveryKey)
+					nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, child.ChildrenEndpoint, app.ID)
 					if err != nil {
 						http.Error(w, err.Error(), 502)
 						return

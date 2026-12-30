@@ -208,7 +208,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		return r.syncAppRoles(ctx, id, snap.Doc)
 	}
 
-	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.DiscoveryPath, a.DiscoveryKey, a.ID)
+	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.DiscoveryPath, a.ID)
 	if err != nil {
 		a.Stale = true
 		a.Healthy = false
@@ -250,7 +250,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	prev, hadPrev := r.cache[id]
 	r.mu.RUnlock()
 	if doc.MCPURL != "" {
-		if tools, err := r.Client.FetchMCPTools(ctx, resolved.BaseURL, doc.MCPURL, a.DiscoveryKey); err == nil {
+		if tools, err := r.Client.FetchMCPTools(ctx, resolved.BaseURL, doc.MCPURL, a.ID); err == nil {
 			mcpTools = expandMCPTools(tools, a.ID)
 		} else {
 			log.Printf("discovery: fetch mcp tools %s: %v", a.ID, err)
@@ -263,7 +263,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 
 	ok, msg := true, "ok"
 	if doc.Health != "" {
-		ok, msg = r.Client.CheckHealth(ctx, resolved.HealthURL)
+		ok, msg = r.Client.CheckHealth(ctx, resolved.HealthURL, a.ID, resolved.BaseURL)
 	}
 	a.Healthy = ok
 	a.HealthMessage = msg

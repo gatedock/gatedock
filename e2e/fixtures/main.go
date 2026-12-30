@@ -3,30 +3,44 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"html"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/gatedock/gatedock/internal/assertion"
 )
 
 func main() {
 	mode := flag.String("mode", "mounted", "UI Mode: mounted, server-rendered, or api-only")
 	addr := flag.String("listen", ":8091", "listen address")
-	key := flag.String("discovery-key", "dev-secret", "App Discovery shared secret")
+	appID := flag.String("app-id", "", "Docked App instance id")
+	audience := flag.String("audience", "", "Registered base URL used in assertion aud")
+	issuers := flag.String("issuers", "http://localhost:8080,http://localhost:8081", "Comma-separated trusted Gateway issuers")
 	flag.Parse()
 
-	app := &fixture{mode: *mode, key: *key}
+	app := &fixture{
+		mode:     *mode,
+		appID:    *appID,
+		audience: assertion.NormalizeBaseURL(*audience),
+		issuers:  splitCSV(*issuers),
+		jwks:     map[string]cachedJWKS{},
+	}
 	if err := app.validate(); err != nil {
 		log.Fatal(err)
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireKey(app.metadata))
-	mux.HandleFunc("/permissions/accounting.json", app.requireKey(app.accountingChildren))
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireDiscovery(app.metadata))
+	mux.HandleFunc("/permissions/accounting.json", app.requireDiscovery(app.accountingChildren))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -46,9 +60,29 @@ func main() {
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }
 
+type cachedJWKS struct {
+	raw []byte
+	at  time.Time
+}
+
 type fixture struct {
-	mode string
-	key  string
+	mode     string
+	appID    string
+	audience string
+	issuers  []string
+	mu       sync.Mutex
+	jwks     map[string]cachedJWKS
+}
+
+func splitCSV(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, strings.TrimRight(p, "/"))
+		}
+	}
+	return out
 }
 
 func (f *fixture) validate() error {
@@ -60,14 +94,153 @@ func (f *fixture) validate() error {
 	}
 }
 
-func (f *fixture) requireKey(next http.HandlerFunc) http.HandlerFunc {
+func (f *fixture) requireDiscovery(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if f.key != "" && r.Header.Get("X-GateDock-Discovery-Key") != f.key {
+		if err := f.verifyDiscovery(r); err != nil {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		next(w, r)
 	}
+}
+
+func (f *fixture) verifyDiscovery(r *http.Request) error {
+	token := r.Header.Get("X-GateDock-Assertion")
+	if token == "" {
+		return fmt.Errorf("missing assertion")
+	}
+	iss, kid, err := peekIssuerKid(token)
+	if err != nil {
+		return err
+	}
+	if !contains(f.issuers, strings.TrimRight(iss, "/")) {
+		return fmt.Errorf("untrusted issuer")
+	}
+	jwks, err := f.jwksFor(iss, kid, false)
+	if err != nil {
+		return err
+	}
+	claims, err := verifyAudience(token, jwks, f.appID, f.audience)
+	if err != nil {
+		jwks, err = f.jwksFor(iss, kid, true)
+		if err != nil {
+			return err
+		}
+		claims, err = verifyAudience(token, jwks, f.appID, f.audience)
+		if err != nil {
+			return err
+		}
+	}
+	if claims.CallerType != assertion.CallerGateway {
+		return fmt.Errorf("caller_type")
+	}
+	if claims.Purpose != assertion.PurposeDiscovery {
+		return fmt.Errorf("purpose")
+	}
+	return nil
+}
+
+func verifyAudience(token string, jwks []byte, appID, audience string) (*assertion.Claims, error) {
+	if appID != "" {
+		if claims, err := assertion.Verify(token, jwks, appID); err == nil {
+			return claims, nil
+		}
+	}
+	if audience != "" {
+		return assertion.Verify(token, jwks, audience)
+	}
+	return nil, fmt.Errorf("audience")
+}
+
+func (f *fixture) jwksFor(iss, kid string, force bool) ([]byte, error) {
+	iss = strings.TrimRight(iss, "/")
+	f.mu.Lock()
+	cached, ok := f.jwks[iss]
+	f.mu.Unlock()
+	if ok && !force && time.Since(cached.at) < 5*time.Minute && (kid == "" || jwksHasKid(cached.raw, kid)) {
+		return cached.raw, nil
+	}
+	resp, err := http.Get(iss + "/.well-known/jwks.json")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("jwks %s", resp.Status)
+	}
+	f.mu.Lock()
+	f.jwks[iss] = cachedJWKS{raw: body, at: time.Now()}
+	f.mu.Unlock()
+	return body, nil
+}
+
+func jwksHasKid(raw []byte, kid string) bool {
+	var doc struct {
+		Keys []struct {
+			Kid string `json:"kid"`
+		} `json:"keys"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return false
+	}
+	for _, k := range doc.Keys {
+		if k.Kid == kid {
+			return true
+		}
+	}
+	return false
+}
+
+func peekIssuerKid(token string) (iss, kid string, err error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return "", "", fmt.Errorf("malformed assertion")
+	}
+	headerJSON, err := decodeSegment(parts[0])
+	if err != nil {
+		return "", "", err
+	}
+	payloadJSON, err := decodeSegment(parts[1])
+	if err != nil {
+		return "", "", err
+	}
+	var header struct {
+		Alg string `json:"alg"`
+		Kid string `json:"kid"`
+	}
+	var payload struct {
+		Iss string `json:"iss"`
+	}
+	if err := json.Unmarshal(headerJSON, &header); err != nil {
+		return "", "", err
+	}
+	if header.Alg != "EdDSA" {
+		return "", "", fmt.Errorf("alg")
+	}
+	if err := json.Unmarshal(payloadJSON, &payload); err != nil {
+		return "", "", err
+	}
+	return payload.Iss, header.Kid, nil
+}
+
+func decodeSegment(seg string) ([]byte, error) {
+	if m := len(seg) % 4; m != 0 {
+		seg += strings.Repeat("=", 4-m)
+	}
+	return base64.URLEncoding.DecodeString(seg)
+}
+
+func contains(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *fixture) accountingChildren(w http.ResponseWriter, r *http.Request) {
