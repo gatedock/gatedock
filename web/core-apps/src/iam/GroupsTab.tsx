@@ -31,8 +31,8 @@ export function GroupsTab() {
       gridId="iam.groups"
       exportCsv={{ filename: "iam-groups.csv" }}
       columns={[
-        { id: "name", header: "Name", cell: (g) => g.name, accessor: (g) => g.name },
-        { id: "description", header: "Description", cell: (g) => g.description, accessor: (g) => g.description },
+        { id: "name", header: "Name", value: "name" },
+        { id: "description", header: "Description", value: "description" },
       ]}
       rows={groups}
       rowKey={(g) => g.id}

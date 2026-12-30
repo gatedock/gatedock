@@ -52,10 +52,10 @@ export function UsersTab() {
           gridId="iam.users"
           exportCsv={{ filename: "iam-users.csv" }}
           columns={[
-            { id: "username", header: "Username", cell: (u) => u.username, accessor: (u) => u.username },
-            { id: "email", header: "Email", cell: (u) => u.email, accessor: (u) => u.email },
-            { id: "name", header: "Name", cell: (u) => u.display_name, accessor: (u) => u.display_name },
-            { id: "status", header: "Status", cell: (u) => (u.disabled ? "disabled" : "active"), accessor: (u) => (u.disabled ? "disabled" : "active") },
+            { id: "username", header: "Username", value: "username" },
+            { id: "email", header: "Email", value: "email" },
+            { id: "name", header: "Name", value: "display_name" },
+            { id: "status", header: "Status", value: (u) => (u.disabled ? "disabled" : "active") },
           ]}
           rows={users}
           rowKey={(u) => u.id}
@@ -77,13 +77,13 @@ export function UsersTab() {
             <DataGrid
               gridId="iam.users.grants"
               columns={[
-                { id: "path", header: "Path", cell: (g) => g.path, accessor: (g) => g.path },
-                { id: "category", header: "Category", cell: (g) => g.category, accessor: (g) => g.category },
-                { id: "app", header: "App", cell: (g) => g.app_id, accessor: (g) => g.app_id },
+                { id: "path", header: "Path", value: "path" },
+                { id: "category", header: "Category", value: "category" },
+                { id: "app", header: "App", value: "app_id" },
                 {
                   id: "source",
                   header: "Source",
-                  accessor: (g) => (g.inherited ? g.inherited_from || g.source_name : "direct"),
+                  value: (g) => (g.inherited ? g.inherited_from || g.source_name : "direct"),
                   cell: (g) =>
                     g.inherited ? (
                       <span

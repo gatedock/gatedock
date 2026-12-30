@@ -28,6 +28,8 @@ Core Docked Apps use `DataGrid` for IAM, App Inventory, and Audit Log lists. Dec
 | `mode` | `client` | `client` for small lists; `server` for Audit Log paging, sort, and filter. |
 | `toolbar` | | Extra controls in the grid header. Audit Log puts the time-range picker here. |
 
+Each column declares `id`, `header`, and `value`. `value` is a field name or a function returning `string | number | boolean | Date | null`. Sorting, filtering, and CSV always use `value`. Numbers and Dates stay typed so they sort correctly. Dates display and export as ISO. `null` shows as empty. When `cell` is omitted, the grid renders `value` as text. `sortable` and `filterable` default to true; turning the matching grid-level `features` flag off wins. `width` is the default column width. `hidden` only sets the default visibility; the user can show the column from Columns, and saved prefs override it.
+
 Column visibility, **Reset columns**, and **Export CSV** live in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. Items for features that are turned off are omitted; if no items remain, the **⋯** button is hidden. **Reset columns** restores the declared visibility, order, widths, and pinning. Layouts save through `GET/PUT /api/me/prefs/{key}` after a debounce. `localStorage` is only a cache.
 
 When filters match no rows, the grid keeps its header and filter row and shows **No matching rows**. Users can edit the filter inputs to change or clear the filters. The actions menu stays available.

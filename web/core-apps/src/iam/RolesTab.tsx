@@ -220,12 +220,12 @@ export function RolesTab() {
           gridId="iam.roles"
           exportCsv={{ filename: "iam-roles.csv" }}
           columns={[
-            { id: "name", header: "Name", cell: (r) => r.slug || r.name, accessor: (r) => r.slug || r.name },
-            { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
+            { id: "name", header: "Name", value: (r) => r.slug || r.name },
+            { id: "label", header: "Label", value: "label" },
             {
               id: "kind",
               header: "Kind",
-              accessor: (r) => (isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"),
+              value: (r) => (isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"),
               cell: (r) =>
                 isBuiltIn(r) ? (
                   <Badge>built-in</Badge>
@@ -238,9 +238,7 @@ export function RolesTab() {
             {
               id: "access",
               header: "Access",
-              accessor: (r) =>
-                isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable",
-              cell: (r) =>
+              value: (r) =>
                 isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable",
             },
           ]}
@@ -341,22 +339,20 @@ export function RolesTab() {
             <DataGrid
               gridId="iam.roles.inherited"
               columns={[
-                { id: "name", header: "Name", cell: (r) => r.slug || r.name, accessor: (r) => r.slug || r.name },
-                { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
+                { id: "name", header: "Name", value: (r) => r.slug || r.name },
+                { id: "label", header: "Label", value: "label" },
                 {
                   id: "kind",
                   header: "Kind",
-                  accessor: (r) =>
-                    isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
-                  cell: (r) =>
+                  value: (r) =>
                     isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
                 },
                 {
                   id: "actions",
                   header: "Actions",
-                  enableSorting: false,
-                  enableFilter: false,
-                  csv: () => "",
+                  value: () => null,
+                  sortable: false,
+                  filterable: false,
                   cell: (r) =>
                     isManaged(selected) ? (
                       "—"

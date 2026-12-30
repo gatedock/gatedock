@@ -7,8 +7,8 @@ import type { DataGridColumn } from "./types";
 type Row = { id: string; name: string; email: string };
 
 const columns: DataGridColumn<Row>[] = [
-  { id: "name", header: "Name", cell: (r) => r.name, accessor: (r) => r.name },
-  { id: "email", header: "Email", cell: (r) => r.email, accessor: (r) => r.email },
+  { id: "name", header: "Name", value: "name" },
+  { id: "email", header: "Email", value: "email" },
 ];
 
 const rows: Row[] = [
@@ -164,6 +164,121 @@ describe("DataGrid", () => {
     expect(screen.queryByText("No matching rows")).toBeNull();
     expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
     expect(screen.getByLabelText("Filter Name")).toHaveValue("");
+  });
+
+  it("renders value as text when cell is omitted, including Dates and null", async () => {
+    type Dated = { id: string; when: Date; note: string | null };
+    const dated: DataGridColumn<Dated>[] = [
+      { id: "when", header: "When", value: "when" },
+      { id: "note", header: "Note", value: "note" },
+    ];
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={dated}
+        rows={[{ id: "1", when: new Date("2026-01-02T03:04:05.000Z"), note: null }]}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("cell", { name: "2026-01-02T03:04:05.000Z" })).toBeVisible();
+    const noteCell = screen.getAllByRole("cell")[1];
+    expect(noteCell).toHaveTextContent("");
+  });
+
+  it("sorts numbers by numeric value", async () => {
+    type Counted = { id: string; status: number };
+    const counted: DataGridColumn<Counted>[] = [
+      { id: "status", header: "Status", value: "status" },
+    ];
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={counted}
+        rows={[
+          { id: "1", status: 10 },
+          { id: "2", status: 2 },
+          { id: "3", status: 9 },
+        ]}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Status/ })).toBeVisible();
+    await user.click(screen.getByText("Status"));
+    expect(screen.getByRole("columnheader", { name: /Status/ })).toHaveTextContent("↓");
+    const cells = screen.getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells).toEqual(["10", "9", "2"]);
+  });
+
+  it("hides a column marked hidden until the user shows it", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={[
+          { id: "name", header: "Name", value: "name" },
+          { id: "email", header: "Email", value: "email", hidden: true },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: /Email/ })).toBeNull();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Columns" }));
+    await user.click(screen.getByRole("checkbox", { name: /Email/ }));
+    expect(screen.getByRole("columnheader", { name: /Email/ })).toBeVisible();
+  });
+
+  it("lets saved prefs override a hidden default", async () => {
+    localStorage.setItem(
+      "gatedock.grid.iam.users",
+      JSON.stringify({ columnVisibility: { email: true } }),
+    );
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={[
+          { id: "name", header: "Name", value: "name" },
+          { id: "email", header: "Email", value: "email", hidden: true },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
+  });
+
+  it("honors per-column sortable and filterable, and grid-level flags win", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <DataGrid
+        gridId="iam.users"
+        columns={[
+          { id: "name", header: "Name", value: "name" },
+          { id: "email", header: "Email", value: "email", sortable: false, filterable: false },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
+    expect(screen.queryByLabelText("Filter Email")).toBeNull();
+    await user.click(screen.getByText("Email"));
+    expect(screen.getByRole("columnheader", { name: /Email/ })).not.toHaveTextContent("↑");
+    rerender(
+      <DataGrid
+        gridId="iam.users"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        features={{ sorting: false, filters: false }}
+      />,
+    );
+    expect(screen.queryByLabelText("Filter Name")).toBeNull();
+    await user.click(screen.getByText("Name"));
+    expect(screen.getByRole("columnheader", { name: /Name/ })).not.toHaveTextContent("↑");
   });
 
   it("does not show a row-height toggle", async () => {

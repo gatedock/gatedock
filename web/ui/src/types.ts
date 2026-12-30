@@ -32,18 +32,22 @@ export type DataGridFeatures = {
   sorting?: boolean;
 };
 
+export type DataGridValue = string | number | boolean | Date | null;
+
 export type DataGridColumn<T> = {
   id: string;
   header: string;
-  cell: (row: T) => ReactNode;
-  /** Value used for client-side sort, filter, and CSV. Defaults to a string cell when possible. */
-  accessor?: (row: T) => string | number | boolean | null | undefined;
-  csv?: (row: T) => string;
-  enableSorting?: boolean;
-  enableFilter?: boolean;
-  enableHiding?: boolean;
-  size?: number;
-  minSize?: number;
+  /** Field name or function used for sort, filter, CSV, and default cell text. */
+  value: keyof T | ((row: T) => DataGridValue);
+  /** Custom cell renderer. Defaults to rendering `value` as text. */
+  cell?: (row: T) => ReactNode;
+  width?: number;
+  /** Default true. Grid-level `features.sorting: false` wins. */
+  sortable?: boolean;
+  /** Default true. Grid-level `features.filters: false` wins. */
+  filterable?: boolean;
+  /** Hidden by default. The user can show it from Columns. Saved prefs override this. */
+  hidden?: boolean;
 };
 
 export type DataGridServerState = {

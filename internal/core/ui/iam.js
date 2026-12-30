@@ -132,10 +132,10 @@ function UsersTab() {
         gridId: "iam.users",
         exportCsv: { filename: "iam-users.csv" },
         columns: [
-          { id: "username", header: "Username", cell: (u) => u.username, accessor: (u) => u.username },
-          { id: "email", header: "Email", cell: (u) => u.email, accessor: (u) => u.email },
-          { id: "name", header: "Name", cell: (u) => u.display_name, accessor: (u) => u.display_name },
-          { id: "status", header: "Status", cell: (u) => u.disabled ? "disabled" : "active", accessor: (u) => u.disabled ? "disabled" : "active" }
+          { id: "username", header: "Username", value: "username" },
+          { id: "email", header: "Email", value: "email" },
+          { id: "name", header: "Name", value: "display_name" },
+          { id: "status", header: "Status", value: (u) => u.disabled ? "disabled" : "active" }
         ],
         rows: users,
         rowKey: (u) => u.id,
@@ -156,13 +156,13 @@ function UsersTab() {
         {
           gridId: "iam.users.grants",
           columns: [
-            { id: "path", header: "Path", cell: (g) => g.path, accessor: (g) => g.path },
-            { id: "category", header: "Category", cell: (g) => g.category, accessor: (g) => g.category },
-            { id: "app", header: "App", cell: (g) => g.app_id, accessor: (g) => g.app_id },
+            { id: "path", header: "Path", value: "path" },
+            { id: "category", header: "Category", value: "category" },
+            { id: "app", header: "App", value: "app_id" },
             {
               id: "source",
               header: "Source",
-              accessor: (g) => g.inherited ? g.inherited_from || g.source_name : "direct",
+              value: (g) => g.inherited ? g.inherited_from || g.source_name : "direct",
               cell: (g) => g.inherited ? /* @__PURE__ */ jsx(
                 "span",
                 {
@@ -203,8 +203,8 @@ function GroupsTab() {
       gridId: "iam.groups",
       exportCsv: { filename: "iam-groups.csv" },
       columns: [
-        { id: "name", header: "Name", cell: (g) => g.name, accessor: (g) => g.name },
-        { id: "description", header: "Description", cell: (g) => g.description, accessor: (g) => g.description }
+        { id: "name", header: "Name", value: "name" },
+        { id: "description", header: "Description", value: "description" }
       ],
       rows: groups,
       rowKey: (g) => g.id
@@ -421,12 +421,12 @@ function RolesTab() {
         gridId: "iam.roles",
         exportCsv: { filename: "iam-roles.csv" },
         columns: [
-          { id: "name", header: "Name", cell: (r) => r.slug || r.name, accessor: (r) => r.slug || r.name },
-          { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
+          { id: "name", header: "Name", value: (r) => r.slug || r.name },
+          { id: "label", header: "Label", value: "label" },
           {
             id: "kind",
             header: "Kind",
-            accessor: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
+            value: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
             cell: (r) => isBuiltIn(r) ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : isManaged(r) ? /* @__PURE__ */ jsxs(Badge, { tone: "warn", children: [
               "managed by ",
               managedBy(r)
@@ -435,8 +435,7 @@ function RolesTab() {
           {
             id: "access",
             header: "Access",
-            accessor: (r) => isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable",
-            cell: (r) => isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable"
+            value: (r) => isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable"
           }
         ],
         rows: roles,
@@ -507,20 +506,19 @@ function RolesTab() {
         {
           gridId: "iam.roles.inherited",
           columns: [
-            { id: "name", header: "Name", cell: (r) => r.slug || r.name, accessor: (r) => r.slug || r.name },
-            { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
+            { id: "name", header: "Name", value: (r) => r.slug || r.name },
+            { id: "label", header: "Label", value: "label" },
             {
               id: "kind",
               header: "Kind",
-              accessor: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
-              cell: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"
+              value: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"
             },
             {
               id: "actions",
               header: "Actions",
-              enableSorting: false,
-              enableFilter: false,
-              csv: () => "",
+              value: () => null,
+              sortable: false,
+              filterable: false,
               cell: (r) => isManaged(selected) ? "—" : /* @__PURE__ */ jsx(Button, { onClick: () => void removeInheritance(r.id), children: "Remove" })
             }
           ],
@@ -898,20 +896,19 @@ function ExplorePermissionsTab({ context }) {
           gridId: `iam.permissions.${category === "*" ? "all" : category.replace(/[^A-Za-z0-9._-]/g, "-")}`,
           exportCsv: { filename: "iam-permissions.csv" },
           columns: [
-            { id: "path", header: "Permission", cell: (r) => r.path, accessor: (r) => r.path },
-            { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
+            { id: "path", header: "Permission", value: "path" },
+            { id: "label", header: "Label", value: "label" },
             {
               id: "apps",
               header: "Apps",
-              accessor: (r) => r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—",
-              cell: (r) => r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—"
+              value: (r) => r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—"
             },
             {
               id: "holders",
               header: "Holders",
-              enableSorting: false,
-              enableFilter: false,
-              csv: () => "",
+              value: () => null,
+              sortable: false,
+              filterable: false,
               cell: (r) => /* @__PURE__ */ jsx(
                 Button,
                 {
@@ -996,13 +993,12 @@ function PermissionPrincipalsPage({ context, permissionPath }) {
             {
               id: "principal",
               header: "Principal",
-              accessor: (r) => r.display_name || r.name,
-              cell: (r) => r.display_name || r.name
+              value: (r) => r.display_name || r.name
             },
             {
               id: "how",
               header: "How",
-              accessor: (r) => r.reasons.map((reason) => reason.summary).join("; "),
+              value: (r) => r.reasons.map((reason) => reason.summary).join("; "),
               cell: (r) => /* @__PURE__ */ jsx("ul", { className: "gd-reason-list", children: r.reasons.map((reason, i) => /* @__PURE__ */ jsxs("li", { children: [
                 /* @__PURE__ */ jsx("span", { className: "gd-badge", children: reason.kind }),
                 " ",
@@ -1083,15 +1079,15 @@ function TokensTab() {
         gridId: "iam.tokens",
         exportCsv: { filename: "iam-tokens.csv" },
         columns: [
-          { id: "name", header: "Name", cell: (t) => t.name, accessor: (t) => t.name },
-          { id: "prefix", header: "Prefix", cell: (t) => t.prefix, accessor: (t) => t.prefix },
-          { id: "created", header: "Created", cell: (t) => String(t.created_at ?? ""), accessor: (t) => String(t.created_at ?? "") },
+          { id: "name", header: "Name", value: "name" },
+          { id: "prefix", header: "Prefix", value: "prefix" },
+          { id: "created", header: "Created", value: "created_at" },
           {
             id: "actions",
             header: "Actions",
-            enableSorting: false,
-            enableFilter: false,
-            csv: () => "",
+            value: () => null,
+            sortable: false,
+            filterable: false,
             cell: (t) => /* @__PURE__ */ jsx(
               Button,
               {

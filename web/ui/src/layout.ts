@@ -6,8 +6,12 @@ import {
 } from "./types";
 
 export function defaultLayout<T>(columns: DataGridColumn<T>[]): DataGridLayout {
+  const columnVisibility: Record<string, boolean> = {};
+  for (const col of columns) {
+    if (col.hidden) columnVisibility[col.id] = false;
+  }
   return {
-    columnVisibility: {},
+    columnVisibility,
     columnOrder: columns.map((col) => col.id),
     columnSizing: {},
     columnPinning: { left: [], right: [] },

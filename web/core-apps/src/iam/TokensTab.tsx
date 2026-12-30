@@ -72,15 +72,15 @@ export function TokensTab() {
           gridId="iam.tokens"
           exportCsv={{ filename: "iam-tokens.csv" }}
           columns={[
-            { id: "name", header: "Name", cell: (t) => t.name, accessor: (t) => t.name },
-            { id: "prefix", header: "Prefix", cell: (t) => t.prefix, accessor: (t) => t.prefix },
-            { id: "created", header: "Created", cell: (t) => String(t.created_at ?? ""), accessor: (t) => String(t.created_at ?? "") },
+            { id: "name", header: "Name", value: "name" },
+            { id: "prefix", header: "Prefix", value: "prefix" },
+            { id: "created", header: "Created", value: "created_at" },
             {
               id: "actions",
               header: "Actions",
-              enableSorting: false,
-              enableFilter: false,
-              csv: () => "",
+              value: () => null,
+              sortable: false,
+              filterable: false,
               cell: (t) => (
                 <Button
                   onClick={(e) => {

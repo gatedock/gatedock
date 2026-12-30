@@ -9293,6 +9293,34 @@ function useVirtualizer(options) {
     ...options
   });
 }
+function resolveColumnValue(column, row) {
+  const raw = typeof column.value === "function" ? column.value(row) : row[column.value];
+  if (raw == null) return null;
+  if (raw instanceof Date) return raw;
+  if (typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean") {
+    return raw;
+  }
+  return String(raw);
+}
+function formatColumnValue(value) {
+  if (value == null) return "";
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "" : value.toISOString();
+  }
+  return String(value);
+}
+function compareColumnValues(a, b) {
+  const left = a instanceof Date ? a.getTime() : a;
+  const right = b instanceof Date ? b.getTime() : b;
+  if (left == null && right == null) return 0;
+  if (left == null) return -1;
+  if (right == null) return 1;
+  if (typeof left === "number" && typeof right === "number") return left - right;
+  if (typeof left === "boolean" && typeof right === "boolean") {
+    return Number(left) - Number(right);
+  }
+  return String(left).localeCompare(String(right), void 0, { numeric: true });
+}
 function csvEscape(value) {
   if (/[",\n\r]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
@@ -9300,17 +9328,7 @@ function csvEscape(value) {
   return value;
 }
 function cellCsvValue(column, row) {
-  if (column.csv) return column.csv(row);
-  if (column.accessor) {
-    const value = column.accessor(row);
-    return value == null ? "" : String(value);
-  }
-  const rendered = column.cell(row);
-  if (rendered == null || typeof rendered === "boolean") return "";
-  if (typeof rendered === "string" || typeof rendered === "number") {
-    return String(rendered);
-  }
-  return "";
+  return formatColumnValue(resolveColumnValue(column, row));
 }
 function buildCsv(columns, rows) {
   const header = columns.map((col) => csvEscape(col.header)).join(",");
@@ -9352,8 +9370,12 @@ const DEFAULT_FEATURES = {
   sorting: true
 };
 function defaultLayout(columns) {
+  const columnVisibility = {};
+  for (const col of columns) {
+    if (col.hidden) columnVisibility[col.id] = false;
+  }
   return {
-    columnVisibility: {},
+    columnVisibility,
     columnOrder: columns.map((col) => col.id),
     columnSizing: {},
     columnPinning: { left: [], right: [] },
@@ -9565,9 +9587,16 @@ function DataGrid({
   const moreBtnRef = useRef(null);
   const menuRef = useRef(null);
   const defaults = useMemo(() => defaultLayout(columns), [columns]);
-  const [layout, setLayout] = useState(
-    () => parseLayout(readCachedLayout(gridId), defaults)
-  );
+  const [layout, setLayout] = useState(() => {
+    const cached = parseLayout(readCachedLayout(gridId), defaults);
+    return {
+      ...cached,
+      columnVisibility: {
+        ...defaults.columnVisibility,
+        ...cached.columnVisibility
+      }
+    };
+  });
   const [ready, setReady] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -9585,6 +9614,10 @@ function DataGrid({
       if (cancelled) return;
       setLayout({
         ...next,
+        columnVisibility: {
+          ...defaults.columnVisibility,
+          ...next.columnVisibility
+        },
         columnOrder: mergeColumnOrder(
           next.columnOrder,
           columns.map((col) => col.id)
@@ -9617,15 +9650,17 @@ function DataGrid({
   const defs = useMemo(
     () => columns.map((col) => ({
       id: col.id,
-      accessorFn: (row) => col.accessor ? col.accessor(row) : cellCsvValue(col, row),
+      accessorFn: (row) => resolveColumnValue(col, row),
       header: col.header,
-      cell: ({ row }) => col.cell(row.original),
-      enableSorting: features.sorting && col.enableSorting !== false,
-      enableColumnFilter: features.filters && col.enableFilter !== false,
-      enableHiding: col.enableHiding !== false,
+      cell: ({ row }) => col.cell ? col.cell(row.original) : formatColumnValue(resolveColumnValue(col, row.original)),
+      sortingFn: (left, right, columnId) => compareColumnValues(left.getValue(columnId), right.getValue(columnId)),
+      filterFn: (row, columnId, filterValue2) => formatColumnValue(row.getValue(columnId)).toLowerCase().includes(String(filterValue2 ?? "").toLowerCase()),
+      enableSorting: features.sorting && col.sortable !== false,
+      enableColumnFilter: features.filters && col.filterable !== false,
+      enableHiding: true,
       enableResizing: features.resize,
-      size: layout.columnSizing[col.id] ?? col.size ?? 160,
-      minSize: col.minSize ?? 60
+      size: layout.columnSizing[col.id] ?? col.width ?? 160,
+      minSize: 60
     })),
     [columns, features.filters, features.resize, features.sorting, layout.columnSizing]
   );
@@ -9969,7 +10004,7 @@ function DataGrid({
               ) : null,
               features.columnChooser && chooserOpen ? /* @__PURE__ */ jsx("div", { className: "gd-grid-chooser", role: "group", "aria-label": "Column visibility", children: table.getAllLeafColumns().map((column) => {
                 const def = columnMap.get(column.id);
-                if (!def || def.enableHiding === false) return null;
+                if (!def) return null;
                 return /* @__PURE__ */ jsxs("label", { children: [
                   /* @__PURE__ */ jsx(
                     "input",

@@ -3,9 +3,9 @@ import { defaultLayout, mergeColumnOrder, parseLayout } from "./layout";
 import type { DataGridColumn } from "./types";
 
 const columns: DataGridColumn<{ id: string }>[] = [
-  { id: "a", header: "A", cell: (r) => r.id },
-  { id: "b", header: "B", cell: (r) => r.id },
-  { id: "c", header: "C", cell: (r) => r.id },
+  { id: "a", header: "A", value: "id" },
+  { id: "b", header: "B", value: "id", hidden: true },
+  { id: "c", header: "C", value: "id" },
 ];
 
 describe("layout persistence helpers", () => {
@@ -30,5 +30,9 @@ describe("layout persistence helpers", () => {
 
   it("appends new columns that were not in the saved order", () => {
     expect(mergeColumnOrder(["b", "a"], ["a", "b", "c"])).toEqual(["b", "a", "c"]);
+  });
+
+  it("hides columns marked hidden by default", () => {
+    expect(defaultLayout(columns).columnVisibility).toEqual({ b: false });
   });
 });

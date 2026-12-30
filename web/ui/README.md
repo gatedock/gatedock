@@ -14,7 +14,7 @@ React and react-dom stay external, using the same Console import map that mounte
 | Prop | Default | Meaning |
 |---|---|---|
 | `gridId` | required | Stable layout key, e.g. `iam.users`. Saved per signed-in user. |
-| `columns` | required | `{ id, header, cell, accessor?, csv?, enableSorting?, enableFilter?, enableHiding?, size? }` |
+| `columns` | required | `{ id, header, value, cell?, width?, sortable?, filterable?, hidden? }` |
 | `rows` | required | Current page (server mode) or the full list (client mode). |
 | `rowKey` | required | Stable row id. |
 | `onRowClick` | | Row click handler. Clicks on buttons and inputs are ignored. |
@@ -31,6 +31,8 @@ React and react-dom stay external, using the same Console import map that mounte
 | `mode` | `client` | `client` sorts and filters in the browser. `server` pages, sorts, and filters through `server`. |
 | `server` | | `{ total, pageIndex, pageSize, sorting, filters, onChange }` for server mode. |
 | `toolbar` | | Extra controls in the grid header, such as a time-range picker. |
+
+Each column needs `id`, `header`, and `value`. `value` is a field name or a function that returns `string | number | boolean | Date | null`. Sorting, filtering, and CSV always use `value`, so numbers and Dates keep their types. Dates display and export as ISO. `null` shows as empty. Omit `cell` to render `value` as text. `sortable` and `filterable` default to true; a grid-level `features` flag that is off wins. `width` sets the default column width. `hidden` hides the column by default; the user can show it from Columns, and saved prefs override that default.
 
 Column visibility, **Reset columns**, and **Export CSV** are in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. The menu is keyboard accessible: Enter or Space opens it, arrow keys move, and Esc closes it. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the **⋯** button is omitted.
 

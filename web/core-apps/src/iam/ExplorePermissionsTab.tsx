@@ -94,20 +94,19 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
             gridId={`iam.permissions.${category === "*" ? "all" : category.replace(/[^A-Za-z0-9._-]/g, "-")}`}
             exportCsv={{ filename: "iam-permissions.csv" }}
             columns={[
-              { id: "path", header: "Permission", cell: (r) => r.path, accessor: (r) => r.path },
-              { id: "label", header: "Label", cell: (r) => r.label, accessor: (r) => r.label },
+              { id: "path", header: "Permission", value: "path" },
+              { id: "label", header: "Label", value: "label" },
               {
                 id: "apps",
                 header: "Apps",
-                accessor: (r) => (r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—"),
-                cell: (r) => (r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—"),
+                value: (r) => (r.apps && r.apps.length > 0 ? r.apps.join(", ") : "—"),
               },
               {
                 id: "holders",
                 header: "Holders",
-                enableSorting: false,
-                enableFilter: false,
-                csv: () => "",
+                value: () => null,
+                sortable: false,
+                filterable: false,
                 cell: (r) => (
                   <Button
                     variant="primary"

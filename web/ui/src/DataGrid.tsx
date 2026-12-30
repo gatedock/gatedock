@@ -37,7 +37,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { buildCsv, cellCsvValue, downloadCsv, downloadCsvUrl } from "./csv";
+import { buildCsv, downloadCsv, downloadCsvUrl } from "./csv";
 import {
   defaultLayout,
   mergeColumnOrder,
@@ -46,6 +46,11 @@ import {
 } from "./layout";
 import { loadGridLayout, saveGridLayout } from "./prefs";
 import { ensureGridStyles } from "./styles";
+import {
+  compareColumnValues,
+  formatColumnValue,
+  resolveColumnValue,
+} from "./value";
 import {
   DEFAULT_FEATURES,
   DEFAULT_PAGE_SIZE,
@@ -154,9 +159,16 @@ export function DataGrid<T>({
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const defaults = useMemo(() => defaultLayout(columns), [columns]);
-  const [layout, setLayout] = useState<DataGridLayout>(() =>
-    parseLayout(readCachedLayout(gridId), defaults),
-  );
+  const [layout, setLayout] = useState<DataGridLayout>(() => {
+    const cached = parseLayout(readCachedLayout(gridId), defaults);
+    return {
+      ...cached,
+      columnVisibility: {
+        ...defaults.columnVisibility,
+        ...cached.columnVisibility,
+      },
+    };
+  });
   const [ready, setReady] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -176,6 +188,10 @@ export function DataGrid<T>({
       if (cancelled) return;
       setLayout({
         ...next,
+        columnVisibility: {
+          ...defaults.columnVisibility,
+          ...next.columnVisibility,
+        },
         columnOrder: mergeColumnOrder(
           next.columnOrder,
           columns.map((col) => col.id),
@@ -212,16 +228,24 @@ export function DataGrid<T>({
     () =>
       columns.map((col) => ({
         id: col.id,
-        accessorFn: (row: T) =>
-          col.accessor ? col.accessor(row) : cellCsvValue(col, row),
+        accessorFn: (row: T) => resolveColumnValue(col, row),
         header: col.header,
-        cell: ({ row }) => col.cell(row.original),
-        enableSorting: features.sorting && col.enableSorting !== false,
-        enableColumnFilter: features.filters && col.enableFilter !== false,
-        enableHiding: col.enableHiding !== false,
+        cell: ({ row }) =>
+          col.cell
+            ? col.cell(row.original)
+            : formatColumnValue(resolveColumnValue(col, row.original)),
+        sortingFn: (left, right, columnId) =>
+          compareColumnValues(left.getValue(columnId), right.getValue(columnId)),
+        filterFn: (row, columnId, filterValue) =>
+          formatColumnValue(row.getValue(columnId))
+            .toLowerCase()
+            .includes(String(filterValue ?? "").toLowerCase()),
+        enableSorting: features.sorting && col.sortable !== false,
+        enableColumnFilter: features.filters && col.filterable !== false,
+        enableHiding: true,
         enableResizing: features.resize,
-        size: layout.columnSizing[col.id] ?? col.size ?? 160,
-        minSize: col.minSize ?? 60,
+        size: layout.columnSizing[col.id] ?? col.width ?? 160,
+        minSize: 60,
       })),
     [columns, features.filters, features.resize, features.sorting, layout.columnSizing],
   );
@@ -624,7 +648,7 @@ export function DataGrid<T>({
             <div className="gd-grid-chooser" role="group" aria-label="Column visibility">
               {table.getAllLeafColumns().map((column) => {
                 const def = columnMap.get(column.id);
-                if (!def || def.enableHiding === false) return null;
+                if (!def) return null;
                 return (
                   <label key={column.id}>
                     <input

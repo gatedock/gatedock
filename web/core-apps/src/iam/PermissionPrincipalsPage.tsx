@@ -91,13 +91,12 @@ export function PermissionPrincipalsPage({ context, permissionPath }: Permission
               {
                 id: "principal",
                 header: "Principal",
-                accessor: (r) => r.display_name || r.name,
-                cell: (r) => r.display_name || r.name,
+                value: (r) => r.display_name || r.name,
               },
               {
                 id: "how",
                 header: "How",
-                accessor: (r) => r.reasons.map((reason) => reason.summary).join("; "),
+                value: (r) => r.reasons.map((reason) => reason.summary).join("; "),
                 cell: (r) => (
                   <ul className="gd-reason-list">
                     {r.reasons.map((reason, i) => (

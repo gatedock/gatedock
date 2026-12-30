@@ -207,44 +207,41 @@ function InventoryApp() {
           gridId: "inventory.apps",
           exportCsv: { filename: "inventory-apps.csv" },
           columns: [
-            { id: "id", header: "ID", cell: (a) => a.id, accessor: (a) => a.id },
+            { id: "id", header: "ID", value: "id" },
             {
               id: "name",
               header: "Name",
-              accessor: (a) => parseDiscovery(a.discovery_json).name || a.id,
-              cell: (a) => parseDiscovery(a.discovery_json).name || a.id
+              value: (a) => parseDiscovery(a.discovery_json).name || a.id
             },
             {
               id: "version",
               header: "Version",
-              accessor: (a) => a.version || parseDiscovery(a.discovery_json).version || "—",
-              cell: (a) => a.version || parseDiscovery(a.discovery_json).version || "—"
+              value: (a) => a.version || parseDiscovery(a.discovery_json).version || "—"
             },
             {
               id: "ui_mode",
               header: "UI Mode",
-              accessor: (a) => a.default_ui_mode || parseDiscovery(a.discovery_json).defaultUIMode || parseDiscovery(a.discovery_json).uiMode || "—",
-              cell: (a) => a.default_ui_mode || parseDiscovery(a.discovery_json).defaultUIMode || parseDiscovery(a.discovery_json).uiMode || "—"
+              value: (a) => a.default_ui_mode || parseDiscovery(a.discovery_json).defaultUIMode || parseDiscovery(a.discovery_json).uiMode || "—"
             },
             {
               id: "health",
               header: "Health",
-              accessor: (a) => a.healthy ? "healthy" : "down",
+              value: (a) => a.healthy ? "healthy" : "down",
               cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.healthy ? "ok" : "bad", children: a.healthy ? "healthy" : "down" })
             },
             {
               id: "stale",
               header: "Stale",
-              accessor: (a) => a.stale ? "stale" : "fresh",
+              value: (a) => a.stale ? "stale" : "fresh",
               cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.stale ? "warn" : "ok", children: a.stale ? "stale" : "fresh" })
             },
-            { id: "core", header: "Core", cell: (a) => a.core ? "yes" : "no", accessor: (a) => a.core ? "yes" : "no" },
+            { id: "core", header: "Core", value: (a) => a.core ? "yes" : "no" },
             {
               id: "actions",
               header: "Actions",
-              enableSorting: false,
-              enableFilter: false,
-              csv: () => "",
+              value: () => null,
+              sortable: false,
+              filterable: false,
               cell: (a) => /* @__PURE__ */ jsxs(Fragment, { children: [
                 /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void refreshOne(a.id), children: "Refresh" }),
                 " ",

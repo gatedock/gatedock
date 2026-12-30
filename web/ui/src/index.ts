@@ -14,4 +14,5 @@ export type {
   DataGridProps,
   DataGridServerState,
   DataGridSort,
+  DataGridValue,
 } from "./types";

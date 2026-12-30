@@ -1,4 +1,5 @@
 import type { DataGridColumn } from "./types";
+import { formatColumnValue, resolveColumnValue } from "./value";
 
 function csvEscape(value: string): string {
   if (/[",\n\r]/.test(value)) {
@@ -8,17 +9,7 @@ function csvEscape(value: string): string {
 }
 
 export function cellCsvValue<T>(column: DataGridColumn<T>, row: T): string {
-  if (column.csv) return column.csv(row);
-  if (column.accessor) {
-    const value = column.accessor(row);
-    return value == null ? "" : String(value);
-  }
-  const rendered = column.cell(row);
-  if (rendered == null || typeof rendered === "boolean") return "";
-  if (typeof rendered === "string" || typeof rendered === "number") {
-    return String(rendered);
-  }
-  return "";
+  return formatColumnValue(resolveColumnValue(column, row));
 }
 
 export function buildCsv<T>(
