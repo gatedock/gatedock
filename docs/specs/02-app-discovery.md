@@ -36,9 +36,9 @@ The protocol favors **sensible defaults** that can be overridden. A Docked App c
 
 ## 1. Admin workflow, instances, and refresh
 
-1. The Docked App team publishes `metadata.json` and gives the admin the Docked App URL. Trust can be network-only (private network or IP allowlist). A shared secret or mTLS client cert is optional, for hosts that can check it.
+1. The Docked App team publishes `metadata.json` and gives the admin the Docked App URL. Trust is the signed Gateway assertion on every discovery fetch, plus network isolation (private network or IP allowlist). mTLS client certs remain optional.
 2. In the Web Console, an admin opens **Docked Apps → Add**, enters:
-   - the Docked App URL (for example `https://www.example.com/my_app`), and an optional credential;
+   - the Docked App URL (for example `https://www.example.com/my_app`);
    - the **instance id** — a unique slug chosen at registration (e.g. `rc-east`);
    - optional **`nav_prefix`** (e.g. `"RC East"` → `Phones` becomes `RC East — Phones`);
    - optional **`category_override`** (e.g. force all its items under `"RingCentral (East)"`, or fix a `"Network"` vs. `"Networking"` mismatch).
@@ -46,7 +46,40 @@ The protocol favors **sensible defaults** that can be overridden. A Docked App c
 4. GateDock stores the last good documents in the inventory and wires routes and navigation under the instance id.
 5. If a refresh fails, GateDock keeps the last good documents, marks the Docked App stale, and applies the health rules in §2.
 
-Required discovery traffic is a plain HTTP `GET`. Trust is network-level (private network or IP allowlist) unless the admin configures an optional shared-secret header such as `X-GateDock-Discovery-Key`, or mTLS. GateDock may send that credential when configured. A static file server that ignores unknown headers still works. Hosts that can check the credential may reject requests that lack it. The same optional credential is used for every discovery document on the Docked App host. Network trust is enough for a static wiki or other host with no backend code.
+Required discovery traffic is a plain HTTP `GET`. The Gateway signs every discovery fetch with a fresh `X-GateDock-Assertion` (Ed25519). A static file server that ignores unknown headers still works. Hosts that can verify the assertion should reject discovery requests that lack a valid Gateway assertion. The same assertion rules apply to every discovery document on the Docked App host, including hybrid path fetches, `childrenEndpoint`, OpenAPI, MCP `tools/list`, and a dedicated `health` URL. Network isolation is still recommended.
+
+### Discovery assertion
+
+On every discovery request to the Docked App's own origin, the Gateway sends `X-GateDock-Assertion` with:
+
+- `iss`: the Gateway issuer URL
+- `aud`: an array of the app id and the normalized registered base URL, for example `["calc-react", "https://calc.internal:8091"]`
+- `caller_type`: `gateway` (no user claims)
+- `purpose`: `discovery`
+- `exp`: about 60 seconds, plus `iat` and `jti`
+
+The assertion is sent only to the registered Docked App origin. Redirects that leave that origin are rejected.
+
+Base URL normalization keeps the path, lowercases the scheme and host, drops the default port (80 or 443), and drops a trailing slash.
+
+User assertions on proxied `/apps/<id>/…` requests use the same `aud` array.
+
+### Docked App verification
+
+A Docked App that checks the assertion should:
+
+1. Fetch the Gateway JWKS from `/.well-known/jwks.json` and cache it, refreshing on an unknown `kid`. Alternatively, pin the public key.
+2. Pin `alg` to `EdDSA` and verify the signature.
+3. Check that `iss` is in the trusted issuer list. Multiple Gateways are allowed.
+4. Check that `aud` contains the app's configured id **or** one of its configured URLs. The app picks which to check, so an app docked several times or to several Gateways can check its URL.
+5. Check `exp`.
+6. On discovery endpoints, require `caller_type == gateway`.
+
+Suggested app config: `GATEDOCK_ISSUERS`, `GATEDOCK_JWKS_URL` (or a pinned key), and `GATEDOCK_APP_ID` and/or `GATEDOCK_AUDIENCES`.
+
+Skipping the `aud` check is an explicit opt-in only (`GATEDOCK_SKIP_AUDIENCE=1`). The app logs a startup warning. That opt-in is safe only on a private network reachable only by the Gateway. Without `aud`, a compromised app on the same Gateway can replay a user's assertion to another app within its TTL.
+
+When a Docked App presents a user assertion on behalf of a caller (for example `X-GateDock-On-Behalf-Of`), the assertion audience must include the calling app id.
 
 ### Manifest discovery
 
@@ -121,9 +154,9 @@ A dynamic app serves the **same** `GET` URLs from code, or points a hybrid key a
 
 The required protocol stays static-friendly:
 
-- Plain `GET`. No required request body, cookies, or signed discovery payload.
+- Plain `GET`. No required request body or cookies.
 - JSON responses. GateDock expands `{app-id}`, builds the permission tree, and offers wildcards.
-- Optional discovery credential. Network trust is enough when the host cannot check a header.
+- Gateway discovery assertion on every fetch to the app origin. A static host may ignore the header. A dynamic host may verify it.
 - Default health: `metadata.json` `GET` returns `200 OK`.
 - Optional features (`health`, `childrenEndpoint`, `openapi`, `roles`, `mcp_url`) are unused unless the app advertises them.
 
@@ -661,7 +694,7 @@ IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `ga
 
 Docked Apps may advertise top-level `openapi` (inline, or a path such as `"openapi.json"` or `"/openapi.json"`) pointing at an **OpenAPI 3 JSON** document. GateDock:
 
-1. Fetches the document during App Discovery refresh (startup, periodic poll, manual Refresh). The document may be a static JSON file or a dynamic handler. GateDock sends the optional discovery credential when the admin configured one and the URL is on the Docked App host.
+1. Fetches the document during App Discovery refresh (startup, periodic poll, manual Refresh). The document may be a static JSON file or a dynamic handler. GateDock sends a discovery assertion when the URL is on the Docked App host.
 2. Rewrites `servers` to the Gateway mount `[{"url":"/apps/<instance-id>"}]` so paths stay relative to that base. The rewritten document is cached with discovery (last-good kept if a later OpenAPI fetch fails).
 3. Serves:
    - `GET /api/openapi` — catalog of Docked Apps and operations the signed-in caller may use

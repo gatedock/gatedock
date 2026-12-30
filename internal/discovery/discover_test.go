@@ -64,7 +64,7 @@ func TestDiscoverDirectManifestURL(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL+"/manifest.json", "", "", "direct")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL+"/manifest.json", "", "direct")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestDiscoverAutoWellKnownMetadata(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "", "wiki")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "wiki")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestDiscoverMinimalDefaultsAndNoProbe(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "", "foo")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "foo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestDiscoverHybridInlineAndPath(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "", "hyb")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "hyb")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestDiscoverHybridPathOpenAPIAndRoles(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "", "paths")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "paths")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestDiscoverRejectsCrossOriginHybridPath(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	_, err := (&Client{}).Discover(context.Background(), srv.URL, "", "", "bad")
+	_, err := (&Client{}).Discover(context.Background(), srv.URL, "", "bad")
 	if err == nil || !strings.Contains(err.Error(), "outside the Docked App origin") {
 		t.Fatalf("expected cross-origin rejection, got %v", err)
 	}

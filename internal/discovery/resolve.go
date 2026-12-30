@@ -135,9 +135,9 @@ func sameOrigin(a, b *url.URL) bool {
 }
 
 // Discover locates metadata.json, resolves hybrid keys, applies defaults, and expands {app-id}.
-func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, key, appID string) (*Resolved, error) {
+func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, appID string) (*Resolved, error) {
 	baseURL, direct := SplitRegisteredURL(registeredURL)
-	manifestURL, raw, err := c.locateManifest(ctx, registeredURL, baseURL, direct, discoveryPath, key)
+	manifestURL, raw, err := c.locateManifest(ctx, registeredURL, baseURL, direct, discoveryPath, appID)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, key
 		if err != nil {
 			return nil, err
 		}
-		body, err := c.getJSON(ctx, navURL, key, baseURL)
+		body, err := c.getJSON(ctx, navURL, appID, baseURL)
 		if err != nil {
 			return nil, wrapFetchError("navigation", navURL, err)
 		}
@@ -170,7 +170,7 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, key
 		if err != nil {
 			return nil, err
 		}
-		body, err := c.getJSON(ctx, permURL, key, baseURL)
+		body, err := c.getJSON(ctx, permURL, appID, baseURL)
 		if err != nil {
 			return nil, wrapFetchError("permissions", permURL, err)
 		}
@@ -185,7 +185,7 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, key
 		if err != nil {
 			return nil, err
 		}
-		body, err := c.getJSON(ctx, rolesURL, key, baseURL)
+		body, err := c.getJSON(ctx, rolesURL, appID, baseURL)
 		if err != nil {
 			return nil, wrapFetchError("roles", rolesURL, err)
 		}
@@ -200,7 +200,7 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, key
 		if err != nil {
 			return nil, err
 		}
-		body, err := c.getJSONLimit(ctx, oaURL, key, baseURL, 4<<20)
+		body, err := c.getJSONLimit(ctx, oaURL, appID, baseURL, 4<<20)
 		if err != nil {
 			return nil, wrapFetchError("openapi", oaURL, err)
 		}
@@ -258,9 +258,9 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, key
 	}, nil
 }
 
-func (c *Client) locateManifest(ctx context.Context, registeredURL, baseURL, direct, discoveryPath, key string) (string, []byte, error) {
+func (c *Client) locateManifest(ctx context.Context, registeredURL, baseURL, direct, discoveryPath, appID string) (string, []byte, error) {
 	try := func(u string) (string, []byte, bool, error) {
-		body, status, err := c.getRaw(ctx, u, key, baseURL, 1<<20)
+		body, status, err := c.getRaw(ctx, u, appID, baseURL, 1<<20)
 		if err != nil {
 			return "", nil, false, err
 		}

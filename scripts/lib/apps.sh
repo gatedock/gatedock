@@ -2,7 +2,7 @@
 # Sourced, not executed. Compatible with bash 3.2 (macOS) and Linux.
 # shellcheck shell=bash
 
-# Repeatable --app values, stored as "id<TAB>url<TAB>key" lines.
+# Repeatable --app values, stored as "id<TAB>url" lines.
 GATEDOCK_CLI_APPS="${GATEDOCK_CLI_APPS:-}"
 
 # Core Docked App instance ids reserved by GateDock.
@@ -37,25 +37,17 @@ valid_app_base_url() {
   return 0
 }
 
-# Parse --app <id>=<url>[,key=<discovery-key>]. Prints "id<TAB>url<TAB>key".
+# Parse --app <id>=<url>. Prints "id<TAB>url".
 # Returns 1 and writes a message to stderr on bad input.
 parse_app_flag() {
   local spec="$1"
-  local id url key rest
+  local id url
   if [[ "$spec" != *=* ]]; then
     echo "error: --app expects <id>=<base-url> (got: ${spec})" >&2
     return 1
   fi
   id="${spec%%=*}"
-  rest="${spec#*=}"
-  key=""
-  url="$rest"
-  case "$rest" in
-    *,key=*)
-      url="${rest%,key=*}"
-      key="${rest##*,key=}"
-      ;;
-  esac
+  url="${spec#*=}"
   if [[ -z "$id" || -z "$url" ]]; then
     echo "error: --app expects <id>=<base-url> (got: ${spec})" >&2
     return 1
@@ -68,7 +60,7 @@ parse_app_flag() {
     echo "error: invalid Docked App base URL '${url}' (must be http:// or https://)" >&2
     return 1
   fi
-  printf '%s\t%s\t%s\n' "$id" "$url" "$key"
+  printf '%s\t%s\n' "$id" "$url"
 }
 
 # Append a parsed --app spec to GATEDOCK_CLI_APPS. Fail fast on bad input.
@@ -101,33 +93,23 @@ gatedock_dev_login() {
 
 # Register or update one Docked App, then refresh. Warns and returns 0 if the
 # app is unreachable so startup can continue.
-# $1 gateway base, $2 cookie jar, $3 id, $4 app base URL, $5 optional discovery key.
+# $1 gateway base, $2 cookie jar, $3 id, $4 app base URL.
 register_docked_app() {
   local base="$1"
   local jar="$2"
   local id="$3"
   local url="$4"
-  local key="${5:-}"
   local payload http_code existing
-  local id_esc url_esc key_esc
+  local id_esc url_esc
 
   id_esc="$(json_escape "$id")"
   url_esc="$(json_escape "$url")"
-  if [[ -n "$key" ]]; then
-    key_esc="$(json_escape "$key")"
-    payload="{\"id\":\"${id_esc}\",\"base_url\":\"${url_esc}\",\"discovery_key\":\"${key_esc}\"}"
-  else
-    payload="{\"id\":\"${id_esc}\",\"base_url\":\"${url_esc}\"}"
-  fi
+  payload="{\"id\":\"${id_esc}\",\"base_url\":\"${url_esc}\"}"
 
   existing="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" \
     "$base/apps/inventory/api/apps/${id}")"
   if [[ "$existing" == "200" ]]; then
-    if [[ -n "$key" ]]; then
-      payload="{\"base_url\":\"${url_esc}\",\"discovery_key\":\"$(json_escape "$key")\"}"
-    else
-      payload="{\"base_url\":\"${url_esc}\"}"
-    fi
+    payload="{\"base_url\":\"${url_esc}\"}"
     http_code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" \
       -H 'Content-Type: application/json' -X PATCH \
       -d "$payload" \
@@ -142,11 +124,7 @@ register_docked_app() {
       "$base/apps/inventory/api/apps")"
     if [[ "$http_code" != "200" ]]; then
       # Race or leftover row: try PATCH, then continue.
-      if [[ -n "$key" ]]; then
-        payload="{\"base_url\":\"${url_esc}\",\"discovery_key\":\"$(json_escape "$key")\"}"
-      else
-        payload="{\"base_url\":\"${url_esc}\"}"
-      fi
+      payload="{\"base_url\":\"${url_esc}\"}"
       http_code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" \
         -H 'Content-Type: application/json' -X PATCH \
         -d "$payload" \
@@ -170,12 +148,12 @@ register_docked_app() {
 register_cli_apps() {
   local base="$1"
   local jar="$2"
-  local id url key
+  local id url
   [[ -n "$GATEDOCK_CLI_APPS" ]] || return 0
-  while IFS=$'\t' read -r id url key; do
+  while IFS=$'\t' read -r id url; do
     [[ -z "$id" ]] && continue
     echo "Registering Docked App ${id} at ${url}"
-    register_docked_app "$base" "$jar" "$id" "$url" "$key"
+    register_docked_app "$base" "$jar" "$id" "$url"
   done <<EOF
 $GATEDOCK_CLI_APPS
 EOF

@@ -327,7 +327,6 @@ type DockedApp struct {
 	ID               string     `json:"id"`
 	BaseURL          string     `json:"base_url"`
 	DiscoveryPath    string     `json:"discovery_path"`
-	DiscoveryKey     string     `json:"discovery_key"`
 	NavPrefix        string     `json:"nav_prefix"`
 	CategoryOverride string     `json:"category_override"`
 	Core             bool       `json:"core"`

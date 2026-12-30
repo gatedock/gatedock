@@ -270,7 +270,7 @@ func TestAssertionJWKS(t *testing.T) {
 		t.Fatal(rr.Code)
 	}
 	jwks := rr.Body.Bytes()
-	token, err := srv.Signer.Sign("ipam", assertion.Claims{
+	token, err := srv.Signer.Sign(assertion.AppAudience("ipam", "https://ipam.internal"), assertion.Claims{
 		UserID: "u1", Username: "admin", CallerType: "user", RequestID: "r1",
 	})
 	if err != nil {
@@ -313,7 +313,7 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	a := &store.DockedApp{
-		ID: "demo", BaseURL: upstream.URL, Enabled: true, DiscoveryKey: "",
+		ID: "demo", BaseURL: upstream.URL, Enabled: true,
 		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
@@ -344,6 +344,15 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 	}
 	if seen.Get("X-GateDock-Assertion") == "" {
 		t.Fatal("missing assertion")
+	}
+	jwksRR := httptest.NewRecorder()
+	h.ServeHTTP(jwksRR, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
+	claims, err := assertion.Verify(seen.Get("X-GateDock-Assertion"), jwksRR.Body.Bytes(), "demo")
+	if err != nil {
+		t.Fatalf("verify assertion: %v", err)
+	}
+	if !assertion.AudienceContains(claims.Audience, assertion.NormalizeBaseURL(upstream.URL)) {
+		t.Fatalf("aud=%v want base URL %q", claims.Audience, assertion.NormalizeBaseURL(upstream.URL))
 	}
 	if seen.Get("X-Request-Id") == "" || seen.Get("X-Request-Id") != seen.Get("X-GateDock-Request-ID") {
 		t.Fatalf("X-Request-Id=%q GateDock=%q", seen.Get("X-Request-Id"), seen.Get("X-GateDock-Request-ID"))

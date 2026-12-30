@@ -12,9 +12,15 @@ import (
 	"time"
 )
 
+// AssertionSigner issues Gateway discovery assertions.
+type AssertionSigner interface {
+	SignDiscovery(appID, baseURL string) (string, error)
+}
+
 // Client fetches App Discovery and permission catalogs.
 type Client struct {
-	HTTP *http.Client
+	HTTP   *http.Client
+	Signer AssertionSigner
 }
 
 func (c *Client) http() *http.Client {
@@ -35,23 +41,38 @@ func (c *Client) http() *http.Client {
 	}
 }
 
+func (c *Client) attachDiscoveryAssertion(req *http.Request, rawURL, appID, baseURL string) error {
+	if c == nil || c.Signer == nil || appID == "" {
+		return nil
+	}
+	if !hostMatches(rawURL, baseURL) {
+		return nil
+	}
+	token, err := c.Signer.SignDiscovery(appID, baseURL)
+	if err != nil {
+		return fmt.Errorf("sign discovery assertion: %w", err)
+	}
+	req.Header.Set("X-GateDock-Assertion", token)
+	return nil
+}
+
 // FetchDiscovery GETs and resolves the v0.5 discovery document.
 // Prefer Discover when the instance id is known so {app-id} can be expanded.
-func (c *Client) FetchDiscovery(ctx context.Context, baseURL, discoveryPath, key string) (*Document, []byte, error) {
-	res, err := c.Discover(ctx, baseURL, discoveryPath, key, "")
+func (c *Client) FetchDiscovery(ctx context.Context, baseURL, discoveryPath, appID string) (*Document, []byte, error) {
+	res, err := c.Discover(ctx, baseURL, discoveryPath, appID)
 	if err != nil {
 		return nil, nil, err
 	}
 	return res.Doc, res.Raw, nil
 }
 
-func (c *Client) getRaw(ctx context.Context, rawURL, key, baseURL string, limit int64) ([]byte, int, error) {
+func (c *Client) getRaw(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, 0, err
 	}
-	if key != "" && hostMatches(rawURL, baseURL) {
-		req.Header.Set("X-GateDock-Discovery-Key", key)
+	if err := c.attachDiscoveryAssertion(req, rawURL, appID, baseURL); err != nil {
+		return nil, 0, err
 	}
 	resp, err := c.http().Do(req)
 	if err != nil {
@@ -65,12 +86,12 @@ func (c *Client) getRaw(ctx context.Context, rawURL, key, baseURL string, limit 
 	return body, resp.StatusCode, nil
 }
 
-func (c *Client) getJSON(ctx context.Context, rawURL, key, baseURL string) ([]byte, error) {
-	return c.getJSONLimit(ctx, rawURL, key, baseURL, 2<<20)
+func (c *Client) getJSON(ctx context.Context, rawURL, appID, baseURL string) ([]byte, error) {
+	return c.getJSONLimit(ctx, rawURL, appID, baseURL, 2<<20)
 }
 
-func (c *Client) getJSONLimit(ctx context.Context, rawURL, key, baseURL string, limit int64) ([]byte, error) {
-	body, status, err := c.getRaw(ctx, rawURL, key, baseURL, limit)
+func (c *Client) getJSONLimit(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, error) {
+	body, status, err := c.getRaw(ctx, rawURL, appID, baseURL, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -93,12 +114,12 @@ func hostMatches(rawURL, baseURL string) bool {
 }
 
 // FetchPermissions GETs a permission catalog from an absolute or app-relative URL.
-func (c *Client) FetchPermissions(ctx context.Context, baseURL, endpoint, key string) (*PermissionsCatalog, []byte, error) {
+func (c *Client) FetchPermissions(ctx context.Context, baseURL, endpoint, appID string) (*PermissionsCatalog, []byte, error) {
 	rawURL := endpoint
 	if !strings.HasPrefix(endpoint, "http://") && !strings.HasPrefix(endpoint, "https://") {
 		rawURL = strings.TrimRight(baseURL, "/") + ensureLeadingSlash(endpoint)
 	}
-	body, err := c.getJSON(ctx, rawURL, key, baseURL)
+	body, err := c.getJSON(ctx, rawURL, appID, baseURL)
 	if err != nil {
 		return nil, body, fmt.Errorf("permissions %s: %w", rawURL, err)
 	}
@@ -110,7 +131,7 @@ func (c *Client) FetchPermissions(ctx context.Context, baseURL, endpoint, key st
 }
 
 // FetchChildren GETs a dynamic childrenEndpoint.
-func (c *Client) FetchChildren(ctx context.Context, baseURL, endpoint, key string) ([]PermissionNode, error) {
+func (c *Client) FetchChildren(ctx context.Context, baseURL, endpoint, appID string) ([]PermissionNode, error) {
 	rawURL := endpoint
 	if !strings.HasPrefix(endpoint, "http://") && !strings.HasPrefix(endpoint, "https://") {
 		manifest := strings.TrimRight(baseURL, "/") + WellKnownMetadataPath
@@ -121,7 +142,7 @@ func (c *Client) FetchChildren(ctx context.Context, baseURL, endpoint, key strin
 			rawURL = resolved
 		}
 	}
-	body, status, err := c.getRaw(ctx, rawURL, key, baseURL, 2<<20)
+	body, status, err := c.getRaw(ctx, rawURL, appID, baseURL, 2<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -142,8 +163,8 @@ func (c *Client) FetchChildren(ctx context.Context, baseURL, endpoint, key strin
 }
 
 // FetchOpenAPI GETs an OpenAPI document from openapiURL (absolute or relative to baseURL).
-// The discovery key is sent when the URL is on the Docked App's base host.
-func (c *Client) FetchOpenAPI(ctx context.Context, baseURL, openapiURL, key string) ([]byte, error) {
+// A discovery assertion is sent when the URL is on the Docked App's base host.
+func (c *Client) FetchOpenAPI(ctx context.Context, baseURL, openapiURL, appID string) ([]byte, error) {
 	if openapiURL == "" {
 		return nil, fmt.Errorf("empty openapi")
 	}
@@ -156,7 +177,7 @@ func (c *Client) FetchOpenAPI(ctx context.Context, baseURL, openapiURL, key stri
 		}
 		rawURL = resolved
 	}
-	body, err := c.getJSONLimit(ctx, rawURL, key, baseURL, 4<<20)
+	body, err := c.getJSONLimit(ctx, rawURL, appID, baseURL, 4<<20)
 	if err != nil {
 		return nil, fmt.Errorf("openapi %s: %w", rawURL, err)
 	}
@@ -164,8 +185,8 @@ func (c *Client) FetchOpenAPI(ctx context.Context, baseURL, openapiURL, key stri
 }
 
 // FetchMCPTools POSTs tools/list to the Docked App's mcp_url (absolute or relative to baseURL).
-// The discovery key is sent when the URL is on the Docked App's base host.
-func (c *Client) FetchMCPTools(ctx context.Context, baseURL, mcpURL, key string) ([]MCPTool, error) {
+// A discovery assertion is sent when the URL is on the Docked App's base host.
+func (c *Client) FetchMCPTools(ctx context.Context, baseURL, mcpURL, appID string) ([]MCPTool, error) {
 	if mcpURL == "" {
 		return nil, fmt.Errorf("empty mcp_url")
 	}
@@ -184,8 +205,8 @@ func (c *Client) FetchMCPTools(ctx context.Context, baseURL, mcpURL, key string)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("MCP-Protocol-Version", "2025-11-25")
-	if key != "" && hostMatches(rawURL, baseURL) {
-		req.Header.Set("X-GateDock-Discovery-Key", key)
+	if err := c.attachDiscoveryAssertion(req, rawURL, appID, baseURL); err != nil {
+		return nil, err
 	}
 	resp, err := c.http().Do(req)
 	if err != nil {
@@ -231,12 +252,15 @@ func ResolveURL(baseURL, ref string) string {
 
 // CheckHealth probes a resolved health URL. An empty URL is treated as healthy
 // because a successful metadata.json fetch is the default health check.
-func (c *Client) CheckHealth(ctx context.Context, healthURL string) (bool, string) {
+func (c *Client) CheckHealth(ctx context.Context, healthURL, appID, baseURL string) (bool, string) {
 	if healthURL == "" {
 		return true, "ok"
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
 	if err != nil {
+		return false, err.Error()
+	}
+	if err := c.attachDiscoveryAssertion(req, healthURL, appID, baseURL); err != nil {
 		return false, err.Error()
 	}
 	resp, err := c.http().Do(req)

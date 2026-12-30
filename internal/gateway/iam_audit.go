@@ -209,8 +209,5 @@ func inventoryPatchAudit(appID string, enabled *bool, changed []string) (action,
 	if len(changed) == 0 {
 		return "app.update", "updated Docked App " + ref
 	}
-	if len(changed) == 1 && changed[0] == "discovery key" {
-		return "app.discovery_key", "updated discovery key for Docked App " + ref
-	}
 	return "app.update", "updated " + strings.Join(changed, ", ") + " for Docked App " + ref
 }

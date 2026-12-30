@@ -53,7 +53,13 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 	if embedded {
 		req.Header.Set("X-GateDock-Embedded", "1")
 	}
-	token, err := s.Signer.Sign(appID, assertion.Claims{
+	baseURL := ""
+	if s.Store != nil {
+		if app, err := s.Store.GetDockedApp(req.Context(), appID); err == nil && app != nil {
+			baseURL = app.BaseURL
+		}
+	}
+	token, err := s.Signer.Sign(assertion.AppAudience(appID, baseURL), assertion.Claims{
 		UserID: userID, Username: username, Email: email,
 		Name: name, CallerType: id.CallerType, PrincipalType: id.PrincipalType,
 		Authenticated: authenticated, RequestID: requestID,

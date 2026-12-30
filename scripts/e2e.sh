@@ -181,13 +181,16 @@ wait_http "http://localhost:5556/dex/.well-known/openid-configuration" "Dex"
 wait_http "http://localhost:8088/simplesaml/saml2/idp/metadata.php" "SAML IdP"
 
 echo "Starting E2E fixture Docked Apps…"
-./bin/e2e-fixture --mode mounted --listen :8091 --discovery-key dev-secret \
+./bin/e2e-fixture --mode mounted --listen :8091 --app-id fixture-mounted \
+  --audience http://127.0.0.1:8091 --issuers "$BASE_URL,http://localhost:8081" \
   >"$LOG_DIR/fixture-mounted.log" 2>&1 &
 echo $! >"$PID_DIR/fixture-mounted.pid"
-./bin/e2e-fixture --mode server-rendered --listen :8092 --discovery-key dev-secret \
+./bin/e2e-fixture --mode server-rendered --listen :8092 --app-id fixture-ssr \
+  --audience http://127.0.0.1:8092 --issuers "$BASE_URL,http://localhost:8081" \
   >"$LOG_DIR/fixture-ssr.log" 2>&1 &
 echo $! >"$PID_DIR/fixture-ssr.pid"
-./bin/e2e-fixture --mode api-only --listen :8093 --discovery-key dev-secret \
+./bin/e2e-fixture --mode api-only --listen :8093 --app-id fixture-api \
+  --audience http://127.0.0.1:8093 --issuers "$BASE_URL,http://localhost:8081" \
   >"$LOG_DIR/fixture-api.log" 2>&1 &
 echo $! >"$PID_DIR/fixture-api.pid"
 
@@ -230,7 +233,7 @@ curl -sf -c "$COOKIE_JAR" -H 'Content-Type: application/json' \
 register_app() {
   local id="$1" url="$2"
   curl -sf -b "$COOKIE_JAR" -H 'Content-Type: application/json' \
-    -d "{\"id\":\"$id\",\"base_url\":\"$url\",\"discovery_key\":\"dev-secret\"}" \
+    -d "{\"id\":\"$id\",\"base_url\":\"$url\"}" \
     "$BASE_URL/apps/inventory/api/apps" >/dev/null
   curl -sf -b "$COOKIE_JAR" -X POST "$BASE_URL/apps/inventory/api/apps/$id/refresh" >/dev/null
 }
@@ -247,7 +250,7 @@ curl -sf -c "$ANON_COOKIE_JAR" -H 'Content-Type: application/json' \
 register_anon_app() {
   local id="$1" url="$2"
   curl -sf -b "$ANON_COOKIE_JAR" -H 'Content-Type: application/json' \
-    -d "{\"id\":\"$id\",\"base_url\":\"$url\",\"discovery_key\":\"dev-secret\"}" \
+    -d "{\"id\":\"$id\",\"base_url\":\"$url\"}" \
     "$ANON_URL/apps/inventory/api/apps" >/dev/null
   curl -sf -b "$ANON_COOKIE_JAR" -X POST "$ANON_URL/apps/inventory/api/apps/$id/refresh" >/dev/null
 }

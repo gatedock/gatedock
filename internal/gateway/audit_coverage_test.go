@@ -116,7 +116,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 	}
 
 	appRR := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", cookie,
-		`{"id":"audit-cover-app","base_url":"`+upstream.URL+`","discovery_key":"inventory-secret-key"}`)
+		`{"id":"audit-cover-app","base_url":"`+upstream.URL+`"}`)
 	if appRR.Code != 200 {
 		t.Fatalf("seed app: %d %s", appRR.Code, appRR.Body.String())
 	}
@@ -142,7 +142,6 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "app.refresh", Method: http.MethodPost, Path: "/apps/inventory/api/apps/audit-cover-app/refresh", AppID: "inventory", Action: "app.refresh"},
 		{Name: "app.disable", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"enabled":false}`, AppID: "inventory", Action: "app.disable"},
 		{Name: "app.enable", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"enabled":true}`, AppID: "inventory", Action: "app.enable"},
-		{Name: "app.discovery_key", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"discovery_key":"rotated-secret-key"}`, AppID: "inventory", Action: "app.discovery_key"},
 		{Name: "app.update", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"nav_prefix":"Calc"}`, AppID: "inventory", Action: "app.update"},
 		{Name: "app.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/apps/audit-cover-app", AppID: "inventory", Action: "app.delete"},
 		{Name: "pins.update", Method: http.MethodPut, Path: "/api/console/pins", Body: `[{"app_id":"iam","path":"/","label":"IAM"}]`, AppID: "console", Action: "pins.update"},

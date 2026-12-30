@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -31,8 +33,14 @@ type Claims struct {
 	PrincipalType string `json:"principal_type,omitempty"`
 	Authenticated bool   `json:"authenticated"`
 	RequestID     string `json:"request_id"`
+	Purpose       string `json:"purpose,omitempty"`
 	jwt.RegisteredClaims
 }
+
+const (
+	CallerGateway    = "gateway"
+	PurposeDiscovery = "discovery"
+)
 
 // Signer holds an Ed25519 keypair and publishes JWKS.
 type Signer struct {
@@ -153,21 +161,104 @@ func EncodePrivateKey(priv ed25519.PrivateKey) (string, error) {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), nil
 }
 
+// NormalizeBaseURL canonicalizes a Docked App registered base URL for aud.
+// Scheme and host are lowercased, the default port (80/443) is dropped, the
+// path is kept, and a trailing slash is removed.
+func NormalizeBaseURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return strings.TrimRight(raw, "/")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	var hostport string
+	switch {
+	case port != "":
+		hostport = net.JoinHostPort(host, port)
+	case strings.Contains(host, ":"):
+		hostport = "[" + host + "]"
+	default:
+		hostport = host
+	}
+	path := strings.TrimRight(u.EscapedPath(), "/")
+	return scheme + "://" + hostport + path
+}
+
+// AppAudience is the two-value aud used on discovery and user assertions:
+// the Docked App instance id and the normalized registered base URL.
+func AppAudience(appID, baseURL string) []string {
+	aud := make([]string, 0, 2)
+	if id := strings.TrimSpace(appID); id != "" {
+		aud = append(aud, id)
+	}
+	if n := NormalizeBaseURL(baseURL); n != "" && n != appID {
+		aud = append(aud, n)
+	}
+	return aud
+}
+
+// AudienceContains reports whether aud includes expected.
+func AudienceContains(aud []string, expected string) bool {
+	expected = strings.TrimSpace(expected)
+	if expected == "" {
+		return false
+	}
+	for _, v := range aud {
+		if v == expected {
+			return true
+		}
+	}
+	return false
+}
+
+func newJTI() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
 // Sign creates a 60s audience-scoped assertion JWT.
-func (s *Signer) Sign(aud string, c Claims) (string, error) {
+// aud is typically AppAudience(appID, baseURL).
+func (s *Signer) Sign(aud []string, c Claims) (string, error) {
+	if len(aud) == 0 {
+		return "", fmt.Errorf("audience required")
+	}
 	now := time.Now().UTC()
+	jti := c.RequestID
+	if jti == "" {
+		jti = newJTI()
+	}
 	c.RegisteredClaims = jwt.RegisteredClaims{
 		Issuer:    s.issuer,
-		Audience:  []string{aud},
+		Audience:  aud,
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(TTL)),
-		ID:        c.RequestID,
+		ID:        jti,
 	}
 	token := jwt.NewWithClaims(&jwt.SigningMethodEd25519{}, c)
 	token.Header["kid"] = s.kid
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return token.SignedString(s.priv)
+}
+
+// SignDiscovery creates a Gateway discovery assertion for one Docked App.
+// It carries caller_type=gateway and purpose=discovery, with no user claims.
+func (s *Signer) SignDiscovery(appID, baseURL string) (string, error) {
+	return s.Sign(AppAudience(appID, baseURL), Claims{
+		CallerType: CallerGateway,
+		Purpose:    PurposeDiscovery,
+	})
 }
 
 // JWKS returns the public key set for /.well-known/jwks.json.
@@ -211,6 +302,7 @@ func (s *Signer) LoginStateKey() []byte {
 }
 
 // Verify checks a JWT against a JWKS document and expected audience.
+// The token is accepted when aud contains expectedAud (string or array).
 func Verify(tokenString string, jwksJSON []byte, expectedAud string) (*Claims, error) {
 	var jwks struct {
 		Keys []struct {
@@ -248,5 +340,15 @@ func Verify(tokenString string, jwksJSON []byte, expectedAud string) (*Claims, e
 	if !ok || !tok.Valid {
 		return nil, fmt.Errorf("invalid claims")
 	}
+	if expectedAud != "" && !AudienceContains(claims.Audience, expectedAud) {
+		return nil, fmt.Errorf("audience does not contain %q", expectedAud)
+	}
 	return claims, nil
+}
+
+// VerifyCallerApp checks an assertion presented on behalf of a Docked App
+// (for example X-GateDock-On-Behalf-Of). The audience must include the
+// calling app id so a token minted for another app cannot be replayed.
+func VerifyCallerApp(tokenString string, jwksJSON []byte, callingAppID string) (*Claims, error) {
+	return Verify(tokenString, jwksJSON, callingAppID)
 }
