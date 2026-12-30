@@ -4,6 +4,7 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 )
 
@@ -71,15 +72,24 @@ func (d *Document) Pages() []NavItem {
 	return d.Nav
 }
 
-// NavItem is one sidebar Page.
+// NavItem is one sidebar Page or sub-menu.
+// A Page has Path. A sub-menu omits Path and sets Menu to its navigation path
+// (for example "Accounting" or "Accounting/Reports"). A Page may set Menu to
+// attach under an existing sub-menu in the same category.
 type NavItem struct {
 	Category           string `json:"category"`
 	Label              string `json:"label"`
-	Path               string `json:"path"`
+	Path               string `json:"path,omitempty"`
+	Menu               string `json:"menu,omitempty"`
 	RequiredPermission string `json:"requiredPermission,omitempty"`
 	UIMode             string `json:"uiMode,omitempty"`
 	Order              int    `json:"order,omitempty"`
 	Icon               string `json:"icon,omitempty"`
+}
+
+// IsMenu reports whether this navigation entry declares a sub-menu rather than a Page.
+func (n NavItem) IsMenu() bool {
+	return strings.TrimSpace(n.Path) == "" && strings.TrimSpace(n.Menu) != ""
 }
 
 // AppRole is an app-provided (bundled) role advertised by a Docked App.
@@ -142,11 +152,18 @@ type MergedNavItem struct {
 	Label              string `json:"label"`
 	Path               string `json:"path"`
 	Href               string `json:"href"`
+	Menu               string `json:"menu,omitempty"`
+	Kind               string `json:"kind,omitempty"`
 	RequiredPermission string `json:"required_permission,omitempty"`
 	Order              int    `json:"order"`
 	Icon               string `json:"icon,omitempty"`
 	UIMode             string `json:"ui_mode"`
 	Entry              string `json:"entry,omitempty"`
+}
+
+// IsMenu reports whether this merged entry is a sub-menu folder.
+func (it MergedNavItem) IsMenu() bool {
+	return it.Kind == "menu"
 }
 
 // ParseDocument unmarshals a resolved (inline) discovery document and applies defaults.
@@ -177,45 +194,9 @@ func errInvalidf(format string, args ...any) error {
 
 // MergeNav builds the merged Category→Page sidebar from inventory apps.
 func MergeNav(apps []AppSnapshot) []MergedNavItem {
-	var items []MergedNavItem
-	for _, app := range apps {
-		if !app.Enabled || app.Doc == nil {
-			continue
-		}
-		defaultMode := app.Doc.EffectiveUIMode()
-		for _, n := range app.Doc.Pages() {
-			cat := n.Category
-			if app.CategoryOverride != "" {
-				cat = app.CategoryOverride
-			}
-			label := n.Label
-			if app.NavPrefix != "" {
-				label = app.NavPrefix + " — " + label
-			}
-			path := n.Path
-			if !strings.HasPrefix(path, "/") {
-				path = "/" + path
-			}
-			mode := n.UIMode
-			if mode == "" {
-				mode = defaultMode
-			}
-			items = append(items, MergedNavItem{
-				AppID: app.ID, Category: cat, Label: label, Path: path,
-				Href:               "/apps/" + app.ID + path,
-				RequiredPermission: n.RequiredPermission,
-				Order:              n.Order, Icon: n.Icon, UIMode: mode,
-				Entry: app.Doc.Entry,
-			})
-		}
-	}
-	// Sort by category, order, label — simple insertion sort is fine for small N.
-	for i := 0; i < len(items); i++ {
-		for j := i + 1; j < len(items); j++ {
-			if lessNav(items[j], items[i]) {
-				items[i], items[j] = items[j], items[i]
-			}
-		}
+	items, warnings := mergeNav(apps)
+	for _, w := range warnings {
+		log.Printf("discovery: %s", w)
 	}
 	return items
 }

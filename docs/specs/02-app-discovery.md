@@ -8,7 +8,7 @@ Status: **v0.5 (Locked)** · December 27, 2026 · v0.4 permission rules remain i
 - **App-to-app capabilities (Dec 21, refined Dec 27):** Docked Apps declare `provides` and `requires`. The Web Console surfaces missing or unhealthy requirements. See §5.
 - **App-provided roles (Dec 21–22, refined Dec 27):** Docked Apps may advertise bundled roles through the top-level `roles` key, inline or as a path. GateDock live-syncs them as immutable app-managed roles scoped to `<app-id>`. See §2.6 and §6.
 - **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's instance id. Optional `nav_prefix` and `category_override` on registration resolve menu collisions. See §1, §3.
-- **Flat 2-level sidebar (Dec 22):** `Category → Page`. Docked Apps own their internal tabs, sub-views, and modals. See §3.
+- **Nested sidebar (Dec 30):** `Category → Page`, with optional sub-menus declared by the `menu` navigation path. Docked Apps own their internal tabs, sub-views, and modals. See §3.
 - **User-pinned quick-access shortcuts (Dec 22):** in the Web Console top bar, stored per user. See §3.
 - **Full-bleed same-origin iframe for `server-rendered` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
 - **Same-origin `/apps/<id>/` mounting (Dec 22):** for every Docked App's UI and API. See §4.
@@ -379,16 +379,19 @@ Validation: unknown fields are ignored (forward compatible); a missing `name` or
 
 ### 2.2 `navigation`
 
-The `navigation` key returns the Docked App's sidebar Pages. If `navigation` is omitted, GateDock uses no navigation (sidebar) entries (`[]`) immediately, with no extra HTTP probe. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
+The `navigation` key returns the Docked App's sidebar Pages and optional sub-menus. If `navigation` is omitted, GateDock uses no navigation (sidebar) entries (`[]`) immediately, with no extra HTTP probe. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
+
+A navigation entry with `menu` and no `path` declares a **sub-menu**. The `menu` value is the sub-menu's navigation path, such as `Accounting` or `Accounting/Reports`. A Page (or nested sub-menu) attaches under that folder by setting `menu` to the same path. Several Docked Apps can declare or attach to the same sub-menu in a category, just as they share categories today. Entries without `menu` attach where they do today: directly under `category`.
 
 | Field | Required | Meaning |
 |---|---|---|
 | `category` | yes | Sidebar heading, e.g. `Networking`. Pages from different Docked Apps with the same category are merged |
 | `label` | yes | Text shown in the sidebar |
-| `path` | yes | Page path, relative to the Docked App |
+| `path` | Pages | Page path, relative to the Docked App. Omit `path` when the entry is a sub-menu |
+| `menu` | sub-menus | Sub-menu navigation path. On a sub-menu entry this is the folder's own path. On a Page it is the path of the sub-menu the Page attaches to, e.g. `Accounting/Reports`. Nested paths use `/` between segments |
 | `requiredPermission` | no | Additional grant the user needs to see this Page, as a single path. The Gateway always also requires `/Routes/<id>/<page path>`. `requiredPermission` may be any permission path, including `/Accounting/*` or `/Extensions/{app-id}/*`. GateDock expands `{app-id}` on ingestion. Any `/Routes/...` value must resolve under `/Routes/<app-id>/...`. If omitted, the Page is shown when the user holds the page path grant |
 | `uiMode` | no | Per-Page UI Mode. Falls back to `defaultUIMode` |
-| `order` | no | Sort order within the category (lower first); ties fall back to label |
+| `order` | no | Sort order within the category or sub-menu (lower first); ties fall back to label |
 | `icon` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. `network`, `calculator`, `shield`, `users`, `boxes`, `scroll-text`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
 
 Only human UI Pages go here. API paths belong in the permission catalog as `/Routes/{app-id}/...` leaves when an app wants finer grants than `/Routes/{app-id}/*`.
@@ -412,6 +415,41 @@ Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Ne
   }
 ]
 ```
+
+Example: nested sub-menus. `Accounting` and `Accounting/Reports` are folders; Pages attach with the same `menu` path. A second Docked App can add another Page under `Accounting/Reports`.
+
+```json
+[
+  {
+    "category": "Finance",
+    "label": "Accounting",
+    "menu": "Accounting",
+    "order": 10
+  },
+  {
+    "category": "Finance",
+    "label": "Reports",
+    "menu": "Accounting/Reports",
+    "order": 11
+  },
+  {
+    "category": "Finance",
+    "label": "Ledger",
+    "path": "/ledger",
+    "menu": "Accounting",
+    "order": 12
+  },
+  {
+    "category": "Finance",
+    "label": "Monthly Report",
+    "path": "/reports/monthly",
+    "menu": "Accounting/Reports",
+    "order": 13
+  }
+]
+```
+
+If a Page's `menu` path matches no declared sub-menu in that category, GateDock keeps the Page under the category and logs a discovery warning so the app author can fix the path. A sub-menu with no visible children is hidden.
 
 Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the legacy report Page stays `server-rendered`.
 
@@ -555,15 +593,15 @@ After ingestion for instance `voip`, those roles are stored as `voip:admin` and 
 
 Navigation is contributed by Docked Apps and is **many-to-many**, not one menu per Docked App. Categories (e.g. *Networking*) hold Pages and the permission layer decides who sees what. In a typical legacy PHP portal each menu entry is a file in one app; in GateDock the Pages can come from different Docked Apps.
 
-**Flat 2-level sidebar: `Category → Page`.** Nested sub-menus are powerful but add complexity when designing Pages; v0.1 uses the simpler two-level model, which fits the AWS-console idea. Docked Apps own their own internal tabs, sub-views, and dialogs, and browser tabs handle multi-tabbing. `category` is just a string, so a future `"Networking / Wireless"` convention would be backwards compatible.
+**Sidebar: `Category → Page`, with optional sub-menus.** Docked Apps may declare sub-menus with the `menu` navigation path and attach Pages under those paths. Nested paths such as `Accounting/Reports` create a two-level folder. Docked Apps still own their own internal tabs, sub-views, and dialogs, and browser tabs handle multi-tabbing.
 
 How the sidebar is built:
 
 1. Collect every navigation Page from every Docked App instance in the inventory, including unhealthy instances. An instance whose `navigation` key is omitted contributes no sidebar Pages.
 2. Apply per-instance registration settings: prepend `nav_prefix` to labels if set; replace `category` with `category_override` if set.
-3. Group Pages by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`.
-4. Sort Pages within a category by `order`, then label; categories alphabetically unless an admin order is set.
-5. Filter per user: drop each Page unless the user holds a grant matching `/Routes/<id>/<page path>`. When `requiredPermission` is set, the user must also hold that grant. Then drop any category left with no visible Pages. `requiredPermission` is matched after `{app-id}` expansion (e.g. declared `/Extensions/{app-id}/*` on instance `rc-east` becomes `/Extensions/rc-east/*`).
+3. Group Pages and sub-menus by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`. Attach each Page or nested sub-menu whose `menu` path matches a declared sub-menu in that category. If the path matches nothing, keep the Page under the category and log a discovery warning.
+4. Sort Pages and sub-menus within a category or folder by `order`, then label; categories alphabetically unless an admin order is set.
+5. Filter per user: drop each Page unless the user holds a grant matching `/Routes/<id>/<page path>`. When `requiredPermission` is set, the user must also hold that grant. Then drop any sub-menu or category left with no visible Pages. `requiredPermission` is matched after `{app-id}` expansion (e.g. declared `/Extensions/{app-id}/*` on instance `rc-east` becomes `/Extensions/rc-east/*`). RBAC rules for Pages are unchanged: a sub-menu is not itself a grant.
 6. Each healthy Page links to `/apps/<id>/<path>` and renders with its Page `uiMode`, or with `defaultUIMode` when the Page omits `uiMode`.
 7. Each unhealthy Page stays visible to users who have access, rendered disabled and red, and does not navigate.
 
@@ -643,7 +681,7 @@ After ingestion for instance `ipam`, those roles are `ipam:admin` and `ipam:view
 
 A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data access. It changes only these things:
 
-1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, so a category-and-Page sidebar can be reproduced from what the app advertises.
+1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, and optional `menu` sub-menu paths, so a category-and-Page sidebar can be reproduced from what the app advertises.
 2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read `X-GateDock-User` instead. Keep the old login working only for direct access during transition, or disable it.
 3. **Drop its own chrome when docked.** When `X-GateDock-Embedded: 1` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one `if` around the header/footer includes.
 

@@ -505,22 +505,15 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
 	snaps := s.navSnapshots()
 	items := discovery.MergeNav(snaps)
-	filtered := make([]discovery.MergedNavItem, 0, len(items))
-	for _, it := range items {
+	filtered := discovery.FilterVisibleNav(items, func(it discovery.MergedNavItem) bool {
 		if it.AppID == "apidocs" {
 			// API Docs stays visible when the caller can use at least one OpenAPI
 			// operation, even without a /Routes/apidocs Page grant. The Page path
 			// grant still shows the item when present.
-			if s.navItemVisible(id, it) || userSeesOpenAPIDocs(id, s) || s.hasAnyAppRoute(id, "apidocs") {
-				filtered = append(filtered, it)
-			}
-			continue
+			return s.navItemVisible(id, it) || userSeesOpenAPIDocs(id, s) || s.hasAnyAppRoute(id, "apidocs")
 		}
-		if !s.navItemVisible(id, it) {
-			continue
-		}
-		filtered = append(filtered, it)
-	}
+		return s.navItemVisible(id, it)
+	})
 	writeJSON(w, filtered)
 }
 

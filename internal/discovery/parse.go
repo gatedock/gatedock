@@ -407,8 +407,24 @@ func decodeRoles(raw json.RawMessage) ([]AppRole, error) {
 
 func validateNavigation(pages []NavItem) error {
 	for i, p := range pages {
-		if strings.TrimSpace(p.Category) == "" || strings.TrimSpace(p.Label) == "" || strings.TrimSpace(p.Path) == "" {
-			return errInvalidf("navigation[%d] requires category, label, and path", i)
+		if strings.TrimSpace(p.Category) == "" || strings.TrimSpace(p.Label) == "" {
+			return errInvalidf("navigation[%d] requires category and label", i)
+		}
+		menu := strings.TrimSpace(p.Menu)
+		path := strings.TrimSpace(p.Path)
+		if path == "" {
+			if menu == "" {
+				return errInvalidf("navigation[%d] requires path, or menu for a sub-menu", i)
+			}
+			if _, err := NormalizeMenuPath(menu); err != nil {
+				return errInvalidf("navigation[%d]: %s", i, err.Error())
+			}
+			continue
+		}
+		if menu != "" {
+			if _, err := NormalizeMenuPath(menu); err != nil {
+				return errInvalidf("navigation[%d]: %s", i, err.Error())
+			}
 		}
 		if p.UIMode != "" {
 			if err := validateUIMode(p.UIMode); err != nil {

@@ -272,10 +272,52 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"requiredPermission": "/Accounting",
 					"order":              11,
 				},
+				{
+					"category": "E2E Fixtures",
+					"label":    "Accounting",
+					"menu":     "Accounting",
+					"order":    30,
+				},
+				{
+					"category": "E2E Fixtures",
+					"label":    "Reports",
+					"menu":     "Accounting/Reports",
+					"order":    31,
+				},
+				{
+					"category": "E2E Fixtures",
+					"label":    "Ledger",
+					"path":     "/ledger",
+					"menu":     "Accounting",
+					"order":    32,
+				},
+				{
+					"category": "E2E Fixtures",
+					"label":    "Monthly Report",
+					"path":     "/reports/monthly",
+					"menu":     "Accounting/Reports",
+					"order":    33,
+				},
+				{
+					"category": "E2E Fixtures",
+					"label":    "Orphan Nested",
+					"path":     "/orphan",
+					"menu":     "Missing/Path",
+					"order":    34,
+				},
+				{
+					"category": "E2E Fixtures",
+					"label":    "Empty Folder",
+					"menu":     "EmptyFolder",
+					"order":    35,
+				},
 			},
 			"permissions": []map[string]string{
 				{"path": "/Routes/{app-id}", "label": "Mounted Fixture page"},
 				{"path": "/Routes/{app-id}/gated", "label": "Gated Fixture page"},
+				{"path": "/Routes/{app-id}/ledger", "label": "Ledger page"},
+				{"path": "/Routes/{app-id}/reports/monthly", "label": "Monthly Report page"},
+				{"path": "/Routes/{app-id}/orphan", "label": "Orphan Nested page"},
 				{"path": "/Routes/{app-id}/ui/fixture-mounted.js", "label": "Mounted Fixture UI"},
 				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
 				{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounting.json"},
@@ -668,6 +710,12 @@ export function mount(element, context) {
   }
   if (path === "/edit") {
     mountEdit(element, context);
+    return;
+  }
+  if (path === "/ledger" || path === "/reports/monthly" || path === "/orphan") {
+    const titles = { "/ledger": "Ledger", "/reports/monthly": "Monthly Report", "/orphan": "Orphan Nested" };
+    element.innerHTML = '<div class="e2e-mounted-fixture"><h1></h1><p>Nested navigation fixture Page.</p></div>';
+    element.querySelector("h1").textContent = titles[path];
     return;
   }
   mountHome(element, context, prefix);

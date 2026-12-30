@@ -106,6 +106,96 @@ func TestParseDocumentIgnoresRoutes(t *testing.T) {
 	}
 }
 
+func TestParseDocumentAcceptsSubMenuAndMenuAttach(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{"name":"Books","navigation":[
+		{"category":"Finance","label":"Accounting","menu":"Accounting"},
+		{"category":"Finance","label":"Reports","menu":"Accounting/Reports"},
+		{"category":"Finance","label":"Ledger","path":"/ledger","menu":"Accounting"},
+		{"category":"Finance","label":"Monthly","path":"/monthly","menu":"Accounting/Reports"}
+	]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Navigation) != 4 {
+		t.Fatalf("navigation=%d", len(doc.Navigation))
+	}
+	if !doc.Navigation[0].IsMenu() || doc.Navigation[0].Menu != "Accounting" {
+		t.Fatalf("sub-menu=%+v", doc.Navigation[0])
+	}
+	if doc.Navigation[2].Menu != "Accounting" || doc.Navigation[2].Path != "/ledger" {
+		t.Fatalf("page attach=%+v", doc.Navigation[2])
+	}
+}
+
+func TestParseDocumentRejectsNavWithoutPathOrMenu(t *testing.T) {
+	_, err := ParseDocument([]byte(`{"name":"Books","navigation":[{"category":"Finance","label":"Broken"}]}`))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestMergeNavAttachesSharedSubMenuAndFallsBackUnmatched(t *testing.T) {
+	books := &Document{
+		DefaultUIMode: "server-rendered",
+		Navigation: []NavItem{
+			{Category: "Finance", Label: "Accounting", Menu: "Accounting", Order: 10},
+			{Category: "Finance", Label: "Reports", Menu: "Accounting/Reports", Order: 11},
+			{Category: "Finance", Label: "Ledger", Path: "/ledger", Menu: "Accounting", Order: 12},
+		},
+	}
+	payroll := &Document{
+		DefaultUIMode: "server-rendered",
+		Navigation: []NavItem{
+			{Category: "Finance", Label: "Monthly", Path: "/monthly", Menu: "Accounting/Reports", Order: 20},
+			{Category: "Finance", Label: "Orphan", Path: "/orphan", Menu: "Missing/Path", Order: 21},
+			{Category: "Finance", Label: "Empty Folder", Menu: "EmptyFolder", Order: 22},
+		},
+	}
+	items := MergeNav([]AppSnapshot{
+		{ID: "books", Enabled: true, Doc: books},
+		{ID: "payroll", Enabled: true, Doc: payroll},
+	})
+	byLabel := map[string]MergedNavItem{}
+	for _, it := range items {
+		byLabel[it.Label] = it
+	}
+	if !byLabel["Accounting"].IsMenu() || byLabel["Accounting"].Menu != "Accounting" {
+		t.Fatalf("Accounting menu=%+v", byLabel["Accounting"])
+	}
+	if byLabel["Ledger"].Menu != "Accounting" {
+		t.Fatalf("Ledger menu=%q", byLabel["Ledger"].Menu)
+	}
+	if byLabel["Monthly"].Menu != "Accounting/Reports" {
+		t.Fatalf("Monthly menu=%q", byLabel["Monthly"].Menu)
+	}
+	if byLabel["Orphan"].Menu != "" {
+		t.Fatalf("unmatched menu should fall back to category, got %q", byLabel["Orphan"].Menu)
+	}
+	if !byLabel["Empty Folder"].IsMenu() {
+		t.Fatal("empty sub-menu should still be merged before visibility filtering")
+	}
+
+	visible := FilterVisibleNav(items, func(it MergedNavItem) bool {
+		return it.Label != "Monthly"
+	})
+	got := map[string]bool{}
+	for _, it := range visible {
+		got[it.Label] = true
+	}
+	if !got["Accounting"] || !got["Ledger"] || !got["Orphan"] {
+		t.Fatalf("visible=%v", got)
+	}
+	if got["Monthly"] {
+		t.Fatal("hidden page should stay hidden")
+	}
+	if got["Reports"] {
+		t.Fatal("sub-menu with no visible children should be hidden")
+	}
+	if got["Empty Folder"] {
+		t.Fatal("empty sub-menu should be hidden")
+	}
+}
+
 func TestExpandRequiredPermissionAllowsDomainPaths(t *testing.T) {
 	doc, err := ParseDocument([]byte(`{"name":"Nav","navigation":[{"category":"Demo","label":"Books","path":"/books","requiredPermission":"/Accounting/*"},{"category":"Demo","label":"Ext","path":"/ext","requiredPermission":"/Extensions/{app-id}/*"}]}`))
 	if err != nil {

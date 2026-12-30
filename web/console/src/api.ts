@@ -13,12 +13,18 @@ export type NavItem = {
   label: string;
   path: string;
   href: string;
+  menu?: string;
+  kind?: "page" | "menu" | string;
   required_permission?: string;
   order: number;
   icon?: string;
   ui_mode: "mounted" | "server-rendered" | "api-only" | string;
   entry?: string;
 };
+
+export function isNavMenu(item: Pick<NavItem, "kind" | "path" | "menu">): boolean {
+  return item.kind === "menu" || (!item.path && !!item.menu);
+}
 
 export type Pin = {
   app_id: string;
