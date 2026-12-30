@@ -10,6 +10,8 @@ export {
 export type {
   DataGridColumn,
   DataGridColumnFilter,
+  DataGridDateFilter,
+  DataGridDatePreset,
   DataGridDensity,
   DataGridExportCsv,
   DataGridFeatures,
@@ -22,3 +24,9 @@ export type {
   DataGridValue,
 } from "./types";
 export { DEFAULT_BATCH_SIZE, DEFAULT_MAX_HEIGHT } from "./types";
+export {
+  DEFAULT_DATE_PRESETS,
+  dateFilterBounds,
+  dateFilterQuery,
+  resolveDateFilter,
+} from "./dateFilter";

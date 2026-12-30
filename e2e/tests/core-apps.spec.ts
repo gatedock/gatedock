@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, auditEvents, loginLocal, openNav, showGridFilters, uniqueRunId } from "../helpers";
+import { ADMIN, auditEvents, hideGridFilters, loginLocal, openGridMenu, openNav, showGridFilters, uniqueRunId } from "../helpers";
 
 test.describe("Core Docked App UI flows", () => {
   test.beforeEach(async ({ page }) => {
@@ -106,7 +106,7 @@ test.describe("Core Docked App UI flows", () => {
         const params = new URL(req.url()).searchParams;
         return params.get("app_id") === "iam" && params.get("audit_note") === roleName;
       });
-      await page.getByRole("button", { name: "Last 15m" }).click();
+      await page.getByRole("button", { name: "Refresh" }).click();
       await revokeFilter;
       await expect(
         page.getByRole("cell", { name: new RegExp(`revoked /Routes/fixture-mounted from role "${roleName}"`) }),
@@ -131,7 +131,8 @@ test.describe("Core Docked App UI flows", () => {
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Last 15m" })).toHaveAttribute("aria-pressed", "true");
+    await hideGridFilters(page);
+    await expect(page.locator(".gd-grid-date-indicator")).toHaveText("Last 15m");
     await expect(page.getByPlaceholder("audit note contains")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Filter", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Filter Note")).toHaveCount(0);
@@ -154,8 +155,8 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: /Note/ })).toBeVisible();
     await expect(page.getByLabel("Filter Note")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Grid actions" })).toBeVisible();
-    await page.getByRole("button", { name: "Grid actions" }).click();
+    await expect(page.getByRole("button", { name: "Grid actions" })).toHaveCount(0);
+    await openGridMenu(page);
     await expect(page.getByRole("menuitem", { name: "Columns", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Reset columns" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
@@ -190,41 +191,45 @@ test.describe("Core Docked App UI flows", () => {
     const initial = await firstLoad;
     expect(new URL(initial.url()).searchParams.get("since")).toBeTruthy();
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Last 15m" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByRole("button", { name: "Auto-refresh" })).toHaveAttribute("aria-pressed", "false");
+    await hideGridFilters(page);
+    await expect(page.locator(".gd-grid-date-indicator")).toHaveText("Last 15m");
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Auto refresh" })).toHaveAttribute("aria-checked", "false");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
     await showGridFilters(page);
+    await expect(page.getByLabel("Filter Time")).toHaveValue("15m");
     await page.getByLabel("Filter Note").fill(note);
     const last5m = page.waitForRequest(
       (req) => req.url().includes("/apps/audit/api/events") && req.url().includes("since="),
     );
-    await page.getByRole("button", { name: "Last 5m" }).click();
+    await page.getByLabel("Filter Time").selectOption("5m");
     const first = await last5m;
     expect(new URL(first.url()).searchParams.get("audit_note")).toBe(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Custom" }).click();
+    await page.getByLabel("Filter Time").selectOption("__range__");
+    await expect(page.getByRole("dialog", { name: "Time range" })).toBeVisible();
     await page.getByLabel("Start").fill("2020-01-01T00:00");
     await page.getByLabel("End").fill("2020-01-01T01:00");
+    await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByRole("cell", { name: note })).toHaveCount(0);
     await expect(page.getByText("No matching rows")).toBeVisible();
     await expect(page.getByLabel("Filter Note")).toBeVisible();
     await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "All" }).click();
+    await page.getByLabel("Filter Time").selectOption("all");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Last 5m" }).click();
+    await page.getByLabel("Filter Time").selectOption("5m");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
     const refreshTick = page.waitForRequest((req) => {
       if (!req.url().includes("/apps/audit/api/events")) return false;
       const params = new URL(req.url()).searchParams;
       return params.get("audit_note") === note && Boolean(params.get("since"));
     });
-    await page.getByRole("button", { name: "Auto-refresh" }).click();
-    await expect(page.getByRole("button", { name: "Auto-refresh on" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("switch", { name: "Auto refresh" }).click();
+    await expect(page.getByRole("switch", { name: "Auto refresh" })).toHaveAttribute("aria-checked", "true");
     const tick = await refreshTick;
     expect(new URL(tick.url()).searchParams.get("since")).toBeTruthy();
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
@@ -243,7 +248,8 @@ test.describe("Core Docked App UI flows", () => {
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-    await page.getByRole("button", { name: "All" }).click();
+    await showGridFilters(page);
+    await page.getByLabel("Filter Time").selectOption("all");
     await expect(page.getByText(/Showing /)).toBeVisible();
     const nextBatch = page.waitForRequest((req) => {
       if (!req.url().includes("/apps/audit/api/events")) return false;

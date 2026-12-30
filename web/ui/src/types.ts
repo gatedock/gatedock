@@ -37,13 +37,36 @@ export type DataGridSelectOption = {
   label: string;
 };
 
+export type DataGridDatePreset = {
+  id: string;
+  label: string;
+  /** Relative window ending now. Omit for All. */
+  ms?: number;
+};
+
+export type DataGridDateFilter = {
+  type: "date";
+  /** Defaults to Last 5m, Last 15m, Last 1h, Last 24h, Last 7d, and All. */
+  presets?: DataGridDatePreset[];
+  /** When false, the Range… option is omitted. Default true. */
+  range?: boolean;
+  /** Applied initially and restored when the filter row is hidden. */
+  default?: string;
+};
+
 export type DataGridColumnFilter =
   | "text"
+  | {
+      type: "text";
+      default?: string;
+    }
   | {
       type: "select";
       /** Required in server mode. Client mode derives distinct values when omitted. */
       options?: Array<string | DataGridSelectOption>;
-    };
+      default?: string;
+    }
+  | DataGridDateFilter;
 
 export type DataGridColumn<T> = {
   id: string;
@@ -59,13 +82,17 @@ export type DataGridColumn<T> = {
   filterable?: boolean;
   /** Hidden by default. The user can show it from Columns. Saved prefs override this. */
   hidden?: boolean;
-  /** Text contains-match by default. Select filters match exactly. */
+  /** Text contains-match by default. Select filters match exactly. Date filters use presets or a range. */
   filter?: DataGridColumnFilter;
 };
 
 export type DataGridServerQuery = {
   sorting: DataGridSort | null;
   filters: Record<string, string>;
+  /** Inclusive lower bound from the active date filter, as RFC 3339. */
+  since?: string;
+  /** Inclusive upper bound from a date range, as RFC 3339. */
+  until?: string;
 };
 
 export type DataGridServerState = DataGridServerQuery & {
@@ -117,7 +144,7 @@ export type DataGridProps<T> = {
    * `server.onLoadMore`; the app owns the fetch. Default 200.
    */
   batchSize?: number;
-  /** Extra controls rendered in the grid toolbar, e.g. a time-range picker. */
+  /** Extra controls rendered in the grid toolbar, e.g. Refresh. */
   toolbar?: ReactNode;
   empty?: ReactNode;
   /** Max height of the scrollable grid body. Default `70vh`. */

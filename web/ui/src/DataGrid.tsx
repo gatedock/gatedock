@@ -33,11 +33,23 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { buildCsv, downloadCsv, downloadCsvUrl } from "./csv";
+import { DateFilter } from "./DateFilter";
+import {
+  activeDateColumn,
+  dateFilterIsActive,
+  dateFilterLabel,
+  dateFilterMatches,
+  dateFilterQuery,
+  defaultFilterMap,
+  filterDefault,
+  isDateFilter,
+  resolveDateFilter,
+} from "./dateFilter";
 import {
   columnFilterMatches,
   isSelectFilter,
@@ -126,27 +138,78 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
     : false;
 }
 
+const LONG_PRESS_MS = 500;
+
 function SortableHeader<T>({
   header,
   reorder,
+  menuEnabled,
+  onOpenMenu,
   children,
 }: {
   header: Header<T, unknown>;
   reorder: boolean;
+  menuEnabled: boolean;
+  onOpenMenu: (cell: HTMLElement, x: number, y: number) => void;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: header.column.id, disabled: !reorder });
+  const pressTimer = useRef<number | null>(null);
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null);
+  const openedByPress = useRef(false);
   const style: CSSProperties = {
     width: header.getSize(),
     transform: CSS.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.7 : 1,
   };
+
+  function clearPress() {
+    if (pressTimer.current != null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+    pressOrigin.current = null;
+  }
+
   return (
     <th
       ref={setNodeRef}
       style={style}
+      tabIndex={menuEnabled ? 0 : undefined}
+      title={menuEnabled ? "Right-click for table options" : undefined}
+      onKeyDown={(event) => {
+        if (!menuEnabled) return;
+        if ((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          onOpenMenu(event.currentTarget, rect.left, rect.bottom);
+        }
+      }}
+      onPointerDown={(event: ReactPointerEvent<HTMLTableCellElement>) => {
+        if (!menuEnabled || event.pointerType === "mouse") return;
+        const cell = event.currentTarget;
+        pressOrigin.current = { x: event.clientX, y: event.clientY };
+        pressTimer.current = window.setTimeout(() => {
+          openedByPress.current = true;
+          onOpenMenu(cell, event.clientX, event.clientY);
+          clearPress();
+        }, LONG_PRESS_MS);
+      }}
+      onPointerMove={(event) => {
+        const origin = pressOrigin.current;
+        if (!origin) return;
+        if (Math.abs(event.clientX - origin.x) > 8 || Math.abs(event.clientY - origin.y) > 8) {
+          clearPress();
+        }
+      }}
+      onPointerUp={clearPress}
+      onPointerCancel={clearPress}
+      onClickCapture={(event) => {
+        if (!openedByPress.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openedByPress.current = false;
+      }}
     >
       {reorder ? (
         <button
@@ -183,8 +246,9 @@ export function DataGrid<T>({
   const features = resolveFeatures(featuresProp);
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const menuReturnRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuHintId = `gd-grid-menu-hint-${gridId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const columnKey = columns.map((col) => `${col.id}:${col.hidden ? 1 : 0}`).join("|");
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -206,7 +270,9 @@ export function DataGrid<T>({
   const [chooserOpen, setChooserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
-  const [clientFilters, setClientFilters] = useState<ColumnFiltersState>([]);
+  const [clientFilters, setClientFilters] = useState<ColumnFiltersState>(() =>
+    Object.entries(defaultFilterMap(columns)).map(([id, value]) => ({ id, value })),
+  );
   const [headerRowHeight, setHeaderRowHeight] = useState(0);
   const headerRowRef = useRef<HTMLTableRowElement>(null);
   const saveTimer = useRef<number | null>(null);
@@ -274,12 +340,22 @@ export function DataGrid<T>({
             : formatColumnValue(resolveColumnValue(col, row.original)),
         sortingFn: (left, right, columnId) =>
           compareColumnValues(left.getValue(columnId), right.getValue(columnId)),
-        filterFn: (row, columnId, filterValue) =>
-          columnFilterMatches(
+        filterFn: (row, columnId, filterValue) => {
+          const raw = String(filterValue ?? "");
+          if (typeof col.filter === "object" && col.filter.type === "date") {
+            return dateFilterMatches(
+              resolveColumnValue(col, row.original),
+              raw,
+              resolveDateFilter(col.filter),
+              new Date(),
+            );
+          }
+          return columnFilterMatches(
             formatColumnValue(row.getValue(columnId)),
-            String(filterValue ?? ""),
+            raw,
             isSelectFilter(col),
-          ),
+          );
+        },
         enableSorting: features.sorting && col.sortable !== false,
         enableColumnFilter: features.filters && col.filterable !== false,
         enableHiding: true,
@@ -315,10 +391,7 @@ export function DataGrid<T>({
         ? { id: first.id, desc: first.desc }
         : null;
       if (mode === "server" && server) {
-        server.onChange({
-          sorting: sort,
-          filters: server.filters,
-        });
+        server.onChange(serverQuery(sort, server.filters));
         return;
       }
       setLayout((prev) => ({ ...prev, sorting: next }));
@@ -394,24 +467,46 @@ export function DataGrid<T>({
     });
   }
 
+  function serverQuery(
+    sorting: DataGridSort | null,
+    filters: Record<string, string>,
+  ): DataGridServerQuery {
+    const dateCol = activeDateColumn(columns);
+    const next: DataGridServerQuery = { sorting, filters };
+    if (dateCol && isDateFilter(dateCol)) {
+      const bounds = dateFilterQuery(
+        filters[dateCol.id] ?? filterDefault(dateCol),
+        resolveDateFilter(dateCol.filter),
+        new Date(),
+      );
+      if (bounds.since) next.since = bounds.since;
+      if (bounds.until) next.until = bounds.until;
+    }
+    return next;
+  }
+
   function emitServerQuery(next: DataGridServerQuery) {
     server?.onChange(next);
   }
 
-  function clearFilters() {
+  function restoredFilters(): Record<string, string> {
+    return defaultFilterMap(columns);
+  }
+
+  function resetFiltersToDefaults() {
+    const defaultsMap = restoredFilters();
     if (mode === "server" && server) {
-      emitServerQuery({
-        sorting: server.sorting,
-        filters: {},
-      });
+      emitServerQuery(serverQuery(server.sorting, defaultsMap));
       return;
     }
-    setClientFilters([]);
+    setClientFilters(
+      Object.entries(defaultsMap).map(([id, value]) => ({ id, value })),
+    );
   }
 
   function setFiltersVisible(visible: boolean) {
     setLayout((prev) => ({ ...prev, filtersVisible: visible }));
-    if (!visible) clearFilters();
+    if (!visible) resetFiltersToDefaults();
   }
 
   function resetColumns() {
@@ -420,7 +515,7 @@ export function DataGrid<T>({
       sorting: prev.sorting,
       filtersVisible: prev.filtersVisible,
     }));
-    clearFilters();
+    resetFiltersToDefaults();
   }
 
   function visibleExportColumns(): DataGridColumn<T>[] {
@@ -443,7 +538,23 @@ export function DataGrid<T>({
         q.set("order", sort.desc ? "desc" : "asc");
       }
       for (const [key, value] of Object.entries(server?.filters ?? {})) {
-        if (value) q.set(key, value);
+        if (!value) continue;
+        const col = columnMap.get(key);
+        if (col && isDateFilter(col)) continue;
+        q.set(key, value);
+      }
+      const dateCol = activeDateColumn(columns);
+      if (dateCol && isDateFilter(dateCol)) {
+        const bounds = dateFilterQuery(
+          server?.filters[dateCol.id] ?? filterDefault(dateCol),
+          resolveDateFilter(dateCol.filter),
+          new Date(),
+        );
+        if (bounds.since) q.set("since", bounds.since);
+        if (bounds.until) q.set("until", bounds.until);
+      } else {
+        if (server?.since) q.set("since", server.since);
+        if (server?.until) q.set("until", server.until);
       }
       const join = url.includes("?") ? "&" : "?";
       await downloadCsvUrl(`${url}${join}${q.toString()}`, filename);
@@ -456,19 +567,23 @@ export function DataGrid<T>({
 
   function onFilterChange(columnId: string, value: string) {
     if (mode === "server" && server) {
-      emitServerQuery({
-        sorting: server.sorting,
-        filters: { ...server.filters, [columnId]: value },
-      });
+      emitServerQuery(
+        serverQuery(server.sorting, { ...server.filters, [columnId]: value }),
+      );
       return;
     }
     table.getColumn(columnId)?.setFilterValue(value || undefined);
   }
 
   function filterValue(columnId: string): string {
-    if (mode === "server") return server?.filters[columnId] ?? "";
+    const col = columnMap.get(columnId);
+    const fallback = col ? filterDefault(col) : "";
+    if (mode === "server") {
+      const current = server?.filters[columnId];
+      return current == null || current === "" ? fallback : current;
+    }
     const value = table.getColumn(columnId)?.getFilterValue();
-    return typeof value === "string" ? value : "";
+    return typeof value === "string" && value ? value : fallback;
   }
 
   const showReset =
@@ -477,25 +592,26 @@ export function DataGrid<T>({
     features.reorder;
   const showMenu =
     showReset || features.columnChooser || features.filters || exportEnabled(exportCsv);
-  const showHeader = showMenu || Boolean(toolbar);
+  const filtersVisible = features.filters && layout.filtersVisible;
+  const dateColumn = activeDateColumn(columns);
+  const dateIndicator =
+    dateColumn &&
+    isDateFilter(dateColumn) &&
+    !filtersVisible &&
+    dateFilterIsActive(filterValue(dateColumn.id), resolveDateFilter(dateColumn.filter))
+      ? dateFilterLabel(filterValue(dateColumn.id), resolveDateFilter(dateColumn.filter))
+      : "";
+  const showHeader = Boolean(toolbar) || Boolean(dateIndicator);
 
   function closeMenu() {
     setMenuOpen(false);
     setChooserOpen(false);
   }
 
-  function openMenuAt(x: number, y: number) {
+  function openMenuAt(x: number, y: number, origin?: HTMLElement | null) {
+    if (origin) menuReturnRef.current = origin;
     setMenuPos({ top: y, left: x });
     setMenuOpen(true);
-  }
-
-  function openMenuFromButton() {
-    const rect = moreBtnRef.current?.getBoundingClientRect();
-    if (!rect) {
-      openMenuAt(8, 8);
-      return;
-    }
-    openMenuAt(rect.right, rect.bottom + 4);
   }
 
   function menuItems(): HTMLElement[] {
@@ -537,14 +653,13 @@ export function DataGrid<T>({
     function onPointerDown(event: PointerEvent) {
       const path = event.composedPath();
       if (menuRef.current && path.includes(menuRef.current)) return;
-      if (moreBtnRef.current && path.includes(moreBtnRef.current)) return;
       closeMenu();
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
         closeMenu();
-        moreBtnRef.current?.focus();
+        menuReturnRef.current?.focus();
         return;
       }
       if (!menuRef.current) return;
@@ -596,7 +711,6 @@ export function DataGrid<T>({
     };
   }, [menuOpen]);
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
-  const filtersVisible = features.filters && layout.filtersVisible;
 
   useLayoutEffect(() => {
     const row = headerRowRef.current;
@@ -680,30 +794,16 @@ export function DataGrid<T>({
       className={`gd-grid gd-grid-${density}`}
       data-grid-id={gridId}
     >
+      {showMenu ? (
+        <span id={menuHintId} className="gd-sr-only">
+          Press Shift+F10 for table options
+        </span>
+      ) : null}
       {showHeader ? (
         <div className="gd-grid-header">
           {toolbar ? <div className="gd-grid-toolbar">{toolbar}</div> : <span />}
-          {showMenu ? (
-            <button
-              ref={moreBtnRef}
-              type="button"
-              className="gd-grid-more"
-              aria-label="Grid actions"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => {
-                if (menuOpen) closeMenu();
-                else openMenuFromButton();
-              }}
-              onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
-                if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  openMenuFromButton();
-                }
-              }}
-            >
-              ⋯
-            </button>
+          {dateIndicator ? (
+            <span className="gd-grid-date-indicator">{dateIndicator}</span>
           ) : null}
         </div>
       ) : null}
@@ -841,10 +941,25 @@ export function DataGrid<T>({
             <thead>
               <tr
                 ref={headerRowRef}
+                aria-haspopup={showMenu ? "menu" : undefined}
+                aria-describedby={showMenu ? menuHintId : undefined}
+                title={showMenu ? "Right-click for table options" : undefined}
                 onContextMenu={(event) => {
                   if (!showMenu) return;
                   event.preventDefault();
-                  openMenuAt(event.clientX, event.clientY);
+                  const cell =
+                    event.target instanceof Element
+                      ? event.target.closest("th")
+                      : null;
+                  const origin =
+                    cell instanceof HTMLElement
+                      ? cell
+                      : headerRowRef.current?.querySelector("th");
+                  openMenuAt(
+                    event.clientX,
+                    event.clientY,
+                    origin instanceof HTMLElement ? origin : null,
+                  );
                 }}
               >
                 <SortableContext
@@ -859,6 +974,8 @@ export function DataGrid<T>({
                         key={header.id}
                         header={header}
                         reorder={features.reorder}
+                        menuEnabled={showMenu}
+                        onOpenMenu={(cell, x, y) => openMenuAt(x, y, cell)}
                       >
                         <span
                           className={
@@ -898,7 +1015,14 @@ export function DataGrid<T>({
                     return (
                       <th key={`${header.id}-filter`}>
                         {header.column.getCanFilter() && def ? (
-                          isSelectFilter(def) ? (
+                          isDateFilter(def) ? (
+                            <DateFilter
+                              label={label}
+                              value={filterValue(header.column.id)}
+                              filter={def.filter}
+                              onChange={(next) => onFilterChange(header.column.id, next)}
+                            />
+                          ) : isSelectFilter(def) ? (
                             <select
                               aria-label={label}
                               value={filterValue(header.column.id)}

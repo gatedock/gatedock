@@ -1,6 +1,6 @@
-import { jsxs, jsx, Fragment } from "react/jsx-runtime";
+import { jsxs, Fragment, jsx } from "react/jsx-runtime";
 import * as React from "react";
-import React__default, { useRef, useMemo, useLayoutEffect, useEffect, useCallback, useState, createContext, memo as memo$2, useReducer, useContext } from "react";
+import React__default, { useRef, useMemo, useLayoutEffect, useEffect, useCallback, useState, createContext, memo as memo$2, useReducer, useContext, useId } from "react";
 import { unstable_batchedUpdates, createPortal, flushSync } from "react-dom";
 function useCombinedRefs() {
   for (var _len = arguments.length, refs = new Array(_len), _key = 0; _key < _len; _key++) {
@@ -9359,6 +9359,289 @@ async function downloadCsvUrl(url, filename) {
   a.click();
   URL.revokeObjectURL(href);
 }
+const DEFAULT_DATE_PRESETS = [
+  { id: "5m", label: "Last 5m", ms: 5 * 60 * 1e3 },
+  { id: "15m", label: "Last 15m", ms: 15 * 60 * 1e3 },
+  { id: "1h", label: "Last 1h", ms: 60 * 60 * 1e3 },
+  { id: "24h", label: "Last 24h", ms: 24 * 60 * 60 * 1e3 },
+  { id: "7d", label: "Last 7d", ms: 7 * 24 * 60 * 60 * 1e3 },
+  { id: "all", label: "All" }
+];
+const RANGE_OPTION = "__range__";
+function isDateFilter(column) {
+  return typeof column.filter === "object" && column.filter.type === "date";
+}
+function resolveDateFilter(filter) {
+  var _a;
+  return {
+    presets: ((_a = filter == null ? void 0 : filter.presets) == null ? void 0 : _a.length) ? filter.presets : DEFAULT_DATE_PRESETS,
+    range: (filter == null ? void 0 : filter.range) !== false,
+    defaultValue: (filter == null ? void 0 : filter.default) ?? ""
+  };
+}
+function filterDefault(column) {
+  if (!column.filter || typeof column.filter === "string") return "";
+  return column.filter.default ?? "";
+}
+function defaultFilterMap(columns) {
+  const out = {};
+  for (const column of columns) {
+    const value = filterDefault(column);
+    if (value) out[column.id] = value;
+  }
+  return out;
+}
+function isRangeValue(value) {
+  return value.startsWith("range:");
+}
+function encodeRange(start, end) {
+  return `range:${start}/${end}`;
+}
+function decodeRange(value) {
+  if (!isRangeValue(value)) return null;
+  const body = value.slice("range:".length);
+  const split = body.indexOf("/");
+  if (split < 0) return null;
+  return { start: body.slice(0, split), end: body.slice(split + 1) };
+}
+function parseLocal(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+function dateFilterBounds(value, spec, now) {
+  const current = value || spec.defaultValue;
+  if (!current || current === "all") return {};
+  const range = decodeRange(current);
+  if (range) {
+    const since = range.start ? parseLocal(range.start) : null;
+    const until = range.end ? parseLocal(range.end) : null;
+    if (range.start && !since) return { error: "Invalid start time" };
+    if (range.end && !until) return { error: "Invalid end time" };
+    if (since && until && since.getTime() > until.getTime()) {
+      return { error: "Start time must be before or equal to end time" };
+    }
+    return { since: since ?? void 0, until: until ?? void 0 };
+  }
+  const preset = spec.presets.find((item) => item.id === current);
+  if (!preset || preset.id === "all" || !preset.ms) return {};
+  return { since: new Date(now.getTime() - preset.ms) };
+}
+function dateFilterQuery(value, spec, now) {
+  var _a, _b;
+  const bounds = dateFilterBounds(value, spec, now);
+  return {
+    since: (_a = bounds.since) == null ? void 0 : _a.toISOString(),
+    until: (_b = bounds.until) == null ? void 0 : _b.toISOString()
+  };
+}
+function cellDate(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return null;
+}
+function dateFilterMatches(cell, value, spec, now) {
+  const bounds = dateFilterBounds(value, spec, now);
+  if (bounds.error) return false;
+  if (!bounds.since && !bounds.until) return true;
+  const date = cellDate(cell);
+  if (!date) return false;
+  if (bounds.since && date.getTime() < bounds.since.getTime()) return false;
+  if (bounds.until && date.getTime() > bounds.until.getTime()) return false;
+  return true;
+}
+function formatStamp(value) {
+  const date = parseLocal(value);
+  if (!date) return value;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${months[date.getMonth()]} ${date.getDate()} ${hh}:${mm}`;
+}
+function formatRangeLabel(value) {
+  const range = decodeRange(value);
+  if (!range) return value;
+  const start = range.start ? formatStamp(range.start) : "";
+  const end = range.end ? formatStamp(range.end) : "";
+  if (start && end) {
+    const startDate = parseLocal(range.start);
+    const endDate = parseLocal(range.end);
+    if (startDate && endDate && startDate.getFullYear() === endDate.getFullYear() && startDate.getMonth() === endDate.getMonth() && startDate.getDate() === endDate.getDate()) {
+      const hh = String(endDate.getHours()).padStart(2, "0");
+      const mm = String(endDate.getMinutes()).padStart(2, "0");
+      return `${start} – ${hh}:${mm}`;
+    }
+    return `${start} – ${end}`;
+  }
+  return start || end || "Range";
+}
+function dateFilterLabel(value, spec) {
+  var _a;
+  const current = value || spec.defaultValue;
+  if (isRangeValue(current)) return formatRangeLabel(current);
+  return ((_a = spec.presets.find((item) => item.id === current)) == null ? void 0 : _a.label) ?? current;
+}
+function dateFilterIsActive(value, spec) {
+  const current = value || spec.defaultValue;
+  return Boolean(current) && current !== "all";
+}
+function activeDateColumn(columns) {
+  return columns.find((column) => isDateFilter(column));
+}
+function focusable(root) {
+  return Array.from(
+    root.querySelectorAll(
+      'button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((el) => !el.hasAttribute("disabled"));
+}
+function DateFilter({
+  label,
+  value,
+  filter,
+  onChange
+}) {
+  const spec = resolveDateFilter(filter);
+  const selectRef = useRef(null);
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  const [open, setOpen] = useState(false);
+  const applied = decodeRange(value);
+  const [start, setStart] = useState((applied == null ? void 0 : applied.start) ?? "");
+  const [end, setEnd] = useState((applied == null ? void 0 : applied.end) ?? "");
+  const [error, setError] = useState("");
+  const selectValue = isRangeValue(value) ? value : value || spec.defaultValue || "all";
+  function closeDialog() {
+    setOpen(false);
+    setError("");
+    queueMicrotask(() => {
+      var _a;
+      return (_a = selectRef.current) == null ? void 0 : _a.focus();
+    });
+  }
+  function openDialog() {
+    const current = decodeRange(value);
+    setStart((current == null ? void 0 : current.start) ?? "");
+    setEnd((current == null ? void 0 : current.end) ?? "");
+    setError("");
+    setOpen(true);
+  }
+  function applyRange() {
+    if (start && end) {
+      const startDate = new Date(start);
+      const endDate = new Date(end);
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+        setError("Enter a valid start and end time");
+        return;
+      }
+      if (startDate.getTime() > endDate.getTime()) {
+        setError("Start time must be before or equal to end time");
+        return;
+      }
+    }
+    if (!start && !end) {
+      setError("Enter a start or end time");
+      return;
+    }
+    onChange(encodeRange(start, end));
+    closeDialog();
+  }
+  useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current;
+    const first = dialog ? focusable(dialog)[0] : null;
+    first == null ? void 0 : first.focus();
+    function onKeyDown(event) {
+      var _a, _b;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeDialog();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const items = focusable(dialogRef.current);
+      if (items.length === 0) return;
+      const root = dialogRef.current.getRootNode();
+      const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : document.activeElement;
+      const index = items.findIndex((item) => item === active);
+      if (event.shiftKey && (index <= 0 || index === -1)) {
+        event.preventDefault();
+        (_a = items[items.length - 1]) == null ? void 0 : _a.focus();
+      } else if (!event.shiftKey && index === items.length - 1) {
+        event.preventDefault();
+        (_b = items[0]) == null ? void 0 : _b.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+  return /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsxs(
+      "select",
+      {
+        ref: selectRef,
+        "aria-label": label,
+        value: selectValue,
+        onChange: (event) => {
+          const next = event.target.value;
+          if (next === RANGE_OPTION) {
+            openDialog();
+            return;
+          }
+          onChange(next);
+        },
+        children: [
+          spec.presets.map((preset) => /* @__PURE__ */ jsx("option", { value: preset.id, children: preset.label }, preset.id)),
+          isRangeValue(value) ? /* @__PURE__ */ jsx("option", { value, children: formatRangeLabel(value) }) : null,
+          spec.range ? /* @__PURE__ */ jsx("option", { value: RANGE_OPTION, children: "Range…" }) : null
+        ]
+      }
+    ),
+    open ? /* @__PURE__ */ jsx("div", { className: "gd-grid-dialog-backdrop", children: /* @__PURE__ */ jsxs(
+      "div",
+      {
+        ref: dialogRef,
+        className: "gd-grid-dialog",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-labelledby": titleId,
+        children: [
+          /* @__PURE__ */ jsx("h2", { id: titleId, children: "Time range" }),
+          /* @__PURE__ */ jsxs("label", { children: [
+            "Start",
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "datetime-local",
+                value: start,
+                onChange: (event) => setStart(event.target.value)
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs("label", { children: [
+            "End",
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "datetime-local",
+                value: end,
+                onChange: (event) => setEnd(event.target.value)
+              }
+            )
+          ] }),
+          error ? /* @__PURE__ */ jsx("p", { className: "gd-grid-dialog-error", role: "alert", children: error }) : null,
+          /* @__PURE__ */ jsxs("div", { className: "gd-grid-dialog-actions", children: [
+            /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: closeDialog, children: "Cancel" }),
+            /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: applyRange, children: "Apply" })
+          ] })
+        ]
+      }
+    ) }) : null
+  ] });
+}
 function isSelectFilter(column) {
   return typeof column.filter === "object" && column.filter.type === "select";
 }
@@ -9377,7 +9660,7 @@ function derivedSelectOptions(column, rows) {
   return [...seen].sort((left, right) => left.localeCompare(right, void 0, { numeric: true })).map((value) => ({ value, label: value }));
 }
 function selectOptionsForColumn(column, rows, mode) {
-  if (!isSelectFilter(column) || typeof column.filter !== "object") return [];
+  if (!isSelectFilter(column)) return [];
   if (column.filter.options) return normalizeSelectOptions(column.filter.options);
   if (mode === "client") return derivedSelectOptions(column, rows);
   return [];
@@ -9509,7 +9792,7 @@ async function saveGridLayout(gridId, layout) {
   } catch {
   }
 }
-const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-grid-more {\n  flex: 0 0 auto;\n  width: 1.75rem;\n  height: 1.75rem;\n  padding: 0;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  font: inherit;\n  font-size: 1rem;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 30;\n  width: 18rem;\n  max-width: calc(100vw - 16px);\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.28rem;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #64748b;\n  font: inherit;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n  cursor: pointer;\n  transition:\n    background-color 160ms ease,\n    color 160ms ease,\n    border-color 160ms ease,\n    box-shadow 160ms ease;\n}\n\n.gd-grid-chip[aria-pressed="true"] {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-grid-chip[aria-disabled="true"] {\n  cursor: not-allowed;\n  opacity: 0.72;\n}\n\n.gd-grid-chip:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: 2px;\n}\n\n.gd-grid-chip-check {\n  flex: 0 0 auto;\n}\n\n.gd-grid-chip[aria-pressed="false"] .gd-grid-chip-check {\n  visibility: hidden;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-grid-chip {\n    transition: none;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n';
+const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.gd-grid-date-indicator {\n  flex: 0 0 auto;\n  align-self: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #7dd3fc;\n  border-radius: 4px;\n  background: #e0f2fe;\n  color: #0369a1;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 30;\n  width: 18rem;\n  max-width: calc(100vw - 16px);\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.28rem;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #64748b;\n  font: inherit;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n  cursor: pointer;\n  transition:\n    background-color 160ms ease,\n    color 160ms ease,\n    border-color 160ms ease,\n    box-shadow 160ms ease;\n}\n\n.gd-grid-chip[aria-pressed="true"] {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-grid-chip[aria-disabled="true"] {\n  cursor: not-allowed;\n  opacity: 0.72;\n}\n\n.gd-grid-chip:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: 2px;\n}\n\n.gd-grid-chip-check {\n  flex: 0 0 auto;\n}\n\n.gd-grid-chip[aria-pressed="false"] .gd-grid-chip-check {\n  visibility: hidden;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-grid-chip {\n    transition: none;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table thead tr:first-child th:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: -2px;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n\n.gd-grid-dialog-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 40;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(15, 23, 42, 0.35);\n}\n\n.gd-grid-dialog {\n  width: min(22rem, calc(100vw - 2rem));\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 8px;\n  background: #fff;\n  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);\n  display: grid;\n  gap: 0.65rem;\n}\n\n.gd-grid-dialog h2 {\n  margin: 0;\n  font-size: 0.95rem;\n}\n\n.gd-grid-dialog label {\n  display: grid;\n  gap: 0.25rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-grid-dialog input {\n  font: inherit;\n  font-weight: 400;\n  padding: 0.35rem 0.45rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n}\n\n.gd-grid-dialog-error {\n  margin: 0;\n  color: #b91c1c;\n  font-size: 0.8rem;\n}\n\n.gd-grid-dialog-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 0.5rem;\n}\n';
 const STYLE_ATTR = "data-gatedock-ui";
 function ensureGridStyles(host) {
   if (!host) return;
@@ -9580,23 +9863,69 @@ function exportUrl(exportCsv) {
 function isInteractiveTarget(target) {
   return target instanceof Element ? Boolean(target.closest("button, a, input, select, textarea, label")) : false;
 }
+const LONG_PRESS_MS = 500;
 function SortableHeader({
   header,
   reorder,
+  menuEnabled,
+  onOpenMenu,
   children
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: header.column.id, disabled: !reorder });
+  const pressTimer = useRef(null);
+  const pressOrigin = useRef(null);
+  const openedByPress = useRef(false);
   const style = {
     width: header.getSize(),
     transform: CSS$1.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.7 : 1
   };
+  function clearPress() {
+    if (pressTimer.current != null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+    pressOrigin.current = null;
+  }
   return /* @__PURE__ */ jsxs(
     "th",
     {
       ref: setNodeRef,
       style,
+      tabIndex: menuEnabled ? 0 : void 0,
+      title: menuEnabled ? "Right-click for table options" : void 0,
+      onKeyDown: (event) => {
+        if (!menuEnabled) return;
+        if (event.key === "F10" && event.shiftKey || event.key === "ContextMenu") {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          onOpenMenu(event.currentTarget, rect.left, rect.bottom);
+        }
+      },
+      onPointerDown: (event) => {
+        if (!menuEnabled || event.pointerType === "mouse") return;
+        const cell = event.currentTarget;
+        pressOrigin.current = { x: event.clientX, y: event.clientY };
+        pressTimer.current = window.setTimeout(() => {
+          openedByPress.current = true;
+          onOpenMenu(cell, event.clientX, event.clientY);
+          clearPress();
+        }, LONG_PRESS_MS);
+      },
+      onPointerMove: (event) => {
+        const origin = pressOrigin.current;
+        if (!origin) return;
+        if (Math.abs(event.clientX - origin.x) > 8 || Math.abs(event.clientY - origin.y) > 8) {
+          clearPress();
+        }
+      },
+      onPointerUp: clearPress,
+      onPointerCancel: clearPress,
+      onClickCapture: (event) => {
+        if (!openedByPress.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openedByPress.current = false;
+      },
       children: [
         reorder ? /* @__PURE__ */ jsx(
           "button",
@@ -9634,8 +9963,9 @@ function DataGrid({
   const features = resolveFeatures(featuresProp);
   const rootRef = useRef(null);
   const scrollRef = useRef(null);
-  const moreBtnRef = useRef(null);
+  const menuReturnRef = useRef(null);
   const menuRef = useRef(null);
+  const menuHintId = `gd-grid-menu-hint-${gridId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const columnKey = columns.map((col) => `${col.id}:${col.hidden ? 1 : 0}`).join("|");
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -9657,7 +9987,9 @@ function DataGrid({
   const [chooserOpen, setChooserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
-  const [clientFilters, setClientFilters] = useState([]);
+  const [clientFilters, setClientFilters] = useState(
+    () => Object.entries(defaultFilterMap(columns)).map(([id, value]) => ({ id, value }))
+  );
   const [headerRowHeight, setHeaderRowHeight] = useState(0);
   const headerRowRef = useRef(null);
   const saveTimer = useRef(null);
@@ -9715,11 +10047,22 @@ function DataGrid({
       header: col.header,
       cell: ({ row }) => col.cell ? col.cell(row.original) : formatColumnValue(resolveColumnValue(col, row.original)),
       sortingFn: (left, right, columnId) => compareColumnValues(left.getValue(columnId), right.getValue(columnId)),
-      filterFn: (row, columnId, filterValue2) => columnFilterMatches(
-        formatColumnValue(row.getValue(columnId)),
-        String(filterValue2 ?? ""),
-        isSelectFilter(col)
-      ),
+      filterFn: (row, columnId, filterValue2) => {
+        const raw = String(filterValue2 ?? "");
+        if (typeof col.filter === "object" && col.filter.type === "date") {
+          return dateFilterMatches(
+            resolveColumnValue(col, row.original),
+            raw,
+            resolveDateFilter(col.filter),
+            /* @__PURE__ */ new Date()
+          );
+        }
+        return columnFilterMatches(
+          formatColumnValue(row.getValue(columnId)),
+          raw,
+          isSelectFilter(col)
+        );
+      },
       enableSorting: features.sorting && col.sortable !== false,
       enableColumnFilter: features.filters && col.filterable !== false,
       enableHiding: true,
@@ -9746,10 +10089,7 @@ function DataGrid({
       const first = next[0];
       const sort = first ? { id: first.id, desc: first.desc } : null;
       if (mode === "server" && server) {
-        server.onChange({
-          sorting: sort,
-          filters: server.filters
-        });
+        server.onChange(serverQuery(sort, server.filters));
         return;
       }
       setLayout((prev) => ({ ...prev, sorting: next }));
@@ -9816,22 +10156,39 @@ function DataGrid({
       return { ...prev, columnOrder: arrayMove(order, oldIndex, newIndex) };
     });
   }
+  function serverQuery(sorting2, filters) {
+    const dateCol = activeDateColumn(columns);
+    const next = { sorting: sorting2, filters };
+    if (dateCol && isDateFilter(dateCol)) {
+      const bounds = dateFilterQuery(
+        filters[dateCol.id] ?? filterDefault(dateCol),
+        resolveDateFilter(dateCol.filter),
+        /* @__PURE__ */ new Date()
+      );
+      if (bounds.since) next.since = bounds.since;
+      if (bounds.until) next.until = bounds.until;
+    }
+    return next;
+  }
   function emitServerQuery(next) {
     server == null ? void 0 : server.onChange(next);
   }
-  function clearFilters() {
+  function restoredFilters() {
+    return defaultFilterMap(columns);
+  }
+  function resetFiltersToDefaults() {
+    const defaultsMap = restoredFilters();
     if (mode === "server" && server) {
-      emitServerQuery({
-        sorting: server.sorting,
-        filters: {}
-      });
+      emitServerQuery(serverQuery(server.sorting, defaultsMap));
       return;
     }
-    setClientFilters([]);
+    setClientFilters(
+      Object.entries(defaultsMap).map(([id, value]) => ({ id, value }))
+    );
   }
   function setFiltersVisible(visible) {
     setLayout((prev) => ({ ...prev, filtersVisible: visible }));
-    if (!visible) clearFilters();
+    if (!visible) resetFiltersToDefaults();
   }
   function resetColumns() {
     setLayout((prev) => ({
@@ -9839,7 +10196,7 @@ function DataGrid({
       sorting: prev.sorting,
       filtersVisible: prev.filtersVisible
     }));
-    clearFilters();
+    resetFiltersToDefaults();
   }
   function visibleExportColumns() {
     return table.getVisibleLeafColumns().map((col) => columnMap.get(col.id)).filter((col) => Boolean(col));
@@ -9857,7 +10214,23 @@ function DataGrid({
         q.set("order", sort.desc ? "desc" : "asc");
       }
       for (const [key, value] of Object.entries((server == null ? void 0 : server.filters) ?? {})) {
-        if (value) q.set(key, value);
+        if (!value) continue;
+        const col = columnMap.get(key);
+        if (col && isDateFilter(col)) continue;
+        q.set(key, value);
+      }
+      const dateCol = activeDateColumn(columns);
+      if (dateCol && isDateFilter(dateCol)) {
+        const bounds = dateFilterQuery(
+          (server == null ? void 0 : server.filters[dateCol.id]) ?? filterDefault(dateCol),
+          resolveDateFilter(dateCol.filter),
+          /* @__PURE__ */ new Date()
+        );
+        if (bounds.since) q.set("since", bounds.since);
+        if (bounds.until) q.set("until", bounds.until);
+      } else {
+        if (server == null ? void 0 : server.since) q.set("since", server.since);
+        if (server == null ? void 0 : server.until) q.set("until", server.until);
       }
       const join = url.includes("?") ? "&" : "?";
       await downloadCsvUrl(`${url}${join}${q.toString()}`, filename);
@@ -9869,39 +10242,38 @@ function DataGrid({
   function onFilterChange(columnId, value) {
     var _a2;
     if (mode === "server" && server) {
-      emitServerQuery({
-        sorting: server.sorting,
-        filters: { ...server.filters, [columnId]: value }
-      });
+      emitServerQuery(
+        serverQuery(server.sorting, { ...server.filters, [columnId]: value })
+      );
       return;
     }
     (_a2 = table.getColumn(columnId)) == null ? void 0 : _a2.setFilterValue(value || void 0);
   }
   function filterValue(columnId) {
     var _a2;
-    if (mode === "server") return (server == null ? void 0 : server.filters[columnId]) ?? "";
+    const col = columnMap.get(columnId);
+    const fallback = col ? filterDefault(col) : "";
+    if (mode === "server") {
+      const current = server == null ? void 0 : server.filters[columnId];
+      return current == null || current === "" ? fallback : current;
+    }
     const value = (_a2 = table.getColumn(columnId)) == null ? void 0 : _a2.getFilterValue();
-    return typeof value === "string" ? value : "";
+    return typeof value === "string" && value ? value : fallback;
   }
   const showReset = features.columnChooser || features.resize || features.reorder;
   const showMenu = showReset || features.columnChooser || features.filters || exportEnabled(exportCsv);
-  const showHeader = showMenu || Boolean(toolbar);
+  const filtersVisible = features.filters && layout.filtersVisible;
+  const dateColumn = activeDateColumn(columns);
+  const dateIndicator = dateColumn && isDateFilter(dateColumn) && !filtersVisible && dateFilterIsActive(filterValue(dateColumn.id), resolveDateFilter(dateColumn.filter)) ? dateFilterLabel(filterValue(dateColumn.id), resolveDateFilter(dateColumn.filter)) : "";
+  const showHeader = Boolean(toolbar) || Boolean(dateIndicator);
   function closeMenu() {
     setMenuOpen(false);
     setChooserOpen(false);
   }
-  function openMenuAt(x, y) {
+  function openMenuAt(x, y, origin) {
+    if (origin) menuReturnRef.current = origin;
     setMenuPos({ top: y, left: x });
     setMenuOpen(true);
-  }
-  function openMenuFromButton() {
-    var _a2;
-    const rect = (_a2 = moreBtnRef.current) == null ? void 0 : _a2.getBoundingClientRect();
-    if (!rect) {
-      openMenuAt(8, 8);
-      return;
-    }
-    openMenuAt(rect.right, rect.bottom + 4);
   }
   function menuItems() {
     if (!menuRef.current) return [];
@@ -9940,7 +10312,6 @@ function DataGrid({
     function onPointerDown(event) {
       const path = event.composedPath();
       if (menuRef.current && path.includes(menuRef.current)) return;
-      if (moreBtnRef.current && path.includes(moreBtnRef.current)) return;
       closeMenu();
     }
     function onKeyDown(event) {
@@ -9948,7 +10319,7 @@ function DataGrid({
       if (event.key === "Escape") {
         event.preventDefault();
         closeMenu();
-        (_a2 = moreBtnRef.current) == null ? void 0 : _a2.focus();
+        (_a2 = menuReturnRef.current) == null ? void 0 : _a2.focus();
         return;
       }
       if (!menuRef.current) return;
@@ -9998,7 +10369,6 @@ function DataGrid({
     };
   }, [menuOpen]);
   const headers = ((_a = table.getHeaderGroups()[0]) == null ? void 0 : _a.headers) ?? [];
-  const filtersVisible = features.filters && layout.filtersVisible;
   useLayoutEffect(() => {
     const row = headerRowRef.current;
     if (!row) return;
@@ -10061,30 +10431,10 @@ function DataGrid({
       className: `gd-grid gd-grid-${density}`,
       "data-grid-id": gridId,
       children: [
+        showMenu ? /* @__PURE__ */ jsx("span", { id: menuHintId, className: "gd-sr-only", children: "Press Shift+F10 for table options" }) : null,
         showHeader ? /* @__PURE__ */ jsxs("div", { className: "gd-grid-header", children: [
           toolbar ? /* @__PURE__ */ jsx("div", { className: "gd-grid-toolbar", children: toolbar }) : /* @__PURE__ */ jsx("span", {}),
-          showMenu ? /* @__PURE__ */ jsx(
-            "button",
-            {
-              ref: moreBtnRef,
-              type: "button",
-              className: "gd-grid-more",
-              "aria-label": "Grid actions",
-              "aria-haspopup": "menu",
-              "aria-expanded": menuOpen,
-              onClick: () => {
-                if (menuOpen) closeMenu();
-                else openMenuFromButton();
-              },
-              onKeyDown: (event) => {
-                if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  openMenuFromButton();
-                }
-              },
-              children: "⋯"
-            }
-          ) : null
+          dateIndicator ? /* @__PURE__ */ jsx("span", { className: "gd-grid-date-indicator", children: dateIndicator }) : null
         ] }) : null,
         menuOpen ? /* @__PURE__ */ jsxs(
           "div",
@@ -10217,10 +10567,20 @@ function DataGrid({
                       "tr",
                       {
                         ref: headerRowRef,
+                        "aria-haspopup": showMenu ? "menu" : void 0,
+                        "aria-describedby": showMenu ? menuHintId : void 0,
+                        title: showMenu ? "Right-click for table options" : void 0,
                         onContextMenu: (event) => {
+                          var _a2;
                           if (!showMenu) return;
                           event.preventDefault();
-                          openMenuAt(event.clientX, event.clientY);
+                          const cell = event.target instanceof Element ? event.target.closest("th") : null;
+                          const origin = cell instanceof HTMLElement ? cell : (_a2 = headerRowRef.current) == null ? void 0 : _a2.querySelector("th");
+                          openMenuAt(
+                            event.clientX,
+                            event.clientY,
+                            origin instanceof HTMLElement ? origin : null
+                          );
                         },
                         children: /* @__PURE__ */ jsx(
                           SortableContext,
@@ -10235,6 +10595,8 @@ function DataGrid({
                                 {
                                   header,
                                   reorder: features.reorder,
+                                  menuEnabled: showMenu,
+                                  onOpenMenu: (cell, x, y) => openMenuAt(x, y, cell),
                                   children: [
                                     /* @__PURE__ */ jsxs(
                                       "span",
@@ -10272,7 +10634,15 @@ function DataGrid({
                     filtersVisible ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-filter-row", children: headers.map((header) => {
                       const def = columnMap.get(header.column.id);
                       const label = `Filter ${(def == null ? void 0 : def.header) ?? header.column.id}`;
-                      return /* @__PURE__ */ jsx("th", { children: header.column.getCanFilter() && def ? isSelectFilter(def) ? /* @__PURE__ */ jsxs(
+                      return /* @__PURE__ */ jsx("th", { children: header.column.getCanFilter() && def ? isDateFilter(def) ? /* @__PURE__ */ jsx(
+                        DateFilter,
+                        {
+                          label,
+                          value: filterValue(header.column.id),
+                          filter: def.filter,
+                          onChange: (next) => onFilterChange(header.column.id, next)
+                        }
+                      ) : isSelectFilter(def) ? /* @__PURE__ */ jsxs(
                         "select",
                         {
                           "aria-label": label,
@@ -10372,13 +10742,17 @@ function httpMethodTone(method) {
 export {
   Badge,
   DEFAULT_BATCH_SIZE,
+  DEFAULT_DATE_PRESETS,
   DEFAULT_MAX_HEIGHT,
   DataGrid,
   buildCsv,
   cellCsvValue,
+  dateFilterBounds,
+  dateFilterQuery,
   defaultLayout,
   httpMethodTone,
   httpStatusTone,
   mergeColumnOrder,
-  parseLayout
+  parseLayout,
+  resolveDateFilter
 };

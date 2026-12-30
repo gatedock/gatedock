@@ -4,7 +4,11 @@ import type {
 } from "./types";
 import { formatColumnValue, resolveColumnValue } from "./value";
 
-export function isSelectFilter<T>(column: DataGridColumn<T>): boolean {
+export function isSelectFilter<T>(
+  column: DataGridColumn<T>,
+): column is DataGridColumn<T> & {
+  filter: { type: "select"; options?: Array<string | DataGridSelectOption>; default?: string };
+} {
   return typeof column.filter === "object" && column.filter.type === "select";
 }
 
@@ -36,7 +40,7 @@ export function selectOptionsForColumn<T>(
   rows: T[],
   mode: "client" | "server",
 ): DataGridSelectOption[] {
-  if (!isSelectFilter(column) || typeof column.filter !== "object") return [];
+  if (!isSelectFilter(column)) return [];
   if (column.filter.options) return normalizeSelectOptions(column.filter.options);
   if (mode === "client") return derivedSelectOptions(column, rows);
   return [];

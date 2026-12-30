@@ -3,8 +3,12 @@ import {
   Badge,
   DataGrid,
   DEFAULT_BATCH_SIZE,
+  DEFAULT_DATE_PRESETS,
+  dateFilterQuery,
   httpMethodTone,
   httpStatusTone,
+  resolveDateFilter,
+  type DataGridServerQuery,
   type DataGridSort,
 } from "@gatedock/ui";
 import type { AuditEvent, DockedApp } from "../types";
@@ -12,84 +16,22 @@ import { api } from "../api";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
-import { Field } from "../shared/Field";
 import { Panel } from "../shared/Panel";
-
-type TimePreset = "5m" | "15m" | "1h" | "24h" | "7d" | "all" | "custom";
-
-type TimeQuery = {
-  preset: TimePreset;
-  customStart: string;
-  customEnd: string;
-};
-
-const PRESETS: { id: TimePreset; label: string }[] = [
-  { id: "5m", label: "Last 5m" },
-  { id: "15m", label: "Last 15m" },
-  { id: "1h", label: "Last 1h" },
-  { id: "24h", label: "Last 24h" },
-  { id: "7d", label: "Last 7d" },
-  { id: "all", label: "All" },
-  { id: "custom", label: "Custom" },
-];
-
-const RELATIVE_MS: Record<Exclude<TimePreset, "all" | "custom">, number> = {
-  "5m": 5 * 60 * 1000,
-  "15m": 15 * 60 * 1000,
-  "1h": 60 * 60 * 1000,
-  "24h": 24 * 60 * 60 * 1000,
-  "7d": 7 * 24 * 60 * 60 * 1000,
-};
 
 const REFRESH_MS = 5000;
 const KNOWN_APP_IDS = ["iam", "inventory", "audit", "apidocs", "console", "auth", "mcp"];
-
-/** Default to Last 15m so the first load shows recent activity. */
-const DEFAULT_QUERY: TimeQuery = {
-  preset: "15m",
-  customStart: "",
-  customEnd: "",
-};
-
-function isAbortError(err: unknown): boolean {
-  return err instanceof Error && err.name === "AbortError";
-}
-
-/** Convert a datetime-local value (browser local time) to UTC RFC 3339. */
-function localDatetimeToRFC3339(value: string): string | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
-}
-
-function timeBounds(
-  query: TimeQuery,
-  now: Date,
-): { since?: string; until?: string; error?: string } {
-  if (query.preset === "all") return {};
-  if (query.preset === "custom") {
-    const since = localDatetimeToRFC3339(query.customStart) ?? undefined;
-    const until = localDatetimeToRFC3339(query.customEnd) ?? undefined;
-    if (query.customStart && !since) return { error: "Invalid start time" };
-    if (query.customEnd && !until) return { error: "Invalid end time" };
-    if (since && until && since > until) {
-      return { error: "Start time must be before or equal to end time" };
-    }
-    return { since, until };
-  }
-  // Relative windows slide forward: since = now - duration, until stays open.
-  return { since: new Date(now.getTime() - RELATIVE_MS[query.preset]).toISOString() };
-}
+const TIME_FILTER = resolveDateFilter({ type: "date", default: "15m" });
 
 type GridQuery = {
   sorting: DataGridSort | null;
   filters: Record<string, string>;
+  since?: string;
+  until?: string;
 };
 
 const DEFAULT_GRID: GridQuery = {
   sorting: { id: "timestamp", desc: true },
-  filters: {},
+  filters: { timestamp: "15m" },
 };
 
 type AuditPage = {
@@ -99,25 +41,24 @@ type AuditPage = {
   total_capped?: boolean;
 };
 
-function timeQueryParams(query: TimeQuery, now: Date): { params?: URLSearchParams; error?: string } {
-  const bounds = timeBounds(query, now);
-  if (bounds.error) return { error: bounds.error };
-  const q = new URLSearchParams();
-  if (bounds.since) q.set("since", bounds.since);
-  if (bounds.until) q.set("until", bounds.until);
-  return { params: q };
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+function timeBounds(grid: GridQuery, now: Date): { since?: string; until?: string } {
+  return dateFilterQuery(grid.filters.timestamp ?? "15m", TIME_FILTER, now);
 }
 
 function buildEventsPath(
-  query: TimeQuery,
   grid: GridQuery,
   now: Date,
   cursor: string,
   batchSize: number,
-): { path?: string; error?: string } {
-  const timed = timeQueryParams(query, now);
-  if (timed.error || !timed.params) return { error: timed.error ?? "Invalid time range" };
-  const q = timed.params;
+): string {
+  const q = new URLSearchParams();
+  const bounds = timeBounds(grid, now);
+  if (bounds.since) q.set("since", bounds.since);
+  if (bounds.until) q.set("until", bounds.until);
   q.set("limit", String(batchSize));
   if (cursor) q.set("cursor", cursor);
   if (grid.sorting) {
@@ -125,15 +66,14 @@ function buildEventsPath(
     q.set("order", grid.sorting.desc ? "desc" : "asc");
   }
   for (const [key, value] of Object.entries(grid.filters)) {
-    if (value) q.set(key, value);
+    if (!value || key === "timestamp") continue;
+    q.set(key, value);
   }
-  return { path: `/apps/audit/api/events?${q.toString()}` };
+  return `/apps/audit/api/events?${q.toString()}`;
 }
 
-function csvExportUrl(query: TimeQuery, now: Date): string {
-  const timed = timeQueryParams(query, now);
-  const encoded = timed.params?.toString() ?? "";
-  return encoded ? `/apps/audit/api/events.csv?${encoded}` : "/apps/audit/api/events.csv";
+function csvExportUrl(): string {
+  return "/apps/audit/api/events.csv";
 }
 
 function eventKey(event: AuditEvent): string {
@@ -147,11 +87,29 @@ function outcomeTone(outcome: string) {
   return "neutral" as const;
 }
 
-/** Audit Log Viewer. Column filters run on the server; time range stays in the grid toolbar. */
+function RefreshIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+      <path d="M8 16H3v5" />
+    </svg>
+  );
+}
+
+/** Audit Log Viewer. Column filters, including Time, run on the server. */
 export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: number }) {
-  const [preset, setPreset] = useState<TimePreset>("15m");
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [total, setTotal] = useState<number | undefined>(undefined);
@@ -163,7 +121,6 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   const [error, setError] = useState<string | null>(null);
   const [appOptions, setAppOptions] = useState<string[]>(KNOWN_APP_IDS);
 
-  const appliedRef = useRef<TimeQuery>(DEFAULT_QUERY);
   const gridRef = useRef<GridQuery>(DEFAULT_GRID);
   const eventsRef = useRef<AuditEvent[]>([]);
   const cursorRef = useRef("");
@@ -171,22 +128,9 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   const inFlightRef = useRef(false);
   const scrolledPastFirstRef = useRef(false);
 
-  const draftQuery = useCallback(
-    (next: Partial<TimeQuery> = {}): TimeQuery => ({
-      preset: next.preset ?? preset,
-      customStart: next.customStart ?? customStart,
-      customEnd: next.customEnd ?? customEnd,
-    }),
-    [preset, customStart, customEnd],
-  );
-
   const fetchPage = useCallback(
-    async (query: TimeQuery, nextGrid: GridQuery, cursor: string, signal: AbortSignal) => {
-      const built = buildEventsPath(query, nextGrid, new Date(), cursor, batchSize);
-      if (built.error || !built.path) {
-        throw new Error(built.error ?? "Invalid time range");
-      }
-      const res = await fetch(built.path, {
+    async (nextGrid: GridQuery, cursor: string, signal: AbortSignal) => {
+      const res = await fetch(buildEventsPath(nextGrid, new Date(), cursor, batchSize), {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
         signal,
@@ -206,13 +150,8 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   );
 
   const loadFirst = useCallback(
-    async (query: TimeQuery, nextGrid: GridQuery, replaceInFlight: boolean) => {
+    async (nextGrid: GridQuery, replaceInFlight: boolean) => {
       if (inFlightRef.current && !replaceInFlight) return;
-      const built = buildEventsPath(query, nextGrid, new Date(), "", batchSize);
-      if (built.error || !built.path) {
-        setError(built.error ?? "Invalid time range");
-        return;
-      }
       if (replaceInFlight) abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
@@ -220,7 +159,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
       setLoading(true);
       setLoadError(null);
       try {
-        const page = await fetchPage(query, nextGrid, "", ac.signal);
+        const page = await fetchPage(nextGrid, "", ac.signal);
         if (ac.signal.aborted) return;
         eventsRef.current = page.events;
         cursorRef.current = page.nextCursor;
@@ -242,7 +181,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
         }
       }
     },
-    [batchSize, fetchPage],
+    [fetchPage],
   );
 
   const loadMore = useCallback(async () => {
@@ -253,7 +192,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     setLoading(true);
     setLoadError(null);
     try {
-      const page = await fetchPage(appliedRef.current, gridRef.current, cursorRef.current, ac.signal);
+      const page = await fetchPage(gridRef.current, cursorRef.current, ac.signal);
       if (ac.signal.aborted) return;
       const seen = new Set(eventsRef.current.map(eventKey));
       const appended = page.events.filter((event) => !seen.has(eventKey(event)));
@@ -282,7 +221,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     abortRef.current = ac;
     inFlightRef.current = true;
     try {
-      const page = await fetchPage(appliedRef.current, gridRef.current, "", ac.signal);
+      const page = await fetchPage(gridRef.current, "", ac.signal);
       if (ac.signal.aborted) return;
       if (!scrolledPastFirstRef.current) {
         eventsRef.current = page.events;
@@ -309,20 +248,12 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     }
   }, [fetchPage]);
 
-  const applyQuery = useCallback(
-    (query: TimeQuery) => {
-      appliedRef.current = query;
-      void loadFirst(query, gridRef.current, true);
-    },
-    [loadFirst],
-  );
-
   useEffect(() => {
-    applyQuery(DEFAULT_QUERY);
+    void loadFirst(DEFAULT_GRID, true);
     return () => {
       abortRef.current?.abort();
     };
-  }, [applyQuery]);
+  }, [loadFirst]);
 
   useEffect(() => {
     let cancelled = false;
@@ -354,58 +285,30 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   }, [autoRefresh, refreshHead]);
 
   const timeToolbar = (
-    <>
-      <div className="gd-time-range gd-time-range-compact" role="group" aria-label="Time range">
-        {PRESETS.map((p) => (
-          <Button
-            key={p.id}
-            className={preset === p.id ? "active" : undefined}
-            aria-pressed={preset === p.id}
-            onClick={() => {
-              setPreset(p.id);
-              applyQuery(draftQuery({ preset: p.id }));
-            }}
-          >
-            {p.label}
-          </Button>
-        ))}
-        <Button
-          className={autoRefresh ? "active" : undefined}
-          aria-pressed={autoRefresh}
-          onClick={() => setAutoRefresh((on) => !on)}
-        >
-          {autoRefresh ? "Auto-refresh on" : "Auto-refresh"}
-        </Button>
-      </div>
-      {preset === "custom" ? (
-        <div className="gd-inline-form">
-          <Field label="Start">
-            <input
-              type="datetime-local"
-              step={1}
-              value={customStart}
-              onChange={(e) => {
-                const next = e.target.value;
-                setCustomStart(next);
-                applyQuery(draftQuery({ preset: "custom", customStart: next }));
-              }}
-            />
-          </Field>
-          <Field label="End">
-            <input
-              type="datetime-local"
-              step={1}
-              value={customEnd}
-              onChange={(e) => {
-                const next = e.target.value;
-                setCustomEnd(next);
-                applyQuery(draftQuery({ preset: "custom", customEnd: next }));
-              }}
-            />
-          </Field>
-        </div>
-      ) : null}
-    </>
+    <div className="gd-audit-toolbar">
+      <Button
+        className="gd-audit-refresh"
+        aria-label="Refresh"
+        onClick={() => {
+          void loadFirst(gridRef.current, true);
+        }}
+      >
+        <RefreshIcon />
+        Refresh
+      </Button>
+      <button
+        type="button"
+        className="gd-switch"
+        role="switch"
+        aria-checked={autoRefresh}
+        onClick={() => setAutoRefresh((on) => !on)}
+      >
+        <span className="gd-switch-track" aria-hidden="true">
+          <span className="gd-switch-thumb" />
+        </span>
+        Auto refresh
+      </button>
+    </div>
   );
 
   return (
@@ -421,15 +324,20 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
           toolbar={timeToolbar}
           exportCsv={{
             filename: "audit-events.csv",
-            url: csvExportUrl(appliedRef.current, new Date()),
+            url: csvExportUrl(),
           }}
           columns={[
             {
               id: "timestamp",
               header: "Time",
               width: 260,
-              filterable: false,
               value: "timestamp",
+              filter: {
+                type: "date",
+                presets: DEFAULT_DATE_PRESETS,
+                range: true,
+                default: "15m",
+              },
             },
             { id: "event_type", header: "Type", value: "event_type" },
             { id: "actor_username", header: "User", value: "actor_username" },
@@ -468,22 +376,24 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
           server={{
             sorting: grid.sorting,
             filters: grid.filters,
+            since: grid.since,
+            until: grid.until,
             hasMore,
             loading,
             error: loadError,
             total,
             totalCapped,
-            onChange: (next) => {
+            onChange: (next: DataGridServerQuery) => {
               gridRef.current = next;
               setGrid(next);
-              void loadFirst(appliedRef.current, next, true);
+              void loadFirst(next, true);
             },
             onLoadMore: () => {
               void loadMore();
             },
             onRetry: () => {
               if (eventsRef.current.length === 0) {
-                void loadFirst(appliedRef.current, gridRef.current, true);
+                void loadFirst(gridRef.current, true);
               } else {
                 void loadMore();
               }

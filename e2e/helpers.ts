@@ -59,10 +59,23 @@ export async function auditEvents<T = { path: string; audit_note?: string; app_i
   return [];
 }
 
+export async function openGridMenu(page: Page) {
+  await page.locator(".gd-table thead tr").first().click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Grid actions" })).toBeVisible();
+}
+
 export async function showGridFilters(page: Page) {
   const filter = page.locator(".gd-grid-filter-row");
   if (await filter.count()) return;
-  await page.getByRole("button", { name: "Grid actions" }).click();
+  await openGridMenu(page);
   await page.getByRole("menuitem", { name: "Show filters" }).click();
   await expect(page.locator(".gd-grid-filter-row")).toBeVisible();
+}
+
+export async function hideGridFilters(page: Page) {
+  const filter = page.locator(".gd-grid-filter-row");
+  if (!(await filter.count())) return;
+  await openGridMenu(page);
+  await page.getByRole("menuitem", { name: "Hide filters" }).click();
+  await expect(page.locator(".gd-grid-filter-row")).toHaveCount(0);
 }
