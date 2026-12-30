@@ -488,7 +488,7 @@ export function WebConsolesApp() {
               <legend>Custom Implementation</legend>
               <Field
                 label="Script Module"
-                hint="JS module served through GateDock, e.g. /apps/my-console/console.js. Leave blank to use the built-in Console."
+                hint="JS module served through GateDock. Leave blank to use the built-in Console."
                 error={fieldErrors.entrypoint}
               >
                 <TextInput
@@ -499,7 +499,7 @@ export function WebConsolesApp() {
               </Field>
               <Field
                 label="Stylesheet"
-                hint="Optional stylesheet served through GateDock, e.g. /apps/my-console/theme.css. Loaded before the script module."
+                hint="Optional stylesheet served through GateDock, loaded before the script module."
                 error={fieldErrors.css}
               >
                 <TextInput

@@ -653,7 +653,7 @@ function WebConsolesApp() {
               Field,
               {
                 label: "Script Module",
-                hint: "JS module served through GateDock, e.g. /apps/my-console/console.js. Leave blank to use the built-in Console.",
+                hint: "JS module served through GateDock. Leave blank to use the built-in Console.",
                 error: fieldErrors.entrypoint,
                 children: /* @__PURE__ */ jsx(
                   TextInput,
@@ -669,7 +669,7 @@ function WebConsolesApp() {
               Field,
               {
                 label: "Stylesheet",
-                hint: "Optional stylesheet served through GateDock, e.g. /apps/my-console/theme.css. Loaded before the script module.",
+                hint: "Optional stylesheet served through GateDock, loaded before the script module.",
                 error: fieldErrors.css,
                 children: /* @__PURE__ */ jsx(
                   TextInput,
