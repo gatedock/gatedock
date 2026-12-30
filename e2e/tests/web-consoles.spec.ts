@@ -164,11 +164,23 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog).toBeVisible();
     const includeColumn = dialog.locator(".gd-tag-columns > div").nth(0);
     const excludeColumn = dialog.locator(".gd-tag-columns > div").nth(1);
-    await expect(includeColumn.getByRole("button", { name: "ops", exact: true })).toHaveAttribute("title", "Click to remove");
+    const includeChip = includeColumn.getByRole("button", { name: "ops", exact: true });
+    await expect(includeChip).toHaveAttribute("title", "Click to remove");
+    await expect(excludeColumn.getByRole("button", { name: "ops", exact: true })).toHaveCount(0);
+    await includeChip.click();
+    await expect(dialog.locator(".gd-tag-confirm").getByRole("alert")).toContainText("Remove tag 'ops'?");
+    await dialog.locator(".gd-tag-confirm").getByRole("button", { name: "Cancel" }).click();
+    await expect(includeChip).toBeVisible();
     await dialog.getByRole("textbox", { name: "New exclude tag" }).fill("self-serv");
     await excludeColumn.getByRole("button", { name: "Add tag", exact: true }).click();
     const excludeChip = excludeColumn.getByRole("button", { name: "self-serv", exact: true });
     await expect(excludeChip).toHaveAttribute("title", "Click to remove");
+    await expect(includeColumn.getByRole("button", { name: "self-serv", exact: true })).toHaveCount(0);
+    const tagTitles = await dialog.locator(".gd-tag-columns .gd-grid-chip").evaluateAll((chips) =>
+      chips.map((chip) => chip.getAttribute("title")),
+    );
+    expect(tagTitles.length).toBeGreaterThan(0);
+    expect(tagTitles.every((title) => title === "Click to remove")).toBe(true);
     await excludeChip.click();
     await expect(dialog.locator(".gd-tag-confirm").getByRole("alert")).toContainText("Remove tag 'self-serv'?");
     await dialog.locator(".gd-tag-confirm").getByRole("button", { name: "Cancel" }).click();

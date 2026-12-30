@@ -71,20 +71,18 @@ const emptyForm: FormState = {
 
 function TagPicker({
   tags,
-  selected,
   draft,
   draftLabel,
   busy,
-  onToggle,
+  onRemove,
   onDraft,
   onAdd,
 }: {
   tags: string[];
-  selected: string[];
   draft: string;
   draftLabel: string;
   busy: boolean;
-  onToggle: (tag: string) => void;
+  onRemove: (tag: string) => void;
   onDraft: (value: string) => void;
   onAdd: () => void;
 }) {
@@ -92,21 +90,17 @@ function TagPicker({
     <div>
       <div className="gd-chip-row">
         {tags.length === 0 ? <span className="gd-field-hint">No tags yet.</span> : null}
-        {tags.map((tag) => {
-          const pressed = selected.includes(tag);
-          return (
-            <button
-              key={tag}
-              type="button"
-              className="gd-grid-chip"
-              aria-pressed={pressed}
-              title={pressed ? "Click to remove" : "Click to add"}
-              onClick={() => onToggle(tag)}
-            >
-              {tag}
-            </button>
-          );
-        })}
+        {tags.map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            className="gd-grid-chip"
+            title="Click to remove"
+            onClick={() => onRemove(tag)}
+          >
+            {tag}
+          </button>
+        ))}
       </div>
       <div className="gd-tag-add">
         <TextInput
@@ -194,7 +188,6 @@ export function WebConsolesApp() {
   const editRefs = useRef(new Map<string, HTMLButtonElement>());
   const [rows, setRows] = useState<WebConsole[]>([]);
   const [apps, setApps] = useState<DockedAppRow[]>([]);
-  const [discovered, setDiscovered] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -209,13 +202,11 @@ export function WebConsolesApp() {
   } | null>(null);
 
   const load = useCallback(async () => {
-    const [list, tagRes, appList] = await Promise.all([
+    const [list, appList] = await Promise.all([
       api<WebConsole[]>("/apps/inventory/api/consoles"),
-      api<{ tags: string[] }>("/apps/inventory/api/nav-tags"),
       api<DockedAppRow[]>("/apps/inventory/api/apps"),
     ]);
     setRows(list ?? []);
-    setDiscovered(tagRes?.tags ?? []);
     setApps(appList ?? []);
   }, []);
 
@@ -307,14 +298,8 @@ export function WebConsolesApp() {
     return include.filter((tag) => other.has(tag));
   }
 
-  function toggleTag(list: "nav_tags_include" | "nav_tags_exclude", tag: string) {
-    if (form[list].includes(tag)) {
-      setPendingRemove({ list, tag });
-      return;
-    }
-    setPendingRemove(null);
-    setForm((prev) => ({ ...prev, [list]: uniqueTags([...prev[list], tag]) }));
-    clearSaveError();
+  function requestRemoveTag(list: "nav_tags_include" | "nav_tags_exclude", tag: string) {
+    setPendingRemove({ list, tag });
   }
 
   function confirmRemoveTag() {
@@ -341,11 +326,6 @@ export function WebConsolesApp() {
   const current = rows.find((row) => row.id === editing) ?? null;
   const builtin = current?.builtin === true;
   const idLocked = editing !== "new";
-  const pickerTags = uniqueTags([
-    ...discovered,
-    ...form.nav_tags_include,
-    ...form.nav_tags_exclude,
-  ]).sort();
   const overlap = sharedTags(uniqueTags(form.nav_tags_include), uniqueTags(form.nav_tags_exclude));
   const overlapError =
     overlap.length > 0 ? `A tag cannot be in both lists: ${overlap.join(", ")}` : fieldErrors.nav_tags;
@@ -655,12 +635,11 @@ export function WebConsolesApp() {
                 <div className="gd-field">
                   <span>Include only</span>
                   <TagPicker
-                    tags={pickerTags}
-                    selected={form.nav_tags_include}
+                    tags={form.nav_tags_include}
                     draft={form.new_include}
                     draftLabel="New include tag"
                     busy={busy}
-                    onToggle={(tag) => toggleTag("nav_tags_include", tag)}
+                    onRemove={(tag) => requestRemoveTag("nav_tags_include", tag)}
                     onDraft={(value) => patchForm({ new_include: value })}
                     onAdd={() => addTypedTag("nav_tags_include")}
                   />
@@ -669,12 +648,11 @@ export function WebConsolesApp() {
                 <div className="gd-field">
                   <span>Exclude</span>
                   <TagPicker
-                    tags={pickerTags}
-                    selected={form.nav_tags_exclude}
+                    tags={form.nav_tags_exclude}
                     draft={form.new_exclude}
                     draftLabel="New exclude tag"
                     busy={busy}
-                    onToggle={(tag) => toggleTag("nav_tags_exclude", tag)}
+                    onRemove={(tag) => requestRemoveTag("nav_tags_exclude", tag)}
                     onDraft={(value) => patchForm({ new_exclude: value })}
                     onAdd={() => addTypedTag("nav_tags_exclude")}
                   />

@@ -32,7 +32,7 @@ Each Web Console stores:
 
 The built-in Web Console cannot be deleted. If no enabled Web Console claims `/`, GateDock still serves the built-in Web Console at the site root.
 
-The Web Consoles page lists tags discovered from Docked Apps and still accepts a newly typed tag.
+The Web Consoles dialog accepts a newly typed tag on Include only and on Exclude. Clicking a tag badge asks for confirmation before removing it.
 
 ### Prefix rules
 
