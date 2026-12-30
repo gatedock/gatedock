@@ -140,7 +140,7 @@ Users ──► Groups ──► Roles ──► Permissions
 
 ### App-provided (bundled) roles
 
-A Docked App may declare bundled roles through the optional top-level `roles` key on `metadata.json` (inline JSON or a path string; RFC 02 §2.6 and §6). Each advertised role lists a slug, display name, optional description, and a `permissions` array of single path strings.
+A Docked App may declare bundled roles through the optional top-level `roles` key on `metadata.json` (inline JSON; RFC 02 §2.6 and §6). Each advertised role lists a slug, display name, optional description, and a `permissions` array of single path strings.
 
 - **Immutable in the IAM Admin UI.** An admin cannot rename an app-provided role, edit its grants, or attach extra grants to it. The Docked App is the source of truth for that bundle.
 - **Live-synced** whenever GateDock refreshes that app's metadata (startup, periodic poll, or manual Refresh). An app upgrade that adds a new permission to e.g. `VoIP Admin` propagates automatically to every principal that holds or inherits that role.
@@ -186,12 +186,12 @@ Each Web Console has an `allow_anonymous` setting (default `false`). When false,
 
 Each Docked App owns its permission tree and publishes it over HTTP `GET`, so the IAM UI always shows what can actually be assigned.
 
-- App Discovery uses the top-level `permissions` key on `metadata.json` (inline catalog, or a path string such as `"permissions.json"` or `"/api/permissions.php"`). Tiny apps may inline a short catalog on `metadata.json` (RFC 02 §2). The catalog is an HTTP `GET` JSON document. A static file server and a dynamic app both satisfy that contract (RFC 02 §2).
-- The catalog returns concrete leaf paths only. Leaves include `/Routes/...` entries for Gateway-enforced URL routes as well as custom domain leaves. Nodes can be listed in static JSON (`/Networking/600101`) or generated from the Docked App's own data (account numbers, departments, folders, extensions). Docked Apps never report wildcards such as `/*` or `/Networking/*`. A catalog entry may also be a branch pointer with `childrenEndpoint`; that pointer is optional, is not a wildcard, and the children it returns are concrete leaves.
+- App Discovery uses the top-level `permissions` key on `metadata.json`. The catalog is inline JSON in that one document (RFC 02 §2). A static file server and a dynamic app both satisfy that contract.
+- The catalog returns concrete leaf paths only. Leaves include `/Routes/...` entries for Gateway-enforced URL routes as well as custom domain leaves. Nodes can be listed in the metadata document (`/Networking/600101`) or generated from the Docked App's own data (account numbers, departments, folders, extensions). Docked Apps never report wildcards such as `/*` or `/Networking/*`.
 - There is no separate `category` key and no separate `app_id` key alongside `path`. The first path segment is the type. Instance scoping, when needed, is the `{app-id}` sentinel inside the path.
 - Route leaves in the catalog use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf covering its whole UI; the IAM Admin UI still offers `/Routes/<app-id>/*`. Instance-scoped domain leaves use `{app-id}` in the path (e.g. `/Extensions/{app-id}/1001`). Org-wide domain leaves omit the sentinel (e.g. `/Accounting/800101`).
 - GateDock expands `{app-id}` on catalog ingestion, rejects any other brace token, and requires expanded `/Routes/...` leaves to sit under `/Routes/<app-id>/...`.
-- GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). When an admin opens a branch that advertises `childrenEndpoint` (e.g. `/Accounting`, `/Folders`, `/Extensions/rc-east`), GateDock fetches that URL so newly created items appear immediately (RFC 02 §1). A static catalog may list every leaf in the main permissions document and omit `childrenEndpoint`.
+- GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). Every leaf is listed inline in `metadata.json`.
 - Grants that point at nodes that no longer exist are kept but flagged as orphaned, not silently deleted.
 - After GateDock collects the concrete leaves and expands sentinels, the IAM Admin UI builds the directory tree and offers `/*` at every branch (§5). Multiple Docked Apps may contribute leaves under the same top-level segment; the UI merges them into one tree and may tag which Docked App instance(s) registered each leaf. An org-wide leaf such as `/Accounting/800101` appears once even when two apps registered it.
 
@@ -204,24 +204,13 @@ Example catalog response as declared by an Accounting Docked App (sentinel still
       "path": "/Routes/{app-id}/Invoices",
       "label": "Accounting invoices"
     },
-    {
-      "path": "/Accounting",
-      "label": "Accounts",
-      "childrenEndpoint": "permissions/Accounting.json"
-    }
-  ]
-}
-```
-
-`childrenEndpoint` lets a branch with thousands of accounts load on demand instead of in one giant list. The children response is also concrete leaves only. These account leaves are org-wide, so they omit `{app-id}`:
-
-```json
-{
-  "permissions": [
     { "path": "/Accounting/800101", "label": "Account 800101" },
     { "path": "/Accounting/800102", "label": "Account 800102" }
   ]
 }
+```
+
+Account leaves are org-wide, so they omit `{app-id}`.
 ```
 
 Example catalog response from a multi-instance phones Docked App. Route and extension leaves include the sentinel; GateDock expands them per install:
@@ -258,7 +247,7 @@ IAM Admin UI must-haves:
 - **One unified permission tree** built from the concrete leaves Docked Apps reported, after `{app-id}` expansion. Top-level segments such as `/Routes`, `/Accounting`, `/Networking`, `/Floorplan`, and `/Extensions` appear as branches. Leaves from several Docked Apps under the same top-level segment are merged; each leaf may be tagged with the Docked App instance(s) that registered it. Org-wide leaves such as `/Accounting/800101` appear once. Instance-scoped leaves such as `/Routes/rc-east/users` and `/Routes/rc-west/users` appear as separate nodes.
 - **Auto-generated wildcard grants** at every branch tier (`/*`, `/Floorplan/*`, `/Floorplan/MainCampus/*`, `/Floorplan/MainCampus/BellBuilding/*`, `/Routes/rc-east/*`), offered in the dual-listbox layout (available vs. granted). Docked Apps do not advertise those wildcards.
 - **Greyed-out inherited grants** with an `Inherited from …` tooltip showing the group or role the permission came through, including grants that arrived because a custom role inherits an app-provided role. This is useful for debugging access.
-- **`Explore Permissions`** lists every assignable permission (core plus Docked App catalogs, including dynamic `childrenEndpoint` lists), grouped by category/path, with search. Each row opens a routable principals Page (`/apps/iam/permissions?path=…`) in the Console modal overlay, showing which Users, Groups, Roles, and Service Accounts hold that permission and how (direct grant, wildcard grant, group membership, role, or custom role inheritance) using the same `Explain` evaluation as the permission simulator.
+- **`Explore Permissions`** lists every assignable permission (core plus Docked App catalogs), grouped by category/path, with search. Each row opens a routable principals Page (`/apps/iam/permissions?path=…`) in the Console modal overlay, showing which Users, Groups, Roles, and Service Accounts hold that permission and how (direct grant, wildcard grant, group membership, role, or custom role inheritance) using the same `Explain` evaluation as the permission simulator.
 
 ## 6. App-to-app API calls (locked in)
 

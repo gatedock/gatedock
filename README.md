@@ -2,7 +2,7 @@
 
 **GateDock** is a single-binary portal Gateway: SSO + IAM, App Discovery, same-origin `/apps/<id>/` mounting, central audit, and an embedded React Console.
 
-This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the RFC 01/02 **v0.5** Docking Protocol (`metadata.json` and top-level hybrid keys) and the **v0.4** permission model (single-string path grants).
+This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the Docking Protocol (`metadata.json` as one self-contained document) and the **v0.4** permission model (single-string path grants).
 
 Audit rows now use `outcome` (`allow`, `deny`, `error`) instead of `decision`, and `deny_reason` is removed. Gateway deny and error notes start with a reason code in `audit_note`. This is a pre-1.0 breaking change.
 
@@ -117,7 +117,7 @@ curl -sf http://127.0.0.1:8080/healthz
 
 ## Example Docked Apps
 
-Sample Docked Apps live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps): `calc-react` (`mounted`), `calc-php` (`server-rendered`), `calc-api` (`api-only`, OpenAPI + MCP), and `sandbox-python` (`server-rendered` Request Inspector on `:9090`). They talk to GateDock only over HTTP and `/.well-known/gatedock/metadata.json`.
+Sample Docked Apps live in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps): `calc-react` (`mounted`), `calc-php` (`server-rendered`), `calc-api` (`api-only`, OpenAPI + MCP), and `sandbox-python` (`server-rendered` Request Inspector on `:9090`). They talk to GateDock only over HTTP. An empty Metadata URL uses `<base URL>/.well-known/gatedock/metadata.json`.
 
 Start the sandbox from that repo, then dock it:
 

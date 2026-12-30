@@ -24,6 +24,7 @@ export function InventoryApp() {
   const [adding, setAdding] = useState(false);
   const [newId, setNewId] = useState("sandbox");
   const [newBase, setNewBase] = useState("http://localhost:9090");
+  const [newMetadata, setNewMetadata] = useState("");
   const [newNav, setNewNav] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -75,6 +76,7 @@ export function InventoryApp() {
         body: JSON.stringify({
           id: newId,
           base_url: newBase,
+          metadata_url: newMetadata.trim(),
           nav_prefix: newNav || "",
         }),
       });
@@ -119,6 +121,16 @@ export function InventoryApp() {
             </Field>
             <Field label="Base URL">
               <TextInput value={newBase} onChange={(e) => setNewBase(e.target.value)} />
+            </Field>
+            <Field
+              label="Metadata URL"
+              hint="Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script."
+            >
+              <TextInput
+                value={newMetadata}
+                onChange={(e) => setNewMetadata(e.target.value)}
+                placeholder={`${newBase.replace(/\/$/, "") || "<base>"}/.well-known/gatedock/metadata.json`}
+              />
             </Field>
             <Field label="Optional nav_prefix">
               <TextInput value={newNav} onChange={(e) => setNewNav(e.target.value)} />

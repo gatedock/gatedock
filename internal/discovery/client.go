@@ -56,10 +56,10 @@ func (c *Client) attachDiscoveryAssertion(req *http.Request, rawURL, appID, base
 	return nil
 }
 
-// FetchDiscovery GETs and resolves the v0.5 discovery document.
+// FetchDiscovery GETs and resolves the Docking Protocol metadata document.
 // Prefer Discover when the instance id is known so {app-id} can be expanded.
-func (c *Client) FetchDiscovery(ctx context.Context, baseURL, discoveryPath, appID string) (*Document, []byte, error) {
-	res, err := c.Discover(ctx, baseURL, discoveryPath, appID)
+func (c *Client) FetchDiscovery(ctx context.Context, baseURL, metadataURL, appID string) (*Document, []byte, error) {
+	res, err := c.Discover(ctx, baseURL, metadataURL, appID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -113,76 +113,6 @@ func hostMatches(rawURL, baseURL string) bool {
 	return sameOrigin(b, u)
 }
 
-// FetchPermissions GETs a permission catalog from an absolute or app-relative URL.
-func (c *Client) FetchPermissions(ctx context.Context, baseURL, endpoint, appID string) (*PermissionsCatalog, []byte, error) {
-	rawURL := endpoint
-	if !strings.HasPrefix(endpoint, "http://") && !strings.HasPrefix(endpoint, "https://") {
-		rawURL = strings.TrimRight(baseURL, "/") + ensureLeadingSlash(endpoint)
-	}
-	body, err := c.getJSON(ctx, rawURL, appID, baseURL)
-	if err != nil {
-		return nil, body, fmt.Errorf("permissions %s: %w", rawURL, err)
-	}
-	cat, err := ParsePermissionsJSON(body)
-	if err != nil {
-		return nil, body, err
-	}
-	return cat, body, nil
-}
-
-// FetchChildren GETs a dynamic childrenEndpoint.
-func (c *Client) FetchChildren(ctx context.Context, baseURL, endpoint, appID string) ([]PermissionNode, error) {
-	rawURL := endpoint
-	if !strings.HasPrefix(endpoint, "http://") && !strings.HasPrefix(endpoint, "https://") {
-		manifest := strings.TrimRight(baseURL, "/") + WellKnownMetadataPath
-		resolved, err := ResolveDiscoveryURL(manifest, baseURL, endpoint)
-		if err != nil {
-			rawURL = strings.TrimRight(baseURL, "/") + ensureLeadingSlash(endpoint)
-		} else {
-			rawURL = resolved
-		}
-	}
-	body, status, err := c.getRaw(ctx, rawURL, appID, baseURL, 2<<20)
-	if err != nil {
-		return nil, err
-	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("children %s: %s", rawURL, http.StatusText(status))
-	}
-	var nodes []PermissionNode
-	if err := json.Unmarshal(body, &nodes); err != nil {
-		var wrap struct {
-			Children []PermissionNode `json:"children"`
-		}
-		if err2 := json.Unmarshal(body, &wrap); err2 != nil {
-			return nil, err
-		}
-		return wrap.Children, nil
-	}
-	return nodes, nil
-}
-
-// FetchOpenAPI GETs an OpenAPI document from openapiURL (absolute or relative to baseURL).
-// A discovery assertion is sent when the URL is on the Docked App's base host.
-func (c *Client) FetchOpenAPI(ctx context.Context, baseURL, openapiURL, appID string) ([]byte, error) {
-	if openapiURL == "" {
-		return nil, fmt.Errorf("empty openapi")
-	}
-	rawURL := openapiURL
-	if !strings.HasPrefix(openapiURL, "http://") && !strings.HasPrefix(openapiURL, "https://") {
-		manifest := strings.TrimRight(baseURL, "/") + WellKnownMetadataPath
-		resolved, err := ResolveDiscoveryURL(manifest, baseURL, openapiURL)
-		if err != nil {
-			return nil, err
-		}
-		rawURL = resolved
-	}
-	body, err := c.getJSONLimit(ctx, rawURL, appID, baseURL, 4<<20)
-	if err != nil {
-		return nil, fmt.Errorf("openapi %s: %w", rawURL, err)
-	}
-	return body, nil
-}
 
 // FetchMCPTools POSTs tools/list to the Docked App's mcp_url (absolute or relative to baseURL).
 // A discovery assertion is sent when the URL is on the Docked App's base host.

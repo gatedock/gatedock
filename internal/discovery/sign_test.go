@@ -72,9 +72,9 @@ func TestDiscoverDoesNotSendAssertionOffOrigin(t *testing.T) {
 	t.Cleanup(other.Close)
 
 	client := &Client{Signer: signer}
-	_, err = client.FetchChildren(context.Background(), "http://app.example", other.URL+"/children", "app")
-	if err != nil {
-		t.Fatal(err)
+	ok, _ := client.CheckHealth(context.Background(), other.URL+"/healthz", "app", "http://app.example")
+	if !ok {
+		t.Fatal("expected health probe to succeed")
 	}
 	if offOrigin != "" {
 		t.Fatal("assertion sent off the Docked App origin")

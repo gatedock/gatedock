@@ -147,7 +147,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		now := time.Now().UTC()
 		if err == store.ErrNotFound {
 			a := &store.DockedApp{
-				ID: d.id, BaseURL: "core://" + d.id, DiscoveryPath: discovery.WellKnownMetadataPath,
+				ID: d.id, BaseURL: "core://" + d.id,
 				Core: true, Enabled: true, DiscoveryJSON: string(docJSON), PermissionsJSON: string(permJSON),
 				AppVersion: doc.Version, DefaultUIMode: doc.DefaultUIMode,
 				ProvidesJSON: string(providesJSON), RequiresJSON: string(requiresJSON), PackagesJSON: string(packagesJSON),
@@ -172,7 +172,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		existing.RequiresJSON = string(requiresJSON)
 		existing.PackagesJSON = string(packagesJSON)
 		existing.HealthURL = doc.HealthURL
-		existing.DiscoveryPath = discovery.WellKnownMetadataPath
+		existing.MetadataURL = ""
 		if err := st.UpdateDockedApp(ctx, existing); err != nil {
 			return nil, err
 		}

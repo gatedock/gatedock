@@ -7,18 +7,11 @@ import (
 	"strings"
 )
 
-// Metadata is a parsed metadata.json document before hybrid path resolution.
+// Metadata is a parsed metadata.json document.
 type Metadata struct {
 	Document
-	NavigationPath  string
-	PermissionsPath string
-	RolesPath       string
-	OpenAPIPath     string
-	HealthPath      string
-	rawNavigation   json.RawMessage
-	rawPermissions  json.RawMessage
-	rawRoles        json.RawMessage
-	rawOpenAPI      json.RawMessage
+	HealthPath     string
+	rawPermissions json.RawMessage
 }
 
 type rawMetadata struct {
@@ -47,7 +40,7 @@ type rawMetadata struct {
 }
 
 // ParseMetadata unmarshals metadata.json and validates field types.
-// Only name is required. Hybrid keys may be inline JSON or a path string.
+// Only name is required. navigation, permissions, roles, and openapi must be inline.
 func ParseMetadata(data []byte) (*Metadata, error) {
 	data = bytesTrim(data)
 	if len(data) == 0 || data[0] != '{' {
@@ -110,22 +103,19 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 			Health:           healthPath,
 		},
 		HealthPath:     healthPath,
-		rawNavigation:  firstRaw(raw.Navigation, raw.Nav),
 		rawPermissions: raw.Permissions,
-		rawRoles:       raw.Roles,
-		rawOpenAPI:     raw.OpenAPI,
 	}
 
-	if err := parseHybridNavigation(meta); err != nil {
+	if err := parseInlineNavigation(meta, firstRaw(raw.Navigation, raw.Nav)); err != nil {
 		return nil, err
 	}
-	if err := parseHybridPermissions(meta); err != nil {
+	if err := parseInlinePermissions(meta, raw.Permissions); err != nil {
 		return nil, err
 	}
-	if err := parseHybridRoles(meta); err != nil {
+	if err := parseInlineRoles(meta, raw.Roles); err != nil {
 		return nil, err
 	}
-	if err := parseHybridOpenAPI(meta); err != nil {
+	if err := parseInlineOpenAPI(meta, raw.OpenAPI); err != nil {
 		return nil, err
 	}
 	return meta, nil
@@ -255,18 +245,13 @@ func parseHealth(raw json.RawMessage) (string, error) {
 	return path, nil
 }
 
-func parseHybridNavigation(meta *Metadata) error {
-	raw := bytesTrim(meta.rawNavigation)
+func parseInlineNavigation(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("navigation path string is empty")
-		}
-		meta.NavigationPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("navigation must be inline JSON; path strings are not supported")
 	}
 	pages, err := decodeNavigation(raw)
 	if err != nil {
@@ -276,39 +261,34 @@ func parseHybridNavigation(meta *Metadata) error {
 	return nil
 }
 
-func parseHybridPermissions(meta *Metadata) error {
-	raw := bytesTrim(meta.rawPermissions)
+func parseInlinePermissions(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("permissions path string is empty")
-		}
-		meta.PermissionsPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("permissions must be inline JSON; path strings are not supported")
 	}
 	leaves, err := decodePermissions(raw)
 	if err != nil {
 		return err
 	}
+	for i, leaf := range leaves {
+		if strings.TrimSpace(leaf.ChildrenEndpoint) != "" {
+			return errInvalidf("permissions[%d] childrenEndpoint is not supported; list every leaf inline", i)
+		}
+	}
 	meta.Permissions = leaves
 	return nil
 }
 
-func parseHybridRoles(meta *Metadata) error {
-	raw := bytesTrim(meta.rawRoles)
+func parseInlineRoles(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("roles path string is empty")
-		}
-		meta.RolesPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("roles must be inline JSON; path strings are not supported")
 	}
 	roles, err := decodeRoles(raw)
 	if err != nil {
@@ -318,21 +298,16 @@ func parseHybridRoles(meta *Metadata) error {
 	return nil
 }
 
-func parseHybridOpenAPI(meta *Metadata) error {
-	raw := bytesTrim(meta.rawOpenAPI)
+func parseInlineOpenAPI(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("openapi path string is empty")
-		}
-		meta.OpenAPIPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("openapi must be an inline OpenAPI 3 object; path strings are not supported")
 	}
 	if raw[0] != '{' {
-		return errInvalid("openapi must be an OpenAPI 3 object or a path string")
+		return errInvalid("openapi must be an OpenAPI 3 object")
 	}
 	if !json.Valid(raw) {
 		return errInvalid("openapi object is not valid JSON")
@@ -370,7 +345,7 @@ func decodeNavigation(raw json.RawMessage) ([]NavItem, error) {
 		}
 		return pages, validateNavigation(pages)
 	}
-	return nil, errInvalid("navigation must be an array, an object with a navigation array, or a path string")
+	return nil, errInvalid("navigation must be an array or an object with a navigation array")
 }
 
 func decodePermissions(raw json.RawMessage) ([]PermissionLeaf, error) {
@@ -405,7 +380,7 @@ func decodeRoles(raw json.RawMessage) ([]AppRole, error) {
 		}
 		return wrap.Roles, validateRoles(wrap.Roles)
 	}
-	return nil, errInvalid("roles must be an array, an object with a roles array, or a path string")
+	return nil, errInvalid("roles must be an array or an object with a roles array")
 }
 
 func validateNavigation(pages []NavItem) error {
@@ -555,13 +530,6 @@ func expandDocument(doc *Document, appID string) error {
 			return err
 		}
 		doc.Permissions[i].Path = exp
-		if doc.Permissions[i].ChildrenEndpoint != "" {
-			child, err := ExpandAppID(doc.Permissions[i].ChildrenEndpoint, appID)
-			if err != nil {
-				return err
-			}
-			doc.Permissions[i].ChildrenEndpoint = child
-		}
 	}
 	for i := range doc.Roles {
 		for j, p := range doc.Roles[i].Permissions {
@@ -602,6 +570,9 @@ func validateAdvertisedLeaves(leaves []PermissionLeaf, synthesized bool) error {
 		}
 		if strings.Contains(leaf.Path, "*") {
 			return errInvalidf("permissions[%d] path %q must be a concrete leaf", i, leaf.Path)
+		}
+		if strings.TrimSpace(leaf.ChildrenEndpoint) != "" {
+			return errInvalidf("permissions[%d] childrenEndpoint is not supported; list every leaf inline", i)
 		}
 	}
 	return nil

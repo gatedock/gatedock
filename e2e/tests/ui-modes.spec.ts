@@ -14,6 +14,39 @@ test.describe("UI Modes", () => {
     await openNav(page, "Docked Apps");
     await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(1);
+    await page.getByRole("button", { name: "Add Docked App" }).click();
+    await expect(page.getByLabel("Base URL")).toBeVisible();
+    const metadata = page.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/);
+    await expect(metadata).toBeVisible();
+    await expect(page.getByText("It can be any same-origin URL, such as a PHP script.")).toBeVisible();
+
+    const runId = uniqueRunId();
+    const phpId = `e2e-php-${runId}`;
+    try {
+      const created = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: phpId,
+          base_url: "http://127.0.0.1:8091",
+          metadata_url: "http://127.0.0.1:8091/gatedock-metadata.php",
+        },
+      });
+      expect(created.status()).toBe(200);
+      const app = (await created.json()) as { metadata_url?: string; discovery_json?: string };
+      expect(app.metadata_url).toBe("http://127.0.0.1:8091/gatedock-metadata.php");
+      expect(app.discovery_json ?? "").toContain("Mounted Fixture");
+
+      const cross = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: `e2e-cross-${runId}`,
+          base_url: "http://127.0.0.1:8091",
+          metadata_url: "http://127.0.0.1:8092/gatedock-metadata.php",
+        },
+      });
+      expect(cross.status()).toBe(400);
+      expect(await cross.text()).toContain("same origin");
+    } finally {
+      await page.request.delete(`/apps/inventory/api/apps/${phpId}`);
+    }
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();

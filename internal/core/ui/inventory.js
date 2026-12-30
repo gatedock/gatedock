@@ -114,6 +114,7 @@ function InventoryApp() {
   const [adding, setAdding] = useState(false);
   const [newId, setNewId] = useState("sandbox");
   const [newBase, setNewBase] = useState("http://localhost:9090");
+  const [newMetadata, setNewMetadata] = useState("");
   const [newNav, setNewNav] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -159,6 +160,7 @@ function InventoryApp() {
         body: JSON.stringify({
           id: newId,
           base_url: newBase,
+          metadata_url: newMetadata.trim(),
           nav_prefix: newNav || ""
         })
       });
@@ -192,6 +194,21 @@ function InventoryApp() {
       adding ? /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
         /* @__PURE__ */ jsx(Field, { label: "Instance id", children: /* @__PURE__ */ jsx(TextInput, { value: newId, onChange: (e) => setNewId(e.target.value) }) }),
         /* @__PURE__ */ jsx(Field, { label: "Base URL", children: /* @__PURE__ */ jsx(TextInput, { value: newBase, onChange: (e) => setNewBase(e.target.value) }) }),
+        /* @__PURE__ */ jsx(
+          Field,
+          {
+            label: "Metadata URL",
+            hint: "Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script.",
+            children: /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: newMetadata,
+                onChange: (e) => setNewMetadata(e.target.value),
+                placeholder: `${newBase.replace(/\/$/, "") || "<base>"}/.well-known/gatedock/metadata.json`
+              }
+            )
+          }
+        ),
         /* @__PURE__ */ jsx(Field, { label: "Optional nav_prefix", children: /* @__PURE__ */ jsx(TextInput, { value: newNav, onChange: (e) => setNewNav(e.target.value) }) }),
         /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void addApp(), children: "Add" })
       ] }) : null,

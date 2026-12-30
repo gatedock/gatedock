@@ -72,7 +72,7 @@ func (s *Server) collectPermissionLeaves(r *http.Request) []iam.PermissionLeafIn
 		if err != nil || cat == nil {
 			continue
 		}
-		leaves = append(leaves, leavesFromCatalog(app.ID, cat, nil)...)
+		leaves = append(leaves, leavesFromCatalog(app.ID, cat)...)
 		leaves = append(leaves, pathDerivedRouteLeaves(discovery.AppSnapshot{ID: app.ID})...)
 	}
 	return leaves
@@ -86,17 +86,7 @@ func (s *Server) leavesFromSnapshot(r *http.Request, snap discovery.AppSnapshot)
 	if cat == nil {
 		return pathDerivedRouteLeaves(snap)
 	}
-	leaves := leavesFromCatalog(snap.ID, cat, func(endpoint string) []discovery.PermissionNode {
-		app, err := s.Store.GetDockedApp(r.Context(), snap.ID)
-		if err != nil {
-			return nil
-		}
-		nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, endpoint, app.ID)
-		if err != nil {
-			return nil
-		}
-		return nodes
-	})
+	leaves := leavesFromCatalog(snap.ID, cat)
 	return append(leaves, pathDerivedRouteLeaves(snap)...)
 }
 
@@ -123,7 +113,7 @@ func pathDerivedRouteLeaves(snap discovery.AppSnapshot) []iam.PermissionLeafInpu
 	return leaves
 }
 
-func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog, fetch func(string) []discovery.PermissionNode) []iam.PermissionLeafInput {
+func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog) []iam.PermissionLeafInput {
 	var leaves []iam.PermissionLeafInput
 	add := func(path, label string) {
 		path = strings.TrimSpace(path)
@@ -135,19 +125,6 @@ func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog, fetch fu
 		}
 		leaves = append(leaves, iam.PermissionLeafInput{Path: path, Label: label, AppID: appID})
 	}
-	fetched := map[string]bool{}
-	var walkNodes func(nodes []discovery.PermissionNode)
-	walkNodes = func(nodes []discovery.PermissionNode) {
-		for _, n := range nodes {
-			if n.Path != "" {
-				add(n.Path, n.Label)
-			}
-			if n.ChildrenEndpoint != "" && fetch != nil && !fetched[n.ChildrenEndpoint] {
-				fetched[n.ChildrenEndpoint] = true
-				walkNodes(fetch(n.ChildrenEndpoint))
-			}
-		}
-	}
 	if cat == nil {
 		return nil
 	}
@@ -156,19 +133,15 @@ func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog, fetch fu
 			if leaf.Path != "" {
 				add(leaf.Path, leaf.Label)
 			}
-			if leaf.ChildrenEndpoint != "" && fetch != nil && !fetched[leaf.ChildrenEndpoint] {
-				fetched[leaf.ChildrenEndpoint] = true
-				walkNodes(fetch(leaf.ChildrenEndpoint))
-			}
 		}
 		return leaves
 	}
 	for _, c := range cat.Categories {
-		if c.ChildrenEndpoint != "" && fetch != nil && !fetched[c.ChildrenEndpoint] {
-			fetched[c.ChildrenEndpoint] = true
-			walkNodes(fetch(c.ChildrenEndpoint))
+		for _, n := range c.Children {
+			if n.Path != "" {
+				add(n.Path, n.Label)
+			}
 		}
-		walkNodes(c.Children)
 	}
 	return leaves
 }

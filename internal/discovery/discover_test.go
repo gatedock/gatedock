@@ -10,73 +10,53 @@ import (
 	"testing"
 )
 
-func TestResolveDiscoveryURLRelativeAndLeadingSlash(t *testing.T) {
-	manifest := "https://www.example.com/my_app/.well-known/gatedock/metadata.json"
-	base := "https://www.example.com/my_app"
-
-	got, err := ResolveDiscoveryURL(manifest, base, "nav.json")
+func TestDefaultMetadataURLJoinsBasePath(t *testing.T) {
+	got, err := DefaultMetadataURL("https://www.example.com/my_app/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "https://www.example.com/my_app/.well-known/gatedock/nav.json" {
-		t.Fatalf("relative: %s", got)
+	if got != "https://www.example.com/my_app/.well-known/gatedock/metadata.json" {
+		t.Fatalf("default=%q", got)
 	}
+}
 
-	got, err = ResolveDiscoveryURL(manifest, base, "/api/permissions.php")
+func TestResolveMetadataURLSameOriginCustomPath(t *testing.T) {
+	got, err := ResolveMetadataURL(
+		"https://legacy.example.edu/portal",
+		"https://legacy.example.edu/portal/gatedock-metadata.php",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "https://www.example.com/my_app/api/permissions.php" {
-		t.Fatalf("leading slash: %s", got)
+	if got != "https://legacy.example.edu/portal/gatedock-metadata.php" {
+		t.Fatalf("custom=%q", got)
 	}
-}
 
-func TestResolveDiscoveryURLRejectsCrossOrigin(t *testing.T) {
-	manifest := "https://www.example.com/my_app/.well-known/gatedock/metadata.json"
-	base := "https://www.example.com/my_app"
-	for _, ref := range []string{
-		"https://evil.example/nav.json",
-		"http://www.example.com/my_app/nav.json",
-		"//evil.example/nav.json",
-		"file:///etc/passwd",
-	} {
-		if _, err := ResolveDiscoveryURL(manifest, base, ref); err == nil {
-			t.Fatalf("expected reject for %q", ref)
-		}
-	}
-}
-
-func TestSplitRegisteredURLMetadataSuffix(t *testing.T) {
-	base, direct := SplitRegisteredURL("https://www.example.com/my_app/.well-known/gatedock/metadata.json")
-	if base != "https://www.example.com/my_app" {
-		t.Fatalf("base=%q", base)
-	}
-	if direct != "https://www.example.com/my_app/.well-known/gatedock/metadata.json" {
-		t.Fatalf("direct=%q", direct)
-	}
-}
-
-func TestDiscoverDirectManifestURL(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Direct"})
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	res, err := (&Client{}).Discover(context.Background(), srv.URL+"/manifest.json", "", "direct")
+	got, err = ResolveMetadataURL("https://legacy.example.edu:443/portal", "https://legacy.example.edu/other.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Doc.Name != "Direct" {
-		t.Fatalf("name=%q", res.Doc.Name)
-	}
-	if res.ManifestURL != srv.URL+"/manifest.json" {
-		t.Fatalf("manifest=%q", res.ManifestURL)
+	if got != "https://legacy.example.edu/other.json" {
+		t.Fatalf("default port=%q", got)
 	}
 }
 
-func TestDiscoverAutoWellKnownMetadata(t *testing.T) {
+func TestResolveMetadataURLRejectsCrossOrigin(t *testing.T) {
+	_, err := ResolveMetadataURL("https://www.example.com/my_app", "https://evil.example/metadata.json")
+	if err == nil || !strings.Contains(err.Error(), "same origin") {
+		t.Fatalf("expected same-origin rejection, got %v", err)
+	}
+	_, err = ResolveMetadataURL("https://www.example.com/my_app", "http://www.example.com/metadata.json")
+	if err == nil || !strings.Contains(err.Error(), "same origin") {
+		t.Fatalf("expected scheme rejection, got %v", err)
+	}
+	_, err = ResolveMetadataURL("https://www.example.com:8443/my_app", "https://www.example.com/metadata.json")
+	if err == nil || !strings.Contains(err.Error(), "same origin") {
+		t.Fatalf("expected port rejection, got %v", err)
+	}
+}
+
+func TestDiscoverDefaultWellKnownMetadata(t *testing.T) {
 	var hits []string
 	var mu sync.Mutex
 	mux := http.NewServeMux()
@@ -110,6 +90,50 @@ func TestDiscoverAutoWellKnownMetadata(t *testing.T) {
 	}
 	if res.HealthURL != res.ManifestURL {
 		t.Fatalf("default health URL=%q want %q", res.HealthURL, res.ManifestURL)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range hits {
+		if p == "/" {
+			t.Fatalf("registered base URL was probed; hits=%v", hits)
+		}
+	}
+}
+
+func TestDiscoverCustomMetadataURL(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/portal/gatedock-metadata.php", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Legacy PHP"})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	res, err := (&Client{}).Discover(context.Background(), srv.URL+"/portal", srv.URL+"/portal/gatedock-metadata.php", "legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Doc.Name != "Legacy PHP" {
+		t.Fatalf("name=%q", res.Doc.Name)
+	}
+	if res.ManifestURL != srv.URL+"/portal/gatedock-metadata.php" {
+		t.Fatalf("manifest=%q", res.ManifestURL)
+	}
+}
+
+func TestDiscoverDoesNotFallBackWhenCustomMetadataFails(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Fallback"})
+	})
+	mux.HandleFunc("/missing.php", func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	_, err := (&Client{}).Discover(context.Background(), srv.URL, srv.URL+"/missing.php", "x")
+	if err == nil {
+		t.Fatal("expected custom metadata URL failure")
 	}
 }
 
@@ -159,13 +183,17 @@ func TestDiscoverMinimalDefaultsAndNoProbe(t *testing.T) {
 	}
 }
 
-func TestDiscoverHybridInlineAndPath(t *testing.T) {
+func TestDiscoverInlineDocument(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"name":        "Hybrid",
-			"navigation":  "nav.json",
-			"permissions": "/api/permissions.php",
+			"name": "Inline",
+			"navigation": []map[string]any{
+				{"category": "Demo", "label": "Home", "path": "/", "requiredPermission": "/Routes/{app-id}/View"},
+			},
+			"permissions": []map[string]string{
+				{"path": "/Routes/{app-id}/View", "label": "View"},
+			},
 			"roles": []map[string]any{
 				{"slug": "viewer", "name": "Viewer", "permissions": []string{"/Routes/{app-id}/View"}},
 			},
@@ -176,16 +204,6 @@ func TestDiscoverHybridInlineAndPath(t *testing.T) {
 			"provides":      []string{"demo.cap"},
 			"requires":      []any{"other-app"},
 			"packages":      map[string]string{"php": "8.3.12"},
-		})
-	})
-	mux.HandleFunc("/.well-known/gatedock/nav.json", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode([]map[string]any{
-			{"category": "Demo", "label": "Home", "path": "/", "requiredPermission": "/Routes/{app-id}/View"},
-		})
-	})
-	mux.HandleFunc("/api/permissions.php", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode([]map[string]string{
-			{"path": "/Routes/{app-id}/View", "label": "View"},
 		})
 	})
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -219,61 +237,13 @@ func TestDiscoverHybridInlineAndPath(t *testing.T) {
 	}
 }
 
-func TestDiscoverHybridPathOpenAPIAndRoles(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"name":        "Paths",
-			"navigation":  []any{},
-			"permissions": []map[string]string{{"path": "/Routes/{app-id}/App", "label": "App"}},
-			"roles":       "roles.json",
-			"openapi":     "openapi.json",
-		})
-	})
-	mux.HandleFunc("/.well-known/gatedock/roles.json", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"roles": []map[string]any{
-				{"slug": "admin", "name": "Admin", "permissions": []string{"/Routes/{app-id}/App"}},
-			},
-		})
-	})
-	mux.HandleFunc("/.well-known/gatedock/openapi.json", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"openapi": "3.0.3", "paths": map[string]any{}})
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "paths")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Doc.Roles) != 1 || res.Doc.Roles[0].Slug != "admin" {
-		t.Fatalf("roles=%+v", res.Doc.Roles)
-	}
-	if len(res.OpenAPI) == 0 {
-		t.Fatal("expected fetched openapi")
-	}
-}
-
-func TestDiscoverRejectsCrossOriginHybridPath(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"name":       "Bad",
-			"navigation": "https://evil.example/nav.json",
-		})
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	_, err := (&Client{}).Discover(context.Background(), srv.URL, "", "bad")
-	if err == nil || !strings.Contains(err.Error(), "outside the Docked App origin") {
-		t.Fatalf("expected cross-origin rejection, got %v", err)
-	}
-}
-
-func TestParseMetadataMalformedHybridKeys(t *testing.T) {
+func TestParseMetadataRejectsPathStringsAndChildrenEndpoint(t *testing.T) {
 	cases := []string{
+		`{"name":"x","navigation":"nav.json"}`,
+		`{"name":"x","permissions":"/api/permissions.php"}`,
+		`{"name":"x","roles":"roles.json"}`,
+		`{"name":"x","openapi":"openapi.json"}`,
+		`{"name":"x","permissions":[{"path":"/Accounting","label":"Accounting","childrenEndpoint":"/permissions/accounts.json"}]}`,
 		`{"name":"x","navigation":1}`,
 		`{"name":"x","permissions":true}`,
 		`{"name":"x","roles":{}}`,
@@ -292,7 +262,11 @@ func TestExpandAppIDRejectsOtherBraces(t *testing.T) {
 	if _, err := ExpandAppID("/Routes/{app}/x", "ipam"); err == nil {
 		t.Fatal("expected reject")
 	}
-	got, err := ExpandAppID("/Routes/{app-id}/x", "ipam")
+	got, err := ExpandAppID("/Routes/ipam/x", "ipam")
+	if err != nil || got != "/Routes/ipam/x" {
+		t.Fatalf("%q %v", got, err)
+	}
+	got, err = ExpandAppID("/Routes/{app-id}/x", "ipam")
 	if err != nil || got != "/Routes/ipam/x" {
 		t.Fatalf("%q %v", got, err)
 	}

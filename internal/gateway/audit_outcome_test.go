@@ -41,7 +41,7 @@ func TestHTTPAuditOutcomeTable(t *testing.T) {
 	admin := login(t, h)
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock" {
+		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "Outcome", "defaultUIMode": "api-only",
 				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "App"}},

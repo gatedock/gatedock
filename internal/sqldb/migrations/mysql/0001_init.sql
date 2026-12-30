@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS user_prefs (
 CREATE TABLE IF NOT EXISTS docked_apps (
   id VARCHAR(128) PRIMARY KEY,
   base_url VARCHAR(255) NOT NULL,
-  discovery_path VARCHAR(128) NOT NULL DEFAULT '/.well-known/gatedock',
+  metadata_url VARCHAR(2048) NULL,
   nav_prefix VARCHAR(128) NOT NULL DEFAULT '',
   category_override VARCHAR(128) NOT NULL DEFAULT '',
   core INTEGER NOT NULL DEFAULT 0,

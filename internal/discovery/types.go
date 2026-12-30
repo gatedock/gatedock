@@ -16,14 +16,12 @@ const (
 )
 
 const (
-	// WellKnownMetadataPath is the v0.5 Docking Protocol discovery document.
+	// WellKnownMetadataPath is the default Docking Protocol metadata document path.
 	WellKnownMetadataPath = "/.well-known/gatedock/metadata.json"
-	// LegacyDiscoveryPath is the pre-v0.5 discovery URL still accepted as auto-discovery.
-	LegacyDiscoveryPath = "/.well-known/gatedock"
 )
 
-// Document is the resolved App Discovery document (RFC 02 v0.5).
-// Hybrid keys are stored inline after discovery. Only Name is required on the wire.
+// Document is the resolved App Discovery document (RFC 02).
+// navigation, permissions, roles, and openapi are inline. Only Name is required on the wire.
 type Document struct {
 	DiscoveryVersion string           `json:"discoveryVersion,omitempty"`
 	ID               string           `json:"id,omitempty"`
@@ -170,15 +168,11 @@ func (it MergedNavItem) IsMenu() bool {
 	return it.Kind == "menu"
 }
 
-// ParseDocument unmarshals a resolved (inline) discovery document and applies defaults.
-// Hybrid path strings are rejected here; Discover resolves those over HTTP.
+// ParseDocument unmarshals a self-contained discovery document and applies defaults.
 func ParseDocument(data []byte) (*Document, error) {
 	meta, err := ParseMetadata(data)
 	if err != nil {
 		return nil, err
-	}
-	if meta.NavigationPath != "" || meta.PermissionsPath != "" || meta.RolesPath != "" || meta.OpenAPIPath != "" {
-		return nil, errInvalid("discovery document still has unresolved hybrid path strings")
 	}
 	doc := meta.Document
 	if err := applyInlineDefaults(&doc, ""); err != nil {

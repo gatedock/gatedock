@@ -40,7 +40,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireDiscovery(app.metadata))
-	mux.HandleFunc("/permissions/accounting.json", app.requireDiscovery(app.accountingChildren))
+	mux.HandleFunc("/gatedock-metadata.php", app.requireDiscovery(app.metadata))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -244,12 +244,6 @@ func contains(list []string, want string) bool {
 	return false
 }
 
-func (f *fixture) accountingChildren(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, []map[string]string{
-		{"path": "/Accounting/800101", "label": "Account 800101"},
-	})
-}
-
 func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 	switch f.mode {
 	case "mounted":
@@ -322,7 +316,8 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				{"path": "/Routes/{app-id}/orphan", "label": "Orphan Nested page"},
 				{"path": "/Routes/{app-id}/ui/fixture-mounted.js", "label": "Mounted Fixture UI"},
 				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
-				{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounting.json"},
+				{"path": "/Accounting", "label": "Accounting"},
+				{"path": "/Accounting/800101", "label": "Account 800101"},
 			},
 			"roles": []map[string]any{
 				{"slug": "user", "name": "Fixture User", "permissions": []string{
@@ -367,7 +362,7 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				{"path": "/Routes/{app-id}/openapi.json", "label": "OpenAPI"},
 				{"path": "/Routes/{app-id}/healthz", "label": "Health"},
 			},
-			"openapi": "/openapi.json",
+			"openapi": f.openAPIDoc(),
 			"roles": []map[string]any{{
 				"slug": "user", "name": "Fixture API User", "permissions": []string{
 					"/Routes/{app-id}/api/add",
@@ -446,8 +441,8 @@ func (f *fixture) addAPI(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{
+func (f *fixture) openAPIDoc() map[string]any {
+	return map[string]any{
 		"openapi": "3.0.3",
 		"info": map[string]any{
 			"title":   "Fixture API",
@@ -471,7 +466,11 @@ func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
 				},
 			},
 		},
-	})
+	}
+}
+
+func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, f.openAPIDoc())
 }
 
 func (f *fixture) ssr(w http.ResponseWriter, r *http.Request) {

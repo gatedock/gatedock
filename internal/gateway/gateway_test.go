@@ -295,7 +295,7 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 
 	var seen http.Header
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock" {
+		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "Demo", "defaultUIMode": "server-rendered",
 				"navigation": []any{},
@@ -314,7 +314,6 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "demo", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -742,29 +741,27 @@ func TestOpenAPIOrchestration(t *testing.T) {
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/.well-known/gatedock/metadata.json", "/.well-known/gatedock":
+		case "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "API Calculator", "version": "0.1.0",
 				"defaultUIMode": "api-only",
-				"openapi":       "/openapi.json",
+				"openapi": map[string]any{
+					"openapi": "3.0.3",
+					"info":    map[string]any{"title": "API Calculator", "version": "0.1.0"},
+					"servers": []map[string]any{{"url": "http://upstream"}},
+					"paths": map[string]any{
+						"/api/add": map[string]any{
+							"get":  map[string]any{"summary": "Add"},
+							"post": map[string]any{"summary": "Add POST"},
+						},
+						"/api/admin": map[string]any{
+							"get": map[string]any{"summary": "Admin only"},
+						},
+					},
+				},
 				"permissions": []map[string]string{
 					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
 					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
-				},
-			})
-		case "/openapi.json":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"openapi": "3.0.3",
-				"info":    map[string]any{"title": "API Calculator", "version": "0.1.0"},
-				"servers": []map[string]any{{"url": "http://upstream"}},
-				"paths": map[string]any{
-					"/api/add": map[string]any{
-						"get":  map[string]any{"summary": "Add"},
-						"post": map[string]any{"summary": "Add POST"},
-					},
-					"/api/admin": map[string]any{
-						"get": map[string]any{"summary": "Admin only"},
-					},
 				},
 			})
 		default:
@@ -775,7 +772,6 @@ func TestOpenAPIOrchestration(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -938,7 +934,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	var seenCallBody []byte
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock":
+		case r.URL.Path == "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "API Calculator", "defaultUIMode": "api-only",
 				"mcp_url": "/mcp",
@@ -999,7 +995,6 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -1655,5 +1650,54 @@ func TestGateDockHelperScript(t *testing.T) {
 	h.ServeHTTP(miss, missing)
 	if miss.Code != 404 {
 		t.Fatalf("unknown helper path: want 404, got %d", miss.Code)
+	}
+}
+
+func TestAdminMetadataURLValidationAndCustomFetch(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/.well-known/gatedock/metadata.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Default Meta"})
+		case "/portal/gatedock-metadata.php":
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "PHP Meta"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	cross := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"cross-meta","base_url":"`+upstream.URL+`","metadata_url":"https://evil.example/metadata.json"}`)
+	if cross.Code != http.StatusBadRequest {
+		t.Fatalf("cross-origin metadata_url: want 400, got %d %s", cross.Code, cross.Body.String())
+	}
+	if !strings.Contains(cross.Body.String(), "same origin") {
+		t.Fatalf("cross-origin error should mention same origin: %s", cross.Body.String())
+	}
+
+	created := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"php-meta","base_url":"`+upstream.URL+`/portal","metadata_url":"`+upstream.URL+`/portal/gatedock-metadata.php"}`)
+	if created.Code != 200 {
+		t.Fatalf("custom metadata_url: %d %s", created.Code, created.Body.String())
+	}
+	var app store.DockedApp
+	if err := json.Unmarshal(created.Body.Bytes(), &app); err != nil {
+		t.Fatal(err)
+	}
+	if app.MetadataURL != upstream.URL+"/portal/gatedock-metadata.php" {
+		t.Fatalf("stored metadata_url=%q", app.MetadataURL)
+	}
+	if !strings.Contains(app.DiscoveryJSON, `"name":"PHP Meta"`) {
+		t.Fatalf("discovery used default path instead of metadata_url: %s", app.DiscoveryJSON)
+	}
+
+	patch := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/php-meta", admin,
+		`{"metadata_url":"https://evil.example/other.json"}`)
+	if patch.Code != http.StatusBadRequest {
+		t.Fatalf("patch cross-origin metadata_url: want 400, got %d %s", patch.Code, patch.Body.String())
 	}
 }
