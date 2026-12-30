@@ -140,8 +140,10 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog.getByRole("group", { name: "Navigation & legacy" })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: /^Script Module/ })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: /^Stylesheet/ })).toBeVisible();
-    await expect(dialog.getByText("Same-origin JS module that replaces the built-in Console. Leave blank to use the built-in Console.")).toBeVisible();
-    await expect(dialog.getByText("Optional same-origin stylesheet, loaded before the script module.")).toBeVisible();
+    await expect(dialog.getByText("JS module served through GateDock, e.g. /apps/my-console/console.js. Leave blank to use the built-in Console.")).toBeVisible();
+    await expect(dialog.getByText("Optional stylesheet served through GateDock, e.g. /apps/my-console/theme.css. Loaded before the script module.")).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: /^Script Module/ })).toHaveAttribute("placeholder", "/apps/my-console/console.js");
+    await expect(dialog.getByRole("textbox", { name: /^Stylesheet/ })).toHaveAttribute("placeholder", "/apps/my-console/theme.css");
     expect(sectionStyle[0]?.borderTopWidth).toBe("0px");
     expect(sectionStyle[1]?.borderTopWidth).toBe("1px");
     expect(sectionStyle[2]?.borderTopWidth).toBe("1px");

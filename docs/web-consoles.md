@@ -21,8 +21,8 @@ Each Console stores:
 | `id` | Lowercase slug with the same rules as a Docked App id. `default` is reserved for the built-in Console |
 | `display_name` | Document title |
 | `prefix` | Mount path. `/` or a path such as `/ops` |
-| `entrypoint` | Script Module in the admin dialog. Same-origin JS/ESM module that replaces the built-in Console. Empty uses the embedded Console shell |
-| `css` | Stylesheet in the admin dialog. Optional same-origin stylesheet, loaded before the script module |
+| `entrypoint` | Script Module in the admin dialog. JS module served through GateDock, e.g. `/apps/my-console/console.js`. Empty uses the built-in Console |
+| `css` | Stylesheet in the admin dialog. Optional stylesheet served through GateDock, e.g. `/apps/my-console/theme.css`. Loaded before the script module |
 | `enabled` | Disabled Consoles are not served |
 | `nav_tags` | Optional list of navigation tags. Empty means every Page the user is permitted to see |
 | `allow_anonymous` | Default `false`. See below |
@@ -41,7 +41,7 @@ Prefixes must not overlap. `/ops` and `/ops/night` conflict. `/` is the root Con
 
 ### Script Module and Stylesheet
 
-`entrypoint` (Script Module) and `css` (Stylesheet) must be same-origin relative paths such as `/apps/ops-ui/console.js`. Absolute URLs, protocol-relative URLs, and path traversal are rejected. A typical custom Console loads a module hosted by a Docked App and reached through the Gateway at `/apps/<id>/...`. That module request still goes through Gateway RBAC. The optional stylesheet is loaded before the script module.
+`entrypoint` (Script Module) and `css` (Stylesheet) must be paths served by GateDock, like `/apps/my-console/console.js` and `/apps/my-console/theme.css`. Absolute URLs, protocol-relative URLs, and path traversal are rejected. A typical custom Console loads a module hosted by a Docked App and reached through the Gateway at `/apps/<id>/...`. That module request still goes through Gateway RBAC. The optional stylesheet is loaded before the script module.
 
 ## Bootstrap contract
 

@@ -101,7 +101,7 @@ function fieldForError(message: string, form: FormState): FieldKey {
   if (text.includes("fallback")) return "fallback_app";
   if (text.includes("nav_tags") || text.includes("slug")) return "nav_tags";
   if (text.includes("raw_paths")) return "raw_paths";
-  if (text.includes("path must") || text.includes("entrypoint") || text.includes("css")) {
+  if (text.includes("path must") || text.includes("served by gatedock") || text.includes("entrypoint") || text.includes("css")) {
     if (looksBadPath(form.entrypoint)) return "entrypoint";
     if (looksBadPath(form.css)) return "css";
     return form.css.trim() && !form.entrypoint.trim() ? "css" : "entrypoint";
@@ -428,20 +428,25 @@ export function WebConsolesApp() {
               <legend>Custom Implementation</legend>
               <Field
                 label="Script Module"
-                hint="Same-origin JS module that replaces the built-in Console. Leave blank to use the built-in Console."
+                hint="JS module served through GateDock, e.g. /apps/my-console/console.js. Leave blank to use the built-in Console."
                 error={fieldErrors.entrypoint}
               >
                 <TextInput
                   value={form.entrypoint}
+                  placeholder="/apps/my-console/console.js"
                   onChange={(e) => setForm({ ...form, entrypoint: e.target.value })}
                 />
               </Field>
               <Field
                 label="Stylesheet"
-                hint="Optional same-origin stylesheet, loaded before the script module."
+                hint="Optional stylesheet served through GateDock, e.g. /apps/my-console/theme.css. Loaded before the script module."
                 error={fieldErrors.css}
               >
-                <TextInput value={form.css} onChange={(e) => setForm({ ...form, css: e.target.value })} />
+                <TextInput
+                  value={form.css}
+                  placeholder="/apps/my-console/theme.css"
+                  onChange={(e) => setForm({ ...form, css: e.target.value })}
+                />
               </Field>
             </fieldset>
             <fieldset className="gd-form-section">

@@ -120,7 +120,7 @@ func ConsolePrefixMatches(prefix, path string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
-// ValidateConsoleAssetPath requires a same-origin relative path such as /apps/ops/ui/console.js.
+// ValidateConsoleAssetPath requires a path served by GateDock, such as /apps/my-console/console.js.
 // An empty value is allowed when optional is true.
 func ValidateConsoleAssetPath(raw string, optional bool) error {
 	p := strings.TrimSpace(raw)
@@ -131,17 +131,17 @@ func ValidateConsoleAssetPath(raw string, optional bool) error {
 		return fmt.Errorf("path required")
 	}
 	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
-		return fmt.Errorf("path must be a same-origin relative path")
+		return fmt.Errorf("must be a path served by GateDock, like /apps/my-console/console.js")
 	}
 	if strings.Contains(p, "://") || strings.Contains(p, "\\") || strings.Contains(p, "..") {
-		return fmt.Errorf("path must be a same-origin relative path")
+		return fmt.Errorf("must be a path served by GateDock, like /apps/my-console/console.js")
 	}
 	u, err := url.Parse(p)
 	if err != nil || u.IsAbs() || u.Host != "" || u.Scheme != "" || u.User != nil {
-		return fmt.Errorf("path must be a same-origin relative path")
+		return fmt.Errorf("must be a path served by GateDock, like /apps/my-console/console.js")
 	}
 	if u.Path == "" || !strings.HasPrefix(u.Path, "/") {
-		return fmt.Errorf("path must be a same-origin relative path")
+		return fmt.Errorf("must be a path served by GateDock, like /apps/my-console/console.js")
 	}
 	return nil
 }

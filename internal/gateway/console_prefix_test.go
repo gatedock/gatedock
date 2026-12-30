@@ -45,8 +45,12 @@ func TestValidateConsoleAssetPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"", "https://evil.example/x.js", "//evil.example/x.js", "apps/x.js", "/apps/../secret.js"} {
-		if err := ValidateConsoleAssetPath(p, false); err == nil {
+		err := ValidateConsoleAssetPath(p, false)
+		if err == nil {
 			t.Fatalf("%s: expected error", p)
+		}
+		if p != "" && err.Error() != "must be a path served by GateDock, like /apps/my-console/console.js" {
+			t.Fatalf("%s: %v", p, err)
 		}
 	}
 }
