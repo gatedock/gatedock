@@ -10287,7 +10287,7 @@ function DataGrid({
                     }) }) : null
                   ] }),
                   /* @__PURE__ */ jsxs("tbody", { children: [
-                    visibleRows.length === 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsx("div", { className: "gd-grid-empty", children: empty ?? "No matching rows" }) }) }) : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                    visibleRows.length === 0 && !(mode === "server" && (server == null ? void 0 : server.loading)) ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsx("div", { className: "gd-grid-empty", children: empty ?? "No matching rows" }) }) }) : visibleRows.length === 0 ? null : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
                       paddingTop > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
                         "td",
                         {

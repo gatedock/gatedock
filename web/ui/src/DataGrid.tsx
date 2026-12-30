@@ -930,13 +930,13 @@ export function DataGrid<T>({
               ) : null}
             </thead>
             <tbody>
-              {visibleRows.length === 0 ? (
+              {visibleRows.length === 0 && !(mode === "server" && server?.loading) ? (
                 <tr className="gd-grid-empty-row">
                   <td colSpan={Math.max(1, headers.length)}>
                     <div className="gd-grid-empty">{empty ?? "No matching rows"}</div>
                   </td>
                 </tr>
-              ) : virtualize ? (
+              ) : visibleRows.length === 0 ? null : virtualize ? (
                 <>
                   {paddingTop > 0 ? (
                     <tr>
