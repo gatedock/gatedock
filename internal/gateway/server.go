@@ -321,6 +321,8 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data.ReturnPath = returnPathFromRequest(r)
 	if data.ReturnPath != "/" {
 		setReturnCookie(w, data.ReturnPath, s.Cfg.CookieSecure)
+	} else if c, err := r.Cookie(returnCookieName); err == nil && SafeReturnPath(c.Value) == "/" {
+		clearReturnCookie(w, s.Cfg.CookieSecure)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := loginTmpl.Execute(w, data); err != nil {
@@ -408,7 +410,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "OIDC is not enabled", http.StatusNotFound)
 		return
 	}
-	s.OIDC.HandleCallback(w, r)
+	s.OIDC.HandleCallback(&clearReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
 }
 
 func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
@@ -448,7 +450,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SAML is not enabled", http.StatusNotFound)
 		return
 	}
-	s.SAML.ServeACS(w, r)
+	s.SAML.ServeACS(&clearReturnOnRedirect{ResponseWriter: w, secure: s.Cfg.CookieSecure}, r)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

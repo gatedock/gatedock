@@ -86,3 +86,25 @@ func loginURL(returnPath string) string {
 	}
 	return "/login?return=" + url.QueryEscape(ret)
 }
+
+// clearReturnOnRedirect drops gatedock_return once SSO finishes with a redirect.
+type clearReturnOnRedirect struct {
+	http.ResponseWriter
+	secure  bool
+	cleared bool
+}
+
+func (c *clearReturnOnRedirect) WriteHeader(code int) {
+	if !c.cleared && code >= 300 && code < 400 {
+		clearReturnCookie(c.ResponseWriter, c.secure)
+		c.cleared = true
+	}
+	c.ResponseWriter.WriteHeader(code)
+}
+
+func (c *clearReturnOnRedirect) Write(b []byte) (int, error) {
+	if !c.cleared {
+		c.WriteHeader(http.StatusOK)
+	}
+	return c.ResponseWriter.Write(b)
+}

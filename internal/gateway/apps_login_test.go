@@ -1,0 +1,273 @@
+package gateway_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gatedock/gatedock/internal/store"
+)
+
+func browserGET(path string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Sec-Fetch-Mode", "navigate")
+	req.Header.Set("Sec-Fetch-Dest", "document")
+	return req
+}
+
+func cookieByName(rr *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range rr.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func TestAppsBrowserNavigationRedirectsToLogin(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+
+	req := browserGET("/apps/audit/")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("no cookie: want 302, got %d body=%q", rr.Code, rr.Body.String())
+	}
+	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F" {
+		t.Fatalf("Location=%q", loc)
+	}
+	ret := cookieByName(rr, "gatedock_return")
+	if ret == nil || ret.Value != "/apps/audit/" {
+		t.Fatalf("return cookie=%v", ret)
+	}
+
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "audit", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Outcome == "deny" && e.AuditNote == store.DenyUnauthenticated && e.Status == http.StatusFound {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected unauthenticated deny redirect: %+v", events)
+	}
+}
+
+func TestAppsStaleSessionCookieRedirectsAndClears(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+
+	req := browserGET("/apps/audit/")
+	req.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("stale cookie: want 302, got %d body=%q", rr.Code, rr.Body.String())
+	}
+	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F" {
+		t.Fatalf("Location=%q", loc)
+	}
+	cleared := cookieByName(rr, "gatedock_session")
+	if cleared == nil || cleared.MaxAge >= 0 && cleared.Value != "" {
+		t.Fatalf("stale session cookie not cleared: %+v", cleared)
+	}
+	ret := cookieByName(rr, "gatedock_return")
+	if ret == nil || ret.Value != "/apps/audit/" {
+		t.Fatalf("return cookie=%v", ret)
+	}
+
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "audit", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Outcome == "deny" && e.AuditNote == store.DenySessionExpired {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected session_expired deny: %+v", events)
+	}
+}
+
+func TestAppsAPIAndTokenCallersStayUnauthorized(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	cases := []struct {
+		name string
+		req  *http.Request
+	}{
+		{
+			name: "json accept",
+			req: func() *http.Request {
+				req := httptest.NewRequest(http.MethodGet, "/apps/audit/", nil)
+				req.Header.Set("Accept", "application/json")
+				return req
+			}(),
+		},
+		{
+			name: "fetch dest empty",
+			req: func() *http.Request {
+				req := httptest.NewRequest(http.MethodGet, "/apps/audit/api/events", nil)
+				req.Header.Set("Accept", "application/json")
+				req.Header.Set("Sec-Fetch-Mode", "cors")
+				req.Header.Set("Sec-Fetch-Dest", "empty")
+				return req
+			}(),
+		},
+		{
+			name: "post",
+			req: func() *http.Request {
+				req := httptest.NewRequest(http.MethodPost, "/apps/audit/", strings.NewReader("{}"))
+				req.Header.Set("Accept", "text/html")
+				return req
+			}(),
+		},
+		{
+			name: "bearer",
+			req: func() *http.Request {
+				req := browserGET("/apps/audit/")
+				req.Header.Set("Authorization", "Bearer gd_thisisnotavalidtokenvalue")
+				return req
+			}(),
+		},
+		{
+			name: "stale cookie json",
+			req: func() *http.Request {
+				req := httptest.NewRequest(http.MethodGet, "/apps/audit/", nil)
+				req.Header.Set("Accept", "application/json")
+				req.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
+				return req
+			}(),
+		},
+	}
+	for _, tc := range cases {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, tc.req)
+		if rr.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: want 401, got %d loc=%q body=%q", tc.name, rr.Code, rr.Header().Get("Location"), rr.Body.String())
+		}
+		if loc := rr.Header().Get("Location"); loc != "" {
+			t.Fatalf("%s: redirected to %q", tc.name, loc)
+		}
+	}
+}
+
+func TestAppsLoginReturnsToOriginalPathAndClearsReturnCookie(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	nav := browserGET("/apps/audit/?tab=recent")
+	nr := httptest.NewRecorder()
+	h.ServeHTTP(nr, nav)
+	if nr.Code != http.StatusFound {
+		t.Fatalf("nav: %d", nr.Code)
+	}
+	if loc := nr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F%3Ftab%3Drecent" {
+		t.Fatalf("Location=%q", loc)
+	}
+
+	loginPage := httptest.NewRequest(http.MethodGet, "/login?return=%2Fapps%2Faudit%2F%3Ftab%3Drecent", nil)
+	if c := cookieByName(nr, "gatedock_return"); c != nil {
+		loginPage.AddCookie(c)
+	}
+	lp := httptest.NewRecorder()
+	h.ServeHTTP(lp, loginPage)
+	if lp.Code != 200 {
+		t.Fatalf("login page: %d", lp.Code)
+	}
+
+	body := bytes.NewBufferString(`{"username":"admin","password":"admin","return":"/apps/audit/?tab=recent"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
+	req.Header.Set("Content-Type", "application/json")
+	if c := cookieByName(lp, "gatedock_return"); c != nil {
+		req.AddCookie(c)
+	} else if c := cookieByName(nr, "gatedock_return"); c != nil {
+		req.AddCookie(c)
+	}
+	lr := httptest.NewRecorder()
+	h.ServeHTTP(lr, req)
+	if lr.Code != 200 {
+		t.Fatalf("login: %d %s", lr.Code, lr.Body.String())
+	}
+	var out map[string]string
+	_ = json.Unmarshal(lr.Body.Bytes(), &out)
+	if out["redirect"] != "/apps/audit/?tab=recent" {
+		t.Fatalf("redirect=%q", out["redirect"])
+	}
+	cleared := cookieByName(lr, "gatedock_return")
+	if cleared == nil || cleared.MaxAge >= 0 && cleared.Value != "" {
+		t.Fatalf("return cookie not cleared: %+v", cleared)
+	}
+
+	session := cookieByName(lr, "gatedock_session")
+	if session == nil {
+		t.Fatal("no session cookie")
+	}
+	page := browserGET("/apps/audit/?tab=recent")
+	page.AddCookie(session)
+	pr := httptest.NewRecorder()
+	h.ServeHTTP(pr, page)
+	if pr.Code != 200 {
+		t.Fatalf("returned page: %d %s", pr.Code, pr.Body.String())
+	}
+}
+
+func TestAppsReturnPathRejectsOpenRedirect(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	req := browserGET("/login?return=https://evil.example")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("login: %d", rr.Code)
+	}
+
+	body := bytes.NewBufferString(`{"username":"admin","password":"admin","return":"https://evil.example"}`)
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
+	loginReq.Header.Set("Content-Type", "application/json")
+	lr := httptest.NewRecorder()
+	h.ServeHTTP(lr, loginReq)
+	var out map[string]string
+	_ = json.Unmarshal(lr.Body.Bytes(), &out)
+	if out["redirect"] != "/" {
+		t.Fatalf("open redirect leaked: %q", out["redirect"])
+	}
+
+	body = bytes.NewBufferString(`{"username":"admin","password":"admin","return":"//evil.example/phish"}`)
+	loginReq = httptest.NewRequest(http.MethodPost, "/api/auth/login", body)
+	loginReq.Header.Set("Content-Type", "application/json")
+	lr = httptest.NewRecorder()
+	h.ServeHTTP(lr, loginReq)
+	_ = json.Unmarshal(lr.Body.Bytes(), &out)
+	if out["redirect"] != "/" {
+		t.Fatalf("protocol-relative redirect leaked: %q", out["redirect"])
+	}
+}
+
+func TestAnonymousGrantedAppStillServesLoggedOutBrowser(t *testing.T) {
+	srv, st := setupConsole(t, false)
+	h := srv.Handler()
+	registerDemoApp(t, srv, st)
+	grantAnonymous(t, st, "/Routes/demo/*")
+	reloadPolicy(t, srv)
+
+	req := browserGET("/apps/demo/")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("anonymous granted browser nav: %d %s loc=%q", rr.Code, rr.Body.String(), rr.Header().Get("Location"))
+	}
+}

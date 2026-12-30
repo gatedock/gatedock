@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -111,8 +112,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	s.refreshPolicyIfChanged(r.Context())
 	id, denyReason := s.resolveAppCaller(r)
 	if id == nil {
-		s.auditRequest(r, requestID, parentID, nil, appID, 401, store.OutcomeDeny, store.ReasonNote(denyReason, ""), start)
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		s.denyUnauthenticatedApps(w, r, requestID, parentID, nil, appID, denyReason, start)
 		return
 	}
 	r = r.WithContext(auth.WithIdentity(r.Context(), id))
@@ -141,8 +141,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 				s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
 				return
 			}
-			s.auditRequest(r, requestID, parentID, id, appID, 401, store.OutcomeDeny, store.DenyUnauthenticated, start)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			s.denyUnauthenticatedApps(w, r, requestID, parentID, id, appID, store.DenyUnauthenticated, start)
 			return
 		}
 		if !allowed {
@@ -286,24 +285,116 @@ func isBrowserDocument(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
+	if r.Header.Get("Sec-Fetch-Mode") == "navigate" {
+		return true
+	}
 	switch r.Header.Get("Sec-Fetch-Dest") {
 	case "document", "iframe":
 		return true
 	}
-	return strings.Contains(r.Header.Get("Accept"), "text/html")
+	return acceptPrefersHTML(r.Header.Get("Accept"))
 }
 
-// denyAnonymous rejects an unauthenticated /apps/ request. When the Console
-// allows anonymous visitors, a browser navigation to a Page they cannot see
-// goes to login and returns afterwards instead of showing 403.
-func (s *Server) denyAnonymous(w http.ResponseWriter, r *http.Request, requestID, parentID string, id *auth.Identity, appID string, start time.Time) {
-	if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && isBrowserDocument(r) {
-		s.auditRequest(r, requestID, parentID, id, appID, http.StatusFound, store.OutcomeDeny, store.DenyUnauthenticated, start)
-		http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
+// acceptPrefersHTML reports whether Accept lists text/html ahead of JSON.
+// Browser navigations send text/html; fetch/XHR callers send application/json.
+func acceptPrefersHTML(accept string) bool {
+	accept = strings.TrimSpace(accept)
+	if accept == "" {
+		return false
+	}
+	htmlQ, jsonQ := -1.0, -1.0
+	for _, part := range strings.Split(accept, ",") {
+		media, q := parseAcceptPart(part)
+		switch media {
+		case "text/html", "application/xhtml+xml":
+			if q > htmlQ {
+				htmlQ = q
+			}
+		case "application/json":
+			if q > jsonQ {
+				jsonQ = q
+			}
+		}
+	}
+	if htmlQ < 0 {
+		return false
+	}
+	if jsonQ < 0 {
+		return true
+	}
+	return htmlQ >= jsonQ
+}
+
+func parseAcceptPart(part string) (string, float64) {
+	part = strings.TrimSpace(part)
+	media := part
+	q := 1.0
+	if i := strings.IndexByte(part, ';'); i >= 0 {
+		media = strings.TrimSpace(part[:i])
+		for _, param := range strings.Split(part[i+1:], ";") {
+			param = strings.TrimSpace(param)
+			if strings.HasPrefix(strings.ToLower(param), "q=") {
+				if parsed, err := parseQuality(strings.TrimSpace(param[2:])); err == nil {
+					q = parsed
+				}
+			}
+		}
+	}
+	return strings.ToLower(media), q
+}
+
+func parseQuality(raw string) (float64, error) {
+	var q float64
+	_, err := fmt.Sscanf(raw, "%f", &q)
+	return q, err
+}
+
+func (s *Server) shouldRedirectAppsLogin(r *http.Request) bool {
+	return isBrowserDocument(r) && !s.requestHasBearer(r)
+}
+
+func (s *Server) appsReturnPath(r *http.Request) string {
+	raw := ""
+	if r != nil && r.URL != nil {
+		raw = r.URL.RequestURI()
+	}
+	if raw == "" && r != nil {
+		raw = r.RequestURI
+	}
+	return SafeReturnPath(raw)
+}
+
+func (s *Server) redirectAppsToLogin(w http.ResponseWriter, r *http.Request) {
+	if s.requestHasSessionCookie(r) {
+		s.Sessions.DestroySession(w, r)
+	}
+	ret := s.appsReturnPath(r)
+	setReturnCookie(w, ret, s.Cfg.CookieSecure)
+	http.Redirect(w, r, loginURL(ret), http.StatusFound)
+}
+
+// denyUnauthenticatedApps rejects a /apps/ request that has no valid session.
+// Browser document navigations go to login and return afterwards. API, script,
+// and token callers keep a 401.
+func (s *Server) denyUnauthenticatedApps(w http.ResponseWriter, r *http.Request, requestID, parentID string, id *auth.Identity, appID, denyReason string, start time.Time) {
+	if denyReason == "" {
+		denyReason = store.DenyUnauthenticated
+	}
+	note := store.ReasonNote(denyReason, "")
+	if s.shouldRedirectAppsLogin(r) {
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusFound, store.OutcomeDeny, note, start)
+		s.redirectAppsToLogin(w, r)
 		return
 	}
-	s.auditRequest(r, requestID, parentID, id, appID, 401, store.OutcomeDeny, store.DenyUnauthenticated, start)
+	s.auditRequest(r, requestID, parentID, id, appID, 401, store.OutcomeDeny, note, start)
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
+}
+
+// denyAnonymous rejects an unauthenticated /apps/ request. A browser navigation
+// to a Page the visitor cannot see goes to login and returns afterwards.
+// Anonymous-granted paths never reach this helper.
+func (s *Server) denyAnonymous(w http.ResponseWriter, r *http.Request, requestID, parentID string, id *auth.Identity, appID string, start time.Time) {
+	s.denyUnauthenticatedApps(w, r, requestID, parentID, id, appID, store.DenyUnauthenticated, start)
 }
 
 func (s *Server) auditDeniedPath(r *http.Request, requestID, parentID string, id *auth.Identity, appID, need string, start time.Time) {
@@ -347,24 +438,31 @@ func (s *Server) resolveAppCaller(r *http.Request) (*auth.Identity, string) {
 	if errors.Is(err, store.ErrTokenRevoked) {
 		return nil, store.DenyTokenRevoked
 	}
-	if s.requestHasCredentials(r) {
+	if s.requestHasBearer(r) {
 		return nil, store.DenyUnauthenticated
+	}
+	if s.requestHasSessionCookie(r) {
+		return nil, store.DenySessionExpired
 	}
 	return s.anonymousIdentity(), ""
 }
 
 func (s *Server) requestHasCredentials(r *http.Request) bool {
-	if authz := r.Header.Get("Authorization"); len(authz) > 7 && strings.EqualFold(authz[:7], "Bearer ") {
-		return true
-	}
+	return s.requestHasBearer(r) || s.requestHasSessionCookie(r)
+}
+
+func (s *Server) requestHasBearer(r *http.Request) bool {
+	authz := r.Header.Get("Authorization")
+	return len(authz) > 7 && strings.EqualFold(authz[:7], "Bearer ")
+}
+
+func (s *Server) requestHasSessionCookie(r *http.Request) bool {
 	name := s.Cfg.CookieName
 	if name == "" {
 		name = "gatedock_session"
 	}
-	if c, err := r.Cookie(name); err == nil && c.Value != "" {
-		return true
-	}
-	return false
+	c, err := r.Cookie(name)
+	return err == nil && c.Value != ""
 }
 
 func (s *Server) anonymousIdentity() *auth.Identity {
