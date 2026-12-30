@@ -10,7 +10,8 @@ import (
 const returnCookieName = "gatedock_return"
 
 // SafeReturnPath accepts only a same-origin relative path. It rejects open
-// redirects such as absolute URLs, protocol-relative URLs, and backslash tricks.
+// redirects such as absolute URLs, protocol-relative URLs, and backslash tricks,
+// plus login, API, auth, well-known, and static asset targets.
 func SafeReturnPath(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -31,6 +32,9 @@ func SafeReturnPath(raw string) string {
 	if u.Path == "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
 		return "/"
 	}
+	if isUnsafeReturnTarget(u.Path) {
+		return "/"
+	}
 	out := u.EscapedPath()
 	if u.RawQuery != "" {
 		out += "?" + u.RawQuery
@@ -41,12 +45,67 @@ func SafeReturnPath(raw string) string {
 	return out
 }
 
+func isUnsafeReturnTarget(path string) bool {
+	if path == "" {
+		return true
+	}
+	clean := path
+	if clean != "/" {
+		clean = strings.TrimRight(clean, "/")
+		if clean == "" {
+			clean = "/"
+		}
+	}
+	switch {
+	case clean == "/login" || strings.HasPrefix(clean, "/login/"):
+		return true
+	case clean == "/logged-out" || strings.HasPrefix(clean, "/logged-out/"):
+		return true
+	case clean == "/logout" || strings.HasPrefix(clean, "/logout/"):
+		return true
+	case clean == "/.well-known" || strings.HasPrefix(clean, "/.well-known/"):
+		return true
+	case clean == "/api" || strings.HasPrefix(clean, "/api/"):
+		return true
+	case clean == "/auth" || strings.HasPrefix(clean, "/auth/"):
+		return true
+	case isStaticAssetPath(clean):
+		return true
+	}
+	return false
+}
+
+func isStaticAssetPath(path string) bool {
+	if path == "/favicon.svg" || path == "/favicon.ico" || path == "/gatedock-mark-light.svg" {
+		return true
+	}
+	if path == "/console/ui" || strings.HasPrefix(path, "/console/ui/") {
+		return true
+	}
+	if path == "/_gatedock" || strings.HasPrefix(path, "/_gatedock/") {
+		return true
+	}
+	lower := strings.ToLower(path)
+	for _, ext := range []string{
+		".js", ".mjs", ".css", ".map", ".svg", ".png", ".jpg", ".jpeg", ".gif",
+		".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".wasm", ".tgz",
+	} {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
 func returnPathFromRequest(r *http.Request) string {
 	if r == nil {
 		return "/"
 	}
 	if q := strings.TrimSpace(r.URL.Query().Get("return")); q != "" {
-		return SafeReturnPath(q)
+		if ret := SafeReturnPath(q); ret != "/" || q == "/" {
+			return ret
+		}
+		// A rejected query return must not clobber a previously stored path.
 	}
 	if c, err := r.Cookie(returnCookieName); err == nil {
 		return SafeReturnPath(c.Value)

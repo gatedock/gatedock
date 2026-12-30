@@ -285,14 +285,27 @@ func isBrowserDocument(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
-	if r.Header.Get("Sec-Fetch-Mode") == "navigate" {
-		return true
-	}
-	switch r.Header.Get("Sec-Fetch-Dest") {
-	case "document", "iframe":
-		return true
+	if hasSecFetchHeaders(r) {
+		if r.Header.Get("Sec-Fetch-Mode") != "navigate" {
+			return false
+		}
+		switch r.Header.Get("Sec-Fetch-Dest") {
+		case "document", "iframe":
+			return true
+		default:
+			return false
+		}
 	}
 	return acceptPrefersHTML(r.Header.Get("Accept"))
+}
+
+func hasSecFetchHeaders(r *http.Request) bool {
+	for k := range r.Header {
+		if strings.HasPrefix(strings.ToLower(k), "sec-fetch-") {
+			return true
+		}
+	}
+	return false
 }
 
 // acceptPrefersHTML reports whether Accept lists text/html ahead of JSON.

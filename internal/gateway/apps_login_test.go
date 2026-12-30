@@ -159,12 +159,12 @@ func TestConsoleStaleSessionRedirectsWithExpiredReason(t *testing.T) {
 	h := srv.Handler()
 
 	missing := httptest.NewRecorder()
-	h.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.ServeHTTP(missing, browserGET("/"))
 	if missing.Code != http.StatusFound || missing.Header().Get("Location") != "/login" {
 		t.Fatalf("no cookie: %d loc=%q", missing.Code, missing.Header().Get("Location"))
 	}
 
-	stale := httptest.NewRequest(http.MethodGet, "/", nil)
+	stale := browserGET("/")
 	stale.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, stale)
@@ -330,6 +330,104 @@ func TestAppsReturnPathRejectsOpenRedirect(t *testing.T) {
 	_ = json.Unmarshal(lr.Body.Bytes(), &out)
 	if out["redirect"] != "/" {
 		t.Fatalf("protocol-relative redirect leaked: %q", out["redirect"])
+	}
+}
+
+func TestBackgroundFetchDoesNotOverwriteReturnCookie(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	nav := browserGET("/apps/audit/")
+	nr := httptest.NewRecorder()
+	h.ServeHTTP(nr, nav)
+	if nr.Code != http.StatusFound {
+		t.Fatalf("nav: %d", nr.Code)
+	}
+	ret := cookieByName(nr, "gatedock_return")
+	if ret == nil || ret.Value != "/apps/audit/" {
+		t.Fatalf("return cookie=%v", ret)
+	}
+
+	fetch := httptest.NewRequest(http.MethodGet, "/apps/audit/", nil)
+	fetch.Header.Set("Accept", "text/html")
+	fetch.Header.Set("Sec-Fetch-Mode", "cors")
+	fetch.Header.Set("Sec-Fetch-Dest", "empty")
+	fetch.AddCookie(ret)
+	fr := httptest.NewRecorder()
+	h.ServeHTTP(fr, fetch)
+	if fr.Code != http.StatusUnauthorized {
+		t.Fatalf("background fetch: want 401, got %d loc=%q", fr.Code, fr.Header().Get("Location"))
+	}
+	if loc := fr.Header().Get("Location"); loc != "" {
+		t.Fatalf("background fetch redirected to %q", loc)
+	}
+	if overwritten := cookieByName(fr, "gatedock_return"); overwritten != nil {
+		t.Fatalf("background fetch touched return cookie: %+v", overwritten)
+	}
+
+	consoleFetch := httptest.NewRequest(http.MethodGet, "/", nil)
+	consoleFetch.Header.Set("Accept", "application/json")
+	consoleFetch.Header.Set("Sec-Fetch-Mode", "cors")
+	consoleFetch.Header.Set("Sec-Fetch-Dest", "empty")
+	consoleFetch.AddCookie(ret)
+	cr := httptest.NewRecorder()
+	h.ServeHTTP(cr, consoleFetch)
+	if cr.Code != http.StatusUnauthorized {
+		t.Fatalf("console background fetch: want 401, got %d loc=%q", cr.Code, cr.Header().Get("Location"))
+	}
+	if cookieByName(cr, "gatedock_return") != nil {
+		t.Fatal("console background fetch touched return cookie")
+	}
+
+	loginPage := httptest.NewRequest(http.MethodGet, "/login?return=%2F.well-known%2Fappspecific%2Fcom.chrome.devtools.json", nil)
+	loginPage.AddCookie(ret)
+	lp := httptest.NewRecorder()
+	h.ServeHTTP(lp, loginPage)
+	if lp.Code != 200 {
+		t.Fatalf("login page: %d", lp.Code)
+	}
+	if overwritten := cookieByName(lp, "gatedock_return"); overwritten != nil && overwritten.Value != "/apps/audit/" && overwritten.MaxAge >= 0 {
+		t.Fatalf("rejected return query overwrote cookie: %+v", overwritten)
+	}
+}
+
+func TestChromeDevToolsProbeIsPlainNotFound(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/appspecific/com.chrome.devtools.json", nil)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Sec-Fetch-Mode", "cors")
+	req.Header.Set("Sec-Fetch-Dest", "empty")
+	req.AddCookie(&http.Cookie{Name: "gatedock_return", Value: "/apps/audit/"})
+	req.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("devtools probe: want 404, got %d loc=%q body=%q", rr.Code, rr.Header().Get("Location"), rr.Body.String())
+	}
+	if loc := rr.Header().Get("Location"); loc != "" {
+		t.Fatalf("devtools probe redirected to %q", loc)
+	}
+	if cookieByName(rr, "gatedock_return") != nil || cookieByName(rr, "gatedock_session") != nil {
+		t.Fatalf("devtools probe set cookies: %v", rr.Result().Cookies())
+	}
+
+	nav := browserGET("/.well-known/appspecific/com.chrome.devtools.json")
+	nr := httptest.NewRecorder()
+	h.ServeHTTP(nr, nav)
+	if nr.Code != http.StatusNotFound || nr.Header().Get("Location") != "" {
+		t.Fatalf("devtools document probe: %d loc=%q", nr.Code, nr.Header().Get("Location"))
+	}
+
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if strings.Contains(e.Path, "com.chrome.devtools.json") {
+			t.Fatalf("devtools probe was audited: %+v", e)
+		}
 	}
 }
 

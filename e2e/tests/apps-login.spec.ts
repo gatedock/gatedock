@@ -66,6 +66,31 @@ test.describe("apps login redirect", () => {
     ).toBeVisible();
   });
 
+  test("Chrome DevTools probe does not steal the post-login return path", async ({ page }) => {
+    await page.goto("/apps/audit/");
+    await expect(page).toHaveURL(/\/login\?return=/);
+    expect(page.url()).toContain(encodeURIComponent("/apps/audit/"));
+
+    const probe = await page.request.get("/.well-known/appspecific/com.chrome.devtools.json");
+    expect(probe.status()).toBe(404);
+    expect(probe.headers()["location"]).toBeUndefined();
+
+    await page.evaluate(async () => {
+      await fetch("/.well-known/appspecific/com.chrome.devtools.json");
+      await fetch("/apps/audit/", { headers: { Accept: "application/json" } });
+    });
+
+    const cookies = await page.context().cookies();
+    expect(cookies.find((c) => c.name === "gatedock_return")?.value).toBe("/apps/audit/");
+
+    await page.getByLabel("Username").fill(ADMIN.username);
+    await page.getByLabel("Password").fill(ADMIN.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page).toHaveURL(/\/apps\/audit\/?/);
+    await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
+  });
+
   test("unknown login reason text is not rendered", async ({ page }) => {
     await page.goto("/login?reason=%3Cscript%3Ealert(1)%3C%2Fscript%3E");
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();

@@ -110,6 +110,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 
 func (s *Server) routes() {
 	s.Mux.HandleFunc("/.well-known/jwks.json", s.handleJWKS)
+	s.Mux.HandleFunc("/.well-known/appspecific/com.chrome.devtools.json", s.handleChromeDevToolsProbe)
 	s.Mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})
@@ -212,7 +213,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 				denyReason = store.DenyTokenRevoked
 			}
 			s.auditAuthDenied(r, denyReason)
-			if strings.HasPrefix(r.URL.Path, "/api/") {
+			if strings.HasPrefix(r.URL.Path, "/api/") || !isBrowserDocument(r) {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
@@ -258,6 +259,12 @@ func consoleIDFromRequest(r *http.Request) string {
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.Signer.JWKS())
+}
+
+// handleChromeDevToolsProbe answers Chrome DevTools' automatic workspace probe.
+// It must not authenticate, redirect, or touch gatedock_return.
+func (s *Server) handleChromeDevToolsProbe(w http.ResponseWriter, r *http.Request) {
+	http.NotFound(w, r)
 }
 
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
@@ -944,6 +951,10 @@ func (s *Server) consoleHandler() http.Handler {
 			if _, err := s.Sessions.Resolve(r); err != nil {
 				if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
 					http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
+					return
+				}
+				if !isBrowserDocument(r) {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)

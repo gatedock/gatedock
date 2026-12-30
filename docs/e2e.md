@@ -72,6 +72,7 @@ runs with `E2E_KEEP_IDPS=1`.
 
 - Local login/logout, Dex OIDC redirect + callback, SAML HTTP-POST ACS
 - Logged-out `/apps/...` browser visits redirect to login and return to the original Page
+- Chrome DevTools `/.well-known/appspecific/com.chrome.devtools.json` probes stay 404 and do not replace the saved return path
 - Built-in Anonymous/Authenticated roles, default signed-in Console, and
   `console.allow_anonymous` signed-out Console / Sign-in return path
 - Built-in role inheritance: Authenticated inheriting a fixture role is visible
