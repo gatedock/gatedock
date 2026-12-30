@@ -169,7 +169,9 @@ See [`config.example.yaml`](config.example.yaml).
 | `--console-dir` / `GATEDOCK_CONSOLE_DIR` | Serve Console from a directory instead of the embed |
 | `--db` / `GATEDOCK_DB` | SQLite path (pure Go `modernc.org/sqlite`, no CGO) |
 | `--db-url` / `GATEDOCK_DB_URL` | Database URL: `sqlite://…` (default), `postgres://…`, or `mysql://…` |
-| `GATEDOCK_ASSERTION_KEY` / `GATEDOCK_ASSERTION_KEY_FILE` | Shared Ed25519 assertion key (PEM or base64). Auto-generated and stored in the DB when unset |
+| `GATEDOCK_ASSERTION_KEY` / `GATEDOCK_ASSERTION_KEY_FILE` | Operator-managed Ed25519 assertion key (PEM or base64). Pins that key and disables automatic rotation. When unset, GateDock generates keys, rotates them, and stores them in the DB |
+| `GATEDOCK_KEY_ENCRYPTION_KEY` / `GATEDOCK_KEY_ENCRYPTION_KEY_FILE` | Encrypts assertion keys stored in the database. Without it, GateDock logs a startup warning |
+| `GATEDOCK_ASSERTION_ROTATE_EVERY` / `GATEDOCK_ASSERTION_PREPUBLISH` / `GATEDOCK_ASSERTION_GRACE` | Scheduled assertion-key rotation (defaults 90d / 24h / 5m). See [`docs/assertion-keys.md`](docs/assertion-keys.md) |
 | `--listen` / `GATEDOCK_LISTEN` | Listen address |
 | `--public-url` / `GATEDOCK_PUBLIC_URL` | Public base URL |
 | `--config` / `GATEDOCK_CONFIG` | YAML config path |
@@ -185,7 +187,7 @@ See [`config.example.yaml`](config.example.yaml).
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
-OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md). Deploying a WAF in front of the Gateway is documented in [`docs/waf.md`](docs/waf.md). Audit coverage, `app_id` filtering, and control-plane event types are documented in [`docs/audit.md`](docs/audit.md).
+Assertion signing-key rotation, JWKS `kid` handling, and key encryption are documented in [`docs/assertion-keys.md`](docs/assertion-keys.md). OIDC (authorization code + PKCE) is documented in [`docs/oidc.md`](docs/oidc.md). SAML 2.0 SP wiring is documented in [`docs/saml.md`](docs/saml.md). Deploying a WAF in front of the Gateway is documented in [`docs/waf.md`](docs/waf.md). Audit coverage, `app_id` filtering, and control-plane event types are documented in [`docs/audit.md`](docs/audit.md).
 
 ### Console branding
 

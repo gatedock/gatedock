@@ -130,6 +130,8 @@ type Store interface {
 	GetMeta(ctx context.Context, key string) (string, error)
 	PutMeta(ctx context.Context, key, value string) error
 	EnsureMeta(ctx context.Context, key, value string) (string, error)
+	// CompareAndSwapMeta replaces key with newValue only when the stored value equals oldValue.
+	CompareAndSwapMeta(ctx context.Context, key, oldValue, newValue string) (bool, error)
 }
 
 // Principal types.

@@ -7,8 +7,14 @@ db: "gatedock.db"
 # db_url: "sqlite:///data/gatedock.db"
 # db_url: "postgres://gatedock:secret@postgres:5432/gatedock?sslmode=disable"
 # db_url: "mysql://gatedock:secret@mysql:3306/gatedock"
-# Shared Ed25519 assertion key for multi-pod JWKS. Prefer a mounted file.
+# Optional operator-managed Ed25519 assertion key. When set, that key is pinned
+# and automatic rotation is disabled. Prefer a mounted file.
 # assertion_key_file: "/var/run/secrets/gatedock/assertion-key"
+# Encrypt assertion keys stored in the database. Prefer a mounted file.
+# key_encryption_key_file: "/var/run/secrets/gatedock/key-encryption-key"
+# assertion_rotate_every: 2160h
+# assertion_prepublish: 24h
+# assertion_grace: 5m
 public_url: "http://localhost:8080"
 dev: false
 local_auth: true

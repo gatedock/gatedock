@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -42,20 +41,36 @@ const (
 	PurposeDiscovery = "discovery"
 )
 
-// Signer holds an Ed25519 keypair and publishes JWKS.
-type Signer struct {
-	mu     sync.RWMutex
-	priv   ed25519.PrivateKey
-	pub    ed25519.PublicKey
-	kid    string
-	issuer string
+// publishedKey is one Ed25519 assertion key in the JWKS.
+type publishedKey struct {
+	priv ed25519.PrivateKey
+	pub  ed25519.PublicKey
+	kid  string
 }
 
-const metaAssertionKey = "assertion_ed25519"
+// Signer holds the current signing key and any pre-published or grace-period keys.
+type Signer struct {
+	mu            sync.RWMutex
+	issuer        string
+	current       publishedKey
+	next          *publishedKey
+	previous      *publishedKey
+	loginStateKey []byte
+	pinned        bool
+	rotator       *Rotator
+}
 
-// KeyStore persists the shared assertion signing key.
+const (
+	metaAssertionKey  = "assertion_ed25519"
+	metaAssertionSet  = "assertion_keyset"
+	metaLoginStateKey = "login_state_hmac"
+)
+
+// KeyStore persists shared Gateway metadata used for assertion keys.
 type KeyStore interface {
+	GetMeta(ctx context.Context, key string) (string, error)
 	EnsureMeta(ctx context.Context, key, value string) (string, error)
+	CompareAndSwapMeta(ctx context.Context, key, oldValue, newValue string) (bool, error)
 }
 
 // NewSigner creates a new Ed25519 signer with a freshly generated key.
@@ -73,49 +88,34 @@ func NewSignerFromKey(issuer string, priv ed25519.PrivateKey) (*Signer, error) {
 		return nil, fmt.Errorf("invalid ed25519 private key length")
 	}
 	pub := priv.Public().(ed25519.PublicKey)
-	kid := base64.RawURLEncoding.EncodeToString(pub[:8])
-	return &Signer{priv: priv, pub: pub, kid: kid, issuer: issuer}, nil
+	kid := kidFor(pub)
+	return &Signer{current: publishedKey{priv: priv, pub: pub, kid: kid}, issuer: issuer}, nil
+}
+
+func kidFor(pub ed25519.PublicKey) string {
+	return base64.RawURLEncoding.EncodeToString(pub[:8])
+}
+
+func keyFromPrivate(priv ed25519.PrivateKey) (publishedKey, error) {
+	if len(priv) != ed25519.PrivateKeySize {
+		return publishedKey{}, fmt.Errorf("invalid ed25519 private key length")
+	}
+	pub := priv.Public().(ed25519.PublicKey)
+	return publishedKey{priv: priv, pub: pub, kid: kidFor(pub)}, nil
 }
 
 // LoadOrCreateSigner loads a shared key from config, then the store, or generates one.
 // Config/file keys win so Kubernetes replicas can mount the same Secret.
-// When no key is configured, the generated key is stored in the database so
-// restarts and additional pods reuse it. Single-node SQLite keeps working with no extra setup.
+// When no key is configured, generated keys are stored in the database so
+// restarts and additional pods reuse the same set. Single-node SQLite keeps
+// working with no extra setup. Auto-rotation uses the default schedule.
 func LoadOrCreateSigner(ctx context.Context, issuer, keyMaterial, keyFile string, ks KeyStore) (*Signer, error) {
-	raw := strings.TrimSpace(keyMaterial)
-	if raw == "" && strings.TrimSpace(keyFile) != "" {
-		data, err := os.ReadFile(keyFile)
-		if err != nil {
-			return nil, fmt.Errorf("assertion_key_file: %w", err)
-		}
-		raw = strings.TrimSpace(string(data))
-	}
-	if raw != "" {
-		priv, err := ParsePrivateKey(raw)
-		if err != nil {
-			return nil, err
-		}
-		return NewSignerFromKey(issuer, priv)
-	}
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	encoded, err := EncodePrivateKey(priv)
-	if err != nil {
-		return nil, err
-	}
-	if ks != nil {
-		stored, err := ks.EnsureMeta(ctx, metaAssertionKey, encoded)
-		if err != nil {
-			return nil, err
-		}
-		priv, err = ParsePrivateKey(stored)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return NewSignerFromKey(issuer, priv)
+	return Open(ctx, Options{
+		Issuer:      issuer,
+		KeyMaterial: keyMaterial,
+		KeyFile:     keyFile,
+		Store:       ks,
+	})
 }
 
 // ParsePrivateKey accepts a PKCS#8 PEM block or base64-encoded Ed25519 key bytes.
@@ -246,10 +246,10 @@ func (s *Signer) Sign(aud []string, c Claims) (string, error) {
 		ID:        jti,
 	}
 	token := jwt.NewWithClaims(&jwt.SigningMethodEd25519{}, c)
-	token.Header["kid"] = s.kid
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return token.SignedString(s.priv)
+	token.Header["kid"] = s.current.kid
+	return token.SignedString(s.current.priv)
 }
 
 // SignDiscovery creates a Gateway discovery assertion for one Docked App.
@@ -261,44 +261,68 @@ func (s *Signer) SignDiscovery(appID, baseURL string) (string, error) {
 	})
 }
 
+func jwkFromPub(kid string, pub ed25519.PublicKey) map[string]any {
+	return map[string]any{
+		"kty": "OKP",
+		"crv": "Ed25519",
+		"x":   base64.RawURLEncoding.EncodeToString(pub),
+		"kid": kid,
+		"alg": "EdDSA",
+		"use": "sig",
+	}
+}
+
 // JWKS returns the public key set for /.well-known/jwks.json.
+// The set includes the current signing key and, when present, the
+// pre-published next key and the previous key still inside its grace period.
 func (s *Signer) JWKS() map[string]any {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	x := base64.RawURLEncoding.EncodeToString(s.pub)
-	return map[string]any{
-		"keys": []map[string]any{{
-			"kty": "OKP",
-			"crv": "Ed25519",
-			"x":   x,
-			"kid": s.kid,
-			"alg": "EdDSA",
-			"use": "sig",
-		}},
+	keys := []map[string]any{jwkFromPub(s.current.kid, s.current.pub)}
+	if s.next != nil {
+		keys = append(keys, jwkFromPub(s.next.kid, s.next.pub))
 	}
+	if s.previous != nil {
+		keys = append(keys, jwkFromPub(s.previous.kid, s.previous.pub))
+	}
+	return map[string]any{"keys": keys}
 }
 
 // PublicKey returns the current public key.
 func (s *Signer) PublicKey() ed25519.PublicKey {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.pub
+	return s.current.pub
 }
 
-// Kid returns the key id.
+// Kid returns the current signing key id.
 func (s *Signer) Kid() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.kid
+	return s.current.kid
 }
 
-// LoginStateKey derives a shared HMAC key for OIDC state and SAML RelayState.
-// Replicas that share the assertion signing key also share this MAC key.
+// LoginStateKey returns a shared HMAC key for OIDC state and SAML RelayState.
+// Auto-rotated deployments persist a dedicated key so signing-key rotation
+// does not invalidate in-flight logins. Pinned and ephemeral signers derive
+// the MAC key from the assertion private key.
 func (s *Signer) LoginStateKey() []byte {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	sum := sha256.Sum256(append([]byte("gatedock.login-state.v1\x00"), s.priv...))
+	if len(s.loginStateKey) > 0 {
+		out := make([]byte, len(s.loginStateKey))
+		copy(out, s.loginStateKey)
+		return out
+	}
+	sum := sha256.Sum256(append([]byte("gatedock.login-state.v1\x00"), s.current.priv...))
 	return sum[:]
+}
+
+// Pinned reports whether the signer uses an operator-managed assertion key.
+func (s *Signer) Pinned() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.pinned
 }
 
 // Verify checks a JWT against a JWKS document and expected audience.
@@ -318,14 +342,11 @@ func Verify(tokenString string, jwksJSON []byte, expectedAud string) (*Claims, e
 	if len(jwks.Keys) == 0 {
 		return nil, fmt.Errorf("empty jwks")
 	}
-	pubBytes, err := base64.RawURLEncoding.DecodeString(jwks.Keys[0].X)
+	kid := tokenKID(tokenString)
+	pub, err := jwksPublicKey(jwks.Keys, kid)
 	if err != nil {
 		return nil, err
 	}
-	if len(pubBytes) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("invalid ed25519 key length")
-	}
-	pub := ed25519.PublicKey(pubBytes)
 
 	tok, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(t *jwt.Token) (any, error) {
 		if t.Method.Alg() != "EdDSA" {
@@ -351,4 +372,49 @@ func Verify(tokenString string, jwksJSON []byte, expectedAud string) (*Claims, e
 // calling app id so a token minted for another app cannot be replayed.
 func VerifyCallerApp(tokenString string, jwksJSON []byte, callingAppID string) (*Claims, error) {
 	return Verify(tokenString, jwksJSON, callingAppID)
+}
+
+func tokenKID(tokenString string) string {
+	parts := strings.Split(tokenString, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return ""
+	}
+	var hdr struct {
+		Kid string `json:"kid"`
+	}
+	if err := json.Unmarshal(raw, &hdr); err != nil {
+		return ""
+	}
+	return hdr.Kid
+}
+
+func jwksPublicKey(keys []struct {
+	Kty string `json:"kty"`
+	Crv string `json:"crv"`
+	X   string `json:"x"`
+	Kid string `json:"kid"`
+}, kid string) (ed25519.PublicKey, error) {
+	try := func(x string) (ed25519.PublicKey, error) {
+		pubBytes, err := base64.RawURLEncoding.DecodeString(x)
+		if err != nil {
+			return nil, err
+		}
+		if len(pubBytes) != ed25519.PublicKeySize {
+			return nil, fmt.Errorf("invalid ed25519 key length")
+		}
+		return ed25519.PublicKey(pubBytes), nil
+	}
+	if kid != "" {
+		for _, k := range keys {
+			if k.Kid == kid {
+				return try(k.X)
+			}
+		}
+		return nil, fmt.Errorf("unknown kid %q", kid)
+	}
+	return try(keys[0].X)
 }

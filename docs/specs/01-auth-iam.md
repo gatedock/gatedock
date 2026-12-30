@@ -286,7 +286,7 @@ Docked Apps never see the browser cookie, the SAML/OIDC assertion, or the raw be
 | `X-GateDock-Caller-Type` | `user`, `pat`, `obo`, `service`, or `anonymous` | Everyone |
 | `X-GateDock-Authenticated` | `true` for a signed-in caller, `false` for anonymous | Everyone |
 | `X-GateDock-Request-ID` | Correlation id, also in the audit record | Everyone |
-| `X-GateDock-Assertion` | 60-second signed JWT (Ed25519) with the same claims, `aud` = `[instance id, normalized registered base URL]`; keys published at `/.well-known/jwks.json` | Modern / zero-trust apps |
+| `X-GateDock-Assertion` | 60-second signed JWT (Ed25519) with the same claims, `aud` = `[instance id, normalized registered base URL]`; keys published at `/.well-known/jwks.json` (current, and during rotation next/previous, each with its own `kid`) | Modern / zero-trust apps |
 | `X-GateDock-Embedded` | `1` when rendered inside the Web Console | Legacy apps dropping their chrome |
 
 - **Both forms are sent.** A legacy PHP app on a private network can read `$_SERVER['HTTP_X_GATEDOCK_USER']` in one line, no crypto library needed. A modern app, or one on a shared network, verifies `X-GateDock-Assertion` so headers can never be forged or replayed against a different app.

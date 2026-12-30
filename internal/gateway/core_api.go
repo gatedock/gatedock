@@ -66,6 +66,8 @@ func (s *Server) iamAPIMux() http.Handler {
 	mux.HandleFunc("/api/permissions", s.handlePermissionCatalog)
 	mux.HandleFunc("/api/permissions/holders", s.handlePermissionHolders)
 	mux.HandleFunc("/api/permissions/", s.handlePermissionsCatalog)
+	mux.HandleFunc("/api/assertion-keys", s.handleAssertionKeys)
+	mux.HandleFunc("/api/assertion-keys/rotate", s.handleAssertionKeyRotate)
 	return mux
 }
 

@@ -10,6 +10,7 @@ import { GrantsTab } from "./GrantsTab";
 import { ExplorePermissionsTab } from "./ExplorePermissionsTab";
 import { PermissionPrincipalsPage, permissionPathFromContext } from "./PermissionPrincipalsPage";
 import { TokensTab } from "./TokensTab";
+import { SigningKeysTab } from "./SigningKeysTab";
 
 const TABS = [
   "Users",
@@ -18,13 +19,14 @@ const TABS = [
   "Grants",
   "Explore Permissions",
   "API Tokens",
+  "Signing keys",
 ];
 
 type IamAppProps = {
   context: GateDockContext;
 };
 
-/** IAM Admin: users, groups, roles, grants, permission explorer, and PATs. */
+/** IAM Admin: users, groups, roles, grants, permission explorer, PATs, and assertion signing keys. */
 export function IamApp({ context }: IamAppProps) {
   const [tab, setTab] = useState(0);
   const holdersPath = permissionPathFromContext(context.path || "/");
@@ -52,6 +54,7 @@ export function IamApp({ context }: IamAppProps) {
         {tab === 3 ? <GrantsTab /> : null}
         {tab === 4 ? <ExplorePermissionsTab context={context} /> : null}
         {tab === 5 ? <TokensTab /> : null}
+        {tab === 6 ? <SigningKeysTab /> : null}
       </Panel>
     </div>
   );

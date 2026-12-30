@@ -126,7 +126,7 @@ extraEnv: []
 #    value: https://gatedock.example.com
 
 # Mount keys from existing Secrets as files and point *_FILE env vars at them.
-# Example for OIDC client secret:
+# Example for OIDC client secret, assertion key, or key-encryption key:
 # secretFiles:
 #   - name: oidc-client-secret
 #     secretName: gatedock-oidc

@@ -147,6 +147,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "pins.update", Method: http.MethodPut, Path: "/api/console/pins", Body: `[{"app_id":"iam","path":"/","label":"IAM"}]`, AppID: "console", Action: "pins.update"},
 		{Name: "preferences.update", Method: http.MethodPatch, Path: "/api/me/preferences", Body: `{"namespace":"console","preferences":{"sidebar_collapsed":true}}`, AppID: "console", Action: "preferences.update"},
 		{Name: "prefs.update", Method: http.MethodPut, Path: "/api/me/prefs/iam.users", Body: `{"value":{"columnOrder":["username"]}}`, AppID: "console", Action: "prefs.update"},
+		{Name: "assertion.rotate", Method: http.MethodPost, Path: "/apps/iam/api/assertion-keys/rotate", AppID: "iam", Action: "assertion.rotate"},
 	}
 
 	// Seed calls above already exercised create routes; assert those first.
