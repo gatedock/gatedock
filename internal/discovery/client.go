@@ -66,24 +66,24 @@ func (c *Client) FetchDiscovery(ctx context.Context, baseURL, metadataURL, appID
 	return res.Doc, res.Raw, nil
 }
 
-func (c *Client) getRaw(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, int, error) {
+func (c *Client) getRaw(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	if err := c.attachDiscoveryAssertion(req, rawURL, appID, baseURL); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	resp, err := c.http().Do(req)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
-		return nil, resp.StatusCode, err
+		return nil, resp.StatusCode, "", err
 	}
-	return body, resp.StatusCode, nil
+	return body, resp.StatusCode, strings.TrimSpace(resp.Header.Get("ETag")), nil
 }
 
 func (c *Client) getJSON(ctx context.Context, rawURL, appID, baseURL string) ([]byte, error) {
@@ -91,7 +91,7 @@ func (c *Client) getJSON(ctx context.Context, rawURL, appID, baseURL string) ([]
 }
 
 func (c *Client) getJSONLimit(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, error) {
-	body, status, err := c.getRaw(ctx, rawURL, appID, baseURL, limit)
+	body, status, _, err := c.getRaw(ctx, rawURL, appID, baseURL, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,6 @@ func hostMatches(rawURL, baseURL string) bool {
 	}
 	return sameOrigin(b, u)
 }
-
 
 // FetchMCPTools POSTs tools/list to the Docked App's mcp_url (absolute or relative to baseURL).
 // A discovery assertion is sent when the URL is on the Docked App's base host.

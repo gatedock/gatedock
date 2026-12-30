@@ -120,6 +120,7 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   id VARCHAR(128) PRIMARY KEY,
   base_url VARCHAR(255) NOT NULL,
   metadata_url VARCHAR(2048) NULL,
+  metadata_etag VARCHAR(255) NULL,
   nav_prefix VARCHAR(128) NOT NULL DEFAULT '',
   category_override VARCHAR(128) NOT NULL DEFAULT '',
   core INTEGER NOT NULL DEFAULT 0,

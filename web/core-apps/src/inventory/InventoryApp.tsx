@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
-import { Badge, DataGrid } from "@gatedock/ui";
+import { Badge, DataGrid, Dialog } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
+import { prettyJSON, tokenizeJSON } from "./highlightJSON";
+
+type MetadataView = {
+  id: string;
+  metadata_url: string;
+  last_fetched_at?: string | null;
+  etag?: string;
+  document?: unknown;
+  error?: string;
+};
 
 function parseDiscovery(raw: string): DiscoveryDoc {
   try {
@@ -20,6 +30,52 @@ function parseDiscovery(raw: string): DiscoveryDoc {
 function defaultMetadataPlaceholder(baseURL: string): string {
   const base = baseURL.trim().replace(/\/+$/, "") || "<base URL>";
   return `${base}/.well-known/gatedock/metadata.json`;
+}
+
+function ViewMetadataIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3 6h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+    </svg>
+  );
+}
+
+function formatFetchedAt(value: string | null | undefined): string {
+  if (!value) return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
+
+function HighlightedJSON({ source }: { source: string }) {
+  return (
+    <pre className="gd-json" tabIndex={0}>
+      {tokenizeJSON(source).map((token, index) =>
+        token.kind === "space" ? (
+          token.text
+        ) : (
+          <span key={index} className={`gd-json-${token.kind}`}>
+            {token.text}
+          </span>
+        ),
+      )}
+    </pre>
+  );
 }
 
 type AppFormProps = {
@@ -99,6 +155,9 @@ function AppForm({
 
 /** App Inventory: list, refresh, add, edit, and remove Docked Apps. */
 export function InventoryApp() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const viewButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [apps, setApps] = useState<DockedApp[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -113,10 +172,18 @@ export function InventoryApp() {
   const [editNav, setEditNav] = useState("");
   const [editAdvanced, setEditAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [metadata, setMetadata] = useState<MetadataView | null>(null);
+  const [metadataError, setMetadataError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     const list = await api<DockedApp[]>("/apps/inventory/api/apps");
     setApps(list ?? []);
+  }, []);
+
+  useEffect(() => {
+    setAnchor(rootRef.current);
   }, []);
 
   useEffect(() => {
@@ -220,6 +287,7 @@ export function InventoryApp() {
     try {
       await api(`/apps/inventory/api/apps/${id}`, { method: "DELETE" });
       if (editingId === id) setEditingId(null);
+      if (viewId === id) closeMetadata();
       await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to remove Docked App");
@@ -228,8 +296,63 @@ export function InventoryApp() {
     }
   }
 
+  function closeMetadata() {
+    setViewId(null);
+    setMetadata(null);
+    setMetadataError(null);
+    setCopied(false);
+  }
+
+  async function openMetadata(id: string, button: HTMLButtonElement) {
+    viewButtonRef.current = button;
+    setViewId(id);
+    setCopied(false);
+    setMetadataError(null);
+    setBusy(true);
+    try {
+      const view = await api<MetadataView>(`/apps/inventory/api/apps/${encodeURIComponent(id)}/metadata`);
+      setMetadata(view);
+      setMetadataError(view.error?.trim() ? view.error : null);
+    } catch (e: unknown) {
+      setMetadata(null);
+      setMetadataError(e instanceof Error ? e.message : "Failed to load metadata");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refreshMetadata() {
+    if (!viewId) return;
+    setBusy(true);
+    setCopied(false);
+    try {
+      await api(`/apps/inventory/api/apps/${encodeURIComponent(viewId)}/refresh`, { method: "POST" });
+      const view = await api<MetadataView>(`/apps/inventory/api/apps/${encodeURIComponent(viewId)}/metadata`);
+      setMetadata(view);
+      setMetadataError(view.error?.trim() ? view.error : null);
+      await load();
+    } catch (e: unknown) {
+      setMetadataError(e instanceof Error ? e.message : "Refresh failed");
+      await load().catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyMetadata() {
+    if (metadata?.document == null) return;
+    try {
+      await navigator.clipboard.writeText(prettyJSON(metadata.document));
+      setCopied(true);
+    } catch (e: unknown) {
+      setMetadataError(e instanceof Error ? e.message : "Copy failed");
+    }
+  }
+
+  const metadataJSON = metadata?.document == null ? "" : prettyJSON(metadata.document);
+
   return (
-    <div className="gd-app">
+    <div className="gd-app" ref={rootRef}>
       <PageHeader title="Docked Apps" />
       <Panel>
         <div className="gd-toolbar">
@@ -333,6 +456,15 @@ export function InventoryApp() {
                 filterable: false,
                 cell: (a) => (
                   <>
+                    <Button
+                      className="gd-icon-btn"
+                      disabled={busy}
+                      title="View metadata"
+                      aria-label="View metadata"
+                      onClick={(event) => void openMetadata(a.id, event.currentTarget)}
+                    >
+                      <ViewMetadataIcon />
+                    </Button>{" "}
                     <Button disabled={busy} onClick={() => void refreshOne(a.id)}>
                       Refresh
                     </Button>{" "}
@@ -355,6 +487,47 @@ export function InventoryApp() {
           />
         )}
       </Panel>
+      <Dialog
+        open={viewId !== null}
+        title={viewId ? `Metadata for ${viewId}` : "Metadata"}
+        anchor={anchor}
+        returnFocus={viewButtonRef.current}
+        wide
+        onClose={closeMetadata}
+        footer={
+          <>
+            <Button disabled={busy || metadata?.document == null} onClick={() => void copyMetadata()}>
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button variant="primary" disabled={busy || !viewId} onClick={() => void refreshMetadata()}>
+              Refresh
+            </Button>
+          </>
+        }
+      >
+        {metadataError ? <ErrorState message={metadataError} /> : null}
+        <dl className="gd-meta-facts">
+          <div>
+            <dt>Metadata URL</dt>
+            <dd>{metadata?.metadata_url || (apps.find((app) => app.id === viewId)?.core ? "In-process" : "—")}</dd>
+          </div>
+          <div>
+            <dt>Last fetched</dt>
+            <dd>{formatFetchedAt(metadata?.last_fetched_at)}</dd>
+          </div>
+          {metadata?.etag ? (
+            <div>
+              <dt>ETag</dt>
+              <dd>{metadata.etag}</dd>
+            </div>
+          ) : null}
+        </dl>
+        {metadataJSON ? (
+          <HighlightedJSON source={metadataJSON} />
+        ) : (
+          <EmptyState>No metadata document stored yet.</EmptyState>
+        )}
+      </Dialog>
     </div>
   );
 }

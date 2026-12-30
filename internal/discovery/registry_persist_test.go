@@ -29,6 +29,7 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 		http.NotFound(w, r)
 	})
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"ipam-1"`)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"name":          "IPAM",
 			"version":       "1.2.0",
@@ -73,6 +74,9 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 	}
 	if !got.Healthy {
 		t.Fatalf("expected healthy default metadata check, msg=%s", got.HealthMessage)
+	}
+	if got.MetadataETag != `"ipam-1"` {
+		t.Fatalf("metadata_etag=%q", got.MetadataETag)
 	}
 	var pkgs []discovery.Package
 	if err := json.Unmarshal([]byte(got.PackagesJSON), &pkgs); err != nil || len(pkgs) != 1 || pkgs[0].Name != "go" {

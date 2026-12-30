@@ -70,6 +70,7 @@ func TestDiscoverDefaultWellKnownMetadata(t *testing.T) {
 			return
 		}
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
+			w.Header().Set("ETag", `"wiki-1"`)
 			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Wiki"})
 			return
 		}
@@ -90,6 +91,9 @@ func TestDiscoverDefaultWellKnownMetadata(t *testing.T) {
 	}
 	if res.HealthURL != res.ManifestURL {
 		t.Fatalf("default health URL=%q want %q", res.HealthURL, res.ManifestURL)
+	}
+	if res.ETag != `"wiki-1"` {
+		t.Fatalf("etag=%q", res.ETag)
 	}
 	mu.Lock()
 	defer mu.Unlock()

@@ -41,6 +41,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireDiscovery(app.metadata))
 	mux.HandleFunc("/gatedock-metadata.php", app.requireDiscovery(app.metadata))
+	mux.HandleFunc("/gatedock-metadata-bad.json", app.requireDiscovery(app.badMetadata))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -244,7 +245,13 @@ func contains(list []string, want string) bool {
 	return false
 }
 
+func (f *fixture) badMetadata(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"name":`))
+}
+
 func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("ETag", `"fixture-`+f.mode+`"`)
 	switch f.mode {
 	case "mounted":
 		writeJSON(w, map[string]any{

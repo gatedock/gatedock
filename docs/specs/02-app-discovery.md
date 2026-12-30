@@ -112,7 +112,7 @@ App Discovery is **cached in GateDock** and refreshed:
 - by a periodic background poll (default every 5 minutes),
 - by a manual **Refresh** button in the admin UI.
 
-Each refresh re-reads the single metadata document. Omitted keys apply defaults with no extra HTTP probe. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered instance id, rejects any other brace token, and requires expanded `/Routes/...` permission paths to sit under `/Routes/<app-id>/...`. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6).
+Each refresh re-reads the single metadata document. Omitted keys apply defaults with no extra HTTP probe. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered instance id, rejects any other brace token, and requires expanded `/Routes/...` permission paths to sit under `/Routes/<app-id>/...`. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6). GateDock stores the last successful metadata document, the fetch time, and the response `ETag` when the Docked App sends one. App Inventory **View metadata** shows that stored document. Refresh in that dialog uses the same refresh path as the row action. Each poll still fetches the metadata document; the stored ETag is kept for display.
 
 ## 2. Self-contained metadata document
 

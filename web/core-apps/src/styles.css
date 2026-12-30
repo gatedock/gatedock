@@ -574,6 +574,74 @@
   max-width: 36rem;
 }
 
+.gd-icon-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.gd-meta-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+}
+
+.gd-meta-facts div {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0.5rem;
+}
+
+.gd-meta-facts dt {
+  margin: 0;
+  color: var(--gd-muted);
+  font-weight: 600;
+}
+
+.gd-meta-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gd-json {
+  margin: 0;
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+  background: var(--gd-slate);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.gd-json-key {
+  color: #7dd3fc;
+}
+
+.gd-json-string {
+  color: #86efac;
+}
+
+.gd-json-number {
+  color: #fde68a;
+}
+
+.gd-json-literal {
+  color: #c4b5fd;
+}
+
+.gd-json-punct {
+  color: #cbd5e1;
+}
+
 .gd-perm-category {
   margin: 0.25rem 0 0;
   font-size: 0.95rem;

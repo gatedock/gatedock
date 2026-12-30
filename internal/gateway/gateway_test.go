@@ -1316,6 +1316,7 @@ func TestCoreAppAdminAPIsRequireRouteRBAC(t *testing.T) {
 		{http.MethodGet, "/apps/iam/api/users", ""},
 		{http.MethodPost, "/apps/iam/api/grants", `{"principal_type":"user","principal_id":"` + user.ID + `","path":"/*"}`},
 		{http.MethodGet, "/apps/inventory/api/apps", ""},
+		{http.MethodGet, "/apps/inventory/api/apps/inventory/metadata", ""},
 		{http.MethodPost, "/apps/inventory/api/apps", `{"id":"x","base_url":"http://127.0.0.1:9"}`},
 		{http.MethodGet, "/apps/audit/api/events", ""},
 	}
@@ -1700,4 +1701,97 @@ func TestAdminMetadataURLValidationAndCustomFetch(t *testing.T) {
 	if patch.Code != http.StatusBadRequest {
 		t.Fatalf("patch cross-origin metadata_url: want 400, got %d %s", patch.Code, patch.Body.String())
 	}
+}
+
+func TestAdminAppMetadataView(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	var fail atomicFail
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/.well-known/gatedock/metadata.json" {
+			http.NotFound(w, r)
+			return
+		}
+		if fail.on {
+			http.Error(w, "upstream down", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("ETag", `"meta-1"`)
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Meta View", "version": "1.0.0"})
+	}))
+	t.Cleanup(upstream.Close)
+
+	created := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"meta-view","base_url":"`+upstream.URL+`"}`)
+	if created.Code != 200 {
+		t.Fatalf("create: %d %s", created.Code, created.Body.String())
+	}
+
+	view := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/meta-view/metadata", admin, "")
+	if view.Code != 200 {
+		t.Fatalf("metadata: %d %s", view.Code, view.Body.String())
+	}
+	var body struct {
+		ID            string          `json:"id"`
+		MetadataURL   string          `json:"metadata_url"`
+		LastFetchedAt *time.Time      `json:"last_fetched_at"`
+		ETag          string          `json:"etag"`
+		Document      json.RawMessage `json:"document"`
+		Error         string          `json:"error"`
+	}
+	if err := json.Unmarshal(view.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.ID != "meta-view" {
+		t.Fatalf("id=%q", body.ID)
+	}
+	wantURL := upstream.URL + "/.well-known/gatedock/metadata.json"
+	if body.MetadataURL != wantURL {
+		t.Fatalf("metadata_url=%q want %q", body.MetadataURL, wantURL)
+	}
+	if body.LastFetchedAt == nil || body.LastFetchedAt.IsZero() {
+		t.Fatal("expected last_fetched_at")
+	}
+	if body.ETag != `"meta-1"` {
+		t.Fatalf("etag=%q", body.ETag)
+	}
+	if !strings.Contains(string(body.Document), `"name":"Meta View"`) && !strings.Contains(string(body.Document), `"name": "Meta View"`) {
+		t.Fatalf("document=%s", body.Document)
+	}
+	if body.Error != "" {
+		t.Fatalf("unexpected error %q", body.Error)
+	}
+
+	fail.on = true
+	refresh := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps/meta-view/refresh", admin, "")
+	if refresh.Code != http.StatusBadGateway {
+		t.Fatalf("refresh failure: want 502, got %d %s", refresh.Code, refresh.Body.String())
+	}
+	stale := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/meta-view/metadata", admin, "")
+	if stale.Code != 200 {
+		t.Fatalf("stale metadata: %d %s", stale.Code, stale.Body.String())
+	}
+	if err := json.Unmarshal(stale.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body.Document), "Meta View") {
+		t.Fatalf("failed refresh should keep last document: %s", body.Document)
+	}
+	if body.ETag != `"meta-1"` {
+		t.Fatalf("failed refresh should keep etag, got %q", body.ETag)
+	}
+	if body.Error == "" {
+		t.Fatal("expected fetch error after failed refresh")
+	}
+
+	missing := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/no-such-app/metadata", admin, "")
+	if missing.Code != 404 {
+		t.Fatalf("missing app: want 404, got %d", missing.Code)
+	}
+}
+
+type atomicFail struct {
+	on bool
 }

@@ -218,6 +218,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	}
 	doc := resolved.Doc
 	a.DiscoveryJSON = string(resolved.Raw)
+	a.MetadataETag = resolved.ETag
 	a.Stale = false
 	now := time.Now().UTC()
 	a.LastDiscoveryAt = &now

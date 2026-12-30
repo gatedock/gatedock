@@ -65,6 +65,55 @@ test.describe("UI Modes", () => {
     await page.reload();
     await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
 
+    await openNav(page, "Docked Apps");
+    await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+    const mountedRow = page.getByRole("row").filter({ hasText: "fixture-mounted" });
+    const viewMetadata = mountedRow.getByRole("button", { name: "View metadata" });
+    await expect(viewMetadata).toHaveAttribute("title", "View metadata");
+    await expect(viewMetadata).not.toHaveText("View metadata");
+    await viewMetadata.click();
+    const metadataDialog = page.getByRole("dialog", { name: "Metadata for fixture-mounted" });
+    await expect(metadataDialog).toBeVisible();
+    await expect(
+      metadataDialog.getByText("http://127.0.0.1:8091/.well-known/gatedock/metadata.json", { exact: true }),
+    ).toBeVisible();
+    await expect(metadataDialog.getByText("Last fetched")).toBeVisible();
+    await expect(metadataDialog.getByText('"fixture-mounted"', { exact: true })).toBeVisible();
+    await expect(metadataDialog.locator(".gd-json")).toContainText("Mounted Fixture");
+    await expect(metadataDialog.locator(".gd-json-key").first()).toBeVisible();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await metadataDialog.getByRole("button", { name: "Copy" }).click();
+    await expect(metadataDialog.getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain('"name": "Mounted Fixture"');
+    await metadataDialog.getByRole("button", { name: "Refresh" }).click();
+    await expect(metadataDialog.locator(".gd-json")).toContainText("Mounted Fixture");
+    await metadataDialog.getByRole("button", { name: "Close" }).click();
+    await expect(metadataDialog).toHaveCount(0);
+
+    const badId = `e2e-bad-meta-${uniqueRunId()}`;
+    try {
+      const createdBad = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: badId,
+          base_url: "http://127.0.0.1:8091",
+          metadata_url: "http://127.0.0.1:8091/gatedock-metadata-bad.json",
+        },
+      });
+      expect(createdBad.status()).toBe(200);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+      await page.getByRole("row").filter({ hasText: badId }).getByRole("button", { name: "View metadata" }).click();
+      const badDialog = page.getByRole("dialog", { name: `Metadata for ${badId}` });
+      await expect(badDialog).toBeVisible();
+      await badDialog.getByRole("button", { name: "Refresh" }).click();
+      await expect(badDialog.getByRole("alert")).toBeVisible();
+    } finally {
+      await page.request.delete(`/apps/inventory/api/apps/${badId}`);
+    }
+    await page.reload();
+    await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
+
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
 

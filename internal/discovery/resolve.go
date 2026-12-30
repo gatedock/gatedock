@@ -17,6 +17,7 @@ type Resolved struct {
 	ManifestURL string
 	BaseURL     string
 	HealthURL   string
+	ETag        string
 }
 
 // DefaultMetadataURL is the metadata document URL used when Metadata URL is empty.
@@ -163,7 +164,7 @@ func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID strin
 	if err != nil {
 		return nil, err
 	}
-	raw, status, err := c.getRaw(ctx, manifestURL, appID, baseURL, 1<<20)
+	raw, status, etag, err := c.getRaw(ctx, manifestURL, appID, baseURL, 1<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +225,7 @@ func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID strin
 		ManifestURL: manifestURL,
 		BaseURL:     strings.TrimRight(baseURL, "/"),
 		HealthURL:   healthURL,
+		ETag:        etag,
 	}, nil
 }
 

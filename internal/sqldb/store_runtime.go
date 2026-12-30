@@ -199,11 +199,11 @@ func (s *DB) CreateDockedApp(ctx context.Context, a *store.DockedApp) error {
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
-INSERT INTO docked_apps (id, base_url, metadata_url, nav_prefix, category_override, core, enabled,
+INSERT INTO docked_apps (id, base_url, metadata_url, metadata_etag, nav_prefix, category_override, core, enabled,
   discovery_json, permissions_json, openapi_json, app_version, default_ui_mode, provides_json, requires_json, packages_json, health_url,
   last_discovery_at, stale, healthy, health_message, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			a.ID, a.BaseURL, nullIfEmpty(a.MetadataURL), a.NavPrefix, a.CategoryOverride, boolInt(a.Core), boolInt(a.Enabled),
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.ID, a.BaseURL, nullIfEmpty(a.MetadataURL), nullIfEmpty(a.MetadataETag), a.NavPrefix, a.CategoryOverride, boolInt(a.Core), boolInt(a.Enabled),
 			a.DiscoveryJSON, a.PermissionsJSON, a.OpenAPIJSON, a.AppVersion, defaultUIMode(a.DefaultUIMode), jsonOrEmptyArray(a.ProvidesJSON), jsonOrEmptyArray(a.RequiresJSON), jsonOrEmptyArray(a.PackagesJSON), a.HealthURL,
 			last, boolInt(a.Stale), boolInt(a.Healthy), a.HealthMessage,
 			fmtTime(a.CreatedAt), fmtTime(a.UpdatedAt))
@@ -213,7 +213,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 func (s *DB) GetDockedApp(ctx context.Context, id string) (*store.DockedApp, error) {
 	row := s.queryRow(ctx, `
-SELECT id, base_url, metadata_url, nav_prefix, category_override, core, enabled,
+SELECT id, base_url, metadata_url, metadata_etag, nav_prefix, category_override, core, enabled,
   discovery_json, permissions_json, openapi_json, app_version, default_ui_mode, provides_json, requires_json, packages_json, health_url,
   last_discovery_at, stale, healthy, health_message, created_at, updated_at
 FROM docked_apps WHERE id=?`, id)
@@ -223,9 +223,9 @@ FROM docked_apps WHERE id=?`, id)
 func scanDockedApp(row *sql.Row) (*store.DockedApp, error) {
 	var a store.DockedApp
 	var core, enabled, stale, healthy int
-	var last, metadataURL sql.NullString
+	var last, metadataURL, metadataETag sql.NullString
 	var created, updated string
-	err := row.Scan(&a.ID, &a.BaseURL, &metadataURL, &a.NavPrefix, &a.CategoryOverride,
+	err := row.Scan(&a.ID, &a.BaseURL, &metadataURL, &metadataETag, &a.NavPrefix, &a.CategoryOverride,
 		&core, &enabled, &a.DiscoveryJSON, &a.PermissionsJSON, &a.OpenAPIJSON, &a.AppVersion, &a.DefaultUIMode, &a.ProvidesJSON, &a.RequiresJSON, &a.PackagesJSON, &a.HealthURL,
 		&last, &stale, &healthy, &a.HealthMessage, &created, &updated)
 	if err == sql.ErrNoRows {
@@ -235,6 +235,7 @@ func scanDockedApp(row *sql.Row) (*store.DockedApp, error) {
 		return nil, err
 	}
 	a.MetadataURL = metadataURL.String
+	a.MetadataETag = metadataETag.String
 	a.Core = core != 0
 	a.Enabled = enabled != 0
 	a.Stale = stale != 0
@@ -247,7 +248,7 @@ func scanDockedApp(row *sql.Row) (*store.DockedApp, error) {
 
 func (s *DB) ListDockedApps(ctx context.Context) ([]store.DockedApp, error) {
 	rows, err := s.query(ctx, `
-SELECT id, base_url, metadata_url, nav_prefix, category_override, core, enabled,
+SELECT id, base_url, metadata_url, metadata_etag, nav_prefix, category_override, core, enabled,
   discovery_json, permissions_json, openapi_json, app_version, default_ui_mode, provides_json, requires_json, packages_json, health_url,
   last_discovery_at, stale, healthy, health_message, created_at, updated_at
 FROM docked_apps ORDER BY id`)
@@ -259,14 +260,15 @@ FROM docked_apps ORDER BY id`)
 	for rows.Next() {
 		var a store.DockedApp
 		var core, enabled, stale, healthy int
-		var last, metadataURL sql.NullString
+		var last, metadataURL, metadataETag sql.NullString
 		var created, updated string
-		if err := rows.Scan(&a.ID, &a.BaseURL, &metadataURL, &a.NavPrefix, &a.CategoryOverride,
+		if err := rows.Scan(&a.ID, &a.BaseURL, &metadataURL, &metadataETag, &a.NavPrefix, &a.CategoryOverride,
 			&core, &enabled, &a.DiscoveryJSON, &a.PermissionsJSON, &a.OpenAPIJSON, &a.AppVersion, &a.DefaultUIMode, &a.ProvidesJSON, &a.RequiresJSON, &a.PackagesJSON, &a.HealthURL,
 			&last, &stale, &healthy, &a.HealthMessage, &created, &updated); err != nil {
 			return nil, err
 		}
 		a.MetadataURL = metadataURL.String
+		a.MetadataETag = metadataETag.String
 		a.Core = core != 0
 		a.Enabled = enabled != 0
 		a.Stale = stale != 0
@@ -287,11 +289,11 @@ func (s *DB) UpdateDockedApp(ctx context.Context, a *store.DockedApp) error {
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		res, err := s.txExec(ctx, tx, `
-UPDATE docked_apps SET base_url=?, metadata_url=?, nav_prefix=?, category_override=?,
+UPDATE docked_apps SET base_url=?, metadata_url=?, metadata_etag=?, nav_prefix=?, category_override=?,
   core=?, enabled=?, discovery_json=?, permissions_json=?, openapi_json=?, app_version=?, default_ui_mode=?,
   provides_json=?, requires_json=?, packages_json=?, health_url=?, last_discovery_at=?, stale=?, healthy=?, health_message=?, updated_at=?
 WHERE id=?`,
-			a.BaseURL, nullIfEmpty(a.MetadataURL), a.NavPrefix, a.CategoryOverride,
+			a.BaseURL, nullIfEmpty(a.MetadataURL), nullIfEmpty(a.MetadataETag), a.NavPrefix, a.CategoryOverride,
 			boolInt(a.Core), boolInt(a.Enabled), a.DiscoveryJSON, a.PermissionsJSON, a.OpenAPIJSON,
 			a.AppVersion, defaultUIMode(a.DefaultUIMode), jsonOrEmptyArray(a.ProvidesJSON), jsonOrEmptyArray(a.RequiresJSON), jsonOrEmptyArray(a.PackagesJSON), a.HealthURL, last,
 			boolInt(a.Stale), boolInt(a.Healthy), a.HealthMessage, fmtTime(a.UpdatedAt), a.ID)

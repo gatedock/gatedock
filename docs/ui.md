@@ -53,6 +53,8 @@ import { Badge } from "@gatedock/ui";
 
 Keep the column `value` as the raw field so sort, filter, and CSV stay plain. Render the badge from `cell`. Audit Log Outcome uses success for `allow`, danger for `deny`, and warning for `error`. Status uses a badge of the HTTP code: 2xx success, 3xx info, 4xx warning, 5xx danger. Method uses the same pill, with GET as success. IAM role Kind, user Status, and App Inventory Health and Stale use the same component.
 
+App Inventory rows include a compact **View metadata** icon button. It opens a dialog with the last stored metadata document as pretty-printed JSON, plus the Metadata URL, last fetch time, and ETag when one was stored. **Copy** copies the JSON. **Refresh** re-fetches and updates the dialog in place, including a fetch or validation error.
+
 ## Mounted Docked Apps
 
 Mark `@gatedock/ui` external, the same way React is shared with the Console:

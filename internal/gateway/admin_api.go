@@ -814,6 +814,10 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, a)
 		return
 	}
+	if len(parts) > 1 && parts[1] == "metadata" {
+		s.handleAdminAppMetadata(w, r, appID)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
@@ -892,6 +896,55 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
+}
+
+func (s *Server) handleAdminAppMetadata(w http.ResponseWriter, r *http.Request, appID string) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	a, err := s.Store.GetDockedApp(r.Context(), appID)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	metadataURL := storedMetadataURL(a)
+	var document json.RawMessage
+	if strings.TrimSpace(a.DiscoveryJSON) != "" && json.Valid([]byte(a.DiscoveryJSON)) {
+		document = json.RawMessage(a.DiscoveryJSON)
+		var parsed struct {
+			ManifestURL string `json:"manifestURL"`
+		}
+		if json.Unmarshal(document, &parsed) == nil && strings.TrimSpace(parsed.ManifestURL) != "" {
+			metadataURL = parsed.ManifestURL
+		}
+	}
+	errText := ""
+	if a.Stale && strings.TrimSpace(a.HealthMessage) != "" {
+		errText = a.HealthMessage
+	}
+	writeJSON(w, map[string]any{
+		"id":              a.ID,
+		"metadata_url":    metadataURL,
+		"last_fetched_at": a.LastDiscoveryAt,
+		"etag":            a.MetadataETag,
+		"document":        document,
+		"error":           errText,
+	})
+}
+
+func storedMetadataURL(a *store.DockedApp) string {
+	if a == nil {
+		return ""
+	}
+	if a.Core {
+		return ""
+	}
+	resolved, err := discovery.ResolveMetadataURL(a.BaseURL, a.MetadataURL)
+	if err != nil {
+		return strings.TrimSpace(a.MetadataURL)
+	}
+	return resolved
 }
 
 func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
