@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   RANGE_OPTION,
   decodeRange,
@@ -7,6 +8,7 @@ import {
   isRangeValue,
   resolveDateFilter,
 } from "./dateRange";
+import { gridOverlayRoot } from "./overlay";
 import type { DataGridDateFilter } from "./types";
 
 function focusable(root: HTMLElement): HTMLElement[] {
@@ -130,48 +132,51 @@ export function DateFilter({
         {isRangeValue(value) ? <option value={value}>{formatRangeLabel(value)}</option> : null}
         {spec.range ? <option value={RANGE_OPTION}>Select Date Range…</option> : null}
       </select>
-      {open ? (
-        <div className="gd-grid-dialog-backdrop">
-          <div
-            ref={dialogRef}
-            className="gd-grid-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-          >
-            <h2 id={titleId}>Time range</h2>
-            <label>
-              Start
-              <input
-                type="datetime-local"
-                value={start}
-                onChange={(event) => setStart(event.target.value)}
-              />
-            </label>
-            <label>
-              End
-              <input
-                type="datetime-local"
-                value={end}
-                onChange={(event) => setEnd(event.target.value)}
-              />
-            </label>
-            {error ? (
-              <p className="gd-grid-dialog-error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            <div className="gd-grid-dialog-actions">
-              <button type="button" className="gd-btn" onClick={closeDialog}>
-                Cancel
-              </button>
-              <button type="button" className="gd-btn" onClick={applyRange}>
-                Apply
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {open && selectRef.current
+        ? createPortal(
+            <div className="gd-grid-dialog-backdrop">
+              <div
+                ref={dialogRef}
+                className="gd-grid-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+              >
+                <h2 id={titleId}>Time range</h2>
+                <label>
+                  Start
+                  <input
+                    type="datetime-local"
+                    value={start}
+                    onChange={(event) => setStart(event.target.value)}
+                  />
+                </label>
+                <label>
+                  End
+                  <input
+                    type="datetime-local"
+                    value={end}
+                    onChange={(event) => setEnd(event.target.value)}
+                  />
+                </label>
+                {error ? (
+                  <p className="gd-grid-dialog-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+                <div className="gd-grid-dialog-actions">
+                  <button type="button" className="gd-btn" onClick={closeDialog}>
+                    Cancel
+                  </button>
+                  <button type="button" className="gd-btn" onClick={applyRange}>
+                    Apply
+                  </button>
+                </div>
+              </div>
+            </div>,
+            gridOverlayRoot(selectRef.current),
+          )
+        : null}
     </>
   );
 }

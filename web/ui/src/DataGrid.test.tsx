@@ -145,7 +145,10 @@ describe("DataGrid", () => {
     expect(header.closest("tr")).toHaveAttribute("aria-haspopup", "menu");
     expect(screen.getByText("Press Shift+F10 for table options")).toBeInTheDocument();
     fireEvent.contextMenu(header.closest("tr") ?? header);
-    expect(await screen.findByRole("menu", { name: "Grid actions" })).toBeVisible();
+    const menu = await screen.findByRole("menu", { name: "Grid actions" });
+    expect(menu).toBeVisible();
+    expect(document.querySelector("[data-grid-id='iam.users']")?.contains(menu)).toBe(false);
+    expect(menu.parentElement).toBe(document.body);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu", { name: "Grid actions" })).toBeNull();
     expect(header).toHaveFocus();
@@ -524,6 +527,9 @@ describe("DataGrid", () => {
     await user.selectOptions(select, "__range__");
     const dialog = await screen.findByRole("dialog", { name: "Time range" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
+    const grid = document.querySelector("[data-grid-id='audit.events']");
+    expect(grid?.contains(dialog)).toBe(false);
+    expect(dialog.closest(".gd-grid-dialog-backdrop")?.parentElement).toBe(document.body);
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2026-12-29T15:30" } });
     fireEvent.change(screen.getByLabelText("End"), { target: { value: "2026-12-29T14:00" } });
     await user.click(screen.getByRole("button", { name: "Apply" }));

@@ -209,7 +209,18 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
     await page.getByLabel("Filter Time").selectOption("__range__");
-    await expect(page.getByRole("dialog", { name: "Time range" })).toBeVisible();
+    const rangeDialog = page.getByRole("dialog", { name: "Time range" });
+    await expect(rangeDialog).toBeVisible();
+    expect(
+      await rangeDialog.evaluate((dialog) => {
+        const root = dialog.getRootNode();
+        const grid =
+          root instanceof ShadowRoot
+            ? root.querySelector(".gd-grid")
+            : document.querySelector(".gd-grid");
+        return Boolean(grid) && !grid!.contains(dialog);
+      }),
+    ).toBe(true);
     await page.getByLabel("Start").fill("2020-01-01T00:00");
     await page.getByLabel("End").fill("2020-01-01T01:00");
     await page.getByRole("button", { name: "Apply" }).click();

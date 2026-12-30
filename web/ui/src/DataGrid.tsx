@@ -37,6 +37,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { buildCsv, downloadCsv, downloadCsvUrl } from "./csv";
 import { DateFilter } from "./DateFilter";
 import {
@@ -63,6 +64,7 @@ import {
   readCachedLayout,
 } from "./layout";
 import { loadGridLayout, saveGridLayout } from "./prefs";
+import { gridOverlayRoot } from "./overlay";
 import { ensureGridStyles } from "./styles";
 import {
   compareColumnValues,
@@ -807,7 +809,8 @@ export function DataGrid<T>({
           ) : null}
         </div>
       ) : null}
-      {menuOpen ? (
+      {menuOpen && rootRef.current
+        ? createPortal(
         <div
           ref={menuRef}
           className="gd-grid-menu"
@@ -920,8 +923,10 @@ export function DataGrid<T>({
               Export CSV
             </button>
           ) : null}
-        </div>
-      ) : null}
+        </div>,
+            gridOverlayRoot(rootRef.current),
+          )
+        : null}
       <div
         ref={scrollRef}
         className={`gd-table-wrap${virtualize ? " gd-grid-virtual" : ""}`}

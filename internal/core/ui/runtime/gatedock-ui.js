@@ -9491,6 +9491,19 @@ function dateFilterIsActive(value, spec) {
 function activeDateColumn(columns) {
   return columns.find((column) => isDateFilter(column));
 }
+const OVERLAY_ATTR = "data-gatedock-overlay";
+function gridOverlayRoot(from) {
+  const root = from.getRootNode();
+  if (root instanceof ShadowRoot) {
+    const existing = root.querySelector(`:scope > [${OVERLAY_ATTR}]`);
+    if (existing instanceof HTMLElement) return existing;
+    const layer = document.createElement("div");
+    layer.setAttribute(OVERLAY_ATTR, "");
+    root.appendChild(layer);
+    return layer;
+  }
+  return document.body;
+}
 function focusable(root) {
   return Array.from(
     root.querySelectorAll(
@@ -9600,46 +9613,49 @@ function DateFilter({
         ]
       }
     ),
-    open ? /* @__PURE__ */ jsx("div", { className: "gd-grid-dialog-backdrop", children: /* @__PURE__ */ jsxs(
-      "div",
-      {
-        ref: dialogRef,
-        className: "gd-grid-dialog",
-        role: "dialog",
-        "aria-modal": "true",
-        "aria-labelledby": titleId,
-        children: [
-          /* @__PURE__ */ jsx("h2", { id: titleId, children: "Time range" }),
-          /* @__PURE__ */ jsxs("label", { children: [
-            "Start",
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                type: "datetime-local",
-                value: start,
-                onChange: (event) => setStart(event.target.value)
-              }
-            )
-          ] }),
-          /* @__PURE__ */ jsxs("label", { children: [
-            "End",
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                type: "datetime-local",
-                value: end,
-                onChange: (event) => setEnd(event.target.value)
-              }
-            )
-          ] }),
-          error ? /* @__PURE__ */ jsx("p", { className: "gd-grid-dialog-error", role: "alert", children: error }) : null,
-          /* @__PURE__ */ jsxs("div", { className: "gd-grid-dialog-actions", children: [
-            /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: closeDialog, children: "Cancel" }),
-            /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: applyRange, children: "Apply" })
-          ] })
-        ]
-      }
-    ) }) : null
+    open && selectRef.current ? createPortal(
+      /* @__PURE__ */ jsx("div", { className: "gd-grid-dialog-backdrop", children: /* @__PURE__ */ jsxs(
+        "div",
+        {
+          ref: dialogRef,
+          className: "gd-grid-dialog",
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-labelledby": titleId,
+          children: [
+            /* @__PURE__ */ jsx("h2", { id: titleId, children: "Time range" }),
+            /* @__PURE__ */ jsxs("label", { children: [
+              "Start",
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "datetime-local",
+                  value: start,
+                  onChange: (event) => setStart(event.target.value)
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxs("label", { children: [
+              "End",
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "datetime-local",
+                  value: end,
+                  onChange: (event) => setEnd(event.target.value)
+                }
+              )
+            ] }),
+            error ? /* @__PURE__ */ jsx("p", { className: "gd-grid-dialog-error", role: "alert", children: error }) : null,
+            /* @__PURE__ */ jsxs("div", { className: "gd-grid-dialog-actions", children: [
+              /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: closeDialog, children: "Cancel" }),
+              /* @__PURE__ */ jsx("button", { type: "button", className: "gd-btn", onClick: applyRange, children: "Apply" })
+            ] })
+          ]
+        }
+      ) }),
+      gridOverlayRoot(selectRef.current)
+    ) : null
   ] });
 }
 function isSelectFilter(column) {
@@ -9792,7 +9808,7 @@ async function saveGridLayout(gridId, layout) {
   } catch {
   }
 }
-const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.gd-grid-date-indicator {\n  flex: 0 0 auto;\n  align-self: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #7dd3fc;\n  border-radius: 4px;\n  background: #e0f2fe;\n  color: #0369a1;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 30;\n  width: 18rem;\n  max-width: calc(100vw - 16px);\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.28rem;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #64748b;\n  font: inherit;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n  cursor: pointer;\n  transition:\n    background-color 160ms ease,\n    color 160ms ease,\n    border-color 160ms ease,\n    box-shadow 160ms ease;\n}\n\n.gd-grid-chip[aria-pressed="true"] {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-grid-chip[aria-disabled="true"] {\n  cursor: not-allowed;\n  opacity: 0.72;\n}\n\n.gd-grid-chip:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: 2px;\n}\n\n.gd-grid-chip-check {\n  flex: 0 0 auto;\n}\n\n.gd-grid-chip[aria-pressed="false"] .gd-grid-chip-check {\n  visibility: hidden;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-grid-chip {\n    transition: none;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table thead tr:first-child th:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: -2px;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n\n.gd-grid-dialog-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 40;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(15, 23, 42, 0.35);\n}\n\n.gd-grid-dialog {\n  width: min(22rem, calc(100vw - 2rem));\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 8px;\n  background: #fff;\n  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);\n  display: grid;\n  gap: 0.65rem;\n}\n\n.gd-grid-dialog h2 {\n  margin: 0;\n  font-size: 0.95rem;\n}\n\n.gd-grid-dialog label {\n  display: grid;\n  gap: 0.25rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-grid-dialog input {\n  font: inherit;\n  font-weight: 400;\n  padding: 0.35rem 0.45rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n}\n\n.gd-grid-dialog-error {\n  margin: 0;\n  color: #b91c1c;\n  font-size: 0.8rem;\n}\n\n.gd-grid-dialog-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 0.5rem;\n}\n';
+const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.gd-grid-date-indicator {\n  flex: 0 0 auto;\n  align-self: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #7dd3fc;\n  border-radius: 4px;\n  background: #e0f2fe;\n  color: #0369a1;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 60;\n  width: 18rem;\n  max-width: calc(100vw - 16px);\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.28rem;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #64748b;\n  font: inherit;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n  cursor: pointer;\n  transition:\n    background-color 160ms ease,\n    color 160ms ease,\n    border-color 160ms ease,\n    box-shadow 160ms ease;\n}\n\n.gd-grid-chip[aria-pressed="true"] {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-grid-chip[aria-disabled="true"] {\n  cursor: not-allowed;\n  opacity: 0.72;\n}\n\n.gd-grid-chip:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: 2px;\n}\n\n.gd-grid-chip-check {\n  flex: 0 0 auto;\n}\n\n.gd-grid-chip[aria-pressed="false"] .gd-grid-chip-check {\n  visibility: hidden;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-grid-chip {\n    transition: none;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table thead tr:first-child th:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: -2px;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n\n.gd-grid-dialog-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 70;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(15, 23, 42, 0.35);\n}\n\n.gd-grid-dialog {\n  width: min(22rem, calc(100vw - 2rem));\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 8px;\n  background: #fff;\n  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);\n  display: grid;\n  gap: 0.65rem;\n}\n\n.gd-grid-dialog h2 {\n  margin: 0;\n  font-size: 0.95rem;\n}\n\n.gd-grid-dialog label {\n  display: grid;\n  gap: 0.25rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-grid-dialog input {\n  font: inherit;\n  font-weight: 400;\n  padding: 0.35rem 0.45rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n}\n\n.gd-grid-dialog-error {\n  margin: 0;\n  color: #b91c1c;\n  font-size: 0.8rem;\n}\n\n.gd-grid-dialog-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 0.5rem;\n}\n';
 const STYLE_ATTR = "data-gatedock-ui";
 function ensureGridStyles(host) {
   if (!host) return;
@@ -10436,115 +10452,118 @@ function DataGrid({
           toolbar ? /* @__PURE__ */ jsx("div", { className: "gd-grid-toolbar", children: toolbar }) : /* @__PURE__ */ jsx("span", {}),
           dateIndicator ? /* @__PURE__ */ jsx("span", { className: "gd-grid-date-indicator", children: dateIndicator }) : null
         ] }) : null,
-        menuOpen ? /* @__PURE__ */ jsxs(
-          "div",
-          {
-            ref: menuRef,
-            className: "gd-grid-menu",
-            role: "menu",
-            "aria-label": "Grid actions",
-            style: { top: menuPos.top, left: menuPos.left },
-            children: [
-              features.columnChooser ? /* @__PURE__ */ jsx(
-                "button",
-                {
-                  type: "button",
-                  role: "menuitem",
-                  "aria-haspopup": "true",
-                  "aria-expanded": chooserOpen,
-                  onClick: () => setChooserOpen((open) => !open),
-                  children: "Columns"
-                }
-              ) : null,
-              features.columnChooser && chooserOpen ? /* @__PURE__ */ jsx("div", { className: "gd-grid-chooser", role: "group", "aria-label": "Visible columns", children: table.getAllLeafColumns().map((column) => {
-                const def = columnMap.get(column.id);
-                if (!def) return null;
-                const visible = column.getIsVisible();
-                const lastVisible = visible && table.getVisibleLeafColumns().length <= 1;
-                return /* @__PURE__ */ jsxs(
+        menuOpen && rootRef.current ? createPortal(
+          /* @__PURE__ */ jsxs(
+            "div",
+            {
+              ref: menuRef,
+              className: "gd-grid-menu",
+              role: "menu",
+              "aria-label": "Grid actions",
+              style: { top: menuPos.top, left: menuPos.left },
+              children: [
+                features.columnChooser ? /* @__PURE__ */ jsx(
                   "button",
                   {
                     type: "button",
-                    className: "gd-grid-chip",
-                    "aria-pressed": visible,
-                    "aria-disabled": lastVisible || void 0,
-                    "aria-label": visible ? `Hide column ${def.header}` : `Show column ${def.header}`,
-                    title: lastVisible ? "At least one column must stay visible" : void 0,
-                    onClick: () => {
-                      if (lastVisible) return;
-                      column.toggleVisibility(!visible);
-                    },
-                    onKeyDown: (event) => {
-                      if (lastVisible && (event.key === " " || event.key === "Enter")) {
-                        event.preventDefault();
-                      }
-                    },
-                    children: [
-                      /* @__PURE__ */ jsx(
-                        "svg",
-                        {
-                          className: "gd-grid-chip-check",
-                          viewBox: "0 0 16 16",
-                          width: "10",
-                          height: "10",
-                          "aria-hidden": "true",
-                          children: /* @__PURE__ */ jsx(
-                            "path",
-                            {
-                              d: "M3.5 8.5 6.5 11.5 12.5 4.5",
-                              fill: "none",
-                              stroke: "currentColor",
-                              strokeWidth: "2",
-                              strokeLinecap: "round",
-                              strokeLinejoin: "round"
-                            }
-                          )
+                    role: "menuitem",
+                    "aria-haspopup": "true",
+                    "aria-expanded": chooserOpen,
+                    onClick: () => setChooserOpen((open) => !open),
+                    children: "Columns"
+                  }
+                ) : null,
+                features.columnChooser && chooserOpen ? /* @__PURE__ */ jsx("div", { className: "gd-grid-chooser", role: "group", "aria-label": "Visible columns", children: table.getAllLeafColumns().map((column) => {
+                  const def = columnMap.get(column.id);
+                  if (!def) return null;
+                  const visible = column.getIsVisible();
+                  const lastVisible = visible && table.getVisibleLeafColumns().length <= 1;
+                  return /* @__PURE__ */ jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      className: "gd-grid-chip",
+                      "aria-pressed": visible,
+                      "aria-disabled": lastVisible || void 0,
+                      "aria-label": visible ? `Hide column ${def.header}` : `Show column ${def.header}`,
+                      title: lastVisible ? "At least one column must stay visible" : void 0,
+                      onClick: () => {
+                        if (lastVisible) return;
+                        column.toggleVisibility(!visible);
+                      },
+                      onKeyDown: (event) => {
+                        if (lastVisible && (event.key === " " || event.key === "Enter")) {
+                          event.preventDefault();
                         }
-                      ),
-                      def.header
-                    ]
-                  },
-                  column.id
-                );
-              }) }) : null,
-              features.filters ? /* @__PURE__ */ jsx(
-                "button",
-                {
-                  type: "button",
-                  role: "menuitem",
-                  onClick: () => {
-                    setFiltersVisible(!layout.filtersVisible);
-                    closeMenu();
-                  },
-                  children: layout.filtersVisible ? "Hide filters" : "Show filters"
-                }
-              ) : null,
-              showReset ? /* @__PURE__ */ jsx(
-                "button",
-                {
-                  type: "button",
-                  role: "menuitem",
-                  onClick: () => {
-                    resetColumns();
-                    closeMenu();
-                  },
-                  children: "Reset columns"
-                }
-              ) : null,
-              exportEnabled(exportCsv) ? /* @__PURE__ */ jsx(
-                "button",
-                {
-                  type: "button",
-                  role: "menuitem",
-                  onClick: () => {
-                    closeMenu();
-                    void onExport();
-                  },
-                  children: "Export CSV"
-                }
-              ) : null
-            ]
-          }
+                      },
+                      children: [
+                        /* @__PURE__ */ jsx(
+                          "svg",
+                          {
+                            className: "gd-grid-chip-check",
+                            viewBox: "0 0 16 16",
+                            width: "10",
+                            height: "10",
+                            "aria-hidden": "true",
+                            children: /* @__PURE__ */ jsx(
+                              "path",
+                              {
+                                d: "M3.5 8.5 6.5 11.5 12.5 4.5",
+                                fill: "none",
+                                stroke: "currentColor",
+                                strokeWidth: "2",
+                                strokeLinecap: "round",
+                                strokeLinejoin: "round"
+                              }
+                            )
+                          }
+                        ),
+                        def.header
+                      ]
+                    },
+                    column.id
+                  );
+                }) }) : null,
+                features.filters ? /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    onClick: () => {
+                      setFiltersVisible(!layout.filtersVisible);
+                      closeMenu();
+                    },
+                    children: layout.filtersVisible ? "Hide filters" : "Show filters"
+                  }
+                ) : null,
+                showReset ? /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    onClick: () => {
+                      resetColumns();
+                      closeMenu();
+                    },
+                    children: "Reset columns"
+                  }
+                ) : null,
+                exportEnabled(exportCsv) ? /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    onClick: () => {
+                      closeMenu();
+                      void onExport();
+                    },
+                    children: "Export CSV"
+                  }
+                ) : null
+              ]
+            }
+          ),
+          gridOverlayRoot(rootRef.current)
         ) : null,
         /* @__PURE__ */ jsx(
           "div",
