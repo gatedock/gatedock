@@ -145,8 +145,8 @@ test.describe("Core Docked App UI flows", () => {
     await noteFilter;
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
     await expect(page.getByRole("columnheader", { name: /Principal/ })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: /^IP/ })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: /^Type/ })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: /\bIP\b/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /\bType\b/ })).toHaveCount(0);
     await expect(page.getByRole("cell", { name: /admin/ }).filter({ hasText: "User" })).toHaveCount(1);
     await expect(page.locator(".gd-badge").filter({ hasText: "allow" }).first()).toBeVisible();
     await page.getByLabel("Filter Outcome").selectOption("allow");
