@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { EffectiveGrant, User } from "../types";
-import { DataGrid } from "@gatedock/ui";
+import { Badge, DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 
@@ -55,7 +55,17 @@ export function UsersTab() {
             { id: "username", header: "Username", value: "username" },
             { id: "email", header: "Email", value: "email" },
             { id: "name", header: "Name", value: "display_name" },
-            { id: "status", header: "Status", value: (u) => (u.disabled ? "disabled" : "active") },
+            {
+              id: "status",
+              header: "Status",
+              value: (u) => (u.disabled ? "disabled" : "active"),
+              filter: { type: "select", options: ["active", "disabled"] },
+              cell: (u) => (
+                <Badge tone={u.disabled ? "danger" : "success"}>
+                  {u.disabled ? "disabled" : "active"}
+                </Badge>
+              ),
+            },
           ]}
           rows={users}
           rowKey={(u) => u.id}

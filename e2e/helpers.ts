@@ -46,3 +46,23 @@ export async function newLoggedInPage(browser: Browser, username: string, passwo
   await loginLocal(page, username, password);
   return { context, page };
 }
+
+/** Audit list API returns `{ events, next_cursor, total, total_capped }`. */
+export async function auditEvents<T = { path: string; audit_note?: string; app_id?: string }>(
+  res: { json: () => Promise<unknown> },
+): Promise<T[]> {
+  const body = await res.json();
+  if (Array.isArray(body)) return body as T[];
+  if (body && typeof body === "object" && Array.isArray((body as { events?: unknown }).events)) {
+    return (body as { events: T[] }).events;
+  }
+  return [];
+}
+
+export async function showGridFilters(page: Page) {
+  const filter = page.locator(".gd-grid-filter-row");
+  if (await filter.count()) return;
+  await page.getByRole("button", { name: "Grid actions" }).click();
+  await page.getByRole("menuitem", { name: "Show filters" }).click();
+  await expect(page.locator(".gd-grid-filter-row")).toBeVisible();
+}

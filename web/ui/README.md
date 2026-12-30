@@ -1,6 +1,6 @@
 # @gatedock/ui
 
-Shared Web Console UI components. The first component is `DataGrid`, a headless TanStack Table + Virtual grid styled with the Console's plain CSS.
+Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill.
 
 This package is **not** published to npm. The Gateway serves:
 
@@ -14,8 +14,8 @@ React and react-dom stay external, using the same Console import map that mounte
 | Prop | Default | Meaning |
 |---|---|---|
 | `gridId` | required | Stable layout key, e.g. `iam.users`. Saved per signed-in user. |
-| `columns` | required | `{ id, header, value, cell?, width?, sortable?, filterable?, hidden? }` |
-| `rows` | required | Current page (server mode) or the full list (client mode). |
+| `columns` | required | `{ id, header, value, cell?, width?, sortable?, filterable?, hidden?, filter? }` |
+| `rows` | required | Loaded rows. Server mode appends batches; client mode passes the full list. |
 | `rowKey` | required | Stable row id. |
 | `onRowClick` | | Row click handler. Clicks on buttons and inputs are ignored. |
 | `rowClassName` | | Extra `<tr>` class, e.g. `gd-selected`. |
@@ -25,20 +25,34 @@ React and react-dom stay external, using the same Console import map that mounte
 | `features.resize` | `true` | Drag column edges to resize. |
 | `features.reorder` | `true` | Drag headers to reorder. |
 | `features.pinning` | `true` | Pin columns left or right from the column chooser. |
-| `features.filters` | `true` | Per-column filter inputs. |
+| `features.filters` | `true` | Per-column filter inputs. Hidden until **Show filters**. |
 | `features.virtualize` | `true` | Virtualize long lists. |
 | `features.sorting` | `true` | Click a header to sort. |
-| `mode` | `client` | `client` sorts and filters in the browser. `server` pages, sorts, and filters through `server`. |
-| `server` | | `{ total, pageIndex, pageSize, sorting, filters, onChange }` for server mode. |
+| `mode` | `client` | `client` sorts and filters in the browser. `server` sorts, filters, and infinite-scrolls through `server`. |
+| `server` | | `{ sorting, filters, hasMore, loading, error?, total?, totalCapped?, onChange, onLoadMore, onRetry? }` |
+| `batchSize` | `200` | Documented server batch size. The app fetches; the grid calls `onLoadMore`. |
+| `maxHeight` | `70vh` | Scrollport height with a frozen header and filter row. |
 | `toolbar` | | Extra controls in the grid header, such as a time-range picker. |
 
-Each column needs `id`, `header`, and `value`. `value` is a field name or a function that returns `string | number | boolean | Date | null`. Sorting, filtering, and CSV always use `value`, so numbers and Dates keep their types. Dates display and export as ISO. `null` shows as empty. Omit `cell` to render `value` as text. `sortable` and `filterable` default to true; a grid-level `features` flag that is off wins. `width` sets the default column width. `hidden` hides the column by default; the user can show it from Columns, and saved prefs override that default.
+Each column needs `id`, `header`, and `value`. `value` is a field name or a function that returns `string | number | boolean | Date | null`. Sorting, filtering, and CSV always use `value`, so numbers and Dates keep their types. Dates display and export as ISO. `null` shows as empty. Omit `cell` to render `value` as text. `sortable` and `filterable` default to true; a grid-level `features` flag that is off wins. `width` sets the default column width. `hidden` hides the column by default; the user can show it from Columns, and saved prefs override that default. `filter: { type: "select", options? }` uses an exact-match dropdown with **Any** as the first choice.
 
-Column visibility, **Reset columns**, and **Export CSV** are in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. The menu is keyboard accessible: Enter or Space opens it, arrow keys move, and Esc closes it. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the **⋯** button is omitted.
+Column visibility, **Show filters** / **Hide filters**, **Reset columns**, and **Export CSV** are in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. The menu is keyboard accessible: Enter or Space opens it, arrow keys move, and Esc closes it. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the **⋯** button is omitted. Hiding filters clears the active filter values.
 
-Layouts (visibility, widths, order, pinning, sort, page size) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. **Reset columns** restores the declared defaults.
+Layouts (visibility, widths, order, pinning, sort, filter-row visibility) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. **Reset columns** restores the declared defaults.
 
 When no rows match, the header and filter row stay visible. The body shows **No matching rows**. Users can edit the filter inputs to change or clear the filters.
+
+Server-mode authors load the first batch themselves, then append when `onLoadMore` fires. Reset the list in `onChange`. Show `loading` and `error` from the fetch; `onRetry` reloads the failed batch.
+
+## Badge
+
+```tsx
+import { Badge } from "@gatedock/ui";
+
+<Badge tone="success">GET</Badge>
+```
+
+Tones: `success`, `danger`, `warning`, `info`, `neutral`. Use `cell` for the badge and keep `value` as the raw field.
 
 ## Use from a mounted Docked App
 

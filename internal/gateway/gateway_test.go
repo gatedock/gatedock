@@ -1552,11 +1552,13 @@ func TestAuditEventsTimeRangeFilter(t *testing.T) {
 		if rr.Code != 200 {
 			t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
 		}
-		var events []store.AuditEvent
-		if err := json.Unmarshal(rr.Body.Bytes(), &events); err != nil {
+		var body struct {
+			Events []store.AuditEvent `json:"events"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		return events
+		return body.Events
 	}
 	matching := func(events []store.AuditEvent) []store.AuditEvent {
 		var out []store.AuditEvent

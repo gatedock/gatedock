@@ -102,6 +102,8 @@ type Store interface {
 	InsertAudit(ctx context.Context, e *AuditEvent) error
 	ListAudit(ctx context.Context, filter AuditFilter) ([]AuditEvent, error)
 	CountAudit(ctx context.Context, filter AuditFilter) (int, error)
+	// CountAuditCapped returns min(count, cap) and whether the real count exceeded cap.
+	CountAuditCapped(ctx context.Context, filter AuditFilter, cap int) (int, bool, error)
 	DeleteAuditBefore(ctx context.Context, before time.Time) (int64, error)
 
 	// Service accounts
@@ -423,6 +425,7 @@ type AuditFilter struct {
 	Until      time.Time // inclusive upper bound; zero means unbounded
 	Limit      int
 	Offset     int
+	Cursor     string // opaque keyset cursor from the previous page
 	Sort       string // allowlisted column; empty means id
 	Desc       bool   // default true when Sort is empty
 	EventType  string

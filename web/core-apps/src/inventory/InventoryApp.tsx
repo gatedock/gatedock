@@ -3,8 +3,7 @@ import { api } from "../api";
 import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
-import { DataGrid } from "@gatedock/ui";
-import { Badge } from "../shared/Badge";
+import { Badge, DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
@@ -156,13 +155,15 @@ export function InventoryApp() {
                   parseDiscovery(a.discovery_json).defaultUIMode ||
                   parseDiscovery(a.discovery_json).uiMode ||
                   "—",
+                filter: { type: "select" },
               },
               {
                 id: "health",
                 header: "Health",
                 value: (a) => (a.healthy ? "healthy" : "down"),
+                filter: { type: "select", options: ["healthy", "down"] },
                 cell: (a) => (
-                  <Badge tone={a.healthy ? "ok" : "bad"}>
+                  <Badge tone={a.healthy ? "success" : "danger"}>
                     {a.healthy ? "healthy" : "down"}
                   </Badge>
                 ),
@@ -172,7 +173,7 @@ export function InventoryApp() {
                 header: "Stale",
                 value: (a) => (a.stale ? "stale" : "fresh"),
                 cell: (a) => (
-                  <Badge tone={a.stale ? "warn" : "ok"}>{a.stale ? "stale" : "fresh"}</Badge>
+                  <Badge tone={a.stale ? "warning" : "success"}>{a.stale ? "stale" : "fresh"}</Badge>
                 ),
               },
               { id: "core", header: "Core", value: (a) => (a.core ? "yes" : "no") },

@@ -2011,9 +2011,9 @@ function useResizeObserver(_ref) {
         return void 0;
       }
       const {
-        ResizeObserver
+        ResizeObserver: ResizeObserver2
       } = window;
-      return new ResizeObserver(handleResize);
+      return new ResizeObserver2(handleResize);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [disabled]
@@ -9359,16 +9359,34 @@ async function downloadCsvUrl(url, filename) {
   a.click();
   URL.revokeObjectURL(href);
 }
-const DEFAULT_PAGE_SIZE = 50;
-const DEFAULT_FEATURES = {
-  columnChooser: true,
-  resize: true,
-  reorder: true,
-  pinning: true,
-  filters: true,
-  virtualize: true,
-  sorting: true
-};
+function isSelectFilter(column) {
+  return typeof column.filter === "object" && column.filter.type === "select";
+}
+function normalizeSelectOptions(options) {
+  if (!options) return [];
+  return options.map(
+    (option) => typeof option === "string" ? { value: option, label: option } : option
+  );
+}
+function derivedSelectOptions(column, rows) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    const text2 = formatColumnValue(resolveColumnValue(column, row));
+    if (text2) seen.add(text2);
+  }
+  return [...seen].sort((left, right) => left.localeCompare(right, void 0, { numeric: true })).map((value) => ({ value, label: value }));
+}
+function selectOptionsForColumn(column, rows, mode) {
+  if (!isSelectFilter(column) || typeof column.filter !== "object") return [];
+  if (column.filter.options) return normalizeSelectOptions(column.filter.options);
+  if (mode === "client") return derivedSelectOptions(column, rows);
+  return [];
+}
+function columnFilterMatches(cellText, filterValue, select) {
+  if (!filterValue) return true;
+  if (select) return cellText === filterValue;
+  return cellText.toLowerCase().includes(filterValue.toLowerCase());
+}
 function defaultLayout(columns) {
   const columnVisibility = {};
   for (const col of columns) {
@@ -9380,7 +9398,7 @@ function defaultLayout(columns) {
     columnSizing: {},
     columnPinning: { left: [], right: [] },
     sorting: [],
-    pageSize: DEFAULT_PAGE_SIZE
+    filtersVisible: false
   };
 }
 function asStringArray(value) {
@@ -9421,7 +9439,6 @@ function parseLayout(raw, fallback) {
   if (!raw || typeof raw !== "object") return fallback;
   const rec = raw;
   const pinning = rec.columnPinning && typeof rec.columnPinning === "object" ? rec.columnPinning : {};
-  const pageSize = typeof rec.pageSize === "number" && rec.pageSize > 0 ? Math.min(500, Math.floor(rec.pageSize)) : fallback.pageSize;
   const order = asStringArray(rec.columnOrder);
   return {
     columnVisibility: asVisibility(rec.columnVisibility),
@@ -9432,7 +9449,7 @@ function parseLayout(raw, fallback) {
       right: asStringArray(pinning.right)
     },
     sorting: asSorting(rec.sorting),
-    pageSize
+    filtersVisible: typeof rec.filtersVisible === "boolean" ? rec.filtersVisible : fallback.filtersVisible
   };
 }
 function mergeColumnOrder(saved, currentIds) {
@@ -9493,7 +9510,7 @@ async function saveGridLayout(gridId, layout) {
   } catch {
   }
 }
-const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-grid-more {\n  flex: 0 0 auto;\n  width: 1.75rem;\n  height: 1.75rem;\n  padding: 0;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  font: inherit;\n  font-size: 1rem;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 30;\n  min-width: 12rem;\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: grid;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chooser label {\n  display: flex;\n  gap: 0.4rem;\n  align-items: center;\n  font-size: 0.8125rem;\n}\n\n.gd-grid-chooser .gd-grid-pin {\n  margin-left: auto;\n  display: flex;\n  gap: 0.25rem;\n}\n\n.gd-grid-chooser .gd-grid-pin button {\n  font: inherit;\n  font-size: 0.7rem;\n  padding: 0.1rem 0.35rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f8fafc;\n  cursor: pointer;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table-wrap.gd-grid-virtual {\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: relative;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n}\n\n.gd-grid-filter-row input {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n}\n\n.gd-grid-pager {\n  display: flex;\n  gap: 0.5rem;\n  align-items: center;\n  flex-wrap: wrap;\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-pin-left,\n.gd-grid-pin-right {\n  background: #fff;\n  position: sticky;\n  z-index: 1;\n}\n\n.gd-grid-pin-left {\n  left: 0;\n}\n\n.gd-grid-pin-right {\n  right: 0;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n';
+const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-grid-more {\n  flex: 0 0 auto;\n  width: 1.75rem;\n  height: 1.75rem;\n  padding: 0;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  font: inherit;\n  font-size: 1rem;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 30;\n  min-width: 12rem;\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n.gd-grid-chooser {\n  display: grid;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chooser label {\n  display: flex;\n  gap: 0.4rem;\n  align-items: center;\n  font-size: 0.8125rem;\n}\n\n.gd-grid-chooser .gd-grid-pin {\n  margin-left: auto;\n  display: flex;\n  gap: 0.25rem;\n}\n\n.gd-grid-chooser .gd-grid-pin button {\n  font: inherit;\n  font-size: 0.7rem;\n  padding: 0.1rem 0.35rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f8fafc;\n  cursor: pointer;\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-pin-left,\n.gd-grid-pin-right {\n  background: #fff;\n  position: sticky;\n  z-index: 1;\n}\n\n.gd-table thead .gd-grid-pin-left,\n.gd-table thead .gd-grid-pin-right {\n  position: sticky;\n  z-index: 5;\n}\n\n.gd-grid-pin-left {\n  left: 0;\n}\n\n.gd-grid-pin-right {\n  right: 0;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n';
 const STYLE_ATTR = "data-gatedock-ui";
 function ensureGridStyles(host) {
   if (!host) return;
@@ -9509,7 +9526,43 @@ function ensureGridStyles(host) {
     document.head.appendChild(style);
   }
 }
+const DEFAULT_MAX_HEIGHT = "70vh";
+const DEFAULT_BATCH_SIZE = 200;
+const DEFAULT_FEATURES = {
+  columnChooser: true,
+  resize: true,
+  reorder: true,
+  pinning: true,
+  filters: true,
+  virtualize: true,
+  sorting: true
+};
 const SAVE_DEBOUNCE_MS = 400;
+function FilterIcon() {
+  return /* @__PURE__ */ jsx(
+    "svg",
+    {
+      className: "gd-grid-filter-icon",
+      viewBox: "0 0 24 24",
+      width: "12",
+      height: "12",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      children: /* @__PURE__ */ jsx("polygon", { points: "22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" })
+    }
+  );
+}
+function cssMaxHeight(maxHeight) {
+  if (typeof maxHeight === "number" && Number.isFinite(maxHeight)) {
+    return `${maxHeight}px`;
+  }
+  if (typeof maxHeight === "string" && maxHeight.trim()) return maxHeight;
+  return DEFAULT_MAX_HEIGHT;
+}
 function resolveFeatures(features) {
   return { ...DEFAULT_FEATURES, ...features };
 }
@@ -9578,7 +9631,8 @@ function DataGrid({
   mode = "client",
   server,
   toolbar,
-  empty
+  empty,
+  maxHeight
 }) {
   var _a;
   const features = resolveFeatures(featuresProp);
@@ -9586,7 +9640,10 @@ function DataGrid({
   const scrollRef = useRef(null);
   const moreBtnRef = useRef(null);
   const menuRef = useRef(null);
-  const defaults = useMemo(() => defaultLayout(columns), [columns]);
+  const columnKey = columns.map((col) => `${col.id}:${col.hidden ? 1 : 0}`).join("|");
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  const defaults = useMemo(() => defaultLayout(columns), [columnKey]);
   const [layout, setLayout] = useState(() => {
     const cached = parseLayout(readCachedLayout(gridId), defaults);
     return {
@@ -9602,6 +9659,8 @@ function DataGrid({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [clientFilters, setClientFilters] = useState([]);
+  const [headerRowHeight, setHeaderRowHeight] = useState(0);
+  const headerRowRef = useRef(null);
   const saveTimer = useRef(null);
   const skipSave = useRef(true);
   useLayoutEffect(() => {
@@ -9620,7 +9679,7 @@ function DataGrid({
         },
         columnOrder: mergeColumnOrder(
           next.columnOrder,
-          columns.map((col) => col.id)
+          columnsRef.current.map((col) => col.id)
         )
       });
       setReady(true);
@@ -9631,7 +9690,7 @@ function DataGrid({
     return () => {
       cancelled = true;
     };
-  }, [gridId, defaults, columns]);
+  }, [gridId, defaults, columnKey]);
   useEffect(() => {
     if (!ready || skipSave.current) return;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -9654,7 +9713,11 @@ function DataGrid({
       header: col.header,
       cell: ({ row }) => col.cell ? col.cell(row.original) : formatColumnValue(resolveColumnValue(col, row.original)),
       sortingFn: (left, right, columnId) => compareColumnValues(left.getValue(columnId), right.getValue(columnId)),
-      filterFn: (row, columnId, filterValue2) => formatColumnValue(row.getValue(columnId)).toLowerCase().includes(String(filterValue2 ?? "").toLowerCase()),
+      filterFn: (row, columnId, filterValue2) => columnFilterMatches(
+        formatColumnValue(row.getValue(columnId)),
+        String(filterValue2 ?? ""),
+        isSelectFilter(col)
+      ),
       enableSorting: features.sorting && col.sortable !== false,
       enableColumnFilter: features.filters && col.filterable !== false,
       enableHiding: true,
@@ -9666,8 +9729,6 @@ function DataGrid({
   );
   const sorting = mode === "server" ? (server == null ? void 0 : server.sorting) ? [{ id: server.sorting.id, desc: server.sorting.desc }] : [] : layout.sorting;
   const visibility = layout.columnVisibility;
-  const pageSize = mode === "server" ? (server == null ? void 0 : server.pageSize) ?? layout.pageSize : layout.pageSize;
-  const pageIndex = mode === "server" ? (server == null ? void 0 : server.pageIndex) ?? 0 : 0;
   const table = useReactTable({
     data: rows,
     columns: defs,
@@ -9685,9 +9746,6 @@ function DataGrid({
       const sort = first ? { id: first.id, desc: first.desc } : null;
       if (mode === "server" && server) {
         server.onChange({
-          total: server.total,
-          pageIndex: 0,
-          pageSize,
           sorting: sort,
           filters: server.filters
         });
@@ -9761,12 +9819,30 @@ function DataGrid({
       return { ...prev, columnOrder: arrayMove(order, oldIndex, newIndex) };
     });
   }
+  function emitServerQuery(next) {
+    server == null ? void 0 : server.onChange(next);
+  }
+  function clearFilters() {
+    if (mode === "server" && server) {
+      emitServerQuery({
+        sorting: server.sorting,
+        filters: {}
+      });
+      return;
+    }
+    setClientFilters([]);
+  }
+  function setFiltersVisible(visible) {
+    setLayout((prev) => ({ ...prev, filtersVisible: visible }));
+    if (!visible) clearFilters();
+  }
   function resetColumns() {
     setLayout((prev) => ({
       ...defaults,
       sorting: prev.sorting,
-      pageSize: prev.pageSize
+      filtersVisible: prev.filtersVisible
     }));
+    clearFilters();
   }
   function visibleExportColumns() {
     return table.getVisibleLeafColumns().map((col) => columnMap.get(col.id)).filter((col) => Boolean(col));
@@ -9796,10 +9872,7 @@ function DataGrid({
   function onFilterChange(columnId, value) {
     var _a2;
     if (mode === "server" && server) {
-      server.onChange({
-        total: server.total,
-        pageIndex: 0,
-        pageSize,
+      emitServerQuery({
         sorting: server.sorting,
         filters: { ...server.filters, [columnId]: value }
       });
@@ -9814,7 +9887,7 @@ function DataGrid({
     return typeof value === "string" ? value : "";
   }
   const showReset = features.columnChooser || features.resize || features.reorder || features.pinning;
-  const showMenu = showReset || features.columnChooser || exportEnabled(exportCsv);
+  const showMenu = showReset || features.columnChooser || features.filters || exportEnabled(exportCsv);
   const showHeader = showMenu || Boolean(toolbar);
   function closeMenu() {
     setMenuOpen(false);
@@ -9913,9 +9986,40 @@ function DataGrid({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuOpen]);
-  const total = mode === "server" ? (server == null ? void 0 : server.total) ?? rows.length : visibleRows.length;
-  const pageCount = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
   const headers = ((_a = table.getHeaderGroups()[0]) == null ? void 0 : _a.headers) ?? [];
+  const filtersVisible = features.filters && layout.filtersVisible;
+  useLayoutEffect(() => {
+    const row = headerRowRef.current;
+    if (!row) return;
+    const update = () => setHeaderRowHeight(row.offsetHeight);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [density, columnKey, layout.columnSizing, features.reorder, features.filters, filtersVisible]);
+  const serverRef = useRef(server);
+  serverRef.current = server;
+  useEffect(() => {
+    if (mode !== "server") return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const maybeLoadMore = () => {
+      const current = serverRef.current;
+      if (!current || !current.hasMore || current.loading || current.error) return;
+      const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (remaining <= el.clientHeight) current.onLoadMore();
+    };
+    el.addEventListener("scroll", maybeLoadMore);
+    maybeLoadMore();
+    return () => el.removeEventListener("scroll", maybeLoadMore);
+  }, [mode, rows.length, server == null ? void 0 : server.hasMore, server == null ? void 0 : server.loading, server == null ? void 0 : server.error]);
+  function showingLabel() {
+    const shown = rows.length.toLocaleString("en-US");
+    if (mode !== "server" || (server == null ? void 0 : server.total) == null) return `Showing ${shown}`;
+    const total = server.total.toLocaleString("en-US");
+    return server.totalCapped ? `Showing ${shown} of ${total}+` : `Showing ${shown} of ${total}`;
+  }
   function renderBodyRow(index) {
     const row = visibleRows[index];
     if (!row) return null;
@@ -10002,6 +10106,18 @@ function DataGrid({
                   children: "Columns"
                 }
               ) : null,
+              features.filters ? /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  onClick: () => {
+                    setFiltersVisible(!layout.filtersVisible);
+                    closeMenu();
+                  },
+                  children: layout.filtersVisible ? "Hide filters" : "Show filters"
+                }
+              ) : null,
               features.columnChooser && chooserOpen ? /* @__PURE__ */ jsx("div", { className: "gd-grid-chooser", role: "group", "aria-label": "Column visibility", children: table.getAllLeafColumns().map((column) => {
                 const def = columnMap.get(column.id);
                 if (!def) return null;
@@ -10067,6 +10183,10 @@ function DataGrid({
           {
             ref: scrollRef,
             className: `gd-table-wrap${virtualize ? " gd-grid-virtual" : ""}`,
+            style: {
+              maxHeight: cssMaxHeight(maxHeight),
+              "--gd-grid-header-row-height": `${headerRowHeight}px`
+            },
             children: /* @__PURE__ */ jsx(
               DndContext,
               {
@@ -10078,6 +10198,7 @@ function DataGrid({
                     /* @__PURE__ */ jsx(
                       "tr",
                       {
+                        ref: headerRowRef,
                         onContextMenu: (event) => {
                           if (!showMenu) return;
                           event.preventDefault();
@@ -10130,114 +10251,124 @@ function DataGrid({
                         )
                       }
                     ),
-                    features.filters ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-filter-row", children: headers.map((header) => {
-                      var _a2;
-                      return /* @__PURE__ */ jsx("th", { children: header.column.getCanFilter() ? /* @__PURE__ */ jsx(
-                        "input",
+                    filtersVisible ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-filter-row", children: headers.map((header) => {
+                      const def = columnMap.get(header.column.id);
+                      const pinned = header.column.getIsPinned();
+                      const label = `Filter ${(def == null ? void 0 : def.header) ?? header.column.id}`;
+                      return /* @__PURE__ */ jsx(
+                        "th",
                         {
-                          "aria-label": `Filter ${((_a2 = columnMap.get(header.column.id)) == null ? void 0 : _a2.header) ?? header.column.id}`,
-                          value: filterValue(header.column.id),
-                          onChange: (event) => onFilterChange(header.column.id, event.target.value)
-                        }
-                      ) : null }, `${header.id}-filter`);
+                          className: pinned === "left" ? "gd-grid-pin-left" : pinned === "right" ? "gd-grid-pin-right" : void 0,
+                          children: header.column.getCanFilter() && def ? isSelectFilter(def) ? /* @__PURE__ */ jsxs(
+                            "select",
+                            {
+                              "aria-label": label,
+                              value: filterValue(header.column.id),
+                              onChange: (event) => onFilterChange(header.column.id, event.target.value),
+                              children: [
+                                /* @__PURE__ */ jsx("option", { value: "", children: "Any" }),
+                                selectOptionsForColumn(def, rows, mode).map((option) => /* @__PURE__ */ jsx("option", { value: option.value, children: option.label }, option.value))
+                              ]
+                            }
+                          ) : /* @__PURE__ */ jsxs("span", { className: "gd-grid-filter", children: [
+                            /* @__PURE__ */ jsx(FilterIcon, {}),
+                            /* @__PURE__ */ jsx(
+                              "input",
+                              {
+                                "aria-label": label,
+                                value: filterValue(header.column.id),
+                                onChange: (event) => onFilterChange(header.column.id, event.target.value)
+                              }
+                            )
+                          ] }) : null
+                        },
+                        `${header.id}-filter`
+                      );
                     }) }) : null
                   ] }),
-                  /* @__PURE__ */ jsx("tbody", { children: visibleRows.length === 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsx("div", { className: "gd-grid-empty", children: empty ?? "No matching rows" }) }) }) : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
-                    paddingTop > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
-                      "td",
-                      {
-                        colSpan: headers.length,
-                        style: { height: paddingTop, padding: 0, border: 0 }
-                      }
-                    ) }) : null,
-                    virtualItems.map((item) => renderBodyRow(item.index)),
-                    paddingBottom > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
-                      "td",
-                      {
-                        colSpan: headers.length,
-                        style: { height: paddingBottom, padding: 0, border: 0 }
-                      }
-                    ) }) : null
-                  ] }) : visibleRows.map((_, index) => renderBodyRow(index)) })
+                  /* @__PURE__ */ jsxs("tbody", { children: [
+                    visibleRows.length === 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-empty-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: /* @__PURE__ */ jsx("div", { className: "gd-grid-empty", children: empty ?? "No matching rows" }) }) }) : virtualize ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                      paddingTop > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
+                        "td",
+                        {
+                          colSpan: headers.length,
+                          style: { height: paddingTop, padding: 0, border: 0 }
+                        }
+                      ) }) : null,
+                      virtualItems.map((item) => renderBodyRow(item.index)),
+                      paddingBottom > 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx(
+                        "td",
+                        {
+                          colSpan: headers.length,
+                          style: { height: paddingBottom, padding: 0, border: 0 }
+                        }
+                      ) }) : null
+                    ] }) : visibleRows.map((_, index) => renderBodyRow(index)),
+                    mode === "server" && (server == null ? void 0 : server.loading) ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-status-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: "Loading more…" }) }) : null,
+                    mode === "server" && (server == null ? void 0 : server.error) ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-status-row", children: /* @__PURE__ */ jsxs("td", { colSpan: Math.max(1, headers.length), children: [
+                      /* @__PURE__ */ jsx("span", { children: server.error }),
+                      " ",
+                      /* @__PURE__ */ jsx(
+                        "button",
+                        {
+                          type: "button",
+                          className: "gd-btn",
+                          onClick: () => (server.onRetry ?? server.onLoadMore)(),
+                          children: "Retry"
+                        }
+                      )
+                    ] }) }) : null,
+                    mode === "server" && server && !server.hasMore && !server.loading && !server.error && visibleRows.length > 0 ? /* @__PURE__ */ jsx("tr", { className: "gd-grid-status-row", children: /* @__PURE__ */ jsx("td", { colSpan: Math.max(1, headers.length), children: "End of results" }) }) : null
+                  ] })
                 ] })
               }
             )
           }
         ),
-        mode === "server" && server ? /* @__PURE__ */ jsxs("div", { className: "gd-grid-pager", children: [
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              type: "button",
-              className: "gd-btn",
-              disabled: pageIndex <= 0,
-              onClick: () => server.onChange({
-                total: server.total,
-                pageIndex: pageIndex - 1,
-                pageSize,
-                sorting: server.sorting,
-                filters: server.filters
-              }),
-              children: "Previous"
-            }
-          ),
-          /* @__PURE__ */ jsxs("span", { children: [
-            "Page ",
-            pageIndex + 1,
-            " of ",
-            pageCount,
-            " (",
-            total,
-            " rows)"
-          ] }),
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              type: "button",
-              className: "gd-btn",
-              disabled: pageIndex + 1 >= pageCount,
-              onClick: () => server.onChange({
-                total: server.total,
-                pageIndex: pageIndex + 1,
-                pageSize,
-                sorting: server.sorting,
-                filters: server.filters
-              }),
-              children: "Next"
-            }
-          ),
-          /* @__PURE__ */ jsxs("label", { children: [
-            "Page size",
-            " ",
-            /* @__PURE__ */ jsx(
-              "select",
-              {
-                value: pageSize,
-                onChange: (event) => {
-                  const nextSize = Number(event.target.value) || DEFAULT_PAGE_SIZE;
-                  setLayout((prev) => ({ ...prev, pageSize: nextSize }));
-                  server.onChange({
-                    total: server.total,
-                    pageIndex: 0,
-                    pageSize: nextSize,
-                    sorting: server.sorting,
-                    filters: server.filters
-                  });
-                },
-                children: [25, 50, 100, 200].map((size) => /* @__PURE__ */ jsx("option", { value: size, children: size }, size))
-              }
-            )
-          ] })
-        ] }) : null
+        mode === "server" ? /* @__PURE__ */ jsx("div", { className: "gd-grid-status", children: showingLabel() }) : null
       ]
     }
   );
 }
+function Badge({ tone = "neutral", children }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    ensureGridStyles(ref.current);
+  }, []);
+  return /* @__PURE__ */ jsx("span", { ref, className: `gd-badge gd-badge-${tone}`, children });
+}
+function httpStatusTone(status) {
+  if (status >= 500) return "danger";
+  if (status >= 400) return "warning";
+  if (status >= 300) return "info";
+  if (status >= 200) return "success";
+  return "neutral";
+}
+function httpMethodTone(method) {
+  switch (method.toUpperCase()) {
+    case "GET":
+      return "success";
+    case "POST":
+      return "info";
+    case "PUT":
+    case "PATCH":
+      return "warning";
+    case "DELETE":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
 export {
+  Badge,
+  DEFAULT_BATCH_SIZE,
+  DEFAULT_MAX_HEIGHT,
   DataGrid,
   buildCsv,
   cellCsvValue,
   defaultLayout,
+  httpMethodTone,
+  httpStatusTone,
   mergeColumnOrder,
   parseLayout
 };

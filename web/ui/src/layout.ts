@@ -1,5 +1,4 @@
 import {
-  DEFAULT_PAGE_SIZE,
   type DataGridColumn,
   type DataGridLayout,
   type DataGridSort,
@@ -16,7 +15,7 @@ export function defaultLayout<T>(columns: DataGridColumn<T>[]): DataGridLayout {
     columnSizing: {},
     columnPinning: { left: [], right: [] },
     sorting: [],
-    pageSize: DEFAULT_PAGE_SIZE,
+    filtersVisible: false,
   };
 }
 
@@ -65,10 +64,6 @@ export function parseLayout(raw: unknown, fallback: DataGridLayout): DataGridLay
     rec.columnPinning && typeof rec.columnPinning === "object"
       ? (rec.columnPinning as { left?: unknown; right?: unknown })
       : {};
-  const pageSize =
-    typeof rec.pageSize === "number" && rec.pageSize > 0
-      ? Math.min(500, Math.floor(rec.pageSize))
-      : fallback.pageSize;
   const order = asStringArray(rec.columnOrder);
   return {
     columnVisibility: asVisibility(rec.columnVisibility),
@@ -79,7 +74,10 @@ export function parseLayout(raw: unknown, fallback: DataGridLayout): DataGridLay
       right: asStringArray(pinning.right),
     },
     sorting: asSorting(rec.sorting),
-    pageSize,
+    filtersVisible:
+      typeof rec.filtersVisible === "boolean"
+        ? rec.filtersVisible
+        : fallback.filtersVisible,
   };
 }
 

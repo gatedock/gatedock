@@ -19,13 +19,15 @@ describe("layout persistence helpers", () => {
         columnPinning: { left: ["a"], right: [] },
         sorting: [{ id: "c", desc: true }],
         pageSize: 25,
+        filtersVisible: true,
       },
       fallback,
     );
     expect(parsed.columnVisibility).toEqual({ b: false });
     expect(parsed.columnOrder).toEqual(["c", "a", "b"]);
     expect(parsed.columnSizing).toEqual({ a: 220 });
-    expect(parsed.pageSize).toBe(25);
+    expect(parsed.filtersVisible).toBe(true);
+    expect("pageSize" in parsed).toBe(false);
   });
 
   it("appends new columns that were not in the saved order", () => {
@@ -34,5 +36,9 @@ describe("layout persistence helpers", () => {
 
   it("hides columns marked hidden by default", () => {
     expect(defaultLayout(columns).columnVisibility).toEqual({ b: false });
+  });
+
+  it("hides the filter row by default", () => {
+    expect(defaultLayout(columns).filtersVisible).toBe(false);
   });
 });

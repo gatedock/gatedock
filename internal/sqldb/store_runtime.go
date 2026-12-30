@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -494,6 +495,17 @@ func auditSortColumn(sort string) string {
 	}
 }
 
+func auditCursorArg(col, value string) any {
+	if col == "status" || col == "id" {
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return value
+		}
+		return n
+	}
+	return value
+}
+
 func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 	q := ` WHERE 1=1`
 	var args []any
@@ -561,6 +573,24 @@ func (s *DB) ListAudit(ctx context.Context, filter store.AuditFilter) ([]store.A
 	if filter.Sort != "" && !filter.Desc {
 		dir = "ASC"
 	}
+	if filter.Cursor != "" {
+		cursor, err := store.DecodeAuditCursor(filter.Cursor, filter)
+		if err != nil {
+			return nil, err
+		}
+		op := "<"
+		if dir == "ASC" {
+			op = ">"
+		}
+		if col == "id" {
+			where += ` AND id ` + op + ` ?`
+			args = append(args, cursor.ID)
+		} else {
+			where += ` AND (` + col + ` ` + op + ` ? OR (` + col + ` = ? AND id ` + op + ` ?))`
+			arg := auditCursorArg(col, cursor.Value)
+			args = append(args, arg, arg, cursor.ID)
+		}
+	}
 	q := `SELECT id, timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
   on_behalf_of, app_id, method, path, status, decision, deny_reason, source_ip, latency_ms, audit_note, event_type, detail_json
 FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
@@ -573,10 +603,10 @@ FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
 			limit = 100
 		}
 		q += fmt.Sprintf(` LIMIT %d`, limit)
-		if filter.Offset > 0 {
+		if filter.Cursor == "" && filter.Offset > 0 {
 			q += fmt.Sprintf(` OFFSET %d`, filter.Offset)
 		}
-	} else if filter.Offset > 0 {
+	} else if filter.Cursor == "" && filter.Offset > 0 {
 		q += fmt.Sprintf(` LIMIT 1000000 OFFSET %d`, filter.Offset)
 	}
 	rows, err := s.query(ctx, q, args...)
@@ -605,6 +635,23 @@ func (s *DB) CountAudit(ctx context.Context, filter store.AuditFilter) (int, err
 		return 0, err
 	}
 	return n, nil
+}
+
+func (s *DB) CountAuditCapped(ctx context.Context, filter store.AuditFilter, cap int) (int, bool, error) {
+	if cap <= 0 {
+		n, err := s.CountAudit(ctx, filter)
+		return n, false, err
+	}
+	where, args := s.auditWhere(filter)
+	q := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_events%s LIMIT %d) capped`, where, cap+1)
+	var n int
+	if err := s.queryRow(ctx, q, args...).Scan(&n); err != nil {
+		return 0, false, err
+	}
+	if n > cap {
+		return cap, true, nil
+	}
+	return n, false, nil
 }
 
 func defaultUIMode(mode string) string {

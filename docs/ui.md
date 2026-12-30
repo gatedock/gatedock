@@ -22,19 +22,37 @@ Core Docked Apps use `DataGrid` for IAM, App Inventory, and Audit Log lists. Dec
 | `features.resize` | `true` | Resize columns. |
 | `features.reorder` | `true` | Drag headers to reorder. |
 | `features.pinning` | `true` | Pin columns left or right. |
-| `features.filters` | `true` | Per-column filters. |
+| `features.filters` | `true` | Per-column filters. The filter row starts hidden. |
 | `features.virtualize` | `true` | Virtualize long lists. |
 | `features.sorting` | `true` | Click a header to sort. |
-| `mode` | `client` | `client` for small lists; `server` for Audit Log paging, sort, and filter. |
+| `mode` | `client` | `client` for small lists; `server` for Audit Log sort, filter, and infinite scroll. |
+| `maxHeight` | `70vh` | Scrollport height. The header and visible filter row stay frozen inside it. |
+| `batchSize` | `200` | Server-mode batch size. The app fetches; the grid calls `onLoadMore`. |
 | `toolbar` | | Extra controls in the grid header. Audit Log puts the time-range picker here. |
 
 Each column declares `id`, `header`, and `value`. `value` is a field name or a function returning `string | number | boolean | Date | null`. Sorting, filtering, and CSV always use `value`. Numbers and Dates stay typed so they sort correctly. Dates display and export as ISO. `null` shows as empty. When `cell` is omitted, the grid renders `value` as text. `sortable` and `filterable` default to true; turning the matching grid-level `features` flag off wins. `width` is the default column width. `hidden` only sets the default visibility; the user can show the column from Columns, and saved prefs override it.
 
-Column visibility, **Reset columns**, and **Export CSV** live in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. Items for features that are turned off are omitted; if no items remain, the **⋯** button is hidden. **Reset columns** restores the declared visibility, order, widths, and pinning. Layouts save through `GET/PUT /api/me/prefs/{key}` after a debounce. `localStorage` is only a cache.
+`filter` defaults to a text contains match. Pass `{ type: "select", options? }` for an exact-match dropdown whose first choice is **Any**. Client grids derive distinct sorted options when `options` is omitted. Server grids must pass explicit options.
+
+Column visibility, **Show filters** / **Hide filters**, **Reset columns**, and **Export CSV** live in a **⋯** menu at the top-right of the grid header. Right-click the column header row to open the same menu. **Show filters** appears only when `features.filters` is on. Hiding the filter row clears active filters. `filtersVisible` is saved with the rest of the layout. Items for features that are turned off are omitted; if no items remain, the **⋯** button is hidden. **Reset columns** restores the declared visibility, order, widths, and pinning. Layouts save through `GET/PUT /api/me/prefs/{key}` after a debounce. `localStorage` is only a cache.
 
 When filters match no rows, the grid keeps its header and filter row and shows **No matching rows**. Users can edit the filter inputs to change or clear the filters. The actions menu stays available.
 
-The Audit Log grid uses `density="compact"` and server CSV export at `/apps/audit/api/events.csv`. Per-column filters are sent to the server so they search every matching event. The time range defaults to the last 15 minutes and lives in the grid toolbar. That export uses the same permission check as the audit read API and is itself audited.
+Server mode loads the next batch when the user scrolls within about one viewport of the end. Pass `{ sorting, filters, hasMore, loading, error, total?, totalCapped?, onChange, onLoadMore, onRetry? }`. `onChange` fires when sort or filters change and should reset to the first batch. The grid shows **Loading more…**, **End of results**, and an error row with **Retry**. It also shows **Showing 1,200**, plus **of N** or **of 10,000+** when the server returns a cheap or capped total. Client mode still loads every row, virtualizes, and does not page.
+
+The Audit Log grid uses `density="compact"` and server CSV export at `/apps/audit/api/events.csv`. `GET /apps/audit/api/events` returns `{ events, next_cursor, total, total_capped }`. Pass `cursor` with the same filter and sort params to fetch the next keyset batch. Per-column filters are sent to the server so they search every matching event. Decision and App use select filters. The time range defaults to the last 15 minutes and lives in the grid toolbar. That export uses the same permission check as the audit read API and is itself audited. CSV still streams every matching row.
+
+## Badge
+
+`Badge` is a compact pill with a small font, rounded corners, a tinted background, and a stronger text color. Tones are `success`, `danger`, `warning`, `info`, and `neutral`. The success tone matches the GET method badge on gatedock.org, using Console colors.
+
+```tsx
+import { Badge } from "@gatedock/ui";
+
+<Badge tone="success">allow</Badge>
+```
+
+Keep the column `value` as the raw field so sort, filter, and CSV stay plain. Render the badge from `cell`. Audit Log Decision uses success for `allow` and danger for `deny`. Status uses a badge of the HTTP code: 2xx success, 3xx info, 4xx warning, 5xx danger. Method uses the same pill, with GET as success. IAM role Kind, user Status, and App Inventory Health and Stale use the same component.
 
 ## Mounted Docked Apps
 

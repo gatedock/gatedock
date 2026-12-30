@@ -34,6 +34,19 @@ export type DataGridFeatures = {
 
 export type DataGridValue = string | number | boolean | Date | null;
 
+export type DataGridSelectOption = {
+  value: string;
+  label: string;
+};
+
+export type DataGridColumnFilter =
+  | "text"
+  | {
+      type: "select";
+      /** Required in server mode. Client mode derives distinct values when omitted. */
+      options?: Array<string | DataGridSelectOption>;
+    };
+
 export type DataGridColumn<T> = {
   id: string;
   header: string;
@@ -48,18 +61,30 @@ export type DataGridColumn<T> = {
   filterable?: boolean;
   /** Hidden by default. The user can show it from Columns. Saved prefs override this. */
   hidden?: boolean;
+  /** Text contains-match by default. Select filters match exactly. */
+  filter?: DataGridColumnFilter;
 };
 
-export type DataGridServerState = {
-  total: number;
-  pageIndex: number;
-  pageSize: number;
+export type DataGridServerQuery = {
   sorting: DataGridSort | null;
   filters: Record<string, string>;
 };
 
+export type DataGridServerState = DataGridServerQuery & {
+  /** True when another batch is available. */
+  hasMore: boolean;
+  loading: boolean;
+  error?: string | null;
+  /** Matching row count when the server can provide it cheaply. */
+  total?: number;
+  /** True when `total` is a cap such as 10,000+. */
+  totalCapped?: boolean;
+};
+
 export type DataGridServerHandlers = {
-  onChange: (next: DataGridServerState) => void;
+  onChange: (next: DataGridServerQuery) => void;
+  onLoadMore: () => void;
+  onRetry?: () => void;
 };
 
 export type DataGridLayout = {
@@ -68,7 +93,8 @@ export type DataGridLayout = {
   columnSizing: Record<string, number>;
   columnPinning: { left: string[]; right: string[] };
   sorting: DataGridSort[];
-  pageSize: number;
+  /** Whether the filter row is shown. Default false. */
+  filtersVisible: boolean;
 };
 
 export type DataGridProps<T> = {
@@ -89,12 +115,21 @@ export type DataGridProps<T> = {
   features?: DataGridFeatures;
   mode?: "client" | "server";
   server?: DataGridServerState & DataGridServerHandlers;
+  /**
+   * Server-mode batch size. The grid asks for the next batch through
+   * `server.onLoadMore`; the app owns the fetch. Default 200.
+   */
+  batchSize?: number;
   /** Extra controls rendered in the grid toolbar, e.g. a time-range picker. */
   toolbar?: ReactNode;
   empty?: ReactNode;
+  /** Max height of the scrollable grid body. Default `70vh`. */
+  maxHeight?: number | string;
 };
 
-export const DEFAULT_PAGE_SIZE = 50;
+export const DEFAULT_MAX_HEIGHT = "70vh";
+
+export const DEFAULT_BATCH_SIZE = 200;
 
 export const DEFAULT_FEATURES: Required<DataGridFeatures> = {
   columnChooser: true,

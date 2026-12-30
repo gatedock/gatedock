@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, consoleNav, loginLocal, uniqueRunId } from "../helpers";
+import { ADMIN, auditEvents, consoleNav, loginLocal, uniqueRunId } from "../helpers";
 
 test.describe("Console nav refresh", () => {
   test("removing a Docked App drops its nav entry after reload", async ({ page }) => {
@@ -20,7 +20,7 @@ test.describe("Console nav refresh", () => {
 
       const audit = await page.request.get("/apps/audit/api/events?audit_note=" + encodeURIComponent("fixture-ssr"));
       expect(audit.status()).toBe(200);
-      const notes = ((await audit.json()) as Array<{ path: string; audit_note?: string }>).map(
+      const notes = (await auditEvents(audit)).map(
         (e) => `${e.path} ${e.audit_note ?? ""}`,
       );
       expect(notes.some((n) => n.includes("app.delete") && n.includes("fixture-ssr"))).toBeTruthy();

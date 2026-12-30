@@ -5,7 +5,7 @@ import type { PermissionHolder } from "../types";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { PageHeader } from "../shared/PageHeader";
-import { DataGrid } from "@gatedock/ui";
+import { Badge, DataGrid } from "@gatedock/ui";
 
 type HoldersResponse = {
   path: string;
@@ -101,7 +101,7 @@ export function PermissionPrincipalsPage({ context, permissionPath }: Permission
                   <ul className="gd-reason-list">
                     {r.reasons.map((reason, i) => (
                       <li key={`${reason.grant_path}:${i}`}>
-                        <span className="gd-badge">{reason.kind}</span> {reason.summary}
+                        <Badge>{reason.kind}</Badge> {reason.summary}
                       </li>
                     ))}
                   </ul>

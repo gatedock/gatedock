@@ -111,6 +111,7 @@ describe("DataGrid", () => {
           resize: false,
           reorder: false,
           pinning: false,
+          filters: false,
         }}
       />,
     );
@@ -136,7 +137,7 @@ describe("DataGrid", () => {
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("menu", { name: "Grid actions" })).toBeVisible();
     await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("menuitem", { name: "Reset columns" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Show filters" })).toHaveFocus();
   });
 
   it("keeps headers and filters when no rows match", async () => {
@@ -150,6 +151,9 @@ describe("DataGrid", () => {
       />,
     );
     expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
+    expect(screen.queryByLabelText("Filter Name")).toBeNull();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
     await user.type(screen.getByLabelText("Filter Name"), "nobody");
     expect(screen.getByText("No matching rows")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
@@ -264,7 +268,11 @@ describe("DataGrid", () => {
       />,
     );
     expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
+    expect(screen.getByLabelText("Filter Name")).toBeVisible();
     expect(screen.queryByLabelText("Filter Email")).toBeNull();
+    await user.keyboard("{Escape}");
     await user.click(screen.getByText("Email"));
     expect(screen.getByRole("columnheader", { name: /Email/ })).not.toHaveTextContent("↑");
     rerender(
@@ -294,5 +302,109 @@ describe("DataGrid", () => {
     expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: /compact|comfortable|row height/i })).toBeNull();
     expect(document.querySelector(".gd-grid-compact")).toBeTruthy();
+  });
+
+  it("hides filters by default and clears them when hidden again", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid gridId="iam.users" columns={columns} rows={rows} rowKey={(r) => r.id} />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
+    expect(screen.queryByLabelText("Filter Name")).toBeNull();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
+    await user.type(screen.getByLabelText("Filter Name"), "pat");
+    expect(screen.queryByRole("cell", { name: "admin" })).toBeNull();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Hide filters" }));
+    expect(screen.queryByLabelText("Filter Name")).toBeNull();
+    expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
+    await waitFor(() => {
+      const cached = JSON.parse(localStorage.getItem("gatedock.grid.iam.users") || "{}");
+      expect(cached.filtersVisible).toBe(false);
+    });
+  });
+
+  it("keeps the filter row visible when the parent re-renders new column objects", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <DataGrid gridId="audit.events" columns={[...columns]} rows={rows} rowKey={(r) => r.id} />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
+    expect(screen.getByLabelText("Filter Name")).toBeVisible();
+    rerender(
+      <DataGrid gridId="audit.events" columns={[...columns]} rows={rows} rowKey={(r) => r.id} />,
+    );
+    expect(screen.getByLabelText("Filter Name")).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Hide filters" }));
+    rerender(
+      <DataGrid gridId="audit.events" columns={[...columns]} rows={rows} rowKey={(r) => r.id} />,
+    );
+    expect(screen.queryByLabelText("Filter Name")).toBeNull();
+  });
+
+  it("uses a select filter with Any and exact matches", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="iam.users"
+        columns={[
+          { id: "name", header: "Name", value: "name" },
+          {
+            id: "email",
+            header: "Email",
+            value: "email",
+            filter: { type: "select" },
+          },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Email/ })).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
+    const select = screen.getByLabelText("Filter Email");
+    expect(select).toHaveDisplayValue("Any");
+    await user.selectOptions(select, "pat@example.test");
+    expect(screen.getByRole("cell", { name: "pat" })).toBeVisible();
+    expect(screen.queryByRole("cell", { name: "admin" })).toBeNull();
+    await user.selectOptions(select, "");
+    expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
+  });
+
+  it("asks for the next server batch near the end of the list", async () => {
+    const onLoadMore = vi.fn();
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      id: String(i),
+      name: `user-${i}`,
+      email: `user-${i}@example.test`,
+    }));
+    render(
+      <DataGrid
+        gridId="audit.events"
+        columns={columns}
+        rows={many}
+        rowKey={(r) => r.id}
+        mode="server"
+        maxHeight={120}
+        server={{
+          sorting: null,
+          filters: {},
+          hasMore: true,
+          loading: false,
+          total: 60,
+          onChange: () => undefined,
+          onLoadMore,
+        }}
+      />,
+    );
+    expect(await screen.findByText("Showing 30 of 60")).toBeVisible();
+    await waitFor(() => {
+      expect(onLoadMore).toHaveBeenCalled();
+    });
   });
 });

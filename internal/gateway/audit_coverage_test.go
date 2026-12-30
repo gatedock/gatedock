@@ -270,10 +270,13 @@ func TestAuditAppIDFiltering(t *testing.T) {
 	if apiIAM.Code != 200 {
 		t.Fatalf("audit api: %d %s", apiIAM.Code, apiIAM.Body.String())
 	}
-	var listed []store.AuditEvent
-	if err := json.Unmarshal(apiIAM.Body.Bytes(), &listed); err != nil {
+	var listedBody struct {
+		Events []store.AuditEvent `json:"events"`
+	}
+	if err := json.Unmarshal(apiIAM.Body.Bytes(), &listedBody); err != nil {
 		t.Fatal(err)
 	}
+	listed := listedBody.Events
 	if !hasAction(listed, "role.create") {
 		t.Fatalf("viewer iam filter missing role.create")
 	}

@@ -39,6 +39,11 @@ import {
 } from "react";
 import { buildCsv, downloadCsv, downloadCsvUrl } from "./csv";
 import {
+  columnFilterMatches,
+  isSelectFilter,
+  selectOptionsForColumn,
+} from "./filter";
+import {
   defaultLayout,
   mergeColumnOrder,
   parseLayout,
@@ -53,15 +58,43 @@ import {
 } from "./value";
 import {
   DEFAULT_FEATURES,
-  DEFAULT_PAGE_SIZE,
+  DEFAULT_MAX_HEIGHT,
   type DataGridColumn,
   type DataGridExportCsv,
   type DataGridLayout,
   type DataGridProps,
+  type DataGridServerQuery,
   type DataGridSort,
 } from "./types";
 
 const SAVE_DEBOUNCE_MS = 400;
+
+function FilterIcon() {
+  return (
+    <svg
+      className="gd-grid-filter-icon"
+      viewBox="0 0 24 24"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+    </svg>
+  );
+}
+
+function cssMaxHeight(maxHeight: number | string | undefined): string {
+  if (typeof maxHeight === "number" && Number.isFinite(maxHeight)) {
+    return `${maxHeight}px`;
+  }
+  if (typeof maxHeight === "string" && maxHeight.trim()) return maxHeight;
+  return DEFAULT_MAX_HEIGHT;
+}
 
 function resolveFeatures(features: DataGridProps<unknown>["features"]) {
   return { ...DEFAULT_FEATURES, ...features };
@@ -152,13 +185,17 @@ export function DataGrid<T>({
   server,
   toolbar,
   empty,
+  maxHeight,
 }: DataGridProps<T>) {
   const features = resolveFeatures(featuresProp);
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const defaults = useMemo(() => defaultLayout(columns), [columns]);
+  const columnKey = columns.map((col) => `${col.id}:${col.hidden ? 1 : 0}`).join("|");
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  const defaults = useMemo(() => defaultLayout(columns), [columnKey]);
   const [layout, setLayout] = useState<DataGridLayout>(() => {
     const cached = parseLayout(readCachedLayout(gridId), defaults);
     return {
@@ -174,6 +211,8 @@ export function DataGrid<T>({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [clientFilters, setClientFilters] = useState<ColumnFiltersState>([]);
+  const [headerRowHeight, setHeaderRowHeight] = useState(0);
+  const headerRowRef = useRef<HTMLTableRowElement>(null);
   const saveTimer = useRef<number | null>(null);
   const skipSave = useRef(true);
 
@@ -194,7 +233,7 @@ export function DataGrid<T>({
         },
         columnOrder: mergeColumnOrder(
           next.columnOrder,
-          columns.map((col) => col.id),
+          columnsRef.current.map((col) => col.id),
         ),
       });
       setReady(true);
@@ -205,7 +244,7 @@ export function DataGrid<T>({
     return () => {
       cancelled = true;
     };
-  }, [gridId, defaults, columns]);
+  }, [gridId, defaults, columnKey]);
 
   useEffect(() => {
     if (!ready || skipSave.current) return;
@@ -237,9 +276,11 @@ export function DataGrid<T>({
         sortingFn: (left, right, columnId) =>
           compareColumnValues(left.getValue(columnId), right.getValue(columnId)),
         filterFn: (row, columnId, filterValue) =>
-          formatColumnValue(row.getValue(columnId))
-            .toLowerCase()
-            .includes(String(filterValue ?? "").toLowerCase()),
+          columnFilterMatches(
+            formatColumnValue(row.getValue(columnId)),
+            String(filterValue ?? ""),
+            isSelectFilter(col),
+          ),
         enableSorting: features.sorting && col.sortable !== false,
         enableColumnFilter: features.filters && col.filterable !== false,
         enableHiding: true,
@@ -258,9 +299,6 @@ export function DataGrid<T>({
       : layout.sorting;
 
   const visibility: VisibilityState = layout.columnVisibility;
-  const pageSize = mode === "server" ? (server?.pageSize ?? layout.pageSize) : layout.pageSize;
-  const pageIndex = mode === "server" ? (server?.pageIndex ?? 0) : 0;
-
   const table = useReactTable({
     data: rows,
     columns: defs,
@@ -280,9 +318,6 @@ export function DataGrid<T>({
         : null;
       if (mode === "server" && server) {
         server.onChange({
-          total: server.total,
-          pageIndex: 0,
-          pageSize,
           sorting: sort,
           filters: server.filters,
         });
@@ -368,12 +403,33 @@ export function DataGrid<T>({
     });
   }
 
+  function emitServerQuery(next: DataGridServerQuery) {
+    server?.onChange(next);
+  }
+
+  function clearFilters() {
+    if (mode === "server" && server) {
+      emitServerQuery({
+        sorting: server.sorting,
+        filters: {},
+      });
+      return;
+    }
+    setClientFilters([]);
+  }
+
+  function setFiltersVisible(visible: boolean) {
+    setLayout((prev) => ({ ...prev, filtersVisible: visible }));
+    if (!visible) clearFilters();
+  }
+
   function resetColumns() {
     setLayout((prev) => ({
       ...defaults,
       sorting: prev.sorting,
-      pageSize: prev.pageSize,
+      filtersVisible: prev.filtersVisible,
     }));
+    clearFilters();
   }
 
   function visibleExportColumns(): DataGridColumn<T>[] {
@@ -409,10 +465,7 @@ export function DataGrid<T>({
 
   function onFilterChange(columnId: string, value: string) {
     if (mode === "server" && server) {
-      server.onChange({
-        total: server.total,
-        pageIndex: 0,
-        pageSize,
+      emitServerQuery({
         sorting: server.sorting,
         filters: { ...server.filters, [columnId]: value },
       });
@@ -433,7 +486,7 @@ export function DataGrid<T>({
     features.reorder ||
     features.pinning;
   const showMenu =
-    showReset || features.columnChooser || exportEnabled(exportCsv);
+    showReset || features.columnChooser || features.filters || exportEnabled(exportCsv);
   const showHeader = showMenu || Boolean(toolbar);
 
   function closeMenu() {
@@ -536,10 +589,46 @@ export function DataGrid<T>({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuOpen]);
-  const total = mode === "server" ? (server?.total ?? rows.length) : visibleRows.length;
-  const pageCount = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
-
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
+  const filtersVisible = features.filters && layout.filtersVisible;
+
+  useLayoutEffect(() => {
+    const row = headerRowRef.current;
+    if (!row) return;
+    const update = () => setHeaderRowHeight(row.offsetHeight);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [density, columnKey, layout.columnSizing, features.reorder, features.filters, filtersVisible]);
+
+  const serverRef = useRef(server);
+  serverRef.current = server;
+
+  useEffect(() => {
+    if (mode !== "server") return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const maybeLoadMore = () => {
+      const current = serverRef.current;
+      if (!current || !current.hasMore || current.loading || current.error) return;
+      const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (remaining <= el.clientHeight) current.onLoadMore();
+    };
+    el.addEventListener("scroll", maybeLoadMore);
+    maybeLoadMore();
+    return () => el.removeEventListener("scroll", maybeLoadMore);
+  }, [mode, rows.length, server?.hasMore, server?.loading, server?.error]);
+
+  function showingLabel(): string {
+    const shown = rows.length.toLocaleString("en-US");
+    if (mode !== "server" || server?.total == null) return `Showing ${shown}`;
+    const total = server.total.toLocaleString("en-US");
+    return server.totalCapped
+      ? `Showing ${shown} of ${total}+`
+      : `Showing ${shown} of ${total}`;
+  }
 
   function renderBodyRow(index: number) {
     const row = visibleRows[index];
@@ -644,6 +733,18 @@ export function DataGrid<T>({
               Columns
             </button>
           ) : null}
+          {features.filters ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setFiltersVisible(!layout.filtersVisible);
+                closeMenu();
+              }}
+            >
+              {layout.filtersVisible ? "Hide filters" : "Show filters"}
+            </button>
+          ) : null}
           {features.columnChooser && chooserOpen ? (
             <div className="gd-grid-chooser" role="group" aria-label="Column visibility">
               {table.getAllLeafColumns().map((column) => {
@@ -711,6 +812,12 @@ export function DataGrid<T>({
       <div
         ref={scrollRef}
         className={`gd-table-wrap${virtualize ? " gd-grid-virtual" : ""}`}
+        style={
+          {
+            maxHeight: cssMaxHeight(maxHeight),
+            "--gd-grid-header-row-height": `${headerRowHeight}px`,
+          } as CSSProperties
+        }
       >
         <DndContext
           sensors={sensors}
@@ -720,6 +827,7 @@ export function DataGrid<T>({
           <table className="gd-table">
             <thead>
               <tr
+                ref={headerRowRef}
                 onContextMenu={(event) => {
                   if (!showMenu) return;
                   event.preventDefault();
@@ -769,21 +877,55 @@ export function DataGrid<T>({
                   })}
                 </SortableContext>
               </tr>
-              {features.filters ? (
+              {filtersVisible ? (
                 <tr className="gd-grid-filter-row">
-                  {headers.map((header) => (
-                    <th key={`${header.id}-filter`}>
-                      {header.column.getCanFilter() ? (
-                        <input
-                          aria-label={`Filter ${columnMap.get(header.column.id)?.header ?? header.column.id}`}
-                          value={filterValue(header.column.id)}
-                          onChange={(event) =>
-                            onFilterChange(header.column.id, event.target.value)
-                          }
-                        />
-                      ) : null}
-                    </th>
-                  ))}
+                  {headers.map((header) => {
+                    const def = columnMap.get(header.column.id);
+                    const pinned = header.column.getIsPinned();
+                    const label = `Filter ${def?.header ?? header.column.id}`;
+                    return (
+                      <th
+                        key={`${header.id}-filter`}
+                        className={
+                          pinned === "left"
+                            ? "gd-grid-pin-left"
+                            : pinned === "right"
+                              ? "gd-grid-pin-right"
+                              : undefined
+                        }
+                      >
+                        {header.column.getCanFilter() && def ? (
+                          isSelectFilter(def) ? (
+                            <select
+                              aria-label={label}
+                              value={filterValue(header.column.id)}
+                              onChange={(event) =>
+                                onFilterChange(header.column.id, event.target.value)
+                              }
+                            >
+                              <option value="">Any</option>
+                              {selectOptionsForColumn(def, rows, mode).map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="gd-grid-filter">
+                              <FilterIcon />
+                              <input
+                                aria-label={label}
+                                value={filterValue(header.column.id)}
+                                onChange={(event) =>
+                                  onFilterChange(header.column.id, event.target.value)
+                                }
+                              />
+                            </span>
+                          )
+                        ) : null}
+                      </th>
+                    );
+                  })}
                 </tr>
               ) : null}
             </thead>
@@ -817,71 +959,41 @@ export function DataGrid<T>({
               ) : (
                 visibleRows.map((_, index) => renderBodyRow(index))
               )}
+              {mode === "server" && server?.loading ? (
+                <tr className="gd-grid-status-row">
+                  <td colSpan={Math.max(1, headers.length)}>Loading more…</td>
+                </tr>
+              ) : null}
+              {mode === "server" && server?.error ? (
+                <tr className="gd-grid-status-row">
+                  <td colSpan={Math.max(1, headers.length)}>
+                    <span>{server.error}</span>{" "}
+                    <button
+                      type="button"
+                      className="gd-btn"
+                      onClick={() => (server.onRetry ?? server.onLoadMore)()}
+                    >
+                      Retry
+                    </button>
+                  </td>
+                </tr>
+              ) : null}
+              {mode === "server" &&
+              server &&
+              !server.hasMore &&
+              !server.loading &&
+              !server.error &&
+              visibleRows.length > 0 ? (
+                <tr className="gd-grid-status-row">
+                  <td colSpan={Math.max(1, headers.length)}>End of results</td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </DndContext>
       </div>
-      {mode === "server" && server ? (
-        <div className="gd-grid-pager">
-          <button
-            type="button"
-            className="gd-btn"
-            disabled={pageIndex <= 0}
-            onClick={() =>
-              server.onChange({
-                total: server.total,
-                pageIndex: pageIndex - 1,
-                pageSize,
-                sorting: server.sorting,
-                filters: server.filters,
-              })
-            }
-          >
-            Previous
-          </button>
-          <span>
-            Page {pageIndex + 1} of {pageCount} ({total} rows)
-          </span>
-          <button
-            type="button"
-            className="gd-btn"
-            disabled={pageIndex + 1 >= pageCount}
-            onClick={() =>
-              server.onChange({
-                total: server.total,
-                pageIndex: pageIndex + 1,
-                pageSize,
-                sorting: server.sorting,
-                filters: server.filters,
-              })
-            }
-          >
-            Next
-          </button>
-          <label>
-            Page size{" "}
-            <select
-              value={pageSize}
-              onChange={(event) => {
-                const nextSize = Number(event.target.value) || DEFAULT_PAGE_SIZE;
-                setLayout((prev) => ({ ...prev, pageSize: nextSize }));
-                server.onChange({
-                  total: server.total,
-                  pageIndex: 0,
-                  pageSize: nextSize,
-                  sorting: server.sorting,
-                  filters: server.filters,
-                });
-              }}
-            >
-              {[25, 50, 100, 200].map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+      {mode === "server" ? (
+        <div className="gd-grid-status">{showingLabel()}</div>
       ) : null}
     </div>
   );

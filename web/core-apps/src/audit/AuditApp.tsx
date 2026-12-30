@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DataGrid, type DataGridSort } from "@gatedock/ui";
-import type { AuditEvent } from "../types";
+import {
+  Badge,
+  DataGrid,
+  DEFAULT_BATCH_SIZE,
+  httpMethodTone,
+  httpStatusTone,
+  type DataGridSort,
+} from "@gatedock/ui";
+import type { AuditEvent, DockedApp } from "../types";
+import { api } from "../api";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
@@ -34,6 +42,7 @@ const RELATIVE_MS: Record<Exclude<TimePreset, "all" | "custom">, number> = {
 };
 
 const REFRESH_MS = 5000;
+const KNOWN_APP_IDS = ["iam", "inventory", "audit", "apidocs", "console", "auth", "mcp"];
 
 /** Default to Last 15m so the first load shows recent activity. */
 const DEFAULT_QUERY: TimeQuery = {
@@ -74,17 +83,20 @@ function timeBounds(
 }
 
 type GridQuery = {
-  pageIndex: number;
-  pageSize: number;
   sorting: DataGridSort | null;
   filters: Record<string, string>;
 };
 
 const DEFAULT_GRID: GridQuery = {
-  pageIndex: 0,
-  pageSize: 50,
   sorting: { id: "timestamp", desc: true },
   filters: {},
+};
+
+type AuditPage = {
+  events: AuditEvent[];
+  next_cursor: string;
+  total?: number;
+  total_capped?: boolean;
 };
 
 function timeQueryParams(query: TimeQuery, now: Date): { params?: URLSearchParams; error?: string } {
@@ -100,12 +112,14 @@ function buildEventsPath(
   query: TimeQuery,
   grid: GridQuery,
   now: Date,
+  cursor: string,
+  batchSize: number,
 ): { path?: string; error?: string } {
   const timed = timeQueryParams(query, now);
   if (timed.error || !timed.params) return { error: timed.error ?? "Invalid time range" };
   const q = timed.params;
-  q.set("limit", String(grid.pageSize));
-  q.set("offset", String(grid.pageIndex * grid.pageSize));
+  q.set("limit", String(batchSize));
+  if (cursor) q.set("cursor", cursor);
   if (grid.sorting) {
     q.set("sort", grid.sorting.id);
     q.set("order", grid.sorting.desc ? "desc" : "asc");
@@ -122,21 +136,39 @@ function csvExportUrl(query: TimeQuery, now: Date): string {
   return encoded ? `/apps/audit/api/events.csv?${encoded}` : "/apps/audit/api/events.csv";
 }
 
+function eventKey(event: AuditEvent): string {
+  return String(event.id ?? `${event.timestamp}:${event.path}:${event.audit_note ?? ""}`);
+}
+
+function decisionTone(decision: string) {
+  if (decision === "allow") return "success" as const;
+  if (decision === "deny") return "danger" as const;
+  return "neutral" as const;
+}
+
 /** Audit Log Viewer. Column filters run on the server; time range stays in the grid toolbar. */
-export function AuditApp() {
+export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: number }) {
   const [preset, setPreset] = useState<TimePreset>("15m");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState<number | undefined>(undefined);
+  const [totalCapped, setTotalCapped] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [grid, setGrid] = useState<GridQuery>(DEFAULT_GRID);
   const [error, setError] = useState<string | null>(null);
+  const [appOptions, setAppOptions] = useState<string[]>(KNOWN_APP_IDS);
 
   const appliedRef = useRef<TimeQuery>(DEFAULT_QUERY);
   const gridRef = useRef<GridQuery>(DEFAULT_GRID);
+  const eventsRef = useRef<AuditEvent[]>([]);
+  const cursorRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
+  const scrolledPastFirstRef = useRef(false);
 
   const draftQuery = useCallback(
     (next: Partial<TimeQuery> = {}): TimeQuery => ({
@@ -147,54 +179,141 @@ export function AuditApp() {
     [preset, customStart, customEnd],
   );
 
-  const fetchEvents = useCallback(async (query: TimeQuery, nextGrid: GridQuery, replaceInFlight: boolean) => {
-    if (inFlightRef.current && !replaceInFlight) {
-      return;
-    }
-    const built = buildEventsPath(query, nextGrid, new Date());
-    if (built.error || !built.path) {
-      setError(built.error ?? "Invalid time range");
-      return;
-    }
-    if (replaceInFlight) {
-      abortRef.current?.abort();
-    }
-    const ac = new AbortController();
-    abortRef.current = ac;
-    inFlightRef.current = true;
-    try {
+  const fetchPage = useCallback(
+    async (query: TimeQuery, nextGrid: GridQuery, cursor: string, signal: AbortSignal) => {
+      const built = buildEventsPath(query, nextGrid, new Date(), cursor, batchSize);
+      if (built.error || !built.path) {
+        throw new Error(built.error ?? "Invalid time range");
+      }
       const res = await fetch(built.path, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
-        signal: ac.signal,
+        signal,
       });
       if (!res.ok) {
         throw new Error((await res.text()) || res.statusText);
       }
-      const list = (await res.json()) as AuditEvent[] | null;
+      const body = (await res.json()) as AuditPage;
+      return {
+        events: body.events ?? [],
+        nextCursor: body.next_cursor ?? "",
+        total: body.total,
+        totalCapped: Boolean(body.total_capped),
+      };
+    },
+    [batchSize],
+  );
+
+  const loadFirst = useCallback(
+    async (query: TimeQuery, nextGrid: GridQuery, replaceInFlight: boolean) => {
+      if (inFlightRef.current && !replaceInFlight) return;
+      const built = buildEventsPath(query, nextGrid, new Date(), "", batchSize);
+      if (built.error || !built.path) {
+        setError(built.error ?? "Invalid time range");
+        return;
+      }
+      if (replaceInFlight) abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      inFlightRef.current = true;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const page = await fetchPage(query, nextGrid, "", ac.signal);
+        if (ac.signal.aborted) return;
+        eventsRef.current = page.events;
+        cursorRef.current = page.nextCursor;
+        scrolledPastFirstRef.current = false;
+        setEvents(page.events);
+        setHasMore(Boolean(page.nextCursor));
+        setTotal(page.total);
+        setTotalCapped(page.totalCapped);
+        setError(null);
+      } catch (e: unknown) {
+        if (isAbortError(e) || ac.signal.aborted) return;
+        const message = e instanceof Error ? e.message : "Failed to load audit log";
+        setError(message);
+        setLoadError(message);
+      } finally {
+        if (abortRef.current === ac) {
+          inFlightRef.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [batchSize, fetchPage],
+  );
+
+  const loadMore = useCallback(async () => {
+    if (inFlightRef.current || !cursorRef.current) return;
+    const ac = new AbortController();
+    abortRef.current = ac;
+    inFlightRef.current = true;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const page = await fetchPage(appliedRef.current, gridRef.current, cursorRef.current, ac.signal);
       if (ac.signal.aborted) return;
-      setEvents(list ?? []);
-      setTotal(Number(res.headers.get("X-Total-Count") || list?.length || 0));
+      const seen = new Set(eventsRef.current.map(eventKey));
+      const appended = page.events.filter((event) => !seen.has(eventKey(event)));
+      const next = [...eventsRef.current, ...appended];
+      eventsRef.current = next;
+      cursorRef.current = page.nextCursor;
+      scrolledPastFirstRef.current = true;
+      setEvents(next);
+      setHasMore(Boolean(page.nextCursor));
+      if (page.total != null) setTotal(page.total);
+      setTotalCapped(page.totalCapped);
+    } catch (e: unknown) {
+      if (isAbortError(e) || ac.signal.aborted) return;
+      setLoadError(e instanceof Error ? e.message : "Failed to load more audit events");
+    } finally {
+      if (abortRef.current === ac) {
+        inFlightRef.current = false;
+        setLoading(false);
+      }
+    }
+  }, [fetchPage]);
+
+  const refreshHead = useCallback(async () => {
+    if (inFlightRef.current) return;
+    const ac = new AbortController();
+    abortRef.current = ac;
+    inFlightRef.current = true;
+    try {
+      const page = await fetchPage(appliedRef.current, gridRef.current, "", ac.signal);
+      if (ac.signal.aborted) return;
+      if (!scrolledPastFirstRef.current) {
+        eventsRef.current = page.events;
+        cursorRef.current = page.nextCursor;
+        setEvents(page.events);
+        setHasMore(Boolean(page.nextCursor));
+      } else {
+        const seen = new Set(eventsRef.current.map(eventKey));
+        const fresh = page.events.filter((event) => !seen.has(eventKey(event)));
+        if (fresh.length) {
+          const next = [...fresh, ...eventsRef.current];
+          eventsRef.current = next;
+          setEvents(next);
+        }
+      }
+      if (page.total != null) setTotal(page.total);
+      setTotalCapped(page.totalCapped);
       setError(null);
     } catch (e: unknown) {
       if (isAbortError(e) || ac.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Failed to load audit log");
     } finally {
-      if (abortRef.current === ac) {
-        inFlightRef.current = false;
-      }
+      if (abortRef.current === ac) inFlightRef.current = false;
     }
-  }, []);
+  }, [fetchPage]);
 
   const applyQuery = useCallback(
     (query: TimeQuery) => {
       appliedRef.current = query;
-      const nextGrid = { ...gridRef.current, pageIndex: 0 };
-      gridRef.current = nextGrid;
-      setGrid(nextGrid);
-      void fetchEvents(query, nextGrid, true);
+      void loadFirst(query, gridRef.current, true);
     },
-    [fetchEvents],
+    [loadFirst],
   );
 
   useEffect(() => {
@@ -205,14 +324,33 @@ export function AuditApp() {
   }, [applyQuery]);
 
   useEffect(() => {
+    let cancelled = false;
+    api<DockedApp[]>("/apps/inventory/api/apps")
+      .then((apps) => {
+        if (cancelled) return;
+        const ids = new Set(KNOWN_APP_IDS);
+        for (const app of apps ?? []) {
+          if (app.id) ids.add(app.id);
+        }
+        setAppOptions([...ids].sort((a, b) => a.localeCompare(b)));
+      })
+      .catch(() => {
+        if (!cancelled) setAppOptions([...KNOWN_APP_IDS].sort((a, b) => a.localeCompare(b)));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!autoRefresh) return;
     const id = window.setInterval(() => {
-      void fetchEvents(appliedRef.current, gridRef.current, false);
+      void refreshHead();
     }, REFRESH_MS);
     return () => {
       window.clearInterval(id);
     };
-  }, [autoRefresh, fetchEvents]);
+  }, [autoRefresh, refreshHead]);
 
   const timeToolbar = (
     <>
@@ -273,11 +411,12 @@ export function AuditApp() {
     <div className="gd-app">
       <PageHeader title="Audit Log" />
       <Panel>
-        {error ? <ErrorState message={error} /> : null}
+        {error && events.length === 0 ? <ErrorState message={error} /> : null}
         <DataGrid
           gridId="audit.events"
           density="compact"
           mode="server"
+          batchSize={batchSize}
           toolbar={timeToolbar}
           exportCsv={{
             filename: "audit-events.csv",
@@ -293,32 +432,61 @@ export function AuditApp() {
             },
             { id: "event_type", header: "Type", value: "event_type" },
             { id: "actor_username", header: "User", value: "actor_username" },
-            { id: "app_id", header: "App", value: "app_id" },
-            { id: "method", header: "Method", value: "method" },
+            {
+              id: "app_id",
+              header: "App",
+              value: "app_id",
+              filter: { type: "select", options: appOptions },
+            },
+            {
+              id: "method",
+              header: "Method",
+              value: "method",
+              cell: (e) =>
+                e.method ? <Badge tone={httpMethodTone(e.method)}>{e.method}</Badge> : null,
+            },
             { id: "path", header: "Path", value: "path" },
-            { id: "status", header: "Status", value: "status" },
-            { id: "decision", header: "Decision", value: "decision" },
+            {
+              id: "status",
+              header: "Status",
+              value: "status",
+              cell: (e) => <Badge tone={httpStatusTone(e.status)}>{e.status}</Badge>,
+            },
+            {
+              id: "decision",
+              header: "Decision",
+              value: "decision",
+              filter: { type: "select", options: ["allow", "deny"] },
+              cell: (e) =>
+                e.decision ? <Badge tone={decisionTone(e.decision)}>{e.decision}</Badge> : null,
+            },
             { id: "deny_reason", header: "Deny", value: "deny_reason" },
             { id: "audit_note", header: "Note", value: "audit_note" },
           ]}
           rows={events}
-          rowKey={(e, i) => `${e.timestamp}:${e.path}:${i}`}
+          rowKey={(e) => eventKey(e)}
           server={{
-            total,
-            pageIndex: grid.pageIndex,
-            pageSize: grid.pageSize,
             sorting: grid.sorting,
             filters: grid.filters,
+            hasMore,
+            loading,
+            error: loadError,
+            total,
+            totalCapped,
             onChange: (next) => {
-              const nextGrid = {
-                pageIndex: next.pageIndex,
-                pageSize: next.pageSize,
-                sorting: next.sorting,
-                filters: next.filters,
-              };
-              gridRef.current = nextGrid;
-              setGrid(nextGrid);
-              void fetchEvents(appliedRef.current, nextGrid, true);
+              gridRef.current = next;
+              setGrid(next);
+              void loadFirst(appliedRef.current, next, true);
+            },
+            onLoadMore: () => {
+              void loadMore();
+            },
+            onRetry: () => {
+              if (eventsRef.current.length === 0) {
+                void loadFirst(appliedRef.current, gridRef.current, true);
+              } else {
+                void loadMore();
+              }
             },
           }}
         />

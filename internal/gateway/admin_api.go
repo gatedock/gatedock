@@ -899,7 +899,7 @@ func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	total, err := s.Store.CountAudit(r.Context(), filter)
+	total, capped, err := s.Store.CountAuditCapped(r.Context(), filter, 10000)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -909,8 +909,27 @@ func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	if events == nil {
+		events = []store.AuditEvent{}
+	}
+	next := ""
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	if len(events) == limit {
+		next = store.EncodeAuditCursor(filter, events[len(events)-1])
+	}
 	w.Header().Set("X-Total-Count", strconv.Itoa(total))
-	writeJSON(w, events)
+	if capped {
+		w.Header().Set("X-Total-Capped", "1")
+	}
+	writeJSON(w, map[string]any{
+		"events":       events,
+		"next_cursor":  next,
+		"total":        total,
+		"total_capped": capped,
+	})
 }
 
 func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
@@ -926,6 +945,7 @@ func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
 	filter.Unlimited = true
 	filter.Limit = 0
 	filter.Offset = 0
+	filter.Cursor = ""
 	columns := parseAuditCSVColumns(r.URL.Query().Get("columns"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="audit-events.csv"`)
@@ -939,11 +959,9 @@ func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 	const batch = 500
-	offset := 0
 	for {
 		filter.Unlimited = false
 		filter.Limit = batch
-		filter.Offset = offset
 		events, err := s.Store.ListAudit(r.Context(), filter)
 		if err != nil {
 			return
@@ -960,7 +978,7 @@ func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
 		if len(events) < batch {
 			break
 		}
-		offset += len(events)
+		filter.Cursor = store.EncodeAuditCursor(filter, events[len(events)-1])
 	}
 	s.auditControl(r, "audit", "audit.export", "exported audit events as CSV", map[string]any{
 		"columns": columns,
@@ -977,7 +995,7 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		UserID: q.Get("user_id"), AppID: q.Get("app_id"),
 		Decision: q.Get("decision"), Path: q.Get("path"),
 		AuditNote: q.Get("audit_note"), Since: since, Until: until,
-		Limit: defaultLimit, Sort: q.Get("sort"),
+		Limit: defaultLimit, Sort: q.Get("sort"), Cursor: q.Get("cursor"),
 		EventType: q.Get("event_type"), Method: q.Get("method"),
 		Status: q.Get("status"), Username: firstNonEmpty(q.Get("actor_username"), q.Get("username")),
 		DenyReason: q.Get("deny_reason"),
@@ -986,6 +1004,11 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		filter.Desc = false
 	} else {
 		filter.Desc = true
+	}
+	if filter.Cursor != "" {
+		if _, err := store.DecodeAuditCursor(filter.Cursor, filter); err != nil {
+			return store.AuditFilter{}, err
+		}
 	}
 	if raw := q.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)

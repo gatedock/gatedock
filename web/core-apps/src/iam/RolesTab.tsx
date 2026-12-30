@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import type { Role } from "../types";
-import { Badge } from "../shared/Badge";
+import { Badge } from "@gatedock/ui";
 import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
@@ -226,11 +226,12 @@ export function RolesTab() {
               id: "kind",
               header: "Kind",
               value: (r) => (isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom"),
+              filter: { type: "select" },
               cell: (r) =>
                 isBuiltIn(r) ? (
                   <Badge>built-in</Badge>
                 ) : isManaged(r) ? (
-                  <Badge tone="warn">managed by {managedBy(r)}</Badge>
+                  <Badge tone="warning">managed by {managedBy(r)}</Badge>
                 ) : (
                   <Badge>custom</Badge>
                 ),
@@ -255,7 +256,7 @@ export function RolesTab() {
             {isBuiltIn(selected) ? (
               <Badge>built-in</Badge>
             ) : isManaged(selected) ? (
-              <Badge tone="warn">managed by {managedBy(selected)} · read-only</Badge>
+              <Badge tone="warning">managed by {managedBy(selected)} · read-only</Badge>
             ) : (
               <Badge>custom</Badge>
             )}
@@ -346,6 +347,15 @@ export function RolesTab() {
                   header: "Kind",
                   value: (r) =>
                     isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
+                  filter: { type: "select" },
+                  cell: (r) =>
+                    isBuiltIn(r) ? (
+                      <Badge>built-in</Badge>
+                    ) : isManaged(r) ? (
+                      <Badge tone="warning">managed by {managedBy(r)}</Badge>
+                    ) : (
+                      <Badge>custom</Badge>
+                    ),
                 },
                 {
                   id: "actions",
