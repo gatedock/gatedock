@@ -472,9 +472,15 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               },
             },
             {
-              id: "actor_username",
-              header: "Principal",
-              value: "actor_username",
+              id: "channel",
+              header: "Channel",
+              value: (e) => formatChannel(e.channel),
+              filter: {
+                type: "select",
+                loadOptions: loadChannelOptions,
+                optionsKey: facetKey(grid, "channel"),
+              },
+              cell: (e) => formatChannel(e.channel) || null,
             },
             {
               id: "caller_type",
@@ -491,15 +497,9 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               },
             },
             {
-              id: "channel",
-              header: "Channel",
-              value: (e) => formatChannel(e.channel),
-              filter: {
-                type: "select",
-                loadOptions: loadChannelOptions,
-                optionsKey: facetKey(grid, "channel"),
-              },
-              cell: (e) => formatChannel(e.channel) || null,
+              id: "actor_username",
+              header: "Principal",
+              value: "actor_username",
             },
             { id: "source_ip", header: "IP", value: "source_ip" },
             {
