@@ -556,23 +556,31 @@ export function WebConsolesApp() {
               >
                 <TextInput value={form.prefix} onChange={(e) => patchForm({ prefix: e.target.value })} />
               </Field>
-              <label className="gd-check">
-                <input
-                  type="checkbox"
-                  checked={form.enabled}
-                  onChange={(e) => patchForm({ enabled: e.target.checked })}
-                />
+              <button
+                type="button"
+                className="gd-switch"
+                role="switch"
+                aria-checked={form.enabled}
+                onClick={() => patchForm({ enabled: !form.enabled })}
+              >
+                <span className="gd-switch-track" aria-hidden="true">
+                  <span className="gd-switch-thumb" />
+                </span>
                 Enabled
-              </label>
+              </button>
               <span className="gd-field-hint">Disabled Consoles are not served.</span>
-              <label className="gd-check">
-                <input
-                  type="checkbox"
-                  checked={form.allow_anonymous}
-                  onChange={(e) => patchForm({ allow_anonymous: e.target.checked })}
-                />
+              <button
+                type="button"
+                className="gd-switch"
+                role="switch"
+                aria-checked={form.allow_anonymous}
+                onClick={() => patchForm({ allow_anonymous: !form.allow_anonymous })}
+              >
+                <span className="gd-switch-track" aria-hidden="true">
+                  <span className="gd-switch-thumb" />
+                </span>
                 Allow anonymous
-              </label>
+              </button>
               <span className="gd-field-hint">Visitors without a session can open this Console.</span>
             </fieldset>
             <fieldset className="gd-form-section">

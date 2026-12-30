@@ -136,6 +136,14 @@ test.describe("admin-configured Web Consoles", () => {
     );
     expect(sectionStyle).toHaveLength(4);
     await expect(dialog.getByRole("group", { name: "Basics" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
+    await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "false");
+    await expect(dialog.getByText("Disabled Consoles are not served.")).toBeVisible();
+    await expect(dialog.getByText("Visitors without a session can open this Console.")).toBeVisible();
+    await dialog.getByRole("switch", { name: "Allow anonymous" }).click();
+    await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "true");
+    await dialog.getByRole("switch", { name: "Allow anonymous" }).press(" ");
+    await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "false");
     await expect(dialog.getByRole("group", { name: "Custom Implementation" })).toBeVisible();
     await expect(dialog.getByRole("group", { name: "Navigation Tags" })).toBeVisible();
     await expect(dialog.getByRole("group", { name: "Navigation & legacy" })).toBeVisible();
