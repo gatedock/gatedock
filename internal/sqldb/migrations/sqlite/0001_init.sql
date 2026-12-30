@@ -1,71 +1,78 @@
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS principals (
   id TEXT PRIMARY KEY,
-  username TEXT NOT NULL UNIQUE,
-  email TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL,
+  slug TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
-  password_hash TEXT NOT NULL DEFAULT '',
-  disabled INTEGER NOT NULL DEFAULT 0,
-  is_local INTEGER NOT NULL DEFAULT 1,
-  oidc_subject TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS groups (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
-  description TEXT NOT NULL DEFAULT '',
-  idp_mapped INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS group_members (
-  user_id TEXT NOT NULL,
-  group_id TEXT NOT NULL,
-  PRIMARY KEY (user_id, group_id),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS roles (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  label TEXT NOT NULL DEFAULT '',
-  description TEXT NOT NULL DEFAULT '',
-  app_id TEXT NOT NULL DEFAULT '',
-  is_preset INTEGER NOT NULL DEFAULT 0,
+  email TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  managed_by TEXT,
+  description TEXT,
+  last_login_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  UNIQUE(name, app_id)
+  UNIQUE (type, slug)
 );
+CREATE INDEX IF NOT EXISTS idx_principals_type ON principals(type);
+CREATE INDEX IF NOT EXISTS idx_principals_status ON principals(status);
 
-CREATE TABLE IF NOT EXISTS role_assignments (
-  principal_type TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS user_identities (
+  id TEXT PRIMARY KEY,
   principal_id TEXT NOT NULL,
-  role_id TEXT NOT NULL,
-  PRIMARY KEY (principal_type, principal_id, role_id),
-  FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  password_hash TEXT,
+  email TEXT,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT,
+  UNIQUE (provider, subject),
+  FOREIGN KEY (principal_id) REFERENCES principals(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_user_identities_principal ON user_identities(principal_id);
 
-CREATE TABLE IF NOT EXISTS role_nesting (
-  parent_role_id TEXT NOT NULL,
-  child_role_id TEXT NOT NULL,
-  PRIMARY KEY (parent_role_id, child_role_id),
-  FOREIGN KEY (parent_role_id) REFERENCES roles(id) ON DELETE CASCADE,
-  FOREIGN KEY (child_role_id) REFERENCES roles(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS principal_edges (
+  id TEXT PRIMARY KEY,
+  subject_id TEXT NOT NULL,
+  inherits_from_id TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manual',
+  expires_at TEXT,
+  created_by TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (subject_id, inherits_from_id, source),
+  FOREIGN KEY (subject_id) REFERENCES principals(id) ON DELETE CASCADE,
+  FOREIGN KEY (inherits_from_id) REFERENCES principals(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_principal_edges_subject ON principal_edges(subject_id);
+CREATE INDEX IF NOT EXISTS idx_principal_edges_inherits ON principal_edges(inherits_from_id);
 
 CREATE TABLE IF NOT EXISTS grants (
   id TEXT PRIMARY KEY,
-  principal_type TEXT NOT NULL,
   principal_id TEXT NOT NULL,
-  app_id TEXT NOT NULL,
-  category TEXT NOT NULL,
   path TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  expires_at TEXT,
+  created_by TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (principal_id) REFERENCES principals(id) ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS idx_grants_principal ON grants(principal_type, principal_id);
-CREATE INDEX IF NOT EXISTS idx_grants_lookup ON grants(app_id, category, path);
+CREATE INDEX IF NOT EXISTS idx_grants_principal ON grants(principal_id);
+CREATE INDEX IF NOT EXISTS idx_grants_path ON grants(path);
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id TEXT PRIMARY KEY,
+  principal_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token_prefix TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  scopes_json TEXT,
+  expires_at TEXT,
+  revoked_at TEXT,
+  last_used_at TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (principal_id) REFERENCES principals(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_tokens_principal ON api_tokens(principal_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
@@ -75,24 +82,38 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_seen TEXT NOT NULL,
   ip TEXT NOT NULL DEFAULT '',
   user_agent TEXT NOT NULL DEFAULT '',
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS api_tokens (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  token_hash TEXT NOT NULL UNIQUE,
-  prefix TEXT NOT NULL,
-  owner_type TEXT NOT NULL,
-  owner_id TEXT NOT NULL,
-  scopes_json TEXT NOT NULL DEFAULT '[]',
-  expires_at TEXT,
-  revoked_at TEXT,
-  last_used_at TEXT,
-  created_at TEXT NOT NULL,
-  created_by TEXT NOT NULL DEFAULT ''
+CREATE TABLE IF NOT EXISTS pins (
+  user_id TEXT NOT NULL,
+  app_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  label TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  pin_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, app_id, path),
+  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS idx_tokens_owner ON api_tokens(owner_type, owner_id);
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, namespace, key),
+  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_prefs (
+  user_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key),
+  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
+);
 
 CREATE TABLE IF NOT EXISTS docked_apps (
   id TEXT PRIMARY KEY,
@@ -106,33 +127,18 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   discovery_json TEXT NOT NULL DEFAULT '',
   permissions_json TEXT NOT NULL DEFAULT '',
   openapi_json TEXT NOT NULL DEFAULT '',
+  app_version TEXT NOT NULL DEFAULT '',
+  default_ui_mode TEXT NOT NULL DEFAULT 'server-rendered',
+  provides_json TEXT NOT NULL DEFAULT '[]',
+  requires_json TEXT NOT NULL DEFAULT '[]',
+  packages_json TEXT NOT NULL DEFAULT '[]',
+  health_url TEXT NOT NULL DEFAULT '',
   last_discovery_at TEXT,
   stale INTEGER NOT NULL DEFAULT 0,
   healthy INTEGER NOT NULL DEFAULT 0,
   health_message TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS pins (
-  user_id TEXT NOT NULL,
-  app_id TEXT NOT NULL,
-  path TEXT NOT NULL,
-  label TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT '',
-  pin_order INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (user_id, app_id, path),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS user_preferences (
-  user_id TEXT NOT NULL,
-  namespace TEXT NOT NULL,
-  key TEXT NOT NULL,
-  value_json TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  PRIMARY KEY (user_id, namespace, key),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS audit_events (
@@ -159,11 +165,22 @@ CREATE TABLE IF NOT EXISTS audit_events (
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_events(actor_user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_app ON audit_events(app_id);
+CREATE INDEX IF NOT EXISTS idx_audit_ts_id ON audit_events(timestamp, id);
 
-CREATE TABLE IF NOT EXISTS service_accounts (
+CREATE TABLE IF NOT EXISTS policy_meta (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  policy_version INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS login_states (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
-  description TEXT NOT NULL DEFAULT '',
-  disabled INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  kind TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_states_exp ON login_states(expires_at);
+
+CREATE TABLE IF NOT EXISTS gateway_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );

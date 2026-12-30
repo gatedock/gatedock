@@ -1,71 +1,79 @@
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS principals (
   id VARCHAR(128) PRIMARY KEY,
-  username VARCHAR(128) NOT NULL UNIQUE,
-  email VARCHAR(128) NOT NULL DEFAULT '',
-  display_name VARCHAR(128) NOT NULL DEFAULT '',
-  password_hash VARCHAR(255) NOT NULL DEFAULT '',
-  disabled INTEGER NOT NULL DEFAULT 0,
-  is_local INTEGER NOT NULL DEFAULT 1,
-  oidc_subject VARCHAR(128) NOT NULL DEFAULT '',
-  created_at VARCHAR(64) NOT NULL,
-  updated_at VARCHAR(64) NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS `groups` (
-  id VARCHAR(128) PRIMARY KEY,
-  name VARCHAR(128) NOT NULL UNIQUE,
-  description TEXT NOT NULL,
-  idp_mapped INTEGER NOT NULL DEFAULT 0,
-  created_at VARCHAR(64) NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS group_members (
-  user_id VARCHAR(128) NOT NULL,
-  group_id VARCHAR(128) NOT NULL,
-  PRIMARY KEY (user_id, group_id),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  FOREIGN KEY (group_id) REFERENCES `groups`(id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS roles (
-  id VARCHAR(128) PRIMARY KEY,
-  name VARCHAR(128) NOT NULL,
-  label VARCHAR(128) NOT NULL DEFAULT '',
-  description TEXT NOT NULL,
-  app_id VARCHAR(128) NOT NULL DEFAULT '',
-  is_preset INTEGER NOT NULL DEFAULT 0,
+  type VARCHAR(32) NOT NULL,
+  slug VARCHAR(128) NOT NULL,
+  display_name VARCHAR(255) NOT NULL DEFAULT '',
+  email VARCHAR(255) NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'active',
+  managed_by VARCHAR(128) NULL,
+  description TEXT NULL,
+  last_login_at VARCHAR(64) NULL,
   created_at VARCHAR(64) NOT NULL,
   updated_at VARCHAR(64) NOT NULL,
-  UNIQUE KEY uniq_roles_name_app (name, app_id)
-);
+  UNIQUE KEY uniq_principals_type_slug (type, slug),
+  KEY idx_principals_type (type),
+  KEY idx_principals_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS role_assignments (
-  principal_type VARCHAR(32) NOT NULL,
+CREATE TABLE IF NOT EXISTS user_identities (
+  id VARCHAR(128) PRIMARY KEY,
   principal_id VARCHAR(128) NOT NULL,
-  role_id VARCHAR(128) NOT NULL,
-  PRIMARY KEY (principal_type, principal_id, role_id),
-  FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
-);
+  provider VARCHAR(191) NOT NULL,
+  subject VARCHAR(191) NOT NULL,
+  password_hash VARCHAR(255) NULL,
+  email VARCHAR(255) NULL,
+  created_at VARCHAR(64) NOT NULL,
+  last_used_at VARCHAR(64) NULL,
+  UNIQUE KEY uniq_user_identities_provider_subject (provider, subject),
+  KEY idx_user_identities_principal (principal_id),
+  CONSTRAINT fk_user_identities_principal FOREIGN KEY (principal_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS role_nesting (
-  parent_role_id VARCHAR(128) NOT NULL,
-  child_role_id VARCHAR(128) NOT NULL,
-  PRIMARY KEY (parent_role_id, child_role_id),
-  FOREIGN KEY (parent_role_id) REFERENCES roles(id) ON DELETE CASCADE,
-  FOREIGN KEY (child_role_id) REFERENCES roles(id) ON DELETE CASCADE
-);
+CREATE TABLE IF NOT EXISTS principal_edges (
+  id VARCHAR(191) PRIMARY KEY,
+  subject_id VARCHAR(128) NOT NULL,
+  inherits_from_id VARCHAR(128) NOT NULL,
+  source VARCHAR(16) NOT NULL DEFAULT 'manual',
+  expires_at VARCHAR(64) NULL,
+  created_by VARCHAR(128) NULL,
+  note TEXT NULL,
+  created_at VARCHAR(64) NOT NULL,
+  UNIQUE KEY uniq_principal_edges (subject_id, inherits_from_id, source),
+  KEY idx_principal_edges_subject (subject_id),
+  KEY idx_principal_edges_inherits (inherits_from_id),
+  CONSTRAINT fk_principal_edges_subject FOREIGN KEY (subject_id) REFERENCES principals(id) ON DELETE CASCADE,
+  CONSTRAINT fk_principal_edges_inherits FOREIGN KEY (inherits_from_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS grants (
   id VARCHAR(128) PRIMARY KEY,
-  principal_type VARCHAR(32) NOT NULL,
   principal_id VARCHAR(128) NOT NULL,
-  app_id VARCHAR(128) NOT NULL,
-  category VARCHAR(128) NOT NULL,
-  path VARCHAR(255) NOT NULL,
+  path VARCHAR(512) NOT NULL,
+  expires_at VARCHAR(64) NULL,
+  created_by VARCHAR(128) NULL,
+  note TEXT NULL,
   created_at VARCHAR(64) NOT NULL,
-  KEY idx_grants_principal (principal_type, principal_id),
-  KEY idx_grants_lookup (app_id, category, path)
-);
+  KEY idx_grants_principal (principal_id),
+  KEY idx_grants_path (path),
+  CONSTRAINT fk_grants_principal FOREIGN KEY (principal_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id VARCHAR(128) PRIMARY KEY,
+  principal_id VARCHAR(128) NOT NULL,
+  name VARCHAR(128) NOT NULL,
+  token_prefix VARCHAR(64) NOT NULL,
+  token_hash VARCHAR(128) NOT NULL,
+  scopes_json TEXT NULL,
+  expires_at VARCHAR(64) NULL,
+  revoked_at VARCHAR(64) NULL,
+  last_used_at VARCHAR(64) NULL,
+  created_by VARCHAR(128) NULL,
+  created_at VARCHAR(64) NOT NULL,
+  UNIQUE KEY uniq_api_tokens_hash (token_hash),
+  KEY idx_tokens_principal (principal_id),
+  CONSTRAINT fk_api_tokens_principal FOREIGN KEY (principal_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sessions (
   id VARCHAR(128) PRIMARY KEY,
@@ -75,24 +83,38 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_seen VARCHAR(64) NOT NULL,
   ip VARCHAR(128) NOT NULL DEFAULT '',
   user_agent VARCHAR(255) NOT NULL DEFAULT '',
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+  CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS api_tokens (
-  id VARCHAR(128) PRIMARY KEY,
-  name VARCHAR(128) NOT NULL,
-  token_hash VARCHAR(128) NOT NULL UNIQUE,
-  prefix VARCHAR(64) NOT NULL,
-  owner_type VARCHAR(32) NOT NULL,
-  owner_id VARCHAR(128) NOT NULL,
-  scopes_json TEXT NOT NULL,
-  expires_at VARCHAR(64),
-  revoked_at VARCHAR(64),
-  last_used_at VARCHAR(64),
-  created_at VARCHAR(64) NOT NULL,
-  created_by VARCHAR(128) NOT NULL DEFAULT '',
-  KEY idx_tokens_owner (owner_type, owner_id)
-);
+CREATE TABLE IF NOT EXISTS pins (
+  user_id VARCHAR(128) NOT NULL,
+  app_id VARCHAR(128) NOT NULL,
+  path VARCHAR(255) NOT NULL,
+  label VARCHAR(128) NOT NULL,
+  category VARCHAR(128) NOT NULL DEFAULT '',
+  pin_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, app_id, path),
+  CONSTRAINT pins_user_id_fkey FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id VARCHAR(128) NOT NULL,
+  namespace VARCHAR(128) NOT NULL,
+  `key` VARCHAR(128) NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at VARCHAR(64) NOT NULL,
+  PRIMARY KEY (user_id, namespace, `key`),
+  CONSTRAINT user_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_prefs (
+  user_id VARCHAR(128) NOT NULL,
+  `key` VARCHAR(128) NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at VARCHAR(64) NOT NULL,
+  PRIMARY KEY (user_id, `key`),
+  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS docked_apps (
   id VARCHAR(128) PRIMARY KEY,
@@ -106,34 +128,19 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   discovery_json LONGTEXT NOT NULL,
   permissions_json LONGTEXT NOT NULL,
   openapi_json LONGTEXT NOT NULL,
+  app_version VARCHAR(64) NOT NULL DEFAULT '',
+  default_ui_mode VARCHAR(32) NOT NULL DEFAULT 'server-rendered',
+  provides_json LONGTEXT NOT NULL,
+  requires_json LONGTEXT NOT NULL,
+  packages_json LONGTEXT NOT NULL,
+  health_url VARCHAR(512) NOT NULL DEFAULT '',
   last_discovery_at VARCHAR(64),
   stale INTEGER NOT NULL DEFAULT 0,
   healthy INTEGER NOT NULL DEFAULT 0,
   health_message TEXT NOT NULL,
   created_at VARCHAR(64) NOT NULL,
   updated_at VARCHAR(64) NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS pins (
-  user_id VARCHAR(128) NOT NULL,
-  app_id VARCHAR(128) NOT NULL,
-  path VARCHAR(255) NOT NULL,
-  label VARCHAR(128) NOT NULL,
-  category VARCHAR(128) NOT NULL DEFAULT '',
-  pin_order INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (user_id, app_id, path),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS user_preferences (
-  user_id VARCHAR(128) NOT NULL,
-  namespace VARCHAR(128) NOT NULL,
-  `key` VARCHAR(128) NOT NULL,
-  value_json TEXT NOT NULL,
-  updated_at VARCHAR(64) NOT NULL,
-  PRIMARY KEY (user_id, namespace, `key`),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS audit_events (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -157,13 +164,25 @@ CREATE TABLE IF NOT EXISTS audit_events (
   detail_json TEXT NOT NULL,
   KEY idx_audit_ts (timestamp),
   KEY idx_audit_user (actor_user_id),
-  KEY idx_audit_app (app_id)
-);
+  KEY idx_audit_app (app_id),
+  KEY idx_audit_ts_id (timestamp, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS service_accounts (
+CREATE TABLE IF NOT EXISTS policy_meta (
+  id INTEGER PRIMARY KEY,
+  policy_version INTEGER NOT NULL,
+  CONSTRAINT policy_meta_singleton CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS login_states (
   id VARCHAR(128) PRIMARY KEY,
-  name VARCHAR(128) NOT NULL UNIQUE,
-  description TEXT NOT NULL,
-  disabled INTEGER NOT NULL DEFAULT 0,
-  created_at VARCHAR(64) NOT NULL
-);
+  kind VARCHAR(32) NOT NULL,
+  payload TEXT NOT NULL,
+  expires_at VARCHAR(64) NOT NULL,
+  KEY idx_login_states_exp (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS gateway_meta (
+  `key` VARCHAR(128) PRIMARY KEY,
+  value TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

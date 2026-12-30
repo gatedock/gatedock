@@ -239,7 +239,7 @@ SQLite audit logging is always on. Optional Alloy/SIEM JSONL sinks and retention
 
 ## Database
 
-SQLite is the default. Postgres and MySQL/MariaDB are supported through `db_url` / `GATEDOCK_DB_URL`. Embedded migrations run automatically on startup. See [docs/database.md](docs/database.md).
+SQLite is the default. Postgres and MySQL/MariaDB are supported through `db_url` / `GATEDOCK_DB_URL`. The base schema is applied automatically on startup. See [docs/database.md](docs/database.md).
 
 ## WAF
 
@@ -257,6 +257,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 - [RFC 04 — MCP Front Door](docs/specs/04-mcp-front-door.md)
 - [Audit sinks (Alloy / SIEM)](docs/audit-sinks.md)
 - [Database (SQLite, Postgres, MySQL)](docs/database.md)
+- [Contributing](docs/contributing.md)
 
 ## License
 
