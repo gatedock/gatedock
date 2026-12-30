@@ -6,7 +6,7 @@ A Console `fallback_app` covers the main custom-mount-path use case for legacy U
 
 ## Configuration
 
-Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with Basics, Appearance, and Navigation & legacy. The same records are available on the inventory admin API:
+Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with Basics, Custom Implementation, and Navigation & legacy. The same records are available on the inventory admin API:
 
 - `GET/POST /apps/inventory/api/consoles`
 - `GET/PATCH/DELETE /apps/inventory/api/consoles/{id}`
@@ -21,8 +21,8 @@ Each Console stores:
 | `id` | Lowercase slug with the same rules as a Docked App id. `default` is reserved for the built-in Console |
 | `display_name` | Document title |
 | `prefix` | Mount path. `/` or a path such as `/ops` |
-| `entrypoint` | Same-origin JS/ESM module. Empty keeps the embedded Console shell |
-| `css` | Optional same-origin stylesheet |
+| `entrypoint` | Script Module in the admin dialog. Same-origin JS/ESM module that replaces the built-in Console. Empty uses the embedded Console shell |
+| `css` | Stylesheet in the admin dialog. Optional same-origin stylesheet, loaded before the script module |
 | `enabled` | Disabled Consoles are not served |
 | `nav_tags` | Optional list of navigation tags. Empty means every Page the user is permitted to see |
 | `allow_anonymous` | Default `false`. See below |
@@ -39,9 +39,9 @@ Reserved prefixes cannot be used: `/_gatedock`, `/auth`, `/api`, `/apps`, `/.wel
 
 Prefixes must not overlap. `/ops` and `/ops/night` conflict. `/` is the root Console and can coexist with more specific prefixes.
 
-### Entrypoints
+### Script Module and Stylesheet
 
-`entrypoint` and `css` must be same-origin relative paths such as `/apps/ops-ui/console.js`. Absolute URLs, protocol-relative URLs, and path traversal are rejected. A typical custom Console loads a module hosted by a Docked App and reached through the Gateway at `/apps/<id>/...`. That module request still goes through Gateway RBAC.
+`entrypoint` (Script Module) and `css` (Stylesheet) must be same-origin relative paths such as `/apps/ops-ui/console.js`. Absolute URLs, protocol-relative URLs, and path traversal are rejected. A typical custom Console loads a module hosted by a Docked App and reached through the Gateway at `/apps/<id>/...`. That module request still goes through Gateway RBAC. The optional stylesheet is loaded before the script module.
 
 ## Bootstrap contract
 

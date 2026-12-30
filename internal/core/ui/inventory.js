@@ -472,7 +472,7 @@ function WebConsolesApp() {
             { id: "prefix", header: "Prefix", value: "prefix" },
             {
               id: "entrypoint",
-              header: "Entrypoint",
+              header: "Script Module",
               value: (c) => c.entrypoint || "(built-in)"
             },
             {
@@ -592,12 +592,12 @@ function WebConsolesApp() {
             /* @__PURE__ */ jsx("span", { className: "gd-field-hint", children: "Visitors without a session can open this Console." })
           ] }),
           /* @__PURE__ */ jsxs("fieldset", { className: "gd-form-section", children: [
-            /* @__PURE__ */ jsx("legend", { children: "Appearance" }),
+            /* @__PURE__ */ jsx("legend", { children: "Custom Implementation" }),
             /* @__PURE__ */ jsx(
               Field,
               {
-                label: "Entrypoint",
-                hint: "Same-origin JS module. Leave blank to keep the built-in Console.",
+                label: "Script Module",
+                hint: "Same-origin JS module that replaces the built-in Console. Leave blank to use the built-in Console.",
                 error: fieldErrors.entrypoint,
                 children: /* @__PURE__ */ jsx(
                   TextInput,
@@ -608,7 +608,15 @@ function WebConsolesApp() {
                 )
               }
             ),
-            /* @__PURE__ */ jsx(Field, { label: "CSS", hint: "Optional same-origin stylesheet.", error: fieldErrors.css, children: /* @__PURE__ */ jsx(TextInput, { value: form.css, onChange: (e) => setForm({ ...form, css: e.target.value }) }) })
+            /* @__PURE__ */ jsx(
+              Field,
+              {
+                label: "Stylesheet",
+                hint: "Optional same-origin stylesheet, loaded before the script module.",
+                error: fieldErrors.css,
+                children: /* @__PURE__ */ jsx(TextInput, { value: form.css, onChange: (e) => setForm({ ...form, css: e.target.value }) })
+              }
+            )
           ] }),
           /* @__PURE__ */ jsxs("fieldset", { className: "gd-form-section", children: [
             /* @__PURE__ */ jsx("legend", { children: "Navigation & legacy" }),

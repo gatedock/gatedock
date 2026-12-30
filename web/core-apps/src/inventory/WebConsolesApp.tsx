@@ -295,7 +295,7 @@ export function WebConsolesApp() {
               { id: "prefix", header: "Prefix", value: "prefix" },
               {
                 id: "entrypoint",
-                header: "Entrypoint",
+                header: "Script Module",
                 value: (c) => c.entrypoint || "(built-in)",
               },
               {
@@ -425,10 +425,10 @@ export function WebConsolesApp() {
               <span className="gd-field-hint">Visitors without a session can open this Console.</span>
             </fieldset>
             <fieldset className="gd-form-section">
-              <legend>Appearance</legend>
+              <legend>Custom Implementation</legend>
               <Field
-                label="Entrypoint"
-                hint="Same-origin JS module. Leave blank to keep the built-in Console."
+                label="Script Module"
+                hint="Same-origin JS module that replaces the built-in Console. Leave blank to use the built-in Console."
                 error={fieldErrors.entrypoint}
               >
                 <TextInput
@@ -436,7 +436,11 @@ export function WebConsolesApp() {
                   onChange={(e) => setForm({ ...form, entrypoint: e.target.value })}
                 />
               </Field>
-              <Field label="CSS" hint="Optional same-origin stylesheet." error={fieldErrors.css}>
+              <Field
+                label="Stylesheet"
+                hint="Optional same-origin stylesheet, loaded before the script module."
+                error={fieldErrors.css}
+              >
                 <TextInput value={form.css} onChange={(e) => setForm({ ...form, css: e.target.value })} />
               </Field>
             </fieldset>

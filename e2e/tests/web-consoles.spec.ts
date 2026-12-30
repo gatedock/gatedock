@@ -135,6 +135,13 @@ test.describe("admin-configured Web Consoles", () => {
       }),
     );
     expect(sectionStyle).toHaveLength(3);
+    await expect(dialog.getByRole("group", { name: "Basics" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Custom Implementation" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Navigation & legacy" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: /^Script Module/ })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: /^Stylesheet/ })).toBeVisible();
+    await expect(dialog.getByText("Same-origin JS module that replaces the built-in Console. Leave blank to use the built-in Console.")).toBeVisible();
+    await expect(dialog.getByText("Optional same-origin stylesheet, loaded before the script module.")).toBeVisible();
     expect(sectionStyle[0]?.borderTopWidth).toBe("0px");
     expect(sectionStyle[1]?.borderTopWidth).toBe("1px");
     expect(sectionStyle[2]?.borderTopWidth).toBe("1px");
