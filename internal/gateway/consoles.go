@@ -6,33 +6,26 @@ import (
 	"html"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
-	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
 const consoleQueryKey = "console"
-const consoleHeader = "X-GateDock-Console"
 
+// consoleBoot is injected as window.gatedock on every Console document.
 type consoleBoot struct {
-	ID             string   `json:"id"`
-	Prefix         string   `json:"prefix"`
-	DisplayName    string   `json:"display_name"`
-	AllowAnonymous bool     `json:"allow_anonymous"`
-	NavAppIDs      []string `json:"nav_app_ids"`
-	Builtin        bool     `json:"builtin"`
+	Console        string `json:"console"`
+	Prefix         string `json:"prefix"`
+	DisplayName    string `json:"display_name"`
+	AllowAnonymous bool   `json:"allow_anonymous"`
+	Builtin        bool   `json:"builtin"`
 }
 
 func bootFromConsole(c *store.WebConsole) consoleBoot {
-	ids := c.NavAppIDs
-	if ids == nil {
-		ids = []string{}
-	}
 	return consoleBoot{
-		ID: c.ID, Prefix: c.Prefix, DisplayName: c.DisplayName,
-		AllowAnonymous: c.AllowAnonymous, NavAppIDs: ids, Builtin: c.Builtin,
+		Console: c.ID, Prefix: c.Prefix, DisplayName: c.DisplayName,
+		AllowAnonymous: c.AllowAnonymous, Builtin: c.Builtin,
 	}
 }
 
@@ -63,7 +56,7 @@ func (s *Server) defaultConsole(r *http.Request) *store.WebConsole {
 func fallbackDefaultConsole() *store.WebConsole {
 	return &store.WebConsole{
 		ID: store.DefaultWebConsoleID, DisplayName: "GateDock Console",
-		Prefix: "/", Enabled: true, Builtin: true, NavAppIDs: []string{},
+		Prefix: "/", Enabled: true, Builtin: true, NavTags: []string{},
 	}
 }
 
@@ -110,41 +103,39 @@ func (s *Server) consoleAtPrefix(r *http.Request, prefix string) *store.WebConso
 	return nil
 }
 
-func (s *Server) consoleFromRequest(r *http.Request) *store.WebConsole {
-	if r == nil {
-		return fallbackDefaultConsole()
-	}
-	if id := strings.TrimSpace(r.Header.Get(consoleHeader)); id != "" {
-		if c, err := s.Store.GetWebConsole(r.Context(), id); err == nil && c != nil && c.Enabled {
-			return c
+// resolveConsoleQuery identifies the Console from ?console=<id> only.
+// A missing query uses the built-in Console id default. Unknown or disabled ids fail.
+func (s *Server) resolveConsoleQuery(r *http.Request) (*store.WebConsole, error) {
+	id := store.DefaultWebConsoleID
+	if r != nil {
+		if q := strings.TrimSpace(r.URL.Query().Get(consoleQueryKey)); q != "" {
+			id = q
 		}
 	}
-	if id := strings.TrimSpace(r.URL.Query().Get(consoleQueryKey)); id != "" {
-		if c, err := s.Store.GetWebConsole(r.Context(), id); err == nil && c != nil && c.Enabled {
-			return c
+	if err := ValidateConsoleID(id); err != nil {
+		return nil, errUnknownConsole
+	}
+	if s.Store == nil {
+		if id == store.DefaultWebConsoleID {
+			return fallbackDefaultConsole(), nil
 		}
+		return nil, errUnknownConsole
 	}
-	if prefix := strings.TrimSpace(r.URL.Query().Get("prefix")); prefix != "" {
-		if c := s.consoleForPath(r, NormalizeConsolePrefix(prefix)); c != nil {
-			return c
-		}
+	c, err := s.Store.GetWebConsole(r.Context(), id)
+	if err != nil || c == nil || !c.Enabled {
+		return nil, errUnknownConsole
 	}
-	if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
-		if u, err := url.Parse(ref); err == nil && u.Path != "" {
-			if c := s.consoleForPath(r, u.Path); c != nil {
-				return c
-			}
-		}
-	}
-	if c := s.consoleAtPrefix(r, "/"); c != nil {
-		return c
-	}
-	return s.defaultConsole(r)
+	return c, nil
+}
+
+func writeUnknownConsole(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	http.Error(w, `{"error":"unknown console"}`, http.StatusBadRequest)
 }
 
 func (s *Server) consoleAllowAnonymous(r *http.Request) bool {
-	c := s.consoleFromRequest(r)
-	return c != nil && c.Enabled && c.AllowAnonymous
+	c, err := s.resolveConsoleQuery(r)
+	return err == nil && c != nil && c.Enabled && c.AllowAnonymous
 }
 
 func (s *Server) rootConsoleAllowAnonymous(r *http.Request) bool {
@@ -156,9 +147,9 @@ func (s *Server) rootConsoleAllowAnonymous(r *http.Request) bool {
 }
 
 func (s *Server) handleConsoleMeta(w http.ResponseWriter, r *http.Request) {
-	c := s.consoleFromRequest(r)
-	if c == nil {
-		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+	c, err := s.resolveConsoleQuery(r)
+	if err != nil {
+		writeUnknownConsole(w)
 		return
 	}
 	writeJSON(w, bootFromConsole(c))
@@ -259,7 +250,7 @@ func (s *Server) writeBootstrapHTML(w http.ResponseWriter, c *store.WebConsole) 
 	if css := strings.TrimSpace(c.CSS); css != "" {
 		b.WriteString("<link rel=\"stylesheet\" href=\"" + html.EscapeString(css) + "\" />\n")
 	}
-	b.WriteString("<script>window.__GATEDOCK_CONSOLE__=")
+	b.WriteString("<script>window.gatedock=")
 	b.Write(boot)
 	b.WriteString(";</script>\n")
 	b.WriteString("<script type=\"module\" src=\"" + html.EscapeString(c.Entrypoint) + "\"></script>\n")
@@ -271,7 +262,7 @@ func (s *Server) writeBootstrapHTML(w http.ResponseWriter, c *store.WebConsole) 
 
 func injectConsoleBoot(doc string, c *store.WebConsole) string {
 	boot, _ := json.Marshal(bootFromConsole(c))
-	script := "<script>window.__GATEDOCK_CONSOLE__=" + string(boot) + ";</script>"
+	script := "<script>window.gatedock=" + string(boot) + ";</script>"
 	if c.DisplayName != "" {
 		title := "<title>" + html.EscapeString(c.DisplayName) + "</title>"
 		if i := strings.Index(strings.ToLower(doc), "<title>"); i >= 0 {
@@ -294,29 +285,6 @@ func injectConsoleBoot(doc string, c *store.WebConsole) string {
 	return script + doc
 }
 
-func filterNavByConsole(items []discovery.MergedNavItem, c *store.WebConsole) []discovery.MergedNavItem {
-	if c == nil || len(c.NavAppIDs) == 0 {
-		return items
-	}
-	allow := map[string]bool{}
-	for _, id := range c.NavAppIDs {
-		id = strings.TrimSpace(id)
-		if id != "" {
-			allow[id] = true
-		}
-	}
-	if len(allow) == 0 {
-		return items
-	}
-	out := make([]discovery.MergedNavItem, 0, len(items))
-	for _, it := range items {
-		if allow[it.AppID] {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
 func (s *Server) prefixTaken(r *http.Request, prefix, exceptID string) error {
 	prefix = NormalizeConsolePrefix(prefix)
 	for _, c := range s.listConsoles(r) {
@@ -329,3 +297,5 @@ func (s *Server) prefixTaken(r *http.Request, prefix, exceptID string) error {
 	}
 	return nil
 }
+
+var errUnknownConsole = errString("unknown console")

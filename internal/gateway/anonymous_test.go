@@ -64,9 +64,11 @@ func registerDemoApp(t *testing.T, srv *gateway.Server, st store.Store) *http.He
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"name":          "Demo",
 				"defaultUIMode": "server-rendered",
-				"navigation": []map[string]any{{
-					"category": "Demo", "label": "Demo", "path": "/",
-				}},
+				"tags": []string{"ops"},
+				"navigation": []map[string]any{
+					{"category": "Demo", "label": "Demo", "path": "/", "tags": []string{"ops"}},
+					{"category": "Demo", "label": "Demo Home", "path": "/home", "tags": []string{}},
+				},
 				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "Use"}},
 			})
 			return

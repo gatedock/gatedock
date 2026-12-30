@@ -8,26 +8,26 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-func navAppIDsJSON(ids []string) string {
-	if ids == nil {
-		ids = []string{}
+func navTagsJSON(tags []string) string {
+	if tags == nil {
+		tags = []string{}
 	}
-	b, err := json.Marshal(ids)
+	b, err := json.Marshal(tags)
 	if err != nil {
 		return "[]"
 	}
 	return string(b)
 }
 
-func parseNavAppIDs(raw string) []string {
+func parseNavTags(raw string) []string {
 	if raw == "" {
 		return []string{}
 	}
-	var ids []string
-	if err := json.Unmarshal([]byte(raw), &ids); err != nil || ids == nil {
+	var tags []string
+	if err := json.Unmarshal([]byte(raw), &tags); err != nil || tags == nil {
 		return []string{}
 	}
-	return ids
+	return tags
 }
 
 func (s *DB) CreateWebConsole(ctx context.Context, c *store.WebConsole) error {
@@ -36,9 +36,9 @@ func (s *DB) CreateWebConsole(ctx context.Context, c *store.WebConsole) error {
 	}
 	c.UpdatedAt = now()
 	_, err := s.exec(ctx, `
-INSERT INTO web_consoles (id, display_name, prefix, entrypoint, css, enabled, nav_app_ids_json, allow_anonymous, builtin, created_at, updated_at)
+INSERT INTO web_consoles (id, display_name, prefix, entrypoint, css, enabled, nav_tags_json, allow_anonymous, builtin, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), navAppIDsJSON(c.NavAppIDs),
+		c.ID, c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), navTagsJSON(c.NavTags),
 		boolInt(c.AllowAnonymous), boolInt(c.Builtin), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
 	return err
 }
@@ -59,14 +59,14 @@ func scanWebConsole(scanner interface {
 	c.Enabled = enabled != 0
 	c.AllowAnonymous = allowAnonymous != 0
 	c.Builtin = builtin != 0
-	c.NavAppIDs = parseNavAppIDs(navJSON)
+	c.NavTags = parseNavTags(navJSON)
 	c.CreatedAt = parseTime(created)
 	c.UpdatedAt = parseTime(updated)
 	return &c, nil
 }
 
 const webConsoleSelect = `
-SELECT id, display_name, prefix, entrypoint, css, enabled, nav_app_ids_json, allow_anonymous, builtin, created_at, updated_at
+SELECT id, display_name, prefix, entrypoint, css, enabled, nav_tags_json, allow_anonymous, builtin, created_at, updated_at
 FROM web_consoles`
 
 func (s *DB) GetWebConsole(ctx context.Context, id string) (*store.WebConsole, error) {
@@ -100,9 +100,9 @@ func (s *DB) ListWebConsoles(ctx context.Context) ([]store.WebConsole, error) {
 func (s *DB) UpdateWebConsole(ctx context.Context, c *store.WebConsole) error {
 	c.UpdatedAt = now()
 	res, err := s.exec(ctx, `
-UPDATE web_consoles SET display_name=?, prefix=?, entrypoint=?, css=?, enabled=?, nav_app_ids_json=?, allow_anonymous=?, builtin=?, updated_at=?
+UPDATE web_consoles SET display_name=?, prefix=?, entrypoint=?, css=?, enabled=?, nav_tags_json=?, allow_anonymous=?, builtin=?, updated_at=?
 WHERE id=?`,
-		c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), navAppIDsJSON(c.NavAppIDs),
+		c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled), navTagsJSON(c.NavTags),
 		boolInt(c.AllowAnonymous), boolInt(c.Builtin), fmtTime(c.UpdatedAt), c.ID)
 	if err != nil {
 		return err
@@ -140,7 +140,7 @@ func (s *DB) EnsureDefaultWebConsole(ctx context.Context) error {
 		DisplayName: "GateDock Console",
 		Prefix:      "/",
 		Enabled:     true,
-		NavAppIDs:   []string{},
+		NavTags:     []string{},
 		Builtin:     true,
 	})
 }

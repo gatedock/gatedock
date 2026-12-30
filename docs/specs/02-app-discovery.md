@@ -223,6 +223,7 @@ An app that wants sidebar Pages publishes `navigation` inline or as a path strin
 | `provides` | no | Capabilities this Docked App offers to others (see §5) |
 | `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
+| `tags` | no | Default navigation tags for every entry. Lowercase slugs such as `ops`. An entry's own `tags` overrides this list |
 | `navigation` | no | Inline Page array/object, or a path string. Omitted key defaults to `[]` with no extra HTTP probe |
 | `permissions` | no | Inline concrete-leaf catalog, or a path string. Omitted key defaults to `/Routes/{app-id}/*` with no extra HTTP probe |
 | `roles` | no | Inline app-provided role list, or a path string. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
@@ -393,8 +394,27 @@ A navigation entry with `menu` and no `path` declares a **sub-menu**. The `menu`
 | `uiMode` | no | Per-Page UI Mode. Falls back to `defaultUIMode` |
 | `order` | no | Sort order within the category or sub-menu (lower first); ties fall back to label |
 | `icon` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. `network`, `calculator`, `shield`, `users`, `boxes`, `scroll-text`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
+| `tags` | no | Optional list of lowercase slug tags such as `ops` or `self-serv`. When omitted, the entry inherits top-level `tags` from `metadata.json`. An explicit list, including `[]`, overrides that default. Invalid tags are dropped with a discovery warning |
 
 Only human UI Pages go here. API paths belong in the permission catalog as `/Routes/{app-id}/...` leaves when an app wants finer grants than `/Routes/{app-id}/*`.
+
+Navigation tags let one Docked App expose different Pages to different Web Consoles. Tags are free-form lowercase slugs. A Console with no `nav_tags` shows every Page the user may see. A Console with `nav_tags` shows only entries that carry at least one listed tag; untagged entries stay hidden there. See [Web Consoles](../web-consoles.md).
+
+Example: one app, two Consoles.
+
+```json
+{
+  "name": "Service Desk",
+  "tags": ["ops"],
+  "navigation": [
+    { "category": "Work", "label": "Queue", "path": "/queue" },
+    { "category": "Work", "label": "My requests", "path": "/mine", "tags": ["self-serv"] },
+    { "category": "Work", "label": "Help", "path": "/help", "tags": [] }
+  ]
+}
+```
+
+**Queue** inherits `ops`. **My requests** overrides with `self-serv`. **Help** overrides with an empty list and stays untagged. An `ops` Console (`nav_tags: ["ops"]`) shows **Queue**. A `self-serv` Console shows **My requests**. The built-in Console with no `nav_tags` shows every Page the user is permitted to see.
 
 Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Networking**.
 
@@ -681,7 +701,7 @@ After ingestion for instance `ipam`, those roles are `ipam:admin` and `ipam:view
 
 A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data access. It changes only these things:
 
-1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, and optional `menu` sub-menu paths, so a category-and-Page sidebar can be reproduced from what the app advertises.
+1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, optional `menu` sub-menu paths, and optional `tags`, so a category-and-Page sidebar can be reproduced from what the app advertises and scoped per Web Console.
 2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read `X-GateDock-User` instead. Keep the old login working only for direct access during transition, or disable it.
 3. **Drop its own chrome when docked.** When `X-GateDock-Embedded: 1` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one `if` around the header/footer includes.
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
@@ -15,7 +16,7 @@ type webConsoleCreate struct {
 	Entrypoint     string   `json:"entrypoint"`
 	CSS            string   `json:"css"`
 	Enabled        *bool    `json:"enabled"`
-	NavAppIDs      []string `json:"nav_app_ids"`
+	NavTags        []string `json:"nav_tags"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
 }
 
@@ -25,7 +26,7 @@ type webConsolePatch struct {
 	Entrypoint     *string  `json:"entrypoint"`
 	CSS            *string  `json:"css"`
 	Enabled        *bool    `json:"enabled"`
-	NavAppIDs      []string `json:"nav_app_ids"`
+	NavTags        []string `json:"nav_tags"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
 }
 
@@ -159,9 +160,13 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 	if body.AllowAnonymous != nil {
 		allow = *body.AllowAnonymous
 	}
+	tags, err := cleanNavTags(body.NavTags)
+	if err != nil {
+		return nil, err
+	}
 	return &store.WebConsole{
 		ID: id, DisplayName: name, Prefix: prefix, Entrypoint: entry, CSS: css,
-		Enabled: enabled, NavAppIDs: cleanNavAppIDs(body.NavAppIDs), AllowAnonymous: allow,
+		Enabled: enabled, NavTags: tags, AllowAnonymous: allow,
 	}, nil
 }
 
@@ -204,8 +209,12 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 	if body.AllowAnonymous != nil {
 		c.AllowAnonymous = *body.AllowAnonymous
 	}
-	if body.NavAppIDs != nil {
-		c.NavAppIDs = cleanNavAppIDs(body.NavAppIDs)
+	if body.NavTags != nil {
+		tags, err := cleanNavTags(body.NavTags)
+		if err != nil {
+			return err
+		}
+		c.NavTags = tags
 	}
 	if !c.Builtin && strings.TrimSpace(c.Entrypoint) == "" {
 		return errString("entrypoint required")
@@ -213,18 +222,29 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 	return nil
 }
 
-func cleanNavAppIDs(ids []string) []string {
-	out := make([]string, 0, len(ids))
+func cleanNavTags(tags []string) ([]string, error) {
+	out := make([]string, 0, len(tags))
 	seen := map[string]bool{}
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || seen[tag] {
 			continue
 		}
-		seen[id] = true
-		out = append(out, id)
+		if !discovery.ValidNavTag(tag) {
+			return nil, errString("nav_tags must be lowercase slugs")
+		}
+		seen[tag] = true
+		out = append(out, tag)
 	}
-	return out
+	return out, nil
+}
+
+func (s *Server) handleAdminNavTags(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	writeJSON(w, map[string]any{"tags": discovery.CollectNavTags(s.Registry.Snapshot())})
 }
 
 type errString string

@@ -1,6 +1,6 @@
 # Web Consoles
 
-Web Consoles are admin-configured shells. Docked Apps never declare them. GateDock always ships the built-in embedded Console, stored as id `default` at prefix `/`. Admins can edit that record, remount the built-in Console at another prefix, replace `/` with a custom JS entrypoint, or register extra Consoles such as `/ops` and `/selfserv`.
+Web Consoles are admin-configured shells. Docked Apps never declare them. GateDock always ships the built-in embedded Console, stored as id `default` at prefix `/`. Admins can edit that record, remount the built-in Console at another prefix, replace `/` with a custom JS entrypoint, or register extra Consoles such as `/ops` and `/self-serv`.
 
 Custom Mount Paths for Docked Apps are a separate concern and are not part of this guide.
 
@@ -10,6 +10,7 @@ Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`) or 
 
 - `GET/POST /apps/inventory/api/consoles`
 - `GET/PATCH/DELETE /apps/inventory/api/consoles/{id}`
+- `GET /apps/inventory/api/nav-tags` — distinct navigation tags discovered across Docked Apps
 
 Those routes use the same authorization as the other App Inventory admin APIs (`/Routes/inventory/...`). Create, update, and delete write `console.create`, `console.update`, and `console.delete` audit events.
 
@@ -17,16 +18,18 @@ Each Console stores:
 
 | Field | Meaning |
 |---|---|
-| `id` | Stable id. `default` is reserved for the built-in Console |
+| `id` | Lowercase slug with the same rules as a Docked App id. `default` is reserved for the built-in Console |
 | `display_name` | Document title |
 | `prefix` | Mount path. `/` or a path such as `/ops` |
 | `entrypoint` | Same-origin JS/ESM module. Empty on the built-in Console keeps the embedded shell |
 | `css` | Optional same-origin stylesheet |
 | `enabled` | Disabled Consoles are not served |
-| `nav_app_ids` | Optional allowlist of Docked App ids shown in that Console's nav |
+| `nav_tags` | Optional list of navigation tags. Empty means every Page the user is permitted to see |
 | `allow_anonymous` | Default `false`. See below |
 
 The built-in Console cannot be deleted. If no enabled Console claims `/`, GateDock still serves the built-in Console at the site root.
+
+The Web Consoles page lists tags discovered from Docked Apps and still accepts a newly typed tag.
 
 ### Prefix rules
 
@@ -44,17 +47,50 @@ For a Console with an `entrypoint`, the Gateway serves a minimal HTML page at th
 
 - `<title>` from `display_name`
 - optional `<link rel="stylesheet">` for `css`
-- `window.__GATEDOCK_CONSOLE__` with `id`, `prefix`, `display_name`, `allow_anonymous`, `nav_app_ids`, and `builtin`
+- `window.gatedock` with `console`, `prefix`, `display_name`, `allow_anonymous`, and `builtin`
 - `<script type="module">` for the entrypoint
 - `<div id="root"></div>`
 
-The built-in Console uses the embedded React shell. The Gateway injects the same `window.__GATEDOCK_CONSOLE__` object so that shell can run at `/` or at another prefix.
+Example injection for the `/ops` Console:
 
-The Console talks to the existing APIs: `/api/console/me`, `/api/console/nav`, `/api/console/pins`, `/api/console`, and the rest of `/api/me`. Pass the Console id as `?console=<id>` or the `X-GateDock-Console` header so nav scoping and `allow_anonymous` resolve to the right Console. If neither is sent, the Gateway uses the Console mounted at `/`.
+```html
+<script>window.gatedock={"console":"ops","prefix":"/ops","display_name":"Ops Console","allow_anonymous":false,"builtin":false};</script>
+```
 
-## Nav scoping
+The built-in Console uses the embedded React shell. The Gateway injects the same `window.gatedock` object so that shell can run at `/` or at another prefix.
 
-`nav_app_ids` only filters `/api/console/nav`. An empty list means no extra filter. RBAC is unchanged: every `/apps/<id>/` request is still authorized against the caller's grants. A Console can hide an app from its sidebar while a user who knows the URL can still open a Page they are allowed to see.
+Console authors read `window.gatedock.console` and `window.gatedock.prefix`. They do not hardcode a Console id. The built-in Console and any custom module then call the existing APIs with that id:
+
+- `/api/console/me?console=<id>`
+- `/api/console/nav?console=<id>`
+- `/api/console/pins?console=<id>`
+- `/api/console?console=<id>`
+
+A missing `console=` query uses `default`. An unknown or disabled id returns `400` with `{"error":"unknown console"}`. Console identification uses only that query parameter.
+
+## Nav tags
+
+Docked Apps tag navigation entries in `metadata.json`. See [RFC 02](specs/02-app-discovery.md). A Console with no `nav_tags` shows every Page the user is permitted to see. A Console with `nav_tags` shows only entries that carry at least one listed tag. Untagged entries stay hidden on that Console. RBAC is unchanged: every `/apps/<id>/` request is still authorized against the caller's grants. Sub-menus with no remaining visible children stay hidden.
+
+Example: one Docked App exposes different Pages to an `ops` Console and a `self-serv` Console.
+
+```json
+{
+  "name": "Service Desk",
+  "navigation": [
+    { "category": "Work", "label": "Queue", "path": "/queue", "tags": ["ops"] },
+    { "category": "Work", "label": "My requests", "path": "/mine", "tags": ["self-serv"] },
+    { "category": "Work", "label": "Help", "path": "/help" }
+  ]
+}
+```
+
+```json
+{ "id": "ops", "prefix": "/ops", "nav_tags": ["ops"] }
+{ "id": "self-serv", "prefix": "/self-serv", "nav_tags": ["self-serv"] }
+```
+
+`/ops` shows **Queue**. `/self-serv` shows **My requests**. The built-in Console with no `nav_tags` shows all three Pages the user can see. **Help** is untagged, so the tagged Consoles hide it.
 
 ## Anonymous access
 

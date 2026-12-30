@@ -370,7 +370,7 @@ type WebConsole struct {
 	Entrypoint     string    `json:"entrypoint"`
 	CSS            string    `json:"css"`
 	Enabled        bool      `json:"enabled"`
-	NavAppIDs      []string  `json:"nav_app_ids"`
+	NavTags        []string  `json:"nav_tags"`
 	AllowAnonymous bool      `json:"allow_anonymous"`
 	Builtin        bool      `json:"builtin"`
 	CreatedAt      time.Time `json:"created_at"`

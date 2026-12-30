@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS web_consoles (
   entrypoint VARCHAR(512) NOT NULL DEFAULT '',
   css VARCHAR(512) NOT NULL DEFAULT '',
   enabled INTEGER NOT NULL DEFAULT 1,
-  nav_app_ids_json TEXT NOT NULL,
+  nav_tags_json TEXT NOT NULL,
   allow_anonymous INTEGER NOT NULL DEFAULT 0,
   builtin INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(64) NOT NULL,

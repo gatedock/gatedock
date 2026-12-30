@@ -259,6 +259,7 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"version":          "0.1.0",
 			"defaultUIMode":    "mounted",
 			"entry":            "/ui/fixture-mounted.js",
+			"tags":             []string{"ops"},
 			"navigation": []map[string]any{
 				{
 					"category": "E2E Fixtures",
@@ -733,18 +734,18 @@ export function unmount(element) {
 `
 
 const opsConsoleModule = `
-const boot = window.__GATEDOCK_CONSOLE__ || {};
-const consoleId = boot.id || "ops";
+const boot = window.gatedock || {};
+const consoleId = boot.console || "default";
 const root = document.getElementById("root");
 
 async function load() {
   const meRes = await fetch("/api/console/me?console=" + encodeURIComponent(consoleId), {
     credentials: "same-origin",
-    headers: { Accept: "application/json", "X-GateDock-Console": consoleId },
+    headers: { Accept: "application/json" },
   });
   const navRes = await fetch("/api/console/nav?console=" + encodeURIComponent(consoleId), {
     credentials: "same-origin",
-    headers: { Accept: "application/json", "X-GateDock-Console": consoleId },
+    headers: { Accept: "application/json" },
   });
   const me = meRes.ok ? await meRes.json() : null;
   const nav = navRes.ok ? await navRes.json() : [];

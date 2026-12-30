@@ -254,6 +254,10 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.refreshPolicyIfChanged(r.Context())
+		if _, err := s.resolveConsoleQuery(r); err != nil {
+			writeUnknownConsole(w)
+			return
+		}
 		id, err := s.Sessions.Resolve(r)
 		if err == nil {
 			next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
@@ -507,7 +511,12 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 		}
 		return s.navItemVisible(id, it)
 	})
-	writeJSON(w, filterNavByConsole(filtered, s.consoleFromRequest(r)))
+	c, err := s.resolveConsoleQuery(r)
+	if err != nil {
+		writeUnknownConsole(w)
+		return
+	}
+	writeJSON(w, discovery.FilterNavByTags(filtered, c.NavTags))
 }
 
 // navItemVisible reports whether a sidebar Page should appear.

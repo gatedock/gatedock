@@ -76,7 +76,7 @@ runs with `E2E_KEEP_IDPS=1`.
 - Chrome DevTools `/.well-known/appspecific/com.chrome.devtools.json` probes stay 404 and do not replace the saved return path
 - Built-in Anonymous/Authenticated roles, default signed-in Console, and
   per-console `allow_anonymous` signed-out Console / Sign-in `return` query path
-- A second Web Console at `/ops` with scoped nav
+- A second Web Console at `/ops` whose nav is scoped by the `ops` tag
 - Built-in role inheritance: Authenticated inheriting a fixture role is visible
   to the restricted user after reload; Anonymous inheriting a role is reachable
   logged out when the default Console has `allow_anonymous` on

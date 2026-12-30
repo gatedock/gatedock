@@ -127,7 +127,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
       headers: {
         Accept: "application/json",
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
-        "X-GateDock-Console": consoleBoot().id,
         ...init?.headers,
       },
     });
@@ -168,34 +167,32 @@ export function normalizeBranding(raw: BrandingRaw): Branding {
 }
 
 export type ConsoleBoot = {
-  id: string;
+  console: string;
   prefix: string;
   display_name: string;
   allow_anonymous: boolean;
-  nav_app_ids: string[];
   builtin: boolean;
 };
 
 declare global {
   interface Window {
-    __GATEDOCK_CONSOLE__?: Partial<ConsoleBoot>;
+    gatedock?: Partial<ConsoleBoot>;
   }
 }
 
 export function consoleBoot(): ConsoleBoot {
-  const raw = typeof window !== "undefined" ? window.__GATEDOCK_CONSOLE__ : undefined;
+  const raw = typeof window !== "undefined" ? window.gatedock : undefined;
   return {
-    id: (raw?.id || "default").trim() || "default",
+    console: (raw?.console || "default").trim() || "default",
     prefix: (raw?.prefix || "/").trim() || "/",
     display_name: (raw?.display_name || "").trim(),
     allow_anonymous: !!raw?.allow_anonymous,
-    nav_app_ids: Array.isArray(raw?.nav_app_ids) ? raw!.nav_app_ids : [],
     builtin: raw?.builtin !== false,
   };
 }
 
 function withConsole(path: string): string {
-  const id = consoleBoot().id;
+  const id = consoleBoot().console;
   if (!id) return path;
   return path.includes("?")
     ? `${path}&console=${encodeURIComponent(id)}`
@@ -215,7 +212,7 @@ export function getPins(): Promise<Pin[]> {
 }
 
 export function putPins(pins: Pin[]): Promise<Pin[]> {
-  return request<Pin[]>("/api/console/pins", {
+  return request<Pin[]>(withConsole("/api/console/pins"), {
     method: "PUT",
     body: JSON.stringify(pins),
   });
@@ -227,7 +224,7 @@ export function getBranding(): Promise<Branding> {
 
 export function getPreferences(namespace?: string): Promise<UserPreference[]> {
   const q = namespace ? `?namespace=${encodeURIComponent(namespace)}` : "";
-  return request<{ preferences: UserPreference[] }>(`/api/me/preferences${q}`).then(
+  return request<{ preferences: UserPreference[] }>(withConsole(`/api/me/preferences${q}`)).then(
     (res) => res.preferences ?? [],
   );
 }

@@ -260,19 +260,36 @@ const emptyForm = {
   prefix: "/ops",
   entrypoint: "",
   css: "",
-  nav_app_ids: "",
+  nav_tags: [],
+  new_tag: "",
   enabled: true,
   allow_anonymous: false
 };
+function uniqueTags(tags) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of tags) {
+    const tag = raw.trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+  }
+  return out;
+}
 function WebConsolesApp() {
   const [rows, setRows] = useState([]);
+  const [discovered, setDiscovered] = useState([]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const load = useCallback(async () => {
-    const list = await api("/apps/inventory/api/consoles");
+    const [list, tagRes] = await Promise.all([
+      api("/apps/inventory/api/consoles"),
+      api("/apps/inventory/api/nav-tags")
+    ]);
     setRows(list ?? []);
+    setDiscovered((tagRes == null ? void 0 : tagRes.tags) ?? []);
   }, []);
   useEffect(() => {
     load().catch((e) => {
@@ -291,18 +308,36 @@ function WebConsolesApp() {
       prefix: row.prefix,
       entrypoint: row.entrypoint,
       css: row.css,
-      nav_app_ids: (row.nav_app_ids ?? []).join(", "),
+      nav_tags: uniqueTags(row.nav_tags ?? []),
+      new_tag: "",
       enabled: row.enabled,
       allow_anonymous: row.allow_anonymous
     });
   }
-  function navIDs() {
-    return form.nav_app_ids.split(",").map((s) => s.trim()).filter(Boolean);
+  function toggleTag(tag) {
+    setForm((prev) => {
+      const has = prev.nav_tags.includes(tag);
+      return {
+        ...prev,
+        nav_tags: has ? prev.nav_tags.filter((t) => t !== tag) : [...prev.nav_tags, tag]
+      };
+    });
   }
+  function addTypedTag() {
+    const tag = form.new_tag.trim();
+    if (!tag) return;
+    setForm((prev) => ({
+      ...prev,
+      nav_tags: uniqueTags([...prev.nav_tags, tag]),
+      new_tag: ""
+    }));
+  }
+  const pickerTags = uniqueTags([...discovered, ...form.nav_tags]).sort();
   async function save() {
     setBusy(true);
     setError(null);
     try {
+      const nav_tags = uniqueTags(form.nav_tags);
       if (editing === "new") {
         await api("/apps/inventory/api/consoles", {
           method: "POST",
@@ -314,7 +349,7 @@ function WebConsolesApp() {
             css: form.css,
             enabled: form.enabled,
             allow_anonymous: form.allow_anonymous,
-            nav_app_ids: navIDs()
+            nav_tags
           })
         });
       } else if (editing) {
@@ -327,7 +362,7 @@ function WebConsolesApp() {
             css: form.css,
             enabled: form.enabled,
             allow_anonymous: form.allow_anonymous,
-            nav_app_ids: navIDs()
+            nav_tags
           })
         });
       }
@@ -379,13 +414,37 @@ function WebConsolesApp() {
           }
         ) }),
         /* @__PURE__ */ jsx(Field, { label: "CSS (optional same-origin path)", children: /* @__PURE__ */ jsx(TextInput, { value: form.css, onChange: (e) => setForm({ ...form, css: e.target.value }) }) }),
-        /* @__PURE__ */ jsx(Field, { label: "Nav app ids (comma-separated; blank shows every permitted app)", children: /* @__PURE__ */ jsx(
-          TextInput,
-          {
-            value: form.nav_app_ids,
-            onChange: (e) => setForm({ ...form, nav_app_ids: e.target.value })
-          }
-        ) }),
+        /* @__PURE__ */ jsx(Field, { label: "Nav tags (blank shows every permitted entry)", children: /* @__PURE__ */ jsxs("div", { children: [
+          pickerTags.length === 0 ? /* @__PURE__ */ jsx("p", { children: "No tags discovered yet. Type a tag to create one." }) : pickerTags.map((tag) => /* @__PURE__ */ jsxs("label", { style: { display: "inline-block", marginRight: "0.75rem" }, children: [
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "checkbox",
+                checked: form.nav_tags.includes(tag),
+                onChange: () => toggleTag(tag)
+              }
+            ),
+            " ",
+            tag
+          ] }, tag)),
+          /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
+            /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: form.new_tag,
+                placeholder: "new-tag",
+                onChange: (e) => setForm({ ...form, new_tag: e.target.value }),
+                onKeyDown: (e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addTypedTag();
+                  }
+                }
+              }
+            ),
+            /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: addTypedTag, children: "Add tag" })
+          ] })
+        ] }) }),
         /* @__PURE__ */ jsxs("label", { children: [
           /* @__PURE__ */ jsx(
             "input",
@@ -440,8 +499,8 @@ function WebConsolesApp() {
             },
             {
               id: "nav",
-              header: "Nav apps",
-              value: (c) => (c.nav_app_ids ?? []).length ? c.nav_app_ids.join(", ") : "all"
+              header: "Nav tags",
+              value: (c) => (c.nav_tags ?? []).length ? c.nav_tags.join(", ") : "all"
             },
             {
               id: "actions",

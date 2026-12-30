@@ -48,7 +48,7 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 	reloadPolicy(t, srv)
 
 	rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js","css":"/apps/demo/ui/ops.css","nav_app_ids":["demo"]}`)
+		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js","css":"/apps/demo/ui/ops.css","nav_tags":["ops"]}`)
 	if rr.Code != 200 {
 		t.Fatalf("create: %d %s", rr.Code, rr.Body.String())
 	}
@@ -68,7 +68,7 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 	if !strings.Contains(body, `href="/apps/demo/ui/ops.css"`) {
 		t.Fatalf("bootstrap missing css: %s", body)
 	}
-	if !strings.Contains(body, `"id":"ops"`) || !strings.Contains(body, `"prefix":"/ops"`) {
+	if !strings.Contains(body, "window.gatedock=") || !strings.Contains(body, `"console":"ops"`) || !strings.Contains(body, `"prefix":"/ops"`) {
 		t.Fatalf("bootstrap missing console boot: %s", body)
 	}
 	if !strings.Contains(body, "<title>Ops Console</title>") {
@@ -81,17 +81,23 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 	}
 	var nav []map[string]any
 	_ = json.Unmarshal(navRR.Body.Bytes(), &nav)
-	sawDemo, sawIAM := false, false
+	sawDemo, sawHome, sawIAM := false, false, false
 	for _, it := range nav {
-		if it["app_id"] == "demo" {
+		if it["label"] == "Demo" {
 			sawDemo = true
+		}
+		if it["label"] == "Demo Home" {
+			sawHome = true
 		}
 		if it["app_id"] == "iam" {
 			sawIAM = true
 		}
 	}
 	if !sawDemo {
-		t.Fatalf("scoped nav missing demo: %+v", nav)
+		t.Fatalf("scoped nav missing tagged demo: %+v", nav)
+	}
+	if sawHome {
+		t.Fatalf("scoped nav showed untagged entry: %+v", nav)
 	}
 	if sawIAM {
 		t.Fatalf("scoped nav leaked iam: %+v", nav)
@@ -100,13 +106,65 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 	rootNav := doJSON(t, h, http.MethodGet, "/api/console/nav?console=default", cookie, "")
 	_ = json.Unmarshal(rootNav.Body.Bytes(), &nav)
 	sawIAM = false
+	sawHome = false
+	for _, it := range nav {
+		if it["app_id"] == "iam" {
+			sawIAM = true
+		}
+		if it["label"] == "Demo Home" {
+			sawHome = true
+		}
+	}
+	if !sawIAM {
+		t.Fatalf("default console nav missing iam: %+v", nav)
+	}
+	if !sawHome {
+		t.Fatalf("default console hid untagged entry: %+v", nav)
+	}
+
+	missing := doJSON(t, h, http.MethodGet, "/api/console/nav", cookie, "")
+	if missing.Code != 200 {
+		t.Fatalf("missing console query: %d %s", missing.Code, missing.Body.String())
+	}
+	_ = json.Unmarshal(missing.Body.Bytes(), &nav)
+	sawIAM = false
 	for _, it := range nav {
 		if it["app_id"] == "iam" {
 			sawIAM = true
 		}
 	}
 	if !sawIAM {
-		t.Fatalf("default console nav missing iam: %+v", nav)
+		t.Fatalf("missing console= did not use default: %+v", nav)
+	}
+
+	unknown := doJSON(t, h, http.MethodGet, "/api/console/nav?console=no-such", cookie, "")
+	if unknown.Code != http.StatusBadRequest || !strings.Contains(unknown.Body.String(), "unknown console") {
+		t.Fatalf("unknown console: %d %s", unknown.Code, unknown.Body.String())
+	}
+
+	headerOnly := httptest.NewRequest(http.MethodGet, "/api/console/nav", nil)
+	headerOnly.AddCookie(cookie)
+	headerOnly.Header.Set("X-GateDock-Console", "ops")
+	headerOnly.Header.Set("Referer", "http://example.com/ops")
+	headerRR := httptest.NewRecorder()
+	h.ServeHTTP(headerRR, headerOnly)
+	if headerRR.Code != 200 {
+		t.Fatalf("header/referer nav: %d %s", headerRR.Code, headerRR.Body.String())
+	}
+	_ = json.Unmarshal(headerRR.Body.Bytes(), &nav)
+	sawIAM = false
+	for _, it := range nav {
+		if it["app_id"] == "iam" {
+			sawIAM = true
+		}
+	}
+	if !sawIAM {
+		t.Fatalf("header or Referer changed console identification: %+v", nav)
+	}
+
+	tagsRR := doJSON(t, h, http.MethodGet, "/apps/inventory/api/nav-tags", cookie, "")
+	if tagsRR.Code != 200 || !strings.Contains(tagsRR.Body.String(), `"ops"`) {
+		t.Fatalf("nav tags: %d %s", tagsRR.Code, tagsRR.Body.String())
 	}
 }
 

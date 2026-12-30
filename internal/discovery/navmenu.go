@@ -75,6 +75,7 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 				item := MergedNavItem{
 					AppID: app.ID, Category: cat, Label: n.Label, Menu: menuPath,
 					Kind: "menu", Order: n.Order, Icon: n.Icon,
+					Tags: ResolvedNavTags(app.Doc, n),
 				}
 				menus[key] = item
 				items = append(items, item)
@@ -95,6 +96,7 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 				RequiredPermission: n.RequiredPermission,
 				Order:              n.Order, Icon: n.Icon, UIMode: mode,
 				Entry: app.Doc.Entry,
+				Tags:  ResolvedNavTags(app.Doc, n),
 			})
 		}
 	}

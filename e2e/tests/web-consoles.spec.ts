@@ -12,7 +12,7 @@ test.describe("admin-configured Web Consoles", () => {
         display_name: "Ops Console",
         prefix: "/ops",
         entrypoint: "/apps/fixture-mounted/ui/ops-console.js",
-        nav_app_ids: ["fixture-mounted"],
+        nav_tags: ["ops"],
       },
     });
     expect(created.status(), await created.text()).toBe(200);

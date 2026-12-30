@@ -77,6 +77,7 @@ func (s *Server) inventoryAPIMux() http.Handler {
 	mux.HandleFunc("/api/apps/", s.handleAdminApp)
 	mux.HandleFunc("/api/consoles", s.handleAdminConsoles)
 	mux.HandleFunc("/api/consoles/", s.handleAdminConsole)
+	mux.HandleFunc("/api/nav-tags", s.handleAdminNavTags)
 	return mux
 }
 

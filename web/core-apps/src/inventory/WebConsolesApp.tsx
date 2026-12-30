@@ -15,7 +15,7 @@ type WebConsole = {
   entrypoint: string;
   css: string;
   enabled: boolean;
-  nav_app_ids: string[];
+  nav_tags: string[];
   allow_anonymous: boolean;
   builtin: boolean;
 };
@@ -26,22 +26,40 @@ const emptyForm = {
   prefix: "/ops",
   entrypoint: "",
   css: "",
-  nav_app_ids: "",
+  nav_tags: [] as string[],
+  new_tag: "",
   enabled: true,
   allow_anonymous: false,
 };
 
+function uniqueTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+  }
+  return out;
+}
+
 /** Admin page for Gateway Web Consoles. Lives with App Inventory, not IAM Admin. */
 export function WebConsolesApp() {
   const [rows, setRows] = useState<WebConsole[]>([]);
+  const [discovered, setDiscovered] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
 
   const load = useCallback(async () => {
-    const list = await api<WebConsole[]>("/apps/inventory/api/consoles");
+    const [list, tagRes] = await Promise.all([
+      api<WebConsole[]>("/apps/inventory/api/consoles"),
+      api<{ tags: string[] }>("/apps/inventory/api/nav-tags"),
+    ]);
     setRows(list ?? []);
+    setDiscovered(tagRes?.tags ?? []);
   }, []);
 
   useEffect(() => {
@@ -63,23 +81,40 @@ export function WebConsolesApp() {
       prefix: row.prefix,
       entrypoint: row.entrypoint,
       css: row.css,
-      nav_app_ids: (row.nav_app_ids ?? []).join(", "),
+      nav_tags: uniqueTags(row.nav_tags ?? []),
+      new_tag: "",
       enabled: row.enabled,
       allow_anonymous: row.allow_anonymous,
     });
   }
 
-  function navIDs(): string[] {
-    return form.nav_app_ids
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+  function toggleTag(tag: string) {
+    setForm((prev) => {
+      const has = prev.nav_tags.includes(tag);
+      return {
+        ...prev,
+        nav_tags: has ? prev.nav_tags.filter((t) => t !== tag) : [...prev.nav_tags, tag],
+      };
+    });
   }
+
+  function addTypedTag() {
+    const tag = form.new_tag.trim();
+    if (!tag) return;
+    setForm((prev) => ({
+      ...prev,
+      nav_tags: uniqueTags([...prev.nav_tags, tag]),
+      new_tag: "",
+    }));
+  }
+
+  const pickerTags = uniqueTags([...discovered, ...form.nav_tags]).sort();
 
   async function save() {
     setBusy(true);
     setError(null);
     try {
+      const nav_tags = uniqueTags(form.nav_tags);
       if (editing === "new") {
         await api("/apps/inventory/api/consoles", {
           method: "POST",
@@ -91,7 +126,7 @@ export function WebConsolesApp() {
             css: form.css,
             enabled: form.enabled,
             allow_anonymous: form.allow_anonymous,
-            nav_app_ids: navIDs(),
+            nav_tags,
           }),
         });
       } else if (editing) {
@@ -104,7 +139,7 @@ export function WebConsolesApp() {
             css: form.css,
             enabled: form.enabled,
             allow_anonymous: form.allow_anonymous,
-            nav_app_ids: navIDs(),
+            nav_tags,
           }),
         });
       }
@@ -167,11 +202,39 @@ export function WebConsolesApp() {
             <Field label="CSS (optional same-origin path)">
               <TextInput value={form.css} onChange={(e) => setForm({ ...form, css: e.target.value })} />
             </Field>
-            <Field label="Nav app ids (comma-separated; blank shows every permitted app)">
-              <TextInput
-                value={form.nav_app_ids}
-                onChange={(e) => setForm({ ...form, nav_app_ids: e.target.value })}
-              />
+            <Field label="Nav tags (blank shows every permitted entry)">
+              <div>
+                {pickerTags.length === 0 ? (
+                  <p>No tags discovered yet. Type a tag to create one.</p>
+                ) : (
+                  pickerTags.map((tag) => (
+                    <label key={tag} style={{ display: "inline-block", marginRight: "0.75rem" }}>
+                      <input
+                        type="checkbox"
+                        checked={form.nav_tags.includes(tag)}
+                        onChange={() => toggleTag(tag)}
+                      />{" "}
+                      {tag}
+                    </label>
+                  ))
+                )}
+                <div className="gd-toolbar">
+                  <TextInput
+                    value={form.new_tag}
+                    placeholder="new-tag"
+                    onChange={(e) => setForm({ ...form, new_tag: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addTypedTag();
+                      }
+                    }}
+                  />
+                  <Button disabled={busy} onClick={addTypedTag}>
+                    Add tag
+                  </Button>
+                </div>
+              </div>
             </Field>
             <label>
               <input
@@ -225,8 +288,8 @@ export function WebConsolesApp() {
               },
               {
                 id: "nav",
-                header: "Nav apps",
-                value: (c) => ((c.nav_app_ids ?? []).length ? c.nav_app_ids.join(", ") : "all"),
+                header: "Nav tags",
+                value: (c) => ((c.nav_tags ?? []).length ? c.nav_tags.join(", ") : "all"),
               },
               {
                 id: "actions",
