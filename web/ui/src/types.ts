@@ -48,7 +48,7 @@ export type DataGridDateFilter = {
   type: "date";
   /** Defaults to Last 5m, Last 15m, Last 1h, Last 24h, Last 7d, and All. */
   presets?: DataGridDatePreset[];
-  /** When false, the Range… option is omitted. Default true. */
+  /** When false, the Select Date Range… option is omitted. Default true. */
   range?: boolean;
   /** Applied initially and restored when the filter row is hidden. */
   default?: string;

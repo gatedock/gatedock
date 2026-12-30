@@ -9596,7 +9596,7 @@ function DateFilter({
         children: [
           spec.presets.map((preset) => /* @__PURE__ */ jsx("option", { value: preset.id, children: preset.label }, preset.id)),
           isRangeValue(value) ? /* @__PURE__ */ jsx("option", { value, children: formatRangeLabel(value) }) : null,
-          spec.range ? /* @__PURE__ */ jsx("option", { value: RANGE_OPTION, children: "Range…" }) : null
+          spec.range ? /* @__PURE__ */ jsx("option", { value: RANGE_OPTION, children: "Select Date Range…" }) : null
         ]
       }
     ),

@@ -128,7 +128,7 @@ export function DateFilter({
           </option>
         ))}
         {isRangeValue(value) ? <option value={value}>{formatRangeLabel(value)}</option> : null}
-        {spec.range ? <option value={RANGE_OPTION}>Range…</option> : null}
+        {spec.range ? <option value={RANGE_OPTION}>Select Date Range…</option> : null}
       </select>
       {open ? (
         <div className="gd-grid-dialog-backdrop">
