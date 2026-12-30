@@ -54,7 +54,9 @@ import {
 import {
   columnFilterMatches,
   isSelectFilter,
+  normalizeSelectOptions,
   selectOptionsForColumn,
+  withSelectedSelectOption,
 } from "./filter";
 import {
   defaultLayout,
@@ -78,6 +80,7 @@ import {
   type DataGridExportCsv,
   type DataGridLayout,
   type DataGridProps,
+  type DataGridSelectOption,
   type DataGridServerQuery,
   type DataGridSort,
 } from "./types";
@@ -252,6 +255,13 @@ export function DataGrid<T>({
   const menuRef = useRef<HTMLDivElement>(null);
   const menuHintId = `gd-grid-menu-hint-${gridId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const columnKey = columns.map((col) => `${col.id}:${col.hidden ? 1 : 0}`).join("|");
+  const selectLoadKey = columns
+    .map((col) =>
+      isSelectFilter(col) && col.filter.loadOptions
+        ? `${col.id}:${col.filter.optionsKey ?? ""}`
+        : "",
+    )
+    .join("|");
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
   const defaults = useMemo(() => defaultLayout(columns), [columnKey]);
@@ -276,6 +286,9 @@ export function DataGrid<T>({
     Object.entries(defaultFilterMap(columns)).map(([id, value]) => ({ id, value })),
   );
   const [headerRowHeight, setHeaderRowHeight] = useState(0);
+  const [loadedSelectOptions, setLoadedSelectOptions] = useState<
+    Record<string, DataGridSelectOption[]>
+  >({});
   const headerRowRef = useRef<HTMLTableRowElement>(null);
   const saveTimer = useRef<number | null>(null);
   const skipSave = useRef(true);
@@ -283,6 +296,37 @@ export function DataGrid<T>({
   useLayoutEffect(() => {
     ensureGridStyles(rootRef.current);
   }, []);
+
+  useEffect(() => {
+    const loaders = columnsRef.current.filter(
+      (col) => isSelectFilter(col) && col.filter.loadOptions,
+    );
+    if (loaders.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      loaders.map(async (col) => {
+        if (!isSelectFilter(col) || !col.filter.loadOptions) {
+          return [col.id, [] as DataGridSelectOption[]] as const;
+        }
+        const raw = await col.filter.loadOptions();
+        return [col.id, normalizeSelectOptions(raw)] as const;
+      }),
+    )
+      .then((entries) => {
+        if (cancelled) return;
+        setLoadedSelectOptions((prev) => {
+          const next = { ...prev };
+          for (const [id, options] of entries) next[id] = options;
+          return next;
+        });
+      })
+      .catch(() => {
+        // Keep the last successful options if a reload fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectLoadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -527,10 +571,17 @@ export function DataGrid<T>({
       .filter((col): col is DataGridColumn<T> => Boolean(col));
   }
 
+  function declaredExportColumns(): DataGridColumn<T>[] {
+    return table
+      .getAllLeafColumns()
+      .map((col) => columnMap.get(col.id))
+      .filter((col): col is DataGridColumn<T> => Boolean(col));
+  }
+
   async function onExport() {
     const filename = exportFilename(exportCsv, gridId);
-    const cols = visibleExportColumns();
     const url = exportUrl(exportCsv);
+    const cols = mode === "server" && url ? declaredExportColumns() : visibleExportColumns();
     if (mode === "server" && url) {
       const q = new URLSearchParams();
       q.set("columns", cols.map((col) => col.id).join(","));
@@ -1036,7 +1087,17 @@ export function DataGrid<T>({
                               }
                             >
                               <option value="">Any</option>
-                              {selectOptionsForColumn(def, rows, mode).map((option) => (
+                              {withSelectedSelectOption(
+                                selectOptionsForColumn(
+                                  def,
+                                  rows,
+                                  mode,
+                                  isSelectFilter(def) && def.filter.loadOptions
+                                    ? loadedSelectOptions[def.id]
+                                    : undefined,
+                                ),
+                                filterValue(header.column.id),
+                              ).map((option) => (
                                 <option key={option.value} value={option.value}>
                                   {option.label}
                                 </option>

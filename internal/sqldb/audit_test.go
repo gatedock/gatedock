@@ -103,3 +103,130 @@ func assertListAuditTimeRange(t *testing.T, st *DB) {
 		t.Fatalf("since-only notes=%v", got)
 	}
 }
+
+func TestListAuditPrincipalAndIP(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "principal-ip-" + time.Now().UTC().Format("150405.000000000")
+	insert := func(user, ip, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: time.Now().UTC(), ActorUsername: user, SourceIP: ip,
+			AuditNote: note + suffix, EventType: "request", Outcome: "allow",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("alice", "10.1.2.3", "-a")
+	insert("bob", "192.168.0.4", "-b")
+
+	byUser, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Username: "ali", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byUser) != 1 || byUser[0].ActorUsername != "alice" {
+		t.Fatalf("username filter: %+v", byUser)
+	}
+	byIP, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, SourceIP: "192.168", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byIP) != 1 || byIP[0].SourceIP != "192.168.0.4" {
+		t.Fatalf("ip filter: %+v", byIP)
+	}
+}
+
+func TestListAuditStatusClassAndExactStatus(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "status-class-" + time.Now().UTC().Format("150405.000000000")
+	insert := func(status int, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: time.Now().UTC(), Status: status, AuditNote: note + suffix,
+			EventType: "request", Outcome: "allow", Method: "GET",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(200, "-ok")
+	insert(404, "-miss")
+	insert(503, "-err")
+
+	class, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, StatusClass: "4xx", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(class) != 1 || class[0].Status != 404 {
+		t.Fatalf("status class: %+v", class)
+	}
+	exact, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Status: "503", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exact) != 1 || exact[0].Status != 503 {
+		t.Fatalf("exact status: %+v", exact)
+	}
+}
+
+func TestDistinctAuditMethods(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "facet-method-" + time.Now().UTC().Format("150405.000000000")
+	now := time.Now().UTC()
+	insert := func(method, suffix string, ts time.Time) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: ts, Method: method, AuditNote: note + suffix,
+			EventType: "request", Outcome: "allow", Status: 200,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("POST", "-post", now)
+	insert("GET", "-get", now)
+	insert("POST", "-post2", now)
+	insert("", "-empty", now)
+	insert("PUT", "-old", now.Add(-2*time.Hour))
+
+	all, err := st.DistinctAuditValues(ctx, "method", store.AuditFilter{AuditNote: note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 || all[0] != "GET" || all[1] != "POST" || all[2] != "PUT" {
+		t.Fatalf("all methods: %v", all)
+	}
+	window, err := st.DistinctAuditValues(ctx, "method", store.AuditFilter{
+		AuditNote: note, Since: now.Add(-time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(window) != 2 || window[0] != "GET" || window[1] != "POST" {
+		t.Fatalf("window methods: %v", window)
+	}
+	if _, err := st.DistinctAuditValues(ctx, "status", store.AuditFilter{AuditNote: note}); err == nil {
+		t.Fatal("expected unsupported facet field")
+	}
+}

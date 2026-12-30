@@ -429,6 +429,74 @@ describe("DataGrid", () => {
     expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
   });
 
+  it("loads select options from loadOptions and reloads when optionsKey changes", async () => {
+    const user = userEvent.setup();
+    const loadOptions = vi.fn(async () => ["GET", "POST"]);
+    const { rerender } = render(
+      <DataGrid
+        gridId="audit.events"
+        mode="server"
+        columns={[
+          {
+            id: "method",
+            header: "Method",
+            value: "name",
+            filter: { type: "select", loadOptions, optionsKey: "15m" },
+          },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+        server={{
+          sorting: null,
+          filters: {},
+          hasMore: false,
+          loading: false,
+          onChange: () => undefined,
+          onLoadMore: () => undefined,
+        }}
+      />,
+    );
+    expect(await screen.findByRole("columnheader", { name: /Method/ })).toBeVisible();
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
+    const select = screen.getByLabelText("Filter Method");
+    expect(select).toHaveDisplayValue("Any");
+    await waitFor(() => {
+      expect(select).toHaveTextContent("POST");
+    });
+    expect(loadOptions).toHaveBeenCalledTimes(1);
+    loadOptions.mockResolvedValueOnce(["PUT"]);
+    rerender(
+      <DataGrid
+        gridId="audit.events"
+        mode="server"
+        columns={[
+          {
+            id: "method",
+            header: "Method",
+            value: "name",
+            filter: { type: "select", loadOptions, optionsKey: "5m" },
+          },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+        server={{
+          sorting: null,
+          filters: {},
+          hasMore: false,
+          loading: false,
+          onChange: () => undefined,
+          onLoadMore: () => undefined,
+        }}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("Filter Method")).toHaveTextContent("PUT");
+    });
+    expect(screen.getByLabelText("Filter Method")).not.toHaveTextContent("POST");
+    expect(loadOptions).toHaveBeenCalledTimes(2);
+  });
+
   it("asks for the next server batch near the end of the list", async () => {
     const onLoadMore = vi.fn();
     const many = Array.from({ length: 30 }, (_, i) => ({

@@ -148,6 +148,18 @@
   padding: 0.3rem 0.55rem;
 }
 
+.gd-audit-principal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.gd-audit-token {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.8em;
+}
+
 .gd-switch {
   display: inline-flex;
   align-items: center;

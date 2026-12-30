@@ -20,7 +20,7 @@ type AuditCursor struct {
 func auditSortColumn(sort string) string {
 	switch sort {
 	case "timestamp", "event_type", "actor_username", "app_id", "method", "path",
-		"status", "outcome", "audit_note", "id":
+		"status", "outcome", "audit_note", "source_ip", "token_id", "on_behalf_of", "id":
 		return sort
 	default:
 		return "id"
@@ -43,6 +43,12 @@ func AuditCursorValue(event AuditEvent, sort string) string {
 		return event.EventType
 	case "actor_username":
 		return event.ActorUsername
+	case "source_ip":
+		return event.SourceIP
+	case "token_id":
+		return event.TokenID
+	case "on_behalf_of":
+		return event.OnBehalfOf
 	case "app_id":
 		return event.AppID
 	case "method":

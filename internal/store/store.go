@@ -105,6 +105,8 @@ type Store interface {
 	CountAudit(ctx context.Context, filter AuditFilter) (int, error)
 	// CountAuditCapped returns min(count, cap) and whether the real count exceeded cap.
 	CountAuditCapped(ctx context.Context, filter AuditFilter, cap int) (int, bool, error)
+	// DistinctAuditValues returns sorted distinct non-empty values for an allowlisted facet field.
+	DistinctAuditValues(ctx context.Context, field string, filter AuditFilter) ([]string, error)
 	DeleteAuditBefore(ctx context.Context, before time.Time) (int64, error)
 
 	// Service accounts
@@ -454,24 +456,36 @@ type AuditEvent struct {
 
 // AuditFilter narrows audit queries.
 type AuditFilter struct {
-	UserID    string
-	AppID     string
-	Outcome   string
-	Path      string
-	AuditNote string
-	Since     time.Time // inclusive lower bound; zero means unbounded
-	Until     time.Time // inclusive upper bound; zero means unbounded
-	Limit     int
-	Offset    int
-	Cursor    string // opaque keyset cursor from the previous page
-	Sort      string // allowlisted column; empty means id
-	Desc      bool   // default true when Sort is empty
-	EventType string
-	Method    string
-	Status    string
-	Username  string
+	UserID      string
+	AppID       string
+	Outcome     string
+	Path        string
+	AuditNote   string
+	Since       time.Time // inclusive lower bound; zero means unbounded
+	Until       time.Time // inclusive upper bound; zero means unbounded
+	Limit       int
+	Offset      int
+	Cursor      string // opaque keyset cursor from the previous page
+	Sort        string // allowlisted column; empty means id
+	Desc        bool   // default true when Sort is empty
+	EventType   string
+	Method      string
+	Status      string
+	StatusClass string // 2xx, 3xx, 4xx, or 5xx
+	Username    string
+	SourceIP    string
 	// Unlimited skips the default LIMIT so CSV export can stream every match.
 	Unlimited bool
+}
+
+// AuditFacetColumn maps a facets `field` query value to an audit_events column.
+func AuditFacetColumn(field string) (string, bool) {
+	switch field {
+	case "method", "app_id", "outcome", "event_type":
+		return field, true
+	default:
+		return "", false
+	}
 }
 
 // ServiceAccount is a non-human principal for automation / app-to-app.

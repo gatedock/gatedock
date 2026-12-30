@@ -37,6 +37,11 @@ export type DataGridSelectOption = {
   label: string;
 };
 
+/** Sync or async source for select-filter options. */
+export type DataGridSelectOptionsLoader = () =>
+  | Array<string | DataGridSelectOption>
+  | Promise<Array<string | DataGridSelectOption>>;
+
 export type DataGridDatePreset = {
   id: string;
   label: string;
@@ -62,8 +67,19 @@ export type DataGridColumnFilter =
     }
   | {
       type: "select";
-      /** Required in server mode. Client mode derives distinct values when omitted. */
+      /**
+       * Explicit options. Required in server mode unless `loadOptions` is set.
+       * Client mode derives distinct values when both are omitted.
+       * Parent-supplied arrays can change over time as external data loads.
+       */
       options?: Array<string | DataGridSelectOption>;
+      /**
+       * Load options from an external or async source. The grid reloads when
+       * `optionsKey` changes. Takes precedence over `options` once loaded.
+       */
+      loadOptions?: DataGridSelectOptionsLoader;
+      /** Reload `loadOptions` when this value changes, e.g. a time window. */
+      optionsKey?: string;
       default?: string;
     }
   | DataGridDateFilter;

@@ -8,6 +8,7 @@ import {
   httpMethodTone,
   httpStatusTone,
   resolveDateFilter,
+  type BadgeTone,
   type DataGridServerQuery,
   type DataGridSort,
 } from "@gatedock/ui";
@@ -67,9 +68,39 @@ function buildEventsPath(
   }
   for (const [key, value] of Object.entries(grid.filters)) {
     if (!value || key === "timestamp") continue;
+    if (key === "status") {
+      q.set("status_class", value);
+      continue;
+    }
     q.set(key, value);
   }
   return `/apps/audit/api/events?${q.toString()}`;
+}
+
+function buildFacetsPath(grid: GridQuery, now: Date, field: string): string {
+  const q = new URLSearchParams();
+  q.set("field", field);
+  const bounds = timeBounds(grid, now);
+  if (bounds.since) q.set("since", bounds.since);
+  if (bounds.until) q.set("until", bounds.until);
+  for (const [key, value] of Object.entries(grid.filters)) {
+    if (!value || key === "timestamp" || key === field) continue;
+    if (key === "status") {
+      q.set("status_class", value);
+      continue;
+    }
+    q.set(key, value);
+  }
+  return `/apps/audit/api/events/facets?${q.toString()}`;
+}
+
+function methodFacetKey(grid: GridQuery): string {
+  const others = Object.entries(grid.filters)
+    .filter(([key, value]) => value && key !== "method")
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
+  return `${grid.filters.timestamp ?? "15m"}|${grid.since ?? ""}|${grid.until ?? ""}|${others}`;
 }
 
 function csvExportUrl(): string {
@@ -85,6 +116,25 @@ function outcomeTone(outcome: string) {
   if (outcome === "deny") return "danger" as const;
   if (outcome === "error") return "warning" as const;
   return "neutral" as const;
+}
+
+/** Principal type badges. Add a future App caller with one map entry. */
+const PRINCIPAL_TYPE_BADGES: Record<string, { label: string; tone: BadgeTone }> = {
+  user: { label: "User", tone: "info" },
+  pat: { label: "User", tone: "info" },
+  service: { label: "Service Account", tone: "neutral" },
+  service_account: { label: "Service Account", tone: "neutral" },
+  anonymous: { label: "Anonymous", tone: "warning" },
+};
+
+function principalTypeBadge(callerType: string | undefined) {
+  if (!callerType) return null;
+  return PRINCIPAL_TYPE_BADGES[callerType] ?? null;
+}
+
+function shortTokenId(tokenId: string | undefined): string {
+  if (!tokenId) return "";
+  return tokenId.length > 12 ? tokenId.slice(0, 12) : tokenId;
 }
 
 function RefreshIcon() {
@@ -183,6 +233,18 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     },
     [fetchPage],
   );
+
+  const loadMethodOptions = useCallback(async () => {
+    const res = await fetch(buildFacetsPath(gridRef.current, new Date(), "method"), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) {
+      throw new Error((await res.text()) || res.statusText);
+    }
+    const body = (await res.json()) as { values?: string[] };
+    return body.values ?? [];
+  }, []);
 
   const loadMore = useCallback(async () => {
     if (inFlightRef.current || !cursorRef.current) return;
@@ -339,8 +401,21 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
                 default: "15m",
               },
             },
-            { id: "event_type", header: "Type", value: "event_type" },
-            { id: "actor_username", header: "User", value: "actor_username" },
+            {
+              id: "actor_username",
+              header: "Principal",
+              value: "actor_username",
+              cell: (e) => {
+                const badge = principalTypeBadge(e.caller_type);
+                return (
+                  <span className="gd-audit-principal">
+                    <span>{e.actor_username || ""}</span>
+                    {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
+                  </span>
+                );
+              },
+            },
+            { id: "source_ip", header: "IP", value: "source_ip" },
             {
               id: "app_id",
               header: "App",
@@ -351,6 +426,11 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               id: "method",
               header: "Method",
               value: "method",
+              filter: {
+                type: "select",
+                loadOptions: loadMethodOptions,
+                optionsKey: methodFacetKey(grid),
+              },
               cell: (e) =>
                 e.method ? <Badge tone={httpMethodTone(e.method)}>{e.method}</Badge> : null,
             },
@@ -359,6 +439,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               id: "status",
               header: "Status",
               value: "status",
+              filter: { type: "select", options: ["2xx", "3xx", "4xx", "5xx"] },
               cell: (e) => <Badge tone={httpStatusTone(e.status)}>{e.status}</Badge>,
             },
             {
@@ -370,6 +451,31 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
                 e.outcome ? <Badge tone={outcomeTone(e.outcome)}>{e.outcome}</Badge> : null,
             },
             { id: "audit_note", header: "Note", value: "audit_note" },
+            {
+              id: "event_type",
+              header: "Type",
+              value: "event_type",
+              hidden: true,
+              filter: { type: "select", options: ["request", "iam", "auth"] },
+            },
+            {
+              id: "token_id",
+              header: "Token",
+              value: "token_id",
+              hidden: true,
+              cell: (e) =>
+                e.token_id ? (
+                  <span className="gd-audit-token" title={e.token_id}>
+                    {shortTokenId(e.token_id)}
+                  </span>
+                ) : null,
+            },
+            {
+              id: "on_behalf_of",
+              header: "On behalf of",
+              value: "on_behalf_of",
+              hidden: true,
+            },
           ]}
           rows={events}
           rowKey={(e) => eventKey(e)}

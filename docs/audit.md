@@ -6,7 +6,7 @@ Events are metadata-only. Passwords, token values, discovery keys, OIDC codes, I
 
 ## `app_id` filtering
 
-The Audit Log Viewer App column filter matches the event `app_id` exactly. Other column filters are sent to the server. The Time column uses a date filter that defaults to the last 15 minutes. The toolbar has Refresh and an Auto refresh switch. `GET /apps/audit/api/events` returns `{ events, next_cursor, total, total_capped }` and accepts `cursor` for the next keyset batch. Control-plane events use stable ids so those rows stay visible when filtering:
+The Audit Log Viewer App column filter matches the event `app_id` exactly. The Principal column shows `actor_username` with a type badge derived from `caller_type` (User, Service Account, or Anonymous). IP shows `source_ip`. Token (`token_id`), On behalf of (`on_behalf_of`), and Type (`event_type`) are available from Columns and start hidden. Principal and IP filters are text contains matches on the server (`actor_username` / `principal`, `source_ip` / `ip`). Method uses an exact select filter whose options come from `GET /apps/audit/api/events/facets?field=method`. That endpoint honors the current time window and other active filters, and returns `{ field, values }` of distinct non-empty methods. Status uses a class select (`status_class=2xx|3xx|4xx|5xx`); the existing `status` query param still matches a status code substring. Other column filters are sent to the server. The Time column uses a date filter that defaults to the last 15 minutes. The toolbar has Refresh and an Auto refresh switch. `GET /apps/audit/api/events` returns `{ events, next_cursor, total, total_capped }` and accepts `cursor` for the next keyset batch. CSV export uses the same query filters and writes clear headers, including Principal, IP, Token, On behalf of, and Type. Auth and other control-plane events record the real HTTP method of the request; events with no HTTP request leave `method` empty. Event kind stays in `event_type`. Control-plane events use stable ids so those rows stay visible when filtering:
 
 | `app_id` | Events |
 |---|---|
@@ -72,7 +72,7 @@ Gateway reason codes:
 
 A note is the code alone, or `code: detail`. SIEM JSON may also include `reason` with just the code. App notes stay free text, sanitized and length-limited.
 
-Anonymous `/apps/<id>/` requests use actor `anonymous` and `caller_type=anonymous`. Grants on the built-in Anonymous or Authenticated roles use the same `grant.create` / `grant.delete` notes as other principals. Inheritance changes on those roles use the same `role.inherit` / `role.uninherit` actions, for example `role "system:authenticated" (…) inherited "Helpdesk Tier 1" (…)`.
+Anonymous `/apps/<id>/` requests use actor `anonymous` and `caller_type=anonymous`. Requests authenticated with a personal access token record the token owner as the principal: `actor_user_id` and `actor_username` are the user or service account, and `caller_type` is `pat` or `service`. Grants on the built-in Anonymous or Authenticated roles use the same `grant.create` / `grant.delete` notes as other principals. Inheritance changes on those roles use the same `role.inherit` / `role.uninherit` actions, for example `role "system:authenticated" (…) inherited "Helpdesk Tier 1" (…)`.
 
 ## Request events
 

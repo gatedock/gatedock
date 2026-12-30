@@ -79,6 +79,7 @@ func (s *Server) inventoryAPIMux() http.Handler {
 func (s *Server) auditAPIMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/events", s.handleAdminAudit)
+	mux.HandleFunc("/api/events/facets", s.handleAdminAuditFacets)
 	mux.HandleFunc("/api/events.csv", s.handleAdminAuditCSV)
 	return mux
 }

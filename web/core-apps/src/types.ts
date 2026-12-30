@@ -128,7 +128,12 @@ export type AuditEvent = {
   id?: number;
   timestamp: string;
   event_type: string;
+  actor_user_id?: string;
   actor_username: string;
+  caller_type?: string;
+  token_id?: string;
+  on_behalf_of?: string;
+  source_ip?: string;
   app_id: string;
   method: string;
   path: string;

@@ -18,6 +18,7 @@ export type {
   DataGridLayout,
   DataGridProps,
   DataGridSelectOption,
+  DataGridSelectOptionsLoader,
   DataGridServerQuery,
   DataGridServerState,
   DataGridSort,

@@ -267,14 +267,14 @@ type recordingAuditor struct {
 }
 
 type recEvent struct {
-	Action, UserID, Username string
-	Detail                   map[string]string
+	Action, UserID, Username, Method string
+	Detail                           map[string]string
 }
 
-func (a *recordingAuditor) Auth(ctx context.Context, actorUserID, actorUsername, action, clientIP string, detail any) {
+func (a *recordingAuditor) Auth(ctx context.Context, actorUserID, actorUsername, action, method, clientIP string, detail any) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	ev := recEvent{Action: action, UserID: actorUserID, Username: actorUsername}
+	ev := recEvent{Action: action, UserID: actorUserID, Username: actorUsername, Method: method}
 	if m, ok := detail.(map[string]string); ok {
 		ev.Detail = m
 	}

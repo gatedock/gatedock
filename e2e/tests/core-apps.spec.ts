@@ -144,9 +144,39 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByLabel("Filter Note").fill(note);
     await noteFilter;
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
-    await expect(page.getByRole("cell", { name: "admin", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("columnheader", { name: /Principal/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /\bIP\b/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /\bType\b/ })).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: /admin/ }).filter({ hasText: "User" })).toHaveCount(1);
     await expect(page.locator(".gd-badge").filter({ hasText: "allow" }).first()).toBeVisible();
     await page.getByLabel("Filter Outcome").selectOption("allow");
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    await expect(page.getByLabel("Filter Method")).toHaveValue("");
+    await expect(page.getByLabel("Filter Status")).toHaveValue("");
+    await expect(page.getByLabel("Filter Method").locator("option", { hasText: "POST" })).toHaveCount(1);
+    const methodFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events") || req.url().includes("/facets")) return false;
+      return new URL(req.url()).searchParams.get("method") === "POST";
+    });
+    await page.getByLabel("Filter Method").selectOption("POST");
+    await methodFilter;
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    const statusFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return new URL(req.url()).searchParams.get("status_class") === "2xx";
+    });
+    await page.getByLabel("Filter Status").selectOption("2xx");
+    await statusFilter;
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    const missFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return new URL(req.url()).searchParams.get("status_class") === "4xx";
+    });
+    await page.getByLabel("Filter Status").selectOption("4xx");
+    await missFilter;
+    await expect(page.getByText("No matching rows")).toBeVisible();
+    await page.getByLabel("Filter Status").selectOption("");
+    await page.getByLabel("Filter Method").selectOption("");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
     const missing = `no-such-audit-note-${Date.now()}`;
@@ -161,6 +191,9 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("menuitem", { name: "Reset columns" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
     await expect(page.getByRole("group", { name: "Visible columns" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show column Token" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show column On behalf of" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show column Type" })).toBeVisible();
     await page.getByRole("button", { name: "Hide column Note" }).click();
     await expect(page.getByRole("columnheader", { name: /Note/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Show column Note" }).click();
@@ -169,6 +202,13 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByLabel("Filter Note").fill(note);
     await expect(page.getByLabel("Filter Note")).toHaveValue(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+
+    const loginEvents = await page.request.get("/apps/audit/api/events?event_type=auth&path=login&limit=20");
+    expect(loginEvents.status()).toBe(200);
+    const loginRows = await auditEvents(loginEvents);
+    expect(loginRows.some((e) => e.path === "login" && e.method === "POST")).toBeTruthy();
+    expect(loginRows.every((e) => e.method !== "AUTH")).toBeTruthy();
+    await expect(page.getByLabel("Filter Method").locator("option", { hasText: "AUTH" })).toHaveCount(0);
   });
 
   test("Audit Log Viewer time range and auto-refresh", async ({ page }) => {
@@ -203,8 +243,14 @@ test.describe("Core Docked App UI flows", () => {
     const last5m = page.waitForRequest(
       (req) => req.url().includes("/apps/audit/api/events") && req.url().includes("since="),
     );
+    const methodFacets = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events/facets")) return false;
+      const params = new URL(req.url()).searchParams;
+      return params.get("field") === "method" && Boolean(params.get("since"));
+    });
     await page.getByLabel("Filter Time").selectOption("5m");
     const first = await last5m;
+    await methodFacets;
     expect(new URL(first.url()).searchParams.get("audit_note")).toBe(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 

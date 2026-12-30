@@ -3,6 +3,7 @@ import {
   columnFilterMatches,
   derivedSelectOptions,
   selectOptionsForColumn,
+  withSelectedSelectOption,
 } from "./filter";
 import type { DataGridColumn } from "./types";
 
@@ -48,6 +49,28 @@ describe("select filter helpers", () => {
     ).toEqual([
       { value: "deny", label: "deny" },
       { value: "allow", label: "Allow" },
+    ]);
+  });
+
+  it("prefers loaded options over explicit and derived values", () => {
+    const rows = [{ status: "active", name: "admin" }];
+    expect(
+      selectOptionsForColumn(
+        { ...status, filter: { type: "select", options: ["deny"] } },
+        rows,
+        "server",
+        [{ value: "GET", label: "GET" }],
+      ),
+    ).toEqual([{ value: "GET", label: "GET" }]);
+  });
+
+  it("keeps the current select value when it is missing from loaded options", () => {
+    expect(withSelectedSelectOption([{ value: "GET", label: "GET" }], "POST")).toEqual([
+      { value: "POST", label: "POST" },
+      { value: "GET", label: "GET" },
+    ]);
+    expect(withSelectedSelectOption([{ value: "GET", label: "GET" }], "GET")).toEqual([
+      { value: "GET", label: "GET" },
     ]);
   });
 

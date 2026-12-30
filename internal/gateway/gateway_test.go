@@ -416,6 +416,9 @@ func TestAuditDenyUnauthenticatedAndAuthEvents(t *testing.T) {
 		if e.EventType != "auth" {
 			continue
 		}
+		if e.Method != http.MethodPost {
+			t.Fatalf("auth %s method=%q, want POST", e.Path, e.Method)
+		}
 		switch e.Path {
 		case "login.failed":
 			sawFailed = true

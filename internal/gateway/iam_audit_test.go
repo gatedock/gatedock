@@ -130,6 +130,12 @@ func TestIAMMutationAuditNotes(t *testing.T) {
 		if e.AuditNote == e.Path {
 			t.Fatalf("IAM note still repeats action %q: %+v", e.Path, e)
 		}
+		if e.Method == "IAM" || e.Method == "AUTH" {
+			t.Fatalf("IAM event wrote a non-HTTP method %q: %+v", e.Method, e)
+		}
+		if e.Method == "" {
+			t.Fatalf("IAM mutation should record the request method: %+v", e)
+		}
 		byPath[e.Path] = append(byPath[e.Path], e)
 	}
 

@@ -24,7 +24,7 @@ import (
 // LoginAuditor records control-plane auth events (login / login.failed).
 // Implemented by *audit.Logger; kept as an interface to avoid an auth→audit import cycle.
 type LoginAuditor interface {
-	Auth(ctx context.Context, actorUserID, actorUsername, action, clientIP string, detail any)
+	Auth(ctx context.Context, actorUserID, actorUsername, action, method, clientIP string, detail any)
 }
 
 // SAMLProvider is a SAML 2.0 Service Provider using crewjam/saml.
@@ -136,7 +136,7 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 			} else {
 				detail["deny_reason"] = "saml_failed"
 			}
-			p.Audit.Auth(r.Context(), "", "", "login.failed", ClientIP(r), detail)
+			p.Audit.Auth(r.Context(), "", "", "login.failed", r.Method, ClientIP(r), detail)
 		}
 		http.Error(w, "SAML authentication failed", http.StatusForbidden)
 	}
@@ -215,7 +215,7 @@ func (s *gateDockSAMLSession) CreateSession(w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	if s.Audit != nil {
-		s.Audit.Auth(r.Context(), user.ID, user.Username, "login", ClientIP(r), map[string]string{"method": "saml"})
+		s.Audit.Auth(r.Context(), user.ID, user.Username, "login", r.Method, ClientIP(r), map[string]string{"method": "saml"})
 	}
 	return nil
 }
