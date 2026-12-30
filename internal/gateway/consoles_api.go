@@ -16,7 +16,8 @@ type webConsoleCreate struct {
 	Entrypoint     string   `json:"entrypoint"`
 	CSS            string   `json:"css"`
 	Enabled        *bool    `json:"enabled"`
-	NavTags        []string `json:"nav_tags"`
+	NavTagsInclude []string `json:"nav_tags_include"`
+	NavTagsExclude []string `json:"nav_tags_exclude"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
 	FallbackApp    string   `json:"fallback_app"`
 	RawPaths       []string `json:"raw_paths"`
@@ -28,7 +29,8 @@ type webConsolePatch struct {
 	Entrypoint     *string  `json:"entrypoint"`
 	CSS            *string  `json:"css"`
 	Enabled        *bool    `json:"enabled"`
-	NavTags        []string `json:"nav_tags"`
+	NavTagsInclude []string `json:"nav_tags_include"`
+	NavTagsExclude []string `json:"nav_tags_exclude"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
 	FallbackApp    *string  `json:"fallback_app"`
 	RawPaths       []string `json:"raw_paths"`
@@ -164,7 +166,7 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 	if body.AllowAnonymous != nil {
 		allow = *body.AllowAnonymous
 	}
-	tags, err := cleanNavTags(body.NavTags)
+	include, exclude, err := cleanConsoleNavTags(body.NavTagsInclude, body.NavTagsExclude)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +180,7 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 	}
 	return &store.WebConsole{
 		ID: id, DisplayName: name, Prefix: prefix, Entrypoint: entry, CSS: css,
-		Enabled: enabled, NavTags: tags, AllowAnonymous: allow,
+		Enabled: enabled, NavTagsInclude: include, NavTagsExclude: exclude, AllowAnonymous: allow,
 		FallbackApp: fallback, RawPaths: rawPaths,
 	}, nil
 }
@@ -221,12 +223,21 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 	if body.AllowAnonymous != nil {
 		c.AllowAnonymous = *body.AllowAnonymous
 	}
-	if body.NavTags != nil {
-		tags, err := cleanNavTags(body.NavTags)
+	if body.NavTagsInclude != nil || body.NavTagsExclude != nil {
+		include := c.NavTagsInclude
+		exclude := c.NavTagsExclude
+		if body.NavTagsInclude != nil {
+			include = body.NavTagsInclude
+		}
+		if body.NavTagsExclude != nil {
+			exclude = body.NavTagsExclude
+		}
+		include, exclude, err := cleanConsoleNavTags(include, exclude)
 		if err != nil {
 			return err
 		}
-		c.NavTags = tags
+		c.NavTagsInclude = include
+		c.NavTagsExclude = exclude
 	}
 	if body.FallbackApp != nil {
 		fallback, err := s.cleanFallbackApp(r, *body.FallbackApp)
@@ -278,7 +289,28 @@ func cleanRawPaths(paths []string) ([]string, error) {
 	return out, nil
 }
 
-func cleanNavTags(tags []string) ([]string, error) {
+func cleanConsoleNavTags(include, exclude []string) ([]string, []string, error) {
+	include, err := cleanNavTags(include, "nav_tags_include")
+	if err != nil {
+		return nil, nil, err
+	}
+	exclude, err = cleanNavTags(exclude, "nav_tags_exclude")
+	if err != nil {
+		return nil, nil, err
+	}
+	seen := map[string]bool{}
+	for _, tag := range include {
+		seen[tag] = true
+	}
+	for _, tag := range exclude {
+		if seen[tag] {
+			return nil, nil, errString("a tag cannot be in both nav_tags_include and nav_tags_exclude")
+		}
+	}
+	return include, exclude, nil
+}
+
+func cleanNavTags(tags []string, field string) ([]string, error) {
 	out := make([]string, 0, len(tags))
 	seen := map[string]bool{}
 	for _, tag := range tags {
@@ -287,7 +319,7 @@ func cleanNavTags(tags []string) ([]string, error) {
 			continue
 		}
 		if !discovery.ValidNavTag(tag) {
-			return nil, errString("nav_tags must be lowercase slugs")
+			return nil, errString(field + " must be lowercase slugs")
 		}
 		seen[tag] = true
 		out = append(out, tag)

@@ -16,7 +16,8 @@ type WebConsole = {
   entrypoint: string;
   css: string;
   enabled: boolean;
-  nav_tags: string[];
+  nav_tags_include: string[];
+  nav_tags_exclude: string[];
   allow_anonymous: boolean;
   fallback_app: string;
   raw_paths: string[];
@@ -31,8 +32,10 @@ type FormState = {
   prefix: string;
   entrypoint: string;
   css: string;
-  nav_tags: string[];
-  new_tag: string;
+  nav_tags_include: string[];
+  nav_tags_exclude: string[];
+  new_include: string;
+  new_exclude: string;
   enabled: boolean;
   allow_anonymous: boolean;
   fallback_app: string;
@@ -56,13 +59,74 @@ const emptyForm: FormState = {
   prefix: "/",
   entrypoint: "",
   css: "",
-  nav_tags: [],
-  new_tag: "",
+  nav_tags_include: [],
+  nav_tags_exclude: [],
+  new_include: "",
+  new_exclude: "",
   enabled: true,
   allow_anonymous: false,
   fallback_app: "",
   raw_paths: "",
 };
+
+function TagPicker({
+  tags,
+  selected,
+  draft,
+  draftLabel,
+  busy,
+  onToggle,
+  onDraft,
+  onAdd,
+}: {
+  tags: string[];
+  selected: string[];
+  draft: string;
+  draftLabel: string;
+  busy: boolean;
+  onToggle: (tag: string) => void;
+  onDraft: (value: string) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div>
+      <div className="gd-chip-row">
+        {tags.length === 0 ? <span className="gd-field-hint">No tags yet.</span> : null}
+        {tags.map((tag) => {
+          const pressed = selected.includes(tag);
+          return (
+            <button
+              key={tag}
+              type="button"
+              className="gd-grid-chip"
+              aria-pressed={pressed}
+              onClick={() => onToggle(tag)}
+            >
+              {tag}
+            </button>
+          );
+        })}
+      </div>
+      <div className="gd-toolbar">
+        <TextInput
+          aria-label={draftLabel}
+          value={draft}
+          placeholder="new-tag"
+          onChange={(e) => onDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onAdd();
+            }
+          }}
+        />
+        <Button disabled={busy} onClick={onAdd}>
+          Add tag
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function uniqueTags(tags: string[]): string[] {
   const seen = new Set<string>();
@@ -99,7 +163,7 @@ function fieldForError(message: string, form: FormState): FieldKey {
   if (text.includes("display_name")) return "display_name";
   if (text.includes("prefix") || text.includes("overlap")) return "prefix";
   if (text.includes("fallback")) return "fallback_app";
-  if (text.includes("nav_tags") || text.includes("slug")) return "nav_tags";
+  if (text.includes("nav_tags") || text.includes("both") || text.includes("slug")) return "nav_tags";
   if (text.includes("raw_paths")) return "raw_paths";
   if (text.includes("path must") || text.includes("served by gatedock") || text.includes("entrypoint") || text.includes("css")) {
     if (looksBadPath(form.entrypoint)) return "entrypoint";
@@ -204,8 +268,10 @@ export function WebConsolesApp() {
       prefix: row.prefix,
       entrypoint: row.entrypoint,
       css: row.css,
-      nav_tags: uniqueTags(row.nav_tags ?? []),
-      new_tag: "",
+      nav_tags_include: uniqueTags(row.nav_tags_include ?? []),
+      nav_tags_exclude: uniqueTags(row.nav_tags_exclude ?? []),
+      new_include: "",
+      new_exclude: "",
       enabled: row.enabled,
       allow_anonymous: row.allow_anonymous,
       fallback_app: row.fallback_app || "",
@@ -217,24 +283,29 @@ export function WebConsolesApp() {
     setError(null);
   }
 
-  function toggleTag(tag: string) {
+  function sharedTags(include: string[], exclude: string[]): string[] {
+    const other = new Set(exclude);
+    return include.filter((tag) => other.has(tag));
+  }
+
+  function toggleTag(list: "nav_tags_include" | "nav_tags_exclude", tag: string) {
     setForm((prev) => {
-      const has = prev.nav_tags.includes(tag);
-      return {
-        ...prev,
-        nav_tags: has ? prev.nav_tags.filter((item) => item !== tag) : [...prev.nav_tags, tag],
-      };
+      const current = prev[list];
+      const next = current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag];
+      return { ...prev, [list]: next };
     });
     clearSaveError();
   }
 
-  function addTypedTag() {
-    const tag = form.new_tag.trim();
+  function addTypedTag(list: "nav_tags_include" | "nav_tags_exclude") {
+    const draft = list === "nav_tags_include" ? form.new_include : form.new_exclude;
+    const tag = draft.trim();
     if (!tag) return;
     setForm((prev) => ({
       ...prev,
-      nav_tags: uniqueTags([...prev.nav_tags, tag]),
-      new_tag: "",
+      [list]: uniqueTags([...prev[list], tag]),
+      new_include: list === "nav_tags_include" ? "" : prev.new_include,
+      new_exclude: list === "nav_tags_exclude" ? "" : prev.new_exclude,
     }));
     clearSaveError();
   }
@@ -242,14 +313,29 @@ export function WebConsolesApp() {
   const current = rows.find((row) => row.id === editing) ?? null;
   const builtin = current?.builtin === true;
   const idLocked = editing !== "new";
-  const pickerTags = uniqueTags([...discovered, ...form.nav_tags]).sort();
+  const pickerTags = uniqueTags([
+    ...discovered,
+    ...form.nav_tags_include,
+    ...form.nav_tags_exclude,
+  ]).sort();
+  const overlap = sharedTags(uniqueTags(form.nav_tags_include), uniqueTags(form.nav_tags_exclude));
+  const overlapError =
+    overlap.length > 0 ? `A tag cannot be in both lists: ${overlap.join(", ")}` : fieldErrors.nav_tags;
 
   async function save() {
     setBusy(true);
     setError(null);
     setFieldErrors({});
     setSaveFailed(false);
-    const nav_tags = uniqueTags(form.nav_tags);
+    const nav_tags_include = uniqueTags(form.nav_tags_include);
+    const nav_tags_exclude = uniqueTags(form.nav_tags_exclude);
+    const overlap = sharedTags(nav_tags_include, nav_tags_exclude);
+    if (overlap.length > 0) {
+      setFieldErrors({ nav_tags: `A tag cannot be in both lists: ${overlap.join(", ")}` });
+      setSaveFailed(true);
+      setBusy(false);
+      return;
+    }
     const raw_paths = form.raw_paths
       .split(/[\n,]/)
       .map((path) => path.trim())
@@ -261,7 +347,8 @@ export function WebConsolesApp() {
       css: form.css,
       enabled: form.enabled,
       allow_anonymous: form.allow_anonymous,
-      nav_tags,
+      nav_tags_include,
+      nav_tags_exclude,
       fallback_app: form.fallback_app.trim(),
       raw_paths,
     };
@@ -354,7 +441,11 @@ export function WebConsolesApp() {
               {
                 id: "nav",
                 header: "Nav tags",
-                value: (c) => ((c.nav_tags ?? []).length ? c.nav_tags.join(", ") : "all"),
+                value: (c) => {
+                  const include = (c.nav_tags_include ?? []).join(", ") || "all";
+                  const exclude = (c.nav_tags_exclude ?? []).join(", ");
+                  return exclude ? `include ${include}; exclude ${exclude}` : include;
+                },
               },
               {
                 id: "fallback_app",
@@ -510,49 +601,45 @@ export function WebConsolesApp() {
               </Field>
             </fieldset>
             <fieldset className="gd-form-section">
-              <legend>Navigation & legacy</legend>
-              <Field
-                label="Nav tags"
-                hint="Choose discovered tags or type a new one. None shows every permitted Page."
-                error={fieldErrors.nav_tags}
-              >
-                <div>
-                  <div className="gd-chip-row">
-                    {pickerTags.length === 0 ? <span className="gd-field-hint">No tags yet.</span> : null}
-                    {pickerTags.map((tag) => {
-                      const selected = form.nav_tags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          className="gd-grid-chip"
-                          aria-pressed={selected}
-                          onClick={() => toggleTag(tag)}
-                        >
-                          {tag}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="gd-toolbar">
-                    <TextInput
-                      aria-label="New nav tag"
-                      value={form.new_tag}
-                      placeholder="new-tag"
-                      onChange={(e) => patchForm({ new_tag: e.target.value })}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addTypedTag();
-                        }
-                      }}
-                    />
-                    <Button disabled={busy} onClick={addTypedTag}>
-                      Add tag
-                    </Button>
-                  </div>
+              <legend>Navigation Tags</legend>
+              {overlapError ? (
+                <span className="gd-field-error" role="alert">
+                  {overlapError}
+                </span>
+              ) : null}
+              <div className="gd-tag-columns">
+                <div className="gd-field">
+                  <span>Include only</span>
+                  <TagPicker
+                    tags={pickerTags}
+                    selected={form.nav_tags_include}
+                    draft={form.new_include}
+                    draftLabel="New include tag"
+                    busy={busy}
+                    onToggle={(tag) => toggleTag("nav_tags_include", tag)}
+                    onDraft={(value) => patchForm({ new_include: value })}
+                    onAdd={() => addTypedTag("nav_tags_include")}
+                  />
+                  <span className="gd-field-hint">Only show nav items with these tags. Leave empty to show all.</span>
                 </div>
-              </Field>
+                <div className="gd-field">
+                  <span>Exclude</span>
+                  <TagPicker
+                    tags={pickerTags}
+                    selected={form.nav_tags_exclude}
+                    draft={form.new_exclude}
+                    draftLabel="New exclude tag"
+                    busy={busy}
+                    onToggle={(tag) => toggleTag("nav_tags_exclude", tag)}
+                    onDraft={(value) => patchForm({ new_exclude: value })}
+                    onAdd={() => addTypedTag("nav_tags_exclude")}
+                  />
+                  <span className="gd-field-hint">Hide nav items with these tags.</span>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset className="gd-form-section">
+              <legend>Navigation & legacy</legend>
               <Field
                 label="Fallback app"
                 hint="Docked App that serves legacy URLs under this prefix."

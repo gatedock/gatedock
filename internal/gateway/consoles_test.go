@@ -48,7 +48,7 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 	reloadPolicy(t, srv)
 
 	rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js","css":"/apps/demo/ui/ops.css","nav_tags":["ops"]}`)
+		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js","css":"/apps/demo/ui/ops.css","nav_tags_include":["ops"]}`)
 	if rr.Code != 200 {
 		t.Fatalf("create: %d %s", rr.Code, rr.Body.String())
 	}
@@ -324,5 +324,38 @@ func TestPrefixedConsoleAppDocumentRoutes(t *testing.T) {
 	}
 	if loc := anonRR.Header().Get("Location"); loc != "/login?return=%2Fops%2Fapps%2Fdemo%2F" {
 		t.Fatalf("login return=%q", loc)
+	}
+}
+
+func TestWebConsoleNavTagOverlapRejected(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	cookie := login(t, h)
+	rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"overlap","display_name":"Overlap","prefix":"/overlap","nav_tags_include":["ops"],"nav_tags_exclude":["ops"]}`)
+	if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "both") {
+		t.Fatalf("overlap create: %d %s", rr.Code, rr.Body.String())
+	}
+	ok := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"overlap","display_name":"Overlap","prefix":"/overlap","nav_tags_include":["ops"]}`)
+	if ok.Code != 200 {
+		t.Fatalf("create: %d %s", ok.Code, ok.Body.String())
+	}
+	patch := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/consoles/overlap", cookie,
+		`{"nav_tags_exclude":["ops"]}`)
+	if patch.Code != http.StatusBadRequest || !strings.Contains(patch.Body.String(), "both") {
+		t.Fatalf("overlap patch: %d %s", patch.Code, patch.Body.String())
+	}
+	excludeOnly := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/consoles/overlap", cookie,
+		`{"nav_tags_include":[],"nav_tags_exclude":["self-serv"]}`)
+	if excludeOnly.Code != 200 {
+		t.Fatalf("exclude only: %d %s", excludeOnly.Code, excludeOnly.Body.String())
+	}
+	var c store.WebConsole
+	if err := json.Unmarshal(excludeOnly.Body.Bytes(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.NavTagsInclude) != 0 || len(c.NavTagsExclude) != 1 || c.NavTagsExclude[0] != "self-serv" {
+		t.Fatalf("console tags include=%v exclude=%v", c.NavTagsInclude, c.NavTagsExclude)
 	}
 }

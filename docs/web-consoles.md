@@ -6,7 +6,7 @@ A Console `fallback_app` covers the main custom-mount-path use case for legacy U
 
 ## Configuration
 
-Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with Basics, Custom Implementation, and Navigation & legacy. The same records are available on the inventory admin API:
+Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with Basics, Custom Implementation, Navigation Tags, and Navigation & legacy. The same records are available on the inventory admin API:
 
 - `GET/POST /apps/inventory/api/consoles`
 - `GET/PATCH/DELETE /apps/inventory/api/consoles/{id}`
@@ -24,7 +24,8 @@ Each Console stores:
 | `entrypoint` | Script Module in the admin dialog. JS module served through GateDock. Empty uses the built-in Console. Placeholder `/apps/my-console/console.js` |
 | `css` | Stylesheet in the admin dialog. Optional stylesheet served through GateDock, loaded before the script module. Placeholder `/apps/my-console/theme.css` |
 | `enabled` | Disabled Consoles are not served |
-| `nav_tags` | Optional list of navigation tags. Empty means every Page the user is permitted to see |
+| `nav_tags_include` | Optional include list. Empty shows every permitted Page. Non-empty shows only entries that carry at least one listed tag |
+| `nav_tags_exclude` | Optional exclude list. Hides entries that carry any listed tag. Exclude wins over include. A tag cannot be in both lists |
 | `allow_anonymous` | Default `false`. See below |
 | `fallback_app` | Optional Docked App id for legacy URLs under this Console's prefix |
 | `raw_paths` | Optional path patterns that always return the fallback app's raw response |
@@ -122,9 +123,9 @@ A copied `/self-serv/other.php` link opens that Console. Login redirects keep th
 
 This covers the main custom-mount-path use case: a legacy app can keep its public URLs under a Console prefix. Prefix stripping and a general Mount Path rewrite remain separate.
 
-## Nav tags
+## Navigation tags
 
-Docked Apps tag navigation entries in `metadata.json`. See [RFC 02](specs/02-app-discovery.md). A Console with no `nav_tags` shows every Page the user is permitted to see. A Console with `nav_tags` shows only entries that carry at least one listed tag. Untagged entries stay hidden on that Console. RBAC is unchanged: every `/apps/<id>/` request is still authorized against the caller's grants. Sub-menus with no remaining visible children stay hidden.
+Docked Apps tag navigation entries in `metadata.json`. See [RFC 02](specs/02-app-discovery.md). `nav_tags_include` empty shows every Page the user is permitted to see. A non-empty include list shows only entries that carry at least one included tag; untagged entries stay hidden. `nav_tags_exclude` then removes any entry that carries any excluded tag, and exclude wins when a tag is listed in both filters. The same rules apply to nested sub-menu entries. Sub-menus with no remaining visible children stay hidden. RBAC is unchanged: every `/apps/<id>/` request is still authorized against the caller's grants.
 
 Example: one Docked App exposes different Pages to an `ops` Console and a `self-serv` Console.
 
@@ -140,11 +141,11 @@ Example: one Docked App exposes different Pages to an `ops` Console and a `self-
 ```
 
 ```json
-{ "id": "ops", "prefix": "/ops", "nav_tags": ["ops"] }
-{ "id": "self-serv", "prefix": "/self-serv", "nav_tags": ["self-serv"] }
+{ "id": "ops", "prefix": "/ops", "nav_tags_include": ["ops"] }
+{ "id": "self-serv", "prefix": "/self-serv", "nav_tags_include": ["self-serv"], "nav_tags_exclude": ["ops"] }
 ```
 
-`/ops` shows **Queue**. `/self-serv` shows **My requests**. The built-in Console with no `nav_tags` shows all three Pages the user can see. **Help** is untagged, so the tagged Consoles hide it.
+`/ops` shows **Queue**. `/self-serv` shows **My requests**. The built-in Console with empty include and exclude lists shows all three Pages the user can see. **Help** is untagged, so an include list hides it. A tag cannot appear in both lists.
 
 ## Anonymous access
 

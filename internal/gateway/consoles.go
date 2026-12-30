@@ -57,7 +57,7 @@ func (s *Server) defaultConsole(r *http.Request) *store.WebConsole {
 func fallbackDefaultConsole() *store.WebConsole {
 	return &store.WebConsole{
 		ID: store.DefaultWebConsoleID, DisplayName: "GateDock Console",
-		Prefix: "/", Enabled: true, Builtin: true, NavTags: []string{}, RawPaths: []string{},
+		Prefix: "/", Enabled: true, Builtin: true, NavTagsInclude: []string{}, NavTagsExclude: []string{}, RawPaths: []string{},
 	}
 }
 

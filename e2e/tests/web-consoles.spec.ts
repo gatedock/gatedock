@@ -12,7 +12,7 @@ test.describe("admin-configured Web Consoles", () => {
         display_name: "Ops Console",
         prefix: "/ops",
         entrypoint: "/apps/fixture-mounted/ui/ops-console.js",
-        nav_tags: ["ops"],
+        nav_tags_include: ["ops"],
       },
     });
     expect(created.status(), await created.text()).toBe(200);
@@ -41,7 +41,7 @@ test.describe("admin-configured Web Consoles", () => {
         id: "ops",
         display_name: "Ops Console",
         prefix: "/ops",
-        nav_tags: ["ops"],
+        nav_tags_include: ["ops"],
       },
     });
     expect(created.status(), await created.text()).toBe(200);
@@ -134,10 +134,22 @@ test.describe("admin-configured Web Consoles", () => {
         };
       }),
     );
-    expect(sectionStyle).toHaveLength(3);
+    expect(sectionStyle).toHaveLength(4);
     await expect(dialog.getByRole("group", { name: "Basics" })).toBeVisible();
     await expect(dialog.getByRole("group", { name: "Custom Implementation" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Navigation Tags" })).toBeVisible();
     await expect(dialog.getByRole("group", { name: "Navigation & legacy" })).toBeVisible();
+    await expect(dialog.getByText("Only show nav items with these tags. Leave empty to show all.")).toBeVisible();
+    await expect(dialog.getByText("Hide nav items with these tags.")).toBeVisible();
+    const columns = dialog.locator(".gd-tag-columns");
+    await expect(columns).toBeVisible();
+    const stacked = await columns.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length === 1);
+    expect(stacked).toBe(false);
+    await dialog.getByRole("textbox", { name: "New include tag" }).fill("ops");
+    await dialog.getByRole("group", { name: "Navigation Tags" }).getByRole("button", { name: "Add tag", exact: true }).first().click();
+    await dialog.getByRole("textbox", { name: "New exclude tag" }).fill("ops");
+    await dialog.getByRole("group", { name: "Navigation Tags" }).getByRole("button", { name: "Add tag", exact: true }).nth(1).click();
+    await expect(dialog.getByRole("alert")).toContainText(/both lists/i);
     await expect(dialog.getByRole("textbox", { name: /^Script Module/ })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: /^Stylesheet/ })).toBeVisible();
     await expect(dialog.getByText("JS module served through GateDock. Leave blank to use the built-in Console.")).toBeVisible();
@@ -147,6 +159,7 @@ test.describe("admin-configured Web Consoles", () => {
     expect(sectionStyle[0]?.borderTopWidth).toBe("0px");
     expect(sectionStyle[1]?.borderTopWidth).toBe("1px");
     expect(sectionStyle[2]?.borderTopWidth).toBe("1px");
+    expect(sectionStyle[3]?.borderTopWidth).toBe("1px");
     expect(sectionStyle[1]?.borderTopStyle).toBe("solid");
     for (const section of sectionStyle) {
       expect(section.legendSize).toBeGreaterThan(section.labelSize);

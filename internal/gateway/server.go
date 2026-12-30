@@ -520,7 +520,7 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 		writeUnknownConsole(w)
 		return
 	}
-	writeJSON(w, discovery.FilterNavByTags(filtered, c.NavTags))
+	writeJSON(w, discovery.FilterNavByTags(filtered, c.NavTagsInclude, c.NavTagsExclude))
 }
 
 // navItemVisible reports whether a sidebar Page should appear.

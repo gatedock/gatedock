@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// NavTagPattern is the lowercase slug form used by navigation tags and Web Console nav_tags.
+// NavTagPattern is the lowercase slug form used by navigation tags and Web Console nav tag lists.
 var NavTagPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // ValidNavTag reports whether tag is a lowercase slug.
@@ -178,19 +178,33 @@ func hasAnyTag(have, want []string) bool {
 	return false
 }
 
-// FilterNavByTags keeps Pages that carry at least one listed tag.
-// An empty tag list means no extra filter. Sub-menus with no remaining Pages stay hidden.
-func FilterNavByTags(items []MergedNavItem, tags []string) []MergedNavItem {
-	if len(tags) == 0 {
+// FilterNavByTags applies a Console include list, then an exclude list.
+// Empty include keeps every entry. A non-empty include keeps only entries that
+// carry at least one included tag; untagged entries stay hidden. Exclude then
+// removes any entry that carries any excluded tag, and exclude wins over include.
+// The same rules apply to nested sub-menu entries. Sub-menus with no remaining
+// Pages stay hidden.
+func FilterNavByTags(items []MergedNavItem, include, exclude []string) []MergedNavItem {
+	if len(include) == 0 && len(exclude) == 0 {
 		return items
 	}
 	filtered := make([]MergedNavItem, 0, len(items))
 	for _, it := range items {
-		if it.IsMenu() || hasAnyTag(it.Tags, tags) {
+		if navEntryAllowed(it.Tags, include, exclude) {
 			filtered = append(filtered, it)
 		}
 	}
 	return FilterVisibleNav(filtered, nil)
+}
+
+func navEntryAllowed(tags, include, exclude []string) bool {
+	if hasAnyTag(tags, exclude) {
+		return false
+	}
+	if len(include) == 0 {
+		return true
+	}
+	return hasAnyTag(tags, include)
 }
 
 // CollectNavTags returns distinct resolved tags from discovered Docked Apps.

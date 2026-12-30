@@ -391,7 +391,8 @@ type WebConsole struct {
 	Entrypoint     string    `json:"entrypoint"`
 	CSS            string    `json:"css"`
 	Enabled        bool      `json:"enabled"`
-	NavTags        []string  `json:"nav_tags"`
+	NavTagsInclude []string  `json:"nav_tags_include"`
+	NavTagsExclude []string  `json:"nav_tags_exclude"`
 	AllowAnonymous bool      `json:"allow_anonymous"`
 	FallbackApp    string    `json:"fallback_app"`
 	RawPaths       []string  `json:"raw_paths"`

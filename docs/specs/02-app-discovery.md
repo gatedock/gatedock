@@ -398,7 +398,7 @@ A navigation entry with `menu` and no `path` declares a **sub-menu**. The `menu`
 
 Only human UI Pages go here. API paths belong in the permission catalog as `/Routes/{app-id}/...` leaves when an app wants finer grants than `/Routes/{app-id}/*`.
 
-Navigation tags let one Docked App expose different Pages to different Web Consoles. Tags are free-form lowercase slugs. A Console with no `nav_tags` shows every Page the user may see. A Console with `nav_tags` shows only entries that carry at least one listed tag; untagged entries stay hidden there. See [Web Consoles](../web-consoles.md).
+Navigation tags let one Docked App expose different Pages to different Web Consoles. Tags are free-form lowercase slugs. An empty `nav_tags_include` shows every Page the user may see. A non-empty include list shows only entries that carry at least one included tag; untagged entries stay hidden. `nav_tags_exclude` then hides entries that carry any excluded tag, and exclude wins over include. See [Web Consoles](../web-consoles.md).
 
 Example: one app, two Consoles.
 
@@ -414,7 +414,7 @@ Example: one app, two Consoles.
 }
 ```
 
-**Queue** inherits `ops`. **My requests** overrides with `self-serv`. **Help** overrides with an empty list and stays untagged. An `ops` Console (`nav_tags: ["ops"]`) shows **Queue**. A `self-serv` Console shows **My requests**. The built-in Console with no `nav_tags` shows every Page the user is permitted to see.
+**Queue** inherits `ops`. **My requests** overrides with `self-serv`. **Help** overrides with an empty list and stays untagged. An `ops` Console (`nav_tags_include: ["ops"]`) shows **Queue**. A `self-serv` Console (`nav_tags_include: ["self-serv"]`) shows **My requests**. The built-in Console with empty include and exclude lists shows every Page the user is permitted to see.
 
 Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Networking**.
 

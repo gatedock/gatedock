@@ -298,6 +298,19 @@
   gap: 0.35rem;
 }
 
+.gd-tag-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .gd-tag-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 .gd-table-wrap {
   overflow: auto;
 }
