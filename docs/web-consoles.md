@@ -117,7 +117,7 @@ Direct Paths (`direct_paths`) are served directly by the Default Docked App, wit
 
 The address bar stays on `/self-serv/other.php`, so reload and bookmarks reopen the same Web Console page. With no `default_app`, unknown paths under the prefix still serve the Web Console as before.
 
-Anonymous visitors follow the Web Console `allow_anonymous` setting for chrome. Direct Paths and other raw Default Docked App requests follow that app's Anonymous grants, the same way direct Docked App routes do.
+Anonymous visitors follow the Web Console `allow_anonymous` setting for chrome. Direct Paths and other raw Default Docked App requests follow that app's Anonymous grants, the same way direct Docked App routes do. A top-level document visit to a Default Docked App path the anonymous visitor cannot open redirects to sign-in and returns to that console-prefixed URL afterwards. A framed request that needs sign-in does not render the login form; it sends the top window to sign-in. A signed-in visitor who lacks the grant still sees the 403 in the content area.
 
 A copied `/self-serv/other.php` link opens that Web Console. Login redirects keep the return path.
 

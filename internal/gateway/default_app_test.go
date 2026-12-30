@@ -254,7 +254,96 @@ func TestDefaultAppAnonymousGrant(t *testing.T) {
 	denied := defaultAppGET("/desk/secret.php", "iframe")
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, denied)
-	if rr.Code != http.StatusFound && rr.Code != http.StatusUnauthorized {
+	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous raw denied: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	if strings.Contains(body, "Sign in</button>") || strings.Contains(strings.ToLower(body), "<form") {
+		t.Fatalf("framed deny rendered the login form: %s", body)
+	}
+	if !strings.Contains(body, `/_gatedock/frame-login.js`) || !strings.Contains(body, `data-login="/login?return=%2Fdesk%2Fsecret.php"`) {
+		t.Fatalf("framed deny missing top-level sign-in: %s", body)
+	}
+
+	deniedDoc := defaultAppGET("/desk/secret.php", "document")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, deniedDoc)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("anonymous document denied path: %d %s", rr.Code, rr.Body.String())
+	}
+	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fdesk%2Fsecret.php" {
+		t.Fatalf("anonymous document login return=%q", loc)
+	}
+}
+
+func TestDefaultAppSignedOutLoginAndFrame(t *testing.T) {
+	srv, h, _, _, st := setupDefaultAppConsole(t)
+
+	doc := defaultAppGET("/desk/other.php", "document")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, doc)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("signed-out document: %d %s", rr.Code, rr.Body.String())
+	}
+	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fdesk%2Fother.php" {
+		t.Fatalf("signed-out document return=%q", loc)
+	}
+
+	iframe := defaultAppGET("/desk/other.php", "iframe")
+	iframe.Header.Set("Referer", "http://example.com/desk/other.php")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, iframe)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("signed-out iframe: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	if strings.Contains(strings.ToLower(body), "<form") || strings.Contains(body, "<script>") {
+		t.Fatalf("iframe rendered login or inline script: %s", body)
+	}
+	if !strings.Contains(body, `src="/_gatedock/frame-login.js"`) || !strings.Contains(body, `data-login="/login?return=%2Fdesk%2Fother.php"`) {
+		t.Fatalf("iframe bounce: %s", body)
+	}
+	if csp := rr.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") {
+		t.Fatalf("iframe CSP=%q", csp)
+	}
+
+	framedApp := browserGET("/apps/legacy/other.php?embedded=1")
+	framedApp.Header.Set("Sec-Fetch-Dest", "iframe")
+	framedApp.Header.Set("Referer", "http://example.com/desk/apps/legacy/other.php")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, framedApp)
+	if rr.Code != http.StatusUnauthorized || !strings.Contains(rr.Body.String(), `data-login="/login?return=%2Fdesk%2Fapps%2Flegacy%2Fother.php"`) {
+		t.Fatalf("framed app return: %d %s", rr.Code, rr.Body.String())
+	}
+
+	stale := defaultAppGET("/desk/other.php", "iframe")
+	stale.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, stale)
+	if rr.Code != http.StatusUnauthorized || !strings.Contains(rr.Body.String(), "reason=expired") {
+		t.Fatalf("stale iframe: %d %s", rr.Code, rr.Body.String())
+	}
+
+	api := httptest.NewRequest(http.MethodGet, "/desk/other.php", nil)
+	api.Header.Set("Accept", "application/json")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, api)
+	if rr.Code != http.StatusUnauthorized || strings.Contains(rr.Body.String(), "frame-login") {
+		t.Fatalf("api signed-out: %d %s", rr.Code, rr.Body.String())
+	}
+
+	user := seedLocalUser(t, st, "deskuser", "deskuser")
+	if err := st.CreateGrant(context.Background(), &store.Grant{
+		ID: iam.NewGrantID(), PrincipalType: store.PrincipalUser, PrincipalID: user.ID, Path: "/Routes/legacy/other.php",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reloadPolicy(t, srv)
+	denied := defaultAppGET("/desk/secret.php", "iframe")
+	denied.AddCookie(loginAs(t, h, "deskuser", "deskuser"))
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, denied)
+	if rr.Code != http.StatusForbidden || rr.Body.String() != "forbidden\n" {
+		t.Fatalf("signed-in denied iframe: %d %s", rr.Code, rr.Body.String())
 	}
 }

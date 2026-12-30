@@ -33,6 +33,9 @@ func (s *Server) serveDefaultAppIfNeeded(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 	if serveDefaultAppChrome(r, c) {
+		if !s.allowDefaultAppChrome(w, r, c) {
+			return true
+		}
 		s.serveMatchedConsole(w, r, c)
 		return true
 	}
@@ -158,6 +161,30 @@ func matchDirectPattern(pattern, candidate string) bool {
 		}
 	}
 	return false
+}
+
+// allowDefaultAppChrome reports whether a top-level Default Docked App document
+// may render Web Console chrome. An anonymous visitor who cannot open the path
+// is sent to sign-in. A signed-in visitor who lacks the grant still gets chrome,
+// and the framed request shows the 403.
+func (s *Server) allowDefaultAppChrome(w http.ResponseWriter, r *http.Request, c *store.WebConsole) bool {
+	start := time.Now()
+	requestID := iam.NewID()
+	parentID := r.Header.Get("X-GateDock-Request-ID")
+	appID := strings.TrimSpace(c.DefaultApp)
+	need := routeGrantPath(appID, defaultAppRelativePath(c.Prefix, r.URL.Path))
+
+	s.refreshPolicyIfChanged(r.Context())
+	id, denyReason := s.resolveAppCaller(r)
+	if id == nil {
+		s.denyUnauthenticatedApps(w, r, requestID, parentID, nil, appID, denyReason, start)
+		return false
+	}
+	if iam.IsAnonymousCaller(id.CallerType) && !s.identityAllows(id, need) {
+		s.denyAnonymous(w, r, requestID, parentID, id, appID, start)
+		return false
+	}
+	return true
 }
 
 func (s *Server) proxyDefaultApp(w http.ResponseWriter, r *http.Request, c *store.WebConsole) {

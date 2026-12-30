@@ -187,6 +187,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/apps/", s.handleApps)
 	s.Mux.HandleFunc("/mcp", s.handleMCP)
 	s.Mux.HandleFunc("/_gatedock/gatedock.js", s.handleGateDockJS)
+	s.Mux.HandleFunc("/_gatedock/frame-login.js", s.handleFrameLoginJS)
 	s.Mux.HandleFunc("/console/ui/", s.handleConsoleUI)
 	s.Mux.Handle("/", s.consoleHandler())
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -267,7 +268,15 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 }
 
 func isEmbedded(r *http.Request) bool {
-	return r.URL.Query().Get("embedded") == "1" || r.Header.Get("Sec-Fetch-Dest") == "iframe"
+	if r.URL.Query().Get("embedded") == "1" {
+		return true
+	}
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "iframe", "frame":
+		return true
+	default:
+		return false
+	}
 }
 
 func isBrowserDocument(r *http.Request) bool {
@@ -374,6 +383,36 @@ func (s *Server) redirectAppsToLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, s.loginRedirectURL(r, ret), http.StatusFound)
 }
 
+// frameLoginReturnPath is the top-level console URL to reopen after sign-in.
+// A framed request may be the canonical /apps/ URL, so a same-origin Referer
+// wins when it is a safe return path.
+func (s *Server) frameLoginReturnPath(r *http.Request) string {
+	if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
+		if u, err := url.Parse(ref); err == nil && u.Host == r.Host && u.User == nil {
+			raw := u.RequestURI()
+			if safe := SafeReturnPath(raw); safe != "/" || u.Path == "/" {
+				return safe
+			}
+		}
+	}
+	return s.appsReturnPath(r)
+}
+
+// writeFrameLogin answers a framed request that needs sign-in. The page never
+// includes the login form. A same-origin script sends the top window to sign-in.
+func (s *Server) writeFrameLogin(w http.ResponseWriter, r *http.Request) {
+	if s.requestHasSessionCookie(r) {
+		s.Sessions.DestroySession(w, r)
+	}
+	login := s.loginRedirectURL(r, s.frameLoginReturnPath(r))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; base-uri 'none'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusUnauthorized)
+	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Sign in</title></head><body><p>Sign in to continue.</p><script src=\"/_gatedock/frame-login.js\" data-login=\"%s\"></script><noscript><a target=\"_top\" href=\"%s\">Sign in</a></noscript></body></html>", html.EscapeString(login), html.EscapeString(login))
+}
+
 // denyUnauthenticatedApps rejects a /apps/ request that has no valid session.
 // Browser document navigations go to login and return afterwards. API, script,
 // and token callers keep a 401.
@@ -382,6 +421,11 @@ func (s *Server) denyUnauthenticatedApps(w http.ResponseWriter, r *http.Request,
 		denyReason = store.DenyUnauthenticated
 	}
 	note := store.ReasonNote(denyReason, "")
+	if isEmbedded(r) && !s.requestHasBearer(r) {
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusUnauthorized, store.OutcomeDeny, note, start)
+		s.writeFrameLogin(w, r)
+		return
+	}
 	if s.shouldRedirectAppsLogin(r) {
 		s.auditRequest(r, requestID, parentID, id, appID, http.StatusFound, store.OutcomeDeny, note, start)
 		s.redirectAppsToLogin(w, r)

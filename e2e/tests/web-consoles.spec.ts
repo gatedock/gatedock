@@ -109,6 +109,60 @@ test.describe("admin-configured Web Consoles", () => {
     }
   });
 
+  test("signed-out Default Docked App path returns after sign-in", async ({ page }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    await page.request.delete("/apps/inventory/api/consoles/test");
+    const created = await page.request.post("/apps/inventory/api/consoles", {
+      data: {
+        id: "test",
+        display_name: "Test Console",
+        prefix: "/test",
+        default_app: "fixture-ssr",
+        allow_anonymous: true,
+      },
+    });
+    expect(created.status(), await created.text()).toBe(200);
+
+    try {
+      await logout(page);
+      await page.goto("/test/other.php");
+      await expect(page).toHaveURL(/\/login\?return=/);
+      expect(page.url()).toContain(encodeURIComponent("/test/other.php"));
+      await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+      await expect(page.locator("iframe.viewport-iframe")).toHaveCount(0);
+
+      await page.getByLabel("Username").fill(ADMIN.username);
+      await page.getByLabel("Password").fill(ADMIN.password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL(/\/test\/other\.php$/);
+      await expect(consoleNav(page)).toBeVisible();
+      await expect(page.frameLocator("iframe.viewport-iframe").getByRole("heading", { name: "Legacy other" })).toBeVisible();
+
+      await page.context().clearCookies();
+      await page.context().addCookies([
+        {
+          name: "gatedock_session",
+          value: "stale-session-id",
+          url: "http://localhost:8080",
+        },
+      ]);
+      const frame = page.locator("iframe.viewport-iframe");
+      await frame.evaluate((el: HTMLIFrameElement) => {
+        el.contentWindow?.location.reload();
+      });
+      await expect(page).toHaveURL(/\/login\?/);
+      expect(page.url()).toContain(encodeURIComponent("/test/other.php"));
+      expect(page.url()).toContain("reason=expired");
+      await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+      await expect(page.locator("iframe.viewport-iframe")).toHaveCount(0);
+    } finally {
+      await page.request.post("/api/auth/login", {
+        data: { username: ADMIN.username, password: ADMIN.password, return: "/" },
+      });
+      await page.request.delete("/apps/inventory/api/consoles/test");
+    }
+  });
+
   test("dialog fields keep focus while typing", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.goto("/apps/inventory/consoles");
