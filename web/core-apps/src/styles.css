@@ -1,5 +1,11 @@
 /* Shared look for Core Docked Apps. Colors match the Console content pane. */
 :host {
+  --gd-slate: #0f172a;
+  --gd-sky: #0ea5e9;
+  --gd-sky-dim: #0284c7;
+  --gd-muted: #64748b;
+  --gd-line: #e2e8f0;
+  --gd-bg: #f8fafc;
   display: block;
   min-height: 100%;
 }
@@ -270,10 +276,20 @@
   border: 0;
 }
 
+.gd-form-section + .gd-form-section {
+  /* Dialog body already gaps children by 0.65rem; this brings the break to ~1.25rem. */
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--gd-line);
+}
+
 .gd-form-section legend {
-  font-size: 0.8rem;
-  font-weight: 700;
+  display: block;
+  width: 100%;
+  font-size: 1.08rem;
+  font-weight: 600;
   padding: 0;
+  color: var(--gd-slate);
 }
 
 .gd-check {

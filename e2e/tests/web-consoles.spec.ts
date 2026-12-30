@@ -118,6 +118,34 @@ test.describe("admin-configured Web Consoles", () => {
     const bodyFits = await dialog.locator(".gd-grid-dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth);
     expect(bodyFits).toBe(true);
 
+    const sectionStyle = await dialog.locator(".gd-form-section").evaluateAll((sections) =>
+      sections.map((section) => {
+        const legend = section.querySelector("legend");
+        const label = section.querySelector(".gd-field");
+        const legendStyle = legend ? getComputedStyle(legend) : null;
+        const labelStyle = label ? getComputedStyle(label) : null;
+        const sectionStyle = getComputedStyle(section);
+        return {
+          legendSize: legendStyle ? Number.parseFloat(legendStyle.fontSize) : 0,
+          legendWeight: legendStyle?.fontWeight ?? "",
+          labelSize: labelStyle ? Number.parseFloat(labelStyle.fontSize) : 0,
+          borderTopWidth: sectionStyle.borderTopWidth,
+          borderTopStyle: sectionStyle.borderTopStyle,
+        };
+      }),
+    );
+    expect(sectionStyle).toHaveLength(3);
+    expect(sectionStyle[0]?.borderTopWidth).toBe("0px");
+    expect(sectionStyle[1]?.borderTopWidth).toBe("1px");
+    expect(sectionStyle[2]?.borderTopWidth).toBe("1px");
+    expect(sectionStyle[1]?.borderTopStyle).toBe("solid");
+    for (const section of sectionStyle) {
+      expect(section.legendSize).toBeGreaterThan(section.labelSize);
+      expect(section.legendSize).toBeGreaterThanOrEqual(16.8);
+      expect(section.legendSize).toBeLessThanOrEqual(17.6);
+      expect(Number.parseInt(section.legendWeight, 10)).toBeGreaterThanOrEqual(600);
+    }
+
     const name = dialog.getByRole("textbox", { name: /^Display name/ });
     await name.click();
     await name.pressSequentially("Ops Console");
