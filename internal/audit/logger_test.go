@@ -80,7 +80,7 @@ func TestFileSinkJSONLFields(t *testing.T) {
 		Status: 403, Outcome: "deny",
 		SourceIP: "10.0.0.1", CallerType: store.CallerPAT, TokenID: "tok_abc",
 		ActorUserID: "u1", ActorUsername: "alice", AuditNote: "missing_permission: /Routes/demo/x",
-		EventType: "request",
+		EventType: "request", Channel: store.ChannelAPI,
 	})
 	raw := waitFileNonEmpty(t, path)
 	line := strings.TrimSpace(string(raw))
@@ -96,6 +96,9 @@ func TestFileSinkJSONLFields(t *testing.T) {
 	}
 	if m["token_id"] != "tok_abc" || m["audit_note"] != "missing_permission: /Routes/demo/x" {
 		t.Fatalf("%v", m)
+	}
+	if m["channel"] != store.ChannelAPI {
+		t.Fatalf("channel=%v", m["channel"])
 	}
 }
 

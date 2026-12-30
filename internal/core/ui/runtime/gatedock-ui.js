@@ -9843,6 +9843,25 @@ const DEFAULT_FEATURES = {
   sorting: true
 };
 const SAVE_DEBOUNCE_MS = 400;
+function renderSelectFilterOptions(options) {
+  const ungrouped = options.filter((option) => !option.group);
+  const groups = [];
+  const byGroup = /* @__PURE__ */ new Map();
+  for (const option of options) {
+    if (!option.group) continue;
+    const list = byGroup.get(option.group);
+    if (list) {
+      list.push(option);
+      continue;
+    }
+    groups.push(option.group);
+    byGroup.set(option.group, [option]);
+  }
+  return /* @__PURE__ */ jsxs(Fragment, { children: [
+    ungrouped.map((option) => /* @__PURE__ */ jsx("option", { value: option.value, children: option.label }, option.value)),
+    groups.map((group) => /* @__PURE__ */ jsx("optgroup", { label: group, children: (byGroup.get(group) ?? []).map((option) => /* @__PURE__ */ jsx("option", { value: option.value, children: option.label }, option.value)) }, group))
+  ] });
+}
 function FilterIcon() {
   return /* @__PURE__ */ jsx(
     "svg",
@@ -10711,15 +10730,17 @@ function DataGrid({
                           onChange: (event) => onFilterChange(header.column.id, event.target.value),
                           children: [
                             /* @__PURE__ */ jsx("option", { value: "", children: "Any" }),
-                            withSelectedSelectOption(
-                              selectOptionsForColumn(
-                                def,
-                                rows,
-                                mode,
-                                isSelectFilter(def) && def.filter.loadOptions ? loadedSelectOptions[def.id] : void 0
-                              ),
-                              filterValue(header.column.id)
-                            ).map((option) => /* @__PURE__ */ jsx("option", { value: option.value, children: option.label }, option.value))
+                            renderSelectFilterOptions(
+                              withSelectedSelectOption(
+                                selectOptionsForColumn(
+                                  def,
+                                  rows,
+                                  mode,
+                                  isSelectFilter(def) && def.filter.loadOptions ? loadedSelectOptions[def.id] : void 0
+                                ),
+                                filterValue(header.column.id)
+                              )
+                            )
                           ]
                         }
                       ) : /* @__PURE__ */ jsxs("span", { className: "gd-grid-filter", children: [

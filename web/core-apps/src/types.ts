@@ -140,6 +140,7 @@ export type AuditEvent = {
   status: number;
   outcome: string;
   audit_note?: string;
+  channel?: string;
 };
 
 export type OpenAPIOperation = {

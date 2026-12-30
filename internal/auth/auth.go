@@ -283,6 +283,14 @@ func (m *SessionManager) identityFromToken(tok store.APIToken) (*Identity, error
 				id.Name = p.DisplayName
 			}
 		}
+	case store.PrincipalApp:
+		id.CallerType = store.CallerApp
+		if snap := m.snapshot(); snap != nil {
+			if p, ok := snap.Principals[principalID]; ok {
+				id.Username = p.Slug
+				id.Name = p.DisplayName
+			}
+		}
 	default:
 		return nil, store.ErrNotFound
 	}

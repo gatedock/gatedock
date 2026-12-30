@@ -87,6 +87,40 @@ import {
 
 const SAVE_DEBOUNCE_MS = 400;
 
+function renderSelectFilterOptions(options: DataGridSelectOption[]) {
+  const ungrouped = options.filter((option) => !option.group);
+  const groups: string[] = [];
+  const byGroup = new Map<string, DataGridSelectOption[]>();
+  for (const option of options) {
+    if (!option.group) continue;
+    const list = byGroup.get(option.group);
+    if (list) {
+      list.push(option);
+      continue;
+    }
+    groups.push(option.group);
+    byGroup.set(option.group, [option]);
+  }
+  return (
+    <>
+      {ungrouped.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+      {groups.map((group) => (
+        <optgroup key={group} label={group}>
+          {(byGroup.get(group) ?? []).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
 function FilterIcon() {
   return (
     <svg
@@ -1087,21 +1121,19 @@ export function DataGrid<T>({
                               }
                             >
                               <option value="">Any</option>
-                              {withSelectedSelectOption(
-                                selectOptionsForColumn(
-                                  def,
-                                  rows,
-                                  mode,
-                                  isSelectFilter(def) && def.filter.loadOptions
-                                    ? loadedSelectOptions[def.id]
-                                    : undefined,
+                              {renderSelectFilterOptions(
+                                withSelectedSelectOption(
+                                  selectOptionsForColumn(
+                                    def,
+                                    rows,
+                                    mode,
+                                    isSelectFilter(def) && def.filter.loadOptions
+                                      ? loadedSelectOptions[def.id]
+                                      : undefined,
+                                  ),
+                                  filterValue(header.column.id),
                                 ),
-                                filterValue(header.column.id),
-                              ).map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
+                              )}
                             </select>
                           ) : (
                             <span className="gd-grid-filter">

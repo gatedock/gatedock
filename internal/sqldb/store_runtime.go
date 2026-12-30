@@ -462,12 +462,12 @@ func (s *DB) InsertAudit(ctx context.Context, e *store.AuditEvent) error {
 	}
 	args := []any{
 		fmtTime(e.Timestamp), e.RequestID, e.ParentRequestID, e.ActorUserID, e.ActorUsername, e.CallerType, e.TokenID,
-		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Outcome, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON,
+		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Outcome, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON, e.Channel,
 	}
 	insert := `
 INSERT INTO audit_events (timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json, channel)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if !s.dialect.SupportsLastInsertID() {
 		var id int64
 		if err := s.queryRow(ctx, insert+` RETURNING id`, args...).Scan(&id); err != nil {
@@ -502,7 +502,7 @@ func auditStatusClassRange(class string) (min, max int, ok bool) {
 
 func auditSortColumn(sort string) string {
 	switch sort {
-	case "timestamp", "event_type", "actor_username", "app_id", "method", "path",
+	case "timestamp", "event_type", "actor_username", "caller_type", "channel", "app_id", "method", "path",
 		"status", "outcome", "audit_note", "source_ip", "token_id", "on_behalf_of", "id":
 		return sort
 	default:
@@ -572,6 +572,24 @@ func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 		q += ` AND source_ip LIKE ?`
 		args = append(args, "%"+filter.SourceIP+"%")
 	}
+	if types := splitAuditCSV(filter.CallerType); len(types) == 1 {
+		q += ` AND caller_type=?`
+		args = append(args, types[0])
+	} else if len(types) > 1 {
+		q += ` AND caller_type IN (` + placeholders(len(types)) + `)`
+		for _, typ := range types {
+			args = append(args, typ)
+		}
+	}
+	if channel := strings.TrimSpace(filter.Channel); channel != "" {
+		if channel == store.ChannelAllConsoles || channel == "console:%" || channel == "console:*" {
+			q += ` AND channel LIKE ?`
+			args = append(args, store.ChannelConsolePrefix+"%")
+		} else {
+			q += ` AND channel=?`
+			args = append(args, channel)
+		}
+	}
 	// Timestamps are stored as UTC RFC 3339 text on every dialect, so the same
 	// string comparison used by retention also applies the time-range window.
 	if !filter.Since.IsZero() {
@@ -611,7 +629,7 @@ func (s *DB) ListAudit(ctx context.Context, filter store.AuditFilter) ([]store.A
 		}
 	}
 	q := `SELECT id, timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json
+  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json, channel
 FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
 	if col != "id" {
 		q += `, id ` + dir
@@ -638,7 +656,7 @@ FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
 		var e store.AuditEvent
 		var ts string
 		if err := rows.Scan(&e.ID, &ts, &e.RequestID, &e.ParentRequestID, &e.ActorUserID, &e.ActorUsername, &e.CallerType, &e.TokenID,
-			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Outcome, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON); err != nil {
+			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Outcome, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON, &e.Channel); err != nil {
 			return nil, err
 		}
 		e.Timestamp = parseTime(ts)
@@ -716,4 +734,29 @@ func (s *DB) DeleteAuditBefore(ctx context.Context, before time.Time) (int64, er
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+func splitAuditCSV(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	seen := map[string]bool{}
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" || seen[part] {
+			continue
+		}
+		seen[part] = true
+		out = append(out, part)
+	}
+	return out
+}
+
+func placeholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.Repeat("?,", n-1) + "?"
 }

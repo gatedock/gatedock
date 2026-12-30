@@ -124,6 +124,7 @@ func (p *SAMLProvider) Init(ctx context.Context) error {
 		Attributes:   p.Cfg.Attributes,
 		GroupMapping: p.Cfg.GroupMapping,
 		Audit:        p.Audit,
+		StateKey:     p.StateKey,
 	}
 	mw.OnError = func(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("SAML error: %v", err)
@@ -197,6 +198,7 @@ type gateDockSAMLSession struct {
 	Attributes   config.SAMLAttributeMapping
 	GroupMapping map[string]string
 	Audit        LoginAuditor
+	StateKey     []byte
 }
 
 func (s *gateDockSAMLSession) CreateSession(w http.ResponseWriter, r *http.Request, assertion *saml.Assertion) error {
@@ -215,7 +217,7 @@ func (s *gateDockSAMLSession) CreateSession(w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	if s.Audit != nil {
-		s.Audit.Auth(r.Context(), user.ID, user.Username, "login", r.Method, ClientIP(r), map[string]string{"method": "saml"})
+		s.Audit.Auth(r.Context(), user.ID, user.Username, "login", r.Method, ClientIP(r), map[string]string{"method": "saml", "return": samlLoginReturn(r, s.StateKey)})
 	}
 	return nil
 }

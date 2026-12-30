@@ -103,6 +103,9 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		Console:      consoleFS,
 		Mux:          http.NewServeMux(),
 	}
+	if auditLog != nil {
+		auditLog.SetLoginChannel(s.channelForLoginReturn)
+	}
 	if s.OIDC.Enabled() {
 		if err := s.OIDC.Init(context.Background()); err != nil {
 			return nil, err
@@ -126,6 +129,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 			CallerType: assertion.CallerGateway,
 			EventType:  "iam",
 			Detail:     detail,
+			Channel:    store.ChannelSystem,
 		})
 	})
 	s.routes()
@@ -401,8 +405,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if u, err := s.Store.GetUserByUsername(r.Context(), body.Username); err == nil {
 		userID = u.ID
 	}
-	s.Audit.Auth(r.Context(), userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local"})
 	ret := SafeReturnPath(body.Return)
+	s.Audit.Auth(r.Context(), userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local", "return": ret})
 	clearLegacyReturnCookie(w, s.Cfg.CookieSecure)
 	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
 }

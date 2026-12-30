@@ -93,7 +93,7 @@ func TestMigrateAppliesBaseSchema(t *testing.T) {
 	if err := colRows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !cols["outcome"] || cols["decision"] || cols["deny_reason"] {
+	if !cols["outcome"] || cols["decision"] || cols["deny_reason"] || !cols["channel"] {
 		t.Fatalf("audit columns=%v", cols)
 	}
 
@@ -103,6 +103,9 @@ func TestMigrateAppliesBaseSchema(t *testing.T) {
 	}
 	var index string
 	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ts_id'`).Scan(&index); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_channel'`).Scan(&index); err != nil {
 		t.Fatal(err)
 	}
 	c, err := st.GetWebConsole(context.Background(), store.DefaultWebConsoleID)
