@@ -114,7 +114,7 @@ Examples: `ipam__allocate_address`, `rc-east__list_extensions`, `calc-api__add`.
 - **GateDock owns `instance_id`** at registration (RFC 02 §1). The Docked App's local MCP tool name stays stable inside the app; only the Gateway-facing name is prefixed.
 - `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) inline `openapi`, applies the prefix, then **drops tools the caller cannot invoke** under effective grants ∩ token scope.
 - `tools/call` rejects unknown names, wrong prefix, disabled/stale/unhealthy apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `outcome: deny` pattern as `/apps/…`.
-- Double-underscore is deliberate: instance ids are slugs without `__`, so splitting on the first `__` is unambiguous.
+- Double-underscore is deliberate: App IDs are slugs without `__`, so splitting on the first `__` is unambiguous.
 
 ## 4. Authentication: PATs first, MCP OAuth later
 

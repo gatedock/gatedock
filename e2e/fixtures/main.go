@@ -22,7 +22,7 @@ import (
 func main() {
 	mode := flag.String("mode", "mounted", "UI Mode: mounted, server-rendered, or api-only")
 	addr := flag.String("listen", ":8091", "listen address")
-	appID := flag.String("app-id", "", "Docked App instance id")
+	appID := flag.String("app-id", "", "Docked App ID")
 	audience := flag.String("audience", "", "Registered base URL used in assertion aud")
 	issuers := flag.String("issuers", "http://localhost:8080,http://localhost:8081", "Comma-separated trusted Gateway issuers")
 	flag.Parse()

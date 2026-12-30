@@ -55,7 +55,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 | Data | Default | Later (optional) |
 |---|---|---|
-| Docked App inventory (instance id, Base URL, optional Metadata URL, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
+| Docked App inventory (App ID, Base URL, optional Metadata URL, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
 | Users, groups, roles (custom + accepted presets), grants stored as a single normalized path string (no separate \`category\` or \`app_id\` column), token scopes as the same path strings, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
 | Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
 | User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |

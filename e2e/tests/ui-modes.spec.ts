@@ -15,6 +15,8 @@ test.describe("UI Modes", () => {
     await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(1);
     await page.getByRole("button", { name: "Add Docked App" }).click();
+    await expect(page.getByRole("textbox", { name: "App ID" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /App ID/ })).toBeVisible();
     await expect(page.getByLabel("Base URL")).toBeVisible();
     await expect(page.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
     await page.getByLabel("Base URL").fill("https://app.example.com/portal");

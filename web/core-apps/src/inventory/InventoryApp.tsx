@@ -115,7 +115,7 @@ function AppForm({
 }: AppFormProps) {
   return (
     <div className="gd-inline-form">
-      <Field label="Instance id">
+      <Field label="App ID">
         <TextInput value={id} disabled={idLocked} onChange={(e) => onId(e.target.value)} />
       </Field>
       <Field label="Base URL">
@@ -407,7 +407,7 @@ export function InventoryApp() {
             gridId="inventory.apps"
             exportCsv={{ filename: "inventory-apps.csv" }}
             columns={[
-              { id: "id", header: "ID", value: "id" },
+              { id: "id", header: "App ID", value: "id" },
               {
                 id: "name",
                 header: "Name",

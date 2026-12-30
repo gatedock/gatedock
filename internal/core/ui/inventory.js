@@ -234,7 +234,7 @@ function AppForm({
   onCancel
 }) {
   return /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-    /* @__PURE__ */ jsx(Field, { label: "Instance id", children: /* @__PURE__ */ jsx(TextInput, { value: id, disabled: idLocked, onChange: (e) => onId(e.target.value) }) }),
+    /* @__PURE__ */ jsx(Field, { label: "App ID", children: /* @__PURE__ */ jsx(TextInput, { value: id, disabled: idLocked, onChange: (e) => onId(e.target.value) }) }),
     /* @__PURE__ */ jsx(Field, { label: "Base URL", children: /* @__PURE__ */ jsx(TextInput, { value: baseURL, onChange: (e) => onBaseURL(e.target.value) }) }),
     /* @__PURE__ */ jsxs(
       "details",
@@ -503,7 +503,7 @@ function InventoryApp() {
           gridId: "inventory.apps",
           exportCsv: { filename: "inventory-apps.csv" },
           columns: [
-            { id: "id", header: "ID", value: "id" },
+            { id: "id", header: "App ID", value: "id" },
             {
               id: "name",
               header: "Name",

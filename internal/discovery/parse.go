@@ -167,7 +167,7 @@ func parseRequires(raw json.RawMessage) ([]Requirement, error) {
 		if item[0] == '"' {
 			var s string
 			if err := json.Unmarshal(item, &s); err != nil || strings.TrimSpace(s) == "" {
-				return nil, errInvalidf("requires[%d] must be a capability or instance id string", i)
+				return nil, errInvalidf("requires[%d] must be a capability or App ID string", i)
 			}
 			out = append(out, Requirement{Capability: s})
 			continue
@@ -494,7 +494,7 @@ func ExpandAppID(s, appID string) (string, error) {
 		return s, nil
 	}
 	if appID == "" {
-		return "", errInvalid("cannot expand {app-id} without an instance id")
+		return "", errInvalid("cannot expand {app-id} without an App ID")
 	}
 	out := strings.ReplaceAll(s, "{app-id}", appID)
 	if strings.ContainsAny(out, "{}") {

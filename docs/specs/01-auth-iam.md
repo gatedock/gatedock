@@ -85,7 +85,7 @@ Stored and evaluated grants are always resolved paths (no braces):
 /CallCenter/rc-west/BillingQueue            one call-center queue on rc-west
 ```
 
-Docked Apps do not need to know their installed instance id. Wherever a permission should be scoped to that specific install, the app writes the sentinel `{app-id}` in the path. GateDock expands it to the registered instance id before storing or matching:
+Docked Apps do not need to know their installed App ID. Wherever a permission should be scoped to that specific install, the app writes the sentinel `{app-id}` in the path. GateDock expands it to the registered App ID before storing or matching:
 
 | Kind | Declared by the Docked App | After GateDock expands `{app-id}` |
 |---|---|---|
@@ -103,8 +103,8 @@ Structure (locked in):
 - **Top-level path segments.** One built-in top-level segment, **`/Routes/...`**, is enforced by the Gateway at the URL level. Any Docked App can contribute **custom domain segments** through App Discovery / its permission catalog — e.g. `/Accounting/...`, `/Networking/...`, `/Floorplan/...`, `/Folders/...`, `/Extensions/...`, `/CallCenter/...` — including live, dynamically generated lists from the app's backend. Multiple Docked Apps can contribute concrete leaves under the same top-level segment (e.g. `/Floorplan/...` or `/Networking/...`). The IAM Admin UI merges those leaves into one unified tree and may tag which Docked App instance(s) registered each leaf.
 - **Concrete leaves from Docked Apps; wildcards from the IAM Admin UI.** A Docked App's permission catalog reports concrete leaf paths only (never `/*` or `/Networking/*`). GateDock builds the directory tree from those leaves and automatically offers the `/*` wildcard grant at every branch tier (e.g. `/*`, `/Floorplan/*`, `/Floorplan/MainCampus/*`, `/Floorplan/MainCampus/BellBuilding/*`, `/Routes/rc-east/*`). See §4–§5.
 - **No separate static-file `Resource` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In older portal apps these were nearly always granted as `/<App>/*` anyway.
-- **Instance scoping lives in the path.** Each installed Docked App gets a GateDock-owned instance id (RFC 02 §1). Routes are always instance-scoped: `/Routes/{app-id}/...` expands to `/Routes/rc-east/...` and `/Routes/rc-west/...`, so one RingCentral account can be granted without the other. Domain permissions that must stay isolated per install also include `{app-id}` (e.g. `/Extensions/{app-id}/1001`). Domain permissions that are org-wide omit the sentinel (e.g. `/Accounting/800101`, `/Floorplan/MainCampus/BellBuilding/1st`), so two different Docked Apps can share those grants and an admin only grants them once.
-- **Where `{app-id}` is expanded.** GateDock replaces the sentinel with the calling or declaring Docked App's instance id during:
+- **Instance scoping lives in the path.** Each installed Docked App gets a GateDock-owned App ID (RFC 02 §1). Routes are always instance-scoped: `/Routes/{app-id}/...` expands to `/Routes/rc-east/...` and `/Routes/rc-west/...`, so one RingCentral account can be granted without the other. Domain permissions that must stay isolated per install also include `{app-id}` (e.g. `/Extensions/{app-id}/1001`). Domain permissions that are org-wide omit the sentinel (e.g. `/Accounting/800101`, `/Floorplan/MainCampus/BellBuilding/1st`), so two different Docked Apps can share those grants and an admin only grants them once.
+- **Where `{app-id}` is expanded.** GateDock replaces the sentinel with the calling or declaring Docked App's App ID during:
   - App Discovery ingestion (`nav[].requiredPermission`, app-provided role `permissions`);
   - permission catalog ingestion;
   - IAM API queries made by a Docked App, so an app can query with `/Extensions/{app-id}/1001` and GateDock resolves `{app-id}` from the calling app's identity or token.
@@ -144,7 +144,7 @@ A Docked App may declare bundled roles through the optional top-level `roles` ke
 
 - **Immutable in the IAM Admin UI.** An admin cannot rename an app-provided role, edit its grants, or attach extra grants to it. The Docked App is the source of truth for that bundle.
 - **Live-synced** whenever GateDock refreshes that app's metadata (startup, periodic poll, or manual Refresh). An app upgrade that adds a new permission to e.g. `VoIP Admin` propagates automatically to every principal that holds or inherits that role.
-- **Scoped by instance id** so two Docked Apps declaring `"Admin"` or `"Viewer"` never collide. GateDock records `managed_by: <app-id>` and a scoped identifier `<app-id>:<role-slug>` alongside the display name. Example: instance `voip` advertising slug `admin` becomes `voip:admin` with display name `VoIP Admin`. Instance `ipam` advertising slug `viewer` becomes `ipam:viewer`. Two installs of the same app stay separate (`rc-east:admin` vs `rc-west:admin`).
+- **Scoped by App ID** so two Docked Apps declaring `"Admin"` or `"Viewer"` never collide. GateDock records `managed_by: <app-id>` and a scoped identifier `<app-id>:<role-slug>` alongside the display name. Example: instance `voip` advertising slug `admin` becomes `voip:admin` with display name `VoIP Admin`. Instance `ipam` advertising slug `viewer` becomes `ipam:viewer`. Two installs of the same app stay separate (`rc-east:admin` vs `rc-west:admin`).
 - Advertised `permissions` use the same `{app-id}` sentinel rules as the permission catalog. GateDock expands the sentinel on ingestion, so `voip:admin` stores resolved paths such as `/Routes/voip/Admin`.
 - An app-provided role may be assigned directly to a user, a group, or a service account, and a custom role may inherit it.
 
@@ -275,7 +275,7 @@ Docked Apps never see the browser cookie, the SAML/OIDC assertion, or the raw be
 | `X-GateDock-Caller-Type` | `user`, `pat`, `obo`, `service`, or `anonymous` | Everyone |
 | `X-GateDock-Authenticated` | `true` for a signed-in caller, `false` for anonymous | Everyone |
 | `X-GateDock-Request-ID` | Correlation id, also in the audit record | Everyone |
-| `X-GateDock-Assertion` | 60-second signed JWT (Ed25519) with the same claims, `aud` = `[instance id, normalized registered base URL]`; keys published at `/.well-known/jwks.json` (current, and during rotation next/previous, each with its own `kid`) | Modern / zero-trust apps |
+| `X-GateDock-Assertion` | 60-second signed JWT (Ed25519) with the same claims, `aud` = `[App ID, normalized registered base URL]`; keys published at `/.well-known/jwks.json` (current, and during rotation next/previous, each with its own `kid`) | Modern / zero-trust apps |
 | `X-GateDock-Embedded` | `1` when rendered inside the Web Console | Legacy apps dropping their chrome |
 
 - **Both forms are sent.** A legacy PHP app on a private network can read `$_SERVER['HTTP_X_GATEDOCK_USER']` in one line, no crypto library needed. A modern app, or one on a shared network, verifies `X-GateDock-Assertion` so headers can never be forged or replayed against a different app.
