@@ -454,23 +454,24 @@ type AuditEvent struct {
 
 // AuditFilter narrows audit queries.
 type AuditFilter struct {
-	UserID    string
-	AppID     string
-	Outcome   string
-	Path      string
-	AuditNote string
-	Since     time.Time // inclusive lower bound; zero means unbounded
-	Until     time.Time // inclusive upper bound; zero means unbounded
-	Limit     int
-	Offset    int
-	Cursor    string // opaque keyset cursor from the previous page
-	Sort      string // allowlisted column; empty means id
-	Desc      bool   // default true when Sort is empty
-	EventType string
-	Method    string
-	Status    string
-	Username  string
-	SourceIP  string
+	UserID      string
+	AppID       string
+	Outcome     string
+	Path        string
+	AuditNote   string
+	Since       time.Time // inclusive lower bound; zero means unbounded
+	Until       time.Time // inclusive upper bound; zero means unbounded
+	Limit       int
+	Offset      int
+	Cursor      string // opaque keyset cursor from the previous page
+	Sort        string // allowlisted column; empty means id
+	Desc        bool   // default true when Sort is empty
+	EventType   string
+	Method      string
+	Status      string
+	StatusClass string // 2xx, 3xx, 4xx, or 5xx
+	Username    string
+	SourceIP    string
 	// Unlimited skips the default LIMIT so CSV export can stream every match.
 	Unlimited bool
 }

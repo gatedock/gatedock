@@ -86,3 +86,81 @@ func TestAuditPrincipalAndIPFilters(t *testing.T) {
 		t.Fatalf("alias filter: %+v", aliasPage)
 	}
 }
+
+func TestAuditMethodAndStatusClassFilters(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+	ctx := context.Background()
+	note := "method-status-" + time.Now().UTC().Format("150405.000000000")
+
+	insert := func(method string, status int, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: time.Now().UTC(), ActorUserID: "admin", ActorUsername: "admin",
+			CallerType: store.CallerUser, AppID: "demo", Method: method, Path: "/x",
+			Status: status, Outcome: "allow", AuditNote: note + suffix, EventType: "request",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("GET", 200, "-get")
+	insert("POST", 201, "-post")
+	insert("POST", 404, "-miss")
+	insert("PUT", 503, "-err")
+
+	method := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&method=POST", admin, "")
+	if method.Code != 200 {
+		t.Fatalf("method filter: %d %s", method.Code, method.Body.String())
+	}
+	var methodPage struct {
+		Events []store.AuditEvent `json:"events"`
+		Total  int                `json:"total"`
+	}
+	if err := json.Unmarshal(method.Body.Bytes(), &methodPage); err != nil {
+		t.Fatal(err)
+	}
+	if methodPage.Total != 2 || len(methodPage.Events) != 2 {
+		t.Fatalf("method filter total=%d events=%d", methodPage.Total, len(methodPage.Events))
+	}
+	for _, e := range methodPage.Events {
+		if e.Method != "POST" {
+			t.Fatalf("method filter leaked %+v", e)
+		}
+	}
+
+	class := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&status_class=4xx", admin, "")
+	if class.Code != 200 {
+		t.Fatalf("status class filter: %d %s", class.Code, class.Body.String())
+	}
+	var classPage struct {
+		Events []store.AuditEvent `json:"events"`
+		Total  int                `json:"total"`
+	}
+	if err := json.Unmarshal(class.Body.Bytes(), &classPage); err != nil {
+		t.Fatal(err)
+	}
+	if classPage.Total != 1 || len(classPage.Events) != 1 || classPage.Events[0].Status != 404 {
+		t.Fatalf("status class filter: %+v", classPage)
+	}
+
+	exact := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&status=201", admin, "")
+	if exact.Code != 200 {
+		t.Fatalf("exact status filter: %d %s", exact.Code, exact.Body.String())
+	}
+	var exactPage struct {
+		Events []store.AuditEvent `json:"events"`
+		Total  int                `json:"total"`
+	}
+	if err := json.Unmarshal(exact.Body.Bytes(), &exactPage); err != nil {
+		t.Fatal(err)
+	}
+	if exactPage.Total != 1 || len(exactPage.Events) != 1 || exactPage.Events[0].Status != 201 {
+		t.Fatalf("exact status filter: %+v", exactPage)
+	}
+
+	bad := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?status_class=9xx", admin, "")
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("invalid status_class: %d %s", bad.Code, bad.Body.String())
+	}
+}

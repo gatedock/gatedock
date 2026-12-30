@@ -151,6 +151,32 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.locator(".gd-badge").filter({ hasText: "allow" }).first()).toBeVisible();
     await page.getByLabel("Filter Outcome").selectOption("allow");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    await expect(page.getByLabel("Filter Method")).toHaveValue("");
+    await expect(page.getByLabel("Filter Status")).toHaveValue("");
+    const methodFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return new URL(req.url()).searchParams.get("method") === "POST";
+    });
+    await page.getByLabel("Filter Method").selectOption("POST");
+    await methodFilter;
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    const statusFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return new URL(req.url()).searchParams.get("status_class") === "2xx";
+    });
+    await page.getByLabel("Filter Status").selectOption("2xx");
+    await statusFilter;
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    const missFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events")) return false;
+      return new URL(req.url()).searchParams.get("status_class") === "4xx";
+    });
+    await page.getByLabel("Filter Status").selectOption("4xx");
+    await missFilter;
+    await expect(page.getByText("No matching rows")).toBeVisible();
+    await page.getByLabel("Filter Status").selectOption("");
+    await page.getByLabel("Filter Method").selectOption("");
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 
     const missing = `no-such-audit-note-${Date.now()}`;
     await page.getByLabel("Filter Note").fill(missing);

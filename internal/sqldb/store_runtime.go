@@ -485,6 +485,21 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	return nil
 }
 
+func auditStatusClassRange(class string) (min, max int, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(class)) {
+	case "2xx":
+		return 200, 299, true
+	case "3xx":
+		return 300, 399, true
+	case "4xx":
+		return 400, 499, true
+	case "5xx":
+		return 500, 599, true
+	default:
+		return 0, 0, false
+	}
+}
+
 func auditSortColumn(sort string) string {
 	switch sort {
 	case "timestamp", "event_type", "actor_username", "app_id", "method", "path",
@@ -544,6 +559,10 @@ func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 			q += ` AND CAST(status AS TEXT) LIKE ?`
 		}
 		args = append(args, "%"+filter.Status+"%")
+	}
+	if min, max, ok := auditStatusClassRange(filter.StatusClass); ok {
+		q += ` AND status>=? AND status<=?`
+		args = append(args, min, max)
 	}
 	if filter.Username != "" {
 		q += ` AND actor_username LIKE ?`

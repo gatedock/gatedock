@@ -113,6 +113,10 @@ function buildEventsPath(grid, now, cursor, batchSize) {
   }
   for (const [key, value] of Object.entries(grid.filters)) {
     if (!value || key === "timestamp") continue;
+    if (key === "status") {
+      q.set("status_class", value);
+      continue;
+    }
     q.set(key, value);
   }
   return `/apps/audit/api/events?${q.toString()}`;
@@ -414,6 +418,10 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
               id: "method",
               header: "Method",
               value: "method",
+              filter: {
+                type: "select",
+                options: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+              },
               cell: (e) => e.method ? /* @__PURE__ */ jsx(Badge, { tone: httpMethodTone(e.method), children: e.method }) : null
             },
             { id: "path", header: "Path", value: "path" },
@@ -421,6 +429,7 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
               id: "status",
               header: "Status",
               value: "status",
+              filter: { type: "select", options: ["2xx", "3xx", "4xx", "5xx"] },
               cell: (e) => /* @__PURE__ */ jsx(Badge, { tone: httpStatusTone(e.status), children: e.status })
             },
             {

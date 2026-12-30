@@ -142,3 +142,43 @@ func TestListAuditPrincipalAndIP(t *testing.T) {
 		t.Fatalf("ip filter: %+v", byIP)
 	}
 }
+
+func TestListAuditStatusClassAndExactStatus(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "status-class-" + time.Now().UTC().Format("150405.000000000")
+	insert := func(status int, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: time.Now().UTC(), Status: status, AuditNote: note + suffix,
+			EventType: "request", Outcome: "allow", Method: "GET",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(200, "-ok")
+	insert(404, "-miss")
+	insert(503, "-err")
+
+	class, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, StatusClass: "4xx", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(class) != 1 || class[0].Status != 404 {
+		t.Fatalf("status class: %+v", class)
+	}
+	exact, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Status: "503", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exact) != 1 || exact[0].Status != 503 {
+		t.Fatalf("exact status: %+v", exact)
+	}
+}

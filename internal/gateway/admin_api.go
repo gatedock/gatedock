@@ -997,8 +997,16 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		AuditNote: q.Get("audit_note"), Since: since, Until: until,
 		Limit: defaultLimit, Sort: q.Get("sort"), Cursor: q.Get("cursor"),
 		EventType: q.Get("event_type"), Method: q.Get("method"),
-		Status: q.Get("status"), Username: firstNonEmpty(q.Get("actor_username"), q.Get("username"), q.Get("principal")),
+		Status: q.Get("status"), StatusClass: q.Get("status_class"),
+		Username: firstNonEmpty(q.Get("actor_username"), q.Get("username"), q.Get("principal")),
 		SourceIP: firstNonEmpty(q.Get("source_ip"), q.Get("ip")),
+	}
+	if filter.StatusClass == "" && isAuditStatusClass(filter.Status) {
+		filter.StatusClass = strings.ToLower(filter.Status)
+		filter.Status = ""
+	}
+	if filter.StatusClass != "" && !isAuditStatusClass(filter.StatusClass) {
+		return store.AuditFilter{}, errors.New("invalid status_class")
 	}
 	if order := strings.ToLower(q.Get("order")); order == "asc" {
 		filter.Desc = false
@@ -1028,6 +1036,15 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		filter.Offset = n
 	}
 	return filter, nil
+}
+
+func isAuditStatusClass(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "2xx", "3xx", "4xx", "5xx":
+		return true
+	default:
+		return false
+	}
 }
 
 func firstNonEmpty(values ...string) string {
