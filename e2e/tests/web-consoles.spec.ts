@@ -189,7 +189,10 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(prefix).toHaveValue("/ops-desk");
     await expect(prefix).toBeFocused();
 
-    const raw = dialog.getByRole("textbox", { name: /^Raw paths/ });
+    await expect(dialog.getByRole("combobox", { name: /^Default Docked App/ })).toBeVisible();
+    await expect(dialog.getByText("Docked App that serves any path under this console's prefix that isn't a console page.")).toBeVisible();
+    await expect(dialog.getByText("Paths served directly by the Default Docked App, without the console frame. Sign-in, permissions, and audit still apply.")).toBeVisible();
+    const raw = dialog.getByRole("textbox", { name: /^Direct Paths/ });
     await raw.click();
     await raw.pressSequentially("/download/*");
     await expect(raw).toHaveValue("/download/*");

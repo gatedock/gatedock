@@ -606,7 +606,7 @@ function WebConsolesApp() {
             },
             {
               id: "fallback_app",
-              header: "Fallback",
+              header: "Default Docked App",
               value: (c) => c.fallback_app || ""
             },
             {
@@ -808,8 +808,8 @@ function WebConsolesApp() {
             /* @__PURE__ */ jsx(
               Field,
               {
-                label: "Fallback app",
-                hint: "Docked App that serves legacy URLs under this prefix.",
+                label: "Default Docked App",
+                hint: "Docked App that serves any path under this console's prefix that isn't a console page.",
                 error: fieldErrors.fallback_app,
                 children: /* @__PURE__ */ jsxs(
                   "select",
@@ -827,8 +827,8 @@ function WebConsolesApp() {
             /* @__PURE__ */ jsx(
               Field,
               {
-                label: "Raw paths",
-                hint: "Patterns that always return the raw fallback response, such as /download/*.",
+                label: "Direct Paths",
+                hint: "Paths served directly by the Default Docked App, without the console frame. Sign-in, permissions, and audit still apply.",
                 error: fieldErrors.raw_paths,
                 children: /* @__PURE__ */ jsx(
                   TextArea,

@@ -77,7 +77,7 @@ runs with `E2E_KEEP_IDPS=1`.
 - Built-in Anonymous/Authenticated roles, default signed-in Console, and
   per-console `allow_anonymous` signed-out Console / Sign-in `return` query path
 - A second Web Console at `/ops` whose nav is scoped by the `ops` tag, including prefixed Page URLs and login return
-- A Console fallback app: top-level `/desk/other.php` shows chrome with the iframe, an absolute `/desk/...` image loads, a link inside the iframe stays in the frame, and reload keeps the URL
+- A Console Default Docked App: top-level `/desk/other.php` shows chrome with the iframe, an absolute `/desk/...` image loads, a link inside the iframe stays in the frame, and reload keeps the URL
 - Built-in role inheritance: Authenticated inheriting a fixture role is visible
   to the restricted user after reload; Anonymous inheriting a role is reachable
   logged out when the default Console has `allow_anonymous` on

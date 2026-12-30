@@ -82,7 +82,7 @@ Every event records `channel`, derived only from facts the Gateway already valid
 
 | Value | When |
 |---|---|
-| `console:<id>` | Browser traffic resolved to a Web Console: the Console document, prefixed Page URLs `<prefix>/apps/<id>/…`, fallback and `raw_paths` traffic under that prefix, and Console nav / `/api/me` calls with a resolved `?console=`. Login success uses the return path from the validated local login body, signed OIDC state, or signed SAML RelayState when that path points into a Console. |
+| `console:<id>` | Browser traffic resolved to a Web Console: the Console document, prefixed Page URLs `<prefix>/apps/<id>/…`, Default Docked App and Direct Paths (`raw_paths`) traffic under that prefix, and Console nav / `/api/me` calls with a resolved `?console=`. Login success uses the return path from the validated local login body, signed OIDC state, or signed SAML RelayState when that path points into a Console. |
 | `web` | Session-cookie browser requests where the Console is not known, such as mounted Docked App XHRs to `/apps/<id>/api/…` and Core Docked App APIs. |
 | `api` | Personal access token and script calls, including user and service-account tokens. |
 | `app` | App principal calls, including on-behalf-of. App tokens are not minted yet; `owner_type=app` maps to this channel. |
