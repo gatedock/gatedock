@@ -49,7 +49,7 @@ import {
   filterDefault,
   isDateFilter,
   resolveDateFilter,
-} from "./dateFilter";
+} from "./dateRange";
 import {
   columnFilterMatches,
   isSelectFilter,

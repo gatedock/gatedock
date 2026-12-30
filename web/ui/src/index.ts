@@ -29,4 +29,4 @@ export {
   dateFilterBounds,
   dateFilterQuery,
   resolveDateFilter,
-} from "./dateFilter";
+} from "./dateRange";

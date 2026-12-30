@@ -6,7 +6,7 @@ import {
   formatRangeLabel,
   isRangeValue,
   resolveDateFilter,
-} from "./dateFilter";
+} from "./dateRange";
 import type { DataGridDateFilter } from "./types";
 
 function focusable(root: HTMLElement): HTMLElement[] {

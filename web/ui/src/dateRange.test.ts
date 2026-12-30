@@ -5,9 +5,9 @@ import {
   encodeRange,
   formatRangeLabel,
   resolveDateFilter,
-} from "./dateFilter";
+} from "./dateRange";
 
-describe("dateFilter", () => {
+describe("dateRange", () => {
   const spec = resolveDateFilter({ type: "date", default: "15m" });
   const now = new Date("2026-12-30T12:00:00.000Z");
 
