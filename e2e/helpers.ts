@@ -48,7 +48,7 @@ export async function newLoggedInPage(browser: Browser, username: string, passwo
 }
 
 /** Audit list API returns `{ events, next_cursor, total, total_capped }`. */
-export async function auditEvents<T = { path: string; audit_note?: string; app_id?: string }>(
+export async function auditEvents<T = { path: string; audit_note?: string; app_id?: string; method?: string }>(
   res: { json: () => Promise<unknown> },
 ): Promise<T[]> {
   const body = await res.json();

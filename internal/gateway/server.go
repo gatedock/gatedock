@@ -352,7 +352,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.Local.Enabled() {
-		s.Audit.Auth(r.Context(), "", "", "login.failed", auth.ClientIP(r), map[string]string{
+		s.Audit.Auth(r.Context(), "", "", "login.failed", r.Method, auth.ClientIP(r), map[string]string{
 			"method": "local", "deny_reason": "local_disabled",
 		})
 		http.Error(w, `{"error":"local authentication is disabled"}`, http.StatusForbidden)
@@ -369,7 +369,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := auth.ClientIP(r)
 	if err := s.Local.LoginLocal(w, r, body.Username, body.Password); err != nil {
-		s.Audit.Auth(r.Context(), "", body.Username, "login.failed", ip, map[string]string{
+		s.Audit.Auth(r.Context(), "", body.Username, "login.failed", r.Method, ip, map[string]string{
 			"method": "local", "deny_reason": "invalid_credentials",
 		})
 		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
@@ -379,7 +379,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if u, err := s.Store.GetUserByUsername(r.Context(), body.Username); err == nil {
 		userID = u.ID
 	}
-	s.Audit.Auth(r.Context(), userID, body.Username, "login", ip, map[string]string{"method": "local"})
+	s.Audit.Auth(r.Context(), userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local"})
 	ret := SafeReturnPath(body.Return)
 	clearLegacyReturnCookie(w, s.Cfg.CookieSecure)
 	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
@@ -462,7 +462,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		userID, username = id.UserID, id.Username
 	}
 	s.Sessions.DestroySession(w, r)
-	s.Audit.Auth(r.Context(), userID, username, "logout", ip, nil)
+	s.Audit.Auth(r.Context(), userID, username, "logout", r.Method, ip, nil)
 	// Local session only — no IdP SLO / RP-initiated logout. Console lands on /logged-out.
 	writeJSON(w, map[string]string{"status": "ok", "redirect": "/logged-out"})
 }

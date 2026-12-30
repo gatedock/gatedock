@@ -121,6 +121,26 @@ function buildEventsPath(grid, now, cursor, batchSize) {
   }
   return `/apps/audit/api/events?${q.toString()}`;
 }
+function buildFacetsPath(grid, now, field) {
+  const q = new URLSearchParams();
+  q.set("field", field);
+  const bounds = timeBounds(grid, now);
+  if (bounds.since) q.set("since", bounds.since);
+  if (bounds.until) q.set("until", bounds.until);
+  for (const [key, value] of Object.entries(grid.filters)) {
+    if (!value || key === "timestamp" || key === field) continue;
+    if (key === "status") {
+      q.set("status_class", value);
+      continue;
+    }
+    q.set(key, value);
+  }
+  return `/apps/audit/api/events/facets?${q.toString()}`;
+}
+function methodFacetKey(grid) {
+  const others = Object.entries(grid.filters).filter(([key, value]) => value && key !== "method").sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => `${key}=${value}`).join("&");
+  return `${grid.filters.timestamp ?? "15m"}|${grid.since ?? ""}|${grid.until ?? ""}|${others}`;
+}
 function csvExportUrl() {
   return "/apps/audit/api/events.csv";
 }
@@ -242,6 +262,17 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
     },
     [fetchPage]
   );
+  const loadMethodOptions = useCallback(async () => {
+    const res = await fetch(buildFacetsPath(gridRef.current, /* @__PURE__ */ new Date(), "method"), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) {
+      throw new Error(await res.text() || res.statusText);
+    }
+    const body = await res.json();
+    return body.values ?? [];
+  }, []);
   const loadMore = useCallback(async () => {
     if (inFlightRef.current || !cursorRef.current) return;
     const ac = new AbortController();
@@ -420,7 +451,8 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
               value: "method",
               filter: {
                 type: "select",
-                options: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+                loadOptions: loadMethodOptions,
+                optionsKey: methodFacetKey(grid)
               },
               cell: (e) => e.method ? /* @__PURE__ */ jsx(Badge, { tone: httpMethodTone(e.method), children: e.method }) : null
             },

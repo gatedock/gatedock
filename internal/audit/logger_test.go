@@ -169,8 +169,9 @@ func TestAuthAndIAMEvents(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	l := audit.New(audit.Options{Store: st})
-	l.Auth(context.Background(), "u1", "admin", "login", "127.0.0.1", map[string]string{"method": "local"})
-	l.Auth(context.Background(), "", "nobody", "login.failed", "127.0.0.1", nil)
+	l.Auth(context.Background(), "u1", "admin", "login", "POST", "127.0.0.1", map[string]string{"method": "local"})
+	l.Auth(context.Background(), "", "nobody", "login.failed", "POST", "127.0.0.1", nil)
+	l.Auth(context.Background(), "u1", "admin", "logout", "", "127.0.0.1", nil)
 	l.IAM(context.Background(), "u1", "admin", "token.create", `created token "ci" (tok_1)`, map[string]string{"token_id": "t1"})
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 10})
 	if err != nil {
@@ -202,6 +203,19 @@ func TestAuthAndIAMEvents(t *testing.T) {
 			if e.AuditNote == "" || e.AuditNote == e.Path {
 				t.Fatalf("auth note should be readable, got %q for %s", e.AuditNote, e.Path)
 			}
+			if e.Path == "logout" {
+				if e.Method != "" {
+					t.Fatalf("auth event with no HTTP request should have empty method, got %q", e.Method)
+				}
+			} else if e.Method != "POST" {
+				t.Fatalf("auth method=%q, want POST", e.Method)
+			}
+			if e.Method == "AUTH" {
+				t.Fatalf("auth method must not be AUTH")
+			}
+		}
+		if e.EventType == "iam" && e.Method != "" {
+			t.Fatalf("iam helper without an HTTP request should leave method empty, got %q", e.Method)
 		}
 	}
 }

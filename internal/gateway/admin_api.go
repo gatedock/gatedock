@@ -932,6 +932,54 @@ func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleAdminAuditFacets(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	field := strings.TrimSpace(r.URL.Query().Get("field"))
+	if field == "" {
+		field = "method"
+	}
+	if _, ok := store.AuditFacetColumn(field); !ok {
+		http.Error(w, "unsupported facet field", http.StatusBadRequest)
+		return
+	}
+	filter, err := auditFilterFromRequest(r, 0, 0)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	filter.Cursor = ""
+	filter.Limit = 0
+	filter.Offset = 0
+	filter.Unlimited = false
+	// Keep the dropdown populated with every value that still matches the
+	// other active filters, including the current time window.
+	switch field {
+	case "method":
+		filter.Method = ""
+	case "app_id":
+		filter.AppID = ""
+	case "outcome":
+		filter.Outcome = ""
+	case "event_type":
+		filter.EventType = ""
+	}
+	values, err := s.Store.DistinctAuditValues(r.Context(), field, filter)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if values == nil {
+		values = []string{}
+	}
+	writeJSON(w, map[string]any{
+		"field":  field,
+		"values": values,
+	})
+}
+
 func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

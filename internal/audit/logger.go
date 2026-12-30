@@ -257,7 +257,7 @@ type ControlEvent struct {
 func (l *Logger) IAM(ctx context.Context, actorUserID, actorUsername, action, note string, detail any) {
 	l.Control(ctx, ControlEvent{
 		ActorUserID: actorUserID, ActorUsername: actorUsername,
-		AppID: AppIAM, Method: "IAM", Action: action, Note: note,
+		AppID: AppIAM, Action: action, Note: note,
 		EventType: "iam", Detail: detail,
 	})
 }
@@ -282,9 +282,6 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 	if ev.AppID == "" {
 		ev.AppID = AppIAM
 	}
-	if ev.Method == "" {
-		ev.Method = "IAM"
-	}
 	dj, _ := json.Marshal(ev.Detail)
 	l.Record(ctx, &store.AuditEvent{
 		RequestID:     ev.RequestID,
@@ -305,7 +302,9 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 }
 
 // Auth records a control-plane auth event (login, login.failed, logout, auth.denied).
-func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, clientIP string, detail any) {
+// method is the HTTP method of the request that produced the event, or empty
+// when no HTTP request sits behind it.
+func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, method, clientIP string, detail any) {
 	outcome := store.OutcomeAllow
 	status := 200
 	note := AuthNote(action, actorUsername, detail)
@@ -320,7 +319,7 @@ func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, c
 	}
 	l.Control(ctx, ControlEvent{
 		ActorUserID: actorUserID, ActorUsername: actorUsername,
-		AppID: AppAuth, Method: "AUTH", Action: action,
+		AppID: AppAuth, Method: method, Action: action,
 		Note: note, ClientIP: clientIP,
 		Status: status, Outcome: outcome,
 		EventType: "auth", Detail: detail,

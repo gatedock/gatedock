@@ -195,7 +195,7 @@ func (s *Server) auditAuthDenied(r *http.Request, denyReason string) {
 		"path":        r.URL.Path,
 		"method":      r.Method,
 	}
-	s.Audit.Auth(r.Context(), "", "", "auth.denied", auth.ClientIP(r), detail)
+	s.Audit.Auth(r.Context(), "", "", "auth.denied", r.Method, auth.ClientIP(r), detail)
 }
 
 func inventoryPatchAudit(appID string, enabled *bool, changed []string) (action, note string) {

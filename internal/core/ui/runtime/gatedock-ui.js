@@ -9675,11 +9675,16 @@ function derivedSelectOptions(column, rows) {
   }
   return [...seen].sort((left, right) => left.localeCompare(right, void 0, { numeric: true })).map((value) => ({ value, label: value }));
 }
-function selectOptionsForColumn(column, rows, mode) {
+function selectOptionsForColumn(column, rows, mode, loaded) {
   if (!isSelectFilter(column)) return [];
+  if (loaded) return loaded;
   if (column.filter.options) return normalizeSelectOptions(column.filter.options);
   if (mode === "client") return derivedSelectOptions(column, rows);
   return [];
+}
+function withSelectedSelectOption(options, selected) {
+  if (!selected || options.some((option) => option.value === selected)) return options;
+  return [{ value: selected, label: selected }, ...options];
 }
 function columnFilterMatches(cellText, filterValue, select) {
   if (!filterValue) return true;
@@ -9983,6 +9988,9 @@ function DataGrid({
   const menuRef = useRef(null);
   const menuHintId = `gd-grid-menu-hint-${gridId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const columnKey = columns.map((col) => `${col.id}:${col.hidden ? 1 : 0}`).join("|");
+  const selectLoadKey = columns.map(
+    (col) => isSelectFilter(col) && col.filter.loadOptions ? `${col.id}:${col.filter.optionsKey ?? ""}` : ""
+  ).join("|");
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
   const defaults = useMemo(() => defaultLayout(columns), [columnKey]);
@@ -10007,12 +10015,40 @@ function DataGrid({
     () => Object.entries(defaultFilterMap(columns)).map(([id, value]) => ({ id, value }))
   );
   const [headerRowHeight, setHeaderRowHeight] = useState(0);
+  const [loadedSelectOptions, setLoadedSelectOptions] = useState({});
   const headerRowRef = useRef(null);
   const saveTimer = useRef(null);
   const skipSave = useRef(true);
   useLayoutEffect(() => {
     ensureGridStyles(rootRef.current);
   }, []);
+  useEffect(() => {
+    const loaders = columnsRef.current.filter(
+      (col) => isSelectFilter(col) && col.filter.loadOptions
+    );
+    if (loaders.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      loaders.map(async (col) => {
+        if (!isSelectFilter(col) || !col.filter.loadOptions) {
+          return [col.id, []];
+        }
+        const raw = await col.filter.loadOptions();
+        return [col.id, normalizeSelectOptions(raw)];
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      setLoadedSelectOptions((prev) => {
+        const next = { ...prev };
+        for (const [id, options] of entries) next[id] = options;
+        return next;
+      });
+    }).catch(() => {
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectLoadKey]);
   useEffect(() => {
     let cancelled = false;
     skipSave.current = true;
@@ -10672,7 +10708,15 @@ function DataGrid({
                           onChange: (event) => onFilterChange(header.column.id, event.target.value),
                           children: [
                             /* @__PURE__ */ jsx("option", { value: "", children: "Any" }),
-                            selectOptionsForColumn(def, rows, mode).map((option) => /* @__PURE__ */ jsx("option", { value: option.value, children: option.label }, option.value))
+                            withSelectedSelectOption(
+                              selectOptionsForColumn(
+                                def,
+                                rows,
+                                mode,
+                                isSelectFilter(def) && def.filter.loadOptions ? loadedSelectOptions[def.id] : void 0
+                              ),
+                              filterValue(header.column.id)
+                            ).map((option) => /* @__PURE__ */ jsx("option", { value: option.value, children: option.label }, option.value))
                           ]
                         }
                       ) : /* @__PURE__ */ jsxs("span", { className: "gd-grid-filter", children: [

@@ -182,3 +182,51 @@ func TestListAuditStatusClassAndExactStatus(t *testing.T) {
 		t.Fatalf("exact status: %+v", exact)
 	}
 }
+
+func TestDistinctAuditMethods(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "facet-method-" + time.Now().UTC().Format("150405.000000000")
+	now := time.Now().UTC()
+	insert := func(method, suffix string, ts time.Time) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: ts, Method: method, AuditNote: note + suffix,
+			EventType: "request", Outcome: "allow", Status: 200,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("POST", "-post", now)
+	insert("GET", "-get", now)
+	insert("POST", "-post2", now)
+	insert("", "-empty", now)
+	insert("PUT", "-old", now.Add(-2*time.Hour))
+
+	all, err := st.DistinctAuditValues(ctx, "method", store.AuditFilter{AuditNote: note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 || all[0] != "GET" || all[1] != "POST" || all[2] != "PUT" {
+		t.Fatalf("all methods: %v", all)
+	}
+	window, err := st.DistinctAuditValues(ctx, "method", store.AuditFilter{
+		AuditNote: note, Since: now.Add(-time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(window) != 2 || window[0] != "GET" || window[1] != "POST" {
+		t.Fatalf("window methods: %v", window)
+	}
+	if _, err := st.DistinctAuditValues(ctx, "status", store.AuditFilter{AuditNote: note}); err == nil {
+		t.Fatal("expected unsupported facet field")
+	}
+}

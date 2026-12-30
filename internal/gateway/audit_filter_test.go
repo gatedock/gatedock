@@ -164,3 +164,59 @@ func TestAuditMethodAndStatusClassFilters(t *testing.T) {
 		t.Fatalf("invalid status_class: %d %s", bad.Code, bad.Body.String())
 	}
 }
+
+func TestAuditMethodFacets(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+	ctx := context.Background()
+	note := "facet-" + time.Now().UTC().Format("150405.000000000")
+	now := time.Now().UTC()
+
+	insert := func(method, suffix string, ts time.Time) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: ts, ActorUserID: "admin", ActorUsername: "admin",
+			CallerType: store.CallerUser, AppID: "demo", Method: method, Path: "/x",
+			Status: 200, Outcome: "allow", AuditNote: note + suffix, EventType: "request",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("GET", "-get", now)
+	insert("POST", "-post", now)
+	insert("PUT", "-old", now.Add(-2*time.Hour))
+	insert("", "-empty", now)
+
+	since := now.Add(-time.Minute).Format(time.RFC3339Nano)
+	rr := doJSON(t, h, http.MethodGet, "/apps/audit/api/events/facets?field=method&audit_note="+note+"&since="+since, admin, "")
+	if rr.Code != 200 {
+		t.Fatalf("facets: %d %s", rr.Code, rr.Body.String())
+	}
+	var body struct {
+		Field  string   `json:"field"`
+		Values []string `json:"values"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Field != "method" || len(body.Values) != 2 || body.Values[0] != "GET" || body.Values[1] != "POST" {
+		t.Fatalf("facets body: %+v", body)
+	}
+
+	filtered := doJSON(t, h, http.MethodGet, "/apps/audit/api/events/facets?field=method&audit_note="+note+"&since="+since+"&method=POST", admin, "")
+	if filtered.Code != 200 {
+		t.Fatalf("facets ignore method filter: %d %s", filtered.Code, filtered.Body.String())
+	}
+	if err := json.Unmarshal(filtered.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Values) != 2 {
+		t.Fatalf("method facet should ignore the method filter: %+v", body)
+	}
+
+	badField := doJSON(t, h, http.MethodGet, "/apps/audit/api/events/facets?field=status", admin, "")
+	if badField.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported field: %d %s", badField.Code, badField.Body.String())
+	}
+}

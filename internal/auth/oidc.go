@@ -169,7 +169,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 			detail["deny_reason"] = denyReason
 		}
 		if p.Audit != nil {
-			p.Audit.Auth(r.Context(), "", "", "login.failed", ip, detail)
+			p.Audit.Auth(r.Context(), "", "", "login.failed", r.Method, ip, detail)
 		}
 		http.Error(w, publicMsg, status)
 	}
@@ -270,7 +270,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Audit != nil {
-		p.Audit.Auth(ctx, user.ID, user.Username, "login", ip, map[string]string{"method": "oidc"})
+		p.Audit.Auth(ctx, user.ID, user.Username, "login", r.Method, ip, map[string]string{"method": "oidc"})
 	}
 	http.Redirect(w, r, SafeReturnPath(stateReturn), http.StatusFound)
 }

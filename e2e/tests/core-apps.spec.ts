@@ -153,8 +153,9 @@ test.describe("Core Docked App UI flows", () => {
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
     await expect(page.getByLabel("Filter Method")).toHaveValue("");
     await expect(page.getByLabel("Filter Status")).toHaveValue("");
+    await expect(page.getByLabel("Filter Method").locator("option", { hasText: "POST" })).toHaveCount(1);
     const methodFilter = page.waitForRequest((req) => {
-      if (!req.url().includes("/apps/audit/api/events")) return false;
+      if (!req.url().includes("/apps/audit/api/events") || req.url().includes("/facets")) return false;
       return new URL(req.url()).searchParams.get("method") === "POST";
     });
     await page.getByLabel("Filter Method").selectOption("POST");
@@ -201,6 +202,13 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByLabel("Filter Note").fill(note);
     await expect(page.getByLabel("Filter Note")).toHaveValue(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+
+    const loginEvents = await page.request.get("/apps/audit/api/events?event_type=auth&path=login&limit=20");
+    expect(loginEvents.status()).toBe(200);
+    const loginRows = await auditEvents(loginEvents);
+    expect(loginRows.some((e) => e.path === "login" && e.method === "POST")).toBeTruthy();
+    expect(loginRows.every((e) => e.method !== "AUTH")).toBeTruthy();
+    await expect(page.getByLabel("Filter Method").locator("option", { hasText: "AUTH" })).toHaveCount(0);
   });
 
   test("Audit Log Viewer time range and auto-refresh", async ({ page }) => {
@@ -235,8 +243,14 @@ test.describe("Core Docked App UI flows", () => {
     const last5m = page.waitForRequest(
       (req) => req.url().includes("/apps/audit/api/events") && req.url().includes("since="),
     );
+    const methodFacets = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events/facets")) return false;
+      const params = new URL(req.url()).searchParams;
+      return params.get("field") === "method" && Boolean(params.get("since"));
+    });
     await page.getByLabel("Filter Time").selectOption("5m");
     const first = await last5m;
+    await methodFacets;
     expect(new URL(first.url()).searchParams.get("audit_note")).toBe(note);
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
 

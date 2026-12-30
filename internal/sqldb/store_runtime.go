@@ -656,6 +656,29 @@ func (s *DB) CountAudit(ctx context.Context, filter store.AuditFilter) (int, err
 	return n, nil
 }
 
+func (s *DB) DistinctAuditValues(ctx context.Context, field string, filter store.AuditFilter) ([]string, error) {
+	col, ok := store.AuditFacetColumn(field)
+	if !ok {
+		return nil, fmt.Errorf("unsupported facet field")
+	}
+	where, args := s.auditWhere(filter)
+	q := `SELECT DISTINCT ` + col + ` FROM audit_events` + where + ` AND ` + col + ` <> '' ORDER BY ` + col
+	rows, err := s.query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		out = append(out, value)
+	}
+	return out, rows.Err()
+}
+
 func (s *DB) CountAuditCapped(ctx context.Context, filter store.AuditFilter, cap int) (int, bool, error) {
 	if cap <= 0 {
 		n, err := s.CountAudit(ctx, filter)

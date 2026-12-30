@@ -325,6 +325,12 @@ func TestAuthLifecycleAuditEvents(t *testing.T) {
 		"logout":       "signed out",
 		"auth.denied":  "authentication denied",
 	}
+	wantMethod := map[string]string{
+		"login.failed": http.MethodPost,
+		"login":        http.MethodPost,
+		"logout":       http.MethodPost,
+		"auth.denied":  http.MethodGet,
+	}
 	found := map[string]bool{}
 	blob, _ := json.Marshal(events)
 	if strings.Contains(string(blob), "wrong-password") || strings.Contains(string(blob), "gd_thisisnotavalidtokenvalue") {
@@ -337,8 +343,14 @@ func TestAuthLifecycleAuditEvents(t *testing.T) {
 		if e.AppID != "auth" {
 			t.Fatalf("auth event app_id=%q", e.AppID)
 		}
+		if e.Method == "AUTH" || e.Method == "IAM" {
+			t.Fatalf("auth event wrote a non-HTTP method %q: %+v", e.Method, e)
+		}
 		if needle, ok := want[e.Path]; ok && strings.Contains(e.AuditNote, needle) {
 			found[e.Path] = true
+			if method, ok := wantMethod[e.Path]; ok && e.Method != method {
+				t.Fatalf("%s method=%q, want %s", e.Path, e.Method, method)
+			}
 		}
 	}
 	for action := range want {
