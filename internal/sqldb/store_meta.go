@@ -136,3 +136,16 @@ func (s *DB) EnsureMeta(ctx context.Context, key, value string) (string, error) 
 	}
 	return s.GetMeta(ctx, key)
 }
+
+// CompareAndSwapMeta replaces key with newValue only when the stored value equals oldValue.
+func (s *DB) CompareAndSwapMeta(ctx context.Context, key, oldValue, newValue string) (bool, error) {
+	res, err := s.exec(ctx, `UPDATE gateway_meta SET value=? WHERE `+s.metaTableKey()+`=? AND value=?`, newValue, key, oldValue)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}

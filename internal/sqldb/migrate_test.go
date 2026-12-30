@@ -222,3 +222,36 @@ func TestLoginStateRoundTripAndExpiry(t *testing.T) {
 		t.Fatal("expected expired state to be rejected")
 	}
 }
+
+func TestCompareAndSwapMeta(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if _, err := st.EnsureMeta(ctx, "assertion_keyset", "v1"); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := st.CompareAndSwapMeta(ctx, "assertion_keyset", "v1", "v2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("expected first swap to succeed")
+	}
+	ok, err = st.CompareAndSwapMeta(ctx, "assertion_keyset", "v1", "v3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("stale swap should fail")
+	}
+	got, err := st.GetMeta(ctx, "assertion_keyset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "v2" {
+		t.Fatalf("value=%q", got)
+	}
+}

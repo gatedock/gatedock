@@ -43,6 +43,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `preferences.update` | `console` | updated preferences in a namespace (keys only) |
 | `prefs.update` | `console` | updated a per-user pref key (key only) |
 | `audit.export` | `audit` | exported matching audit events as CSV |
+| `assertion.prepublish` / `assertion.rotate` / `assertion.retire` | `iam` | pre-published, rotated, or retired a Gateway assertion signing key |
 
 ## Auth lifecycle
 

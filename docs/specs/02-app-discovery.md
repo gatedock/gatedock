@@ -68,7 +68,7 @@ User assertions on proxied `/apps/<id>/…` requests use the same `aud` array.
 
 A Docked App that checks the assertion should:
 
-1. Fetch the Gateway JWKS from `/.well-known/jwks.json` and cache it, refreshing on an unknown `kid`. Alternatively, pin the public key.
+1. Fetch the Gateway JWKS from `/.well-known/jwks.json` and cache it. Select the key by JWT `kid`. Refresh the JWKS on an unknown `kid` (the Gateway pre-publishes the next key before a scheduled rotation and may drop a compromised key immediately). Pinning a public key is safe only when that key never rotates. See [assertion-keys.md](../assertion-keys.md).
 2. Pin `alg` to `EdDSA` and verify the signature.
 3. Check that `iss` is in the trusted issuer list. Multiple Gateways are allowed.
 4. Check that `aud` contains the app's configured id **or** one of its configured URLs. The app picks which to check, so an app docked several times or to several Gateways can check its URL.

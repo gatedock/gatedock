@@ -89,7 +89,7 @@ Solid defaults for most users, clean escape hatches for the rest, almost no extr
 |---|---|
 | OIDC client | \`coreos/go-oidc\` + \`golang.org/x/oauth2\` |
 | SAML 2.0 | \`crewjam/saml\` (SSO supports OIDC first + SAML 2.0 + optional local accounts) |
-| Assertion signing | Ed25519, public keys at \`/.well-known/jwks.json\` on the Gateway |
+| Assertion signing | Ed25519, public keys at \`/.well-known/jwks.json\` on the Gateway; scheduled rotation with a multi-key JWKS (see \`docs/assertion-keys.md\`) |
 | SQLite driver | \`modernc.org/sqlite\` (pure Go, keeps static builds) |
 | TLS | Terminate at the existing reverse proxy / load balancer, or built-in ACME later |
 | Config | One YAML or env-based file for startup only (listen address, DB, OIDC/SAML settings, \`--console-dir\`); everything else managed in the Console |

@@ -64,7 +64,18 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 	if sessions.MaxTTL == 0 {
 		sessions.MaxTTL = 7 * 24 * time.Hour
 	}
-	signer, err := assertion.LoadOrCreateSigner(context.Background(), cfg.PublicURL, cfg.AssertionKey, cfg.AssertionKeyFile, st)
+	signer, err := assertion.Open(context.Background(), assertion.Options{
+		Issuer:      cfg.PublicURL,
+		KeyMaterial: cfg.AssertionKey,
+		KeyFile:     cfg.AssertionKeyFile,
+		KEKMaterial: cfg.KeyEncryptionKey,
+		KEKFile:     cfg.KeyEncryptionKeyFile,
+		Store:       st,
+		RotateEvery: cfg.AssertionRotateEvery,
+		Prepublish:  cfg.AssertionPrepublish,
+		Grace:       cfg.AssertionGrace,
+		Poll:        cfg.PolicyPoll,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +116,19 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 	}
 	s.Registry.AfterRefresh = func() { s.reloadPolicy(context.Background()) }
 	s.Registry.Client.Signer = signer
+	signer.SetEventHandler(func(action, note string, detail any) {
+		if s.Audit == nil {
+			return
+		}
+		s.Audit.Control(context.Background(), audit.ControlEvent{
+			AppID:      audit.AppIAM,
+			Action:     action,
+			Note:       note,
+			CallerType: assertion.CallerGateway,
+			EventType:  "iam",
+			Detail:     detail,
+		})
+	})
 	s.routes()
 	return s, nil
 }
@@ -1017,6 +1041,9 @@ func (s *Server) Start(ctx context.Context) error {
 	if s.Engine != nil {
 		_ = s.Engine.Reload(ctx)
 		s.Engine.StartPoller(ctx)
+	}
+	if s.Signer != nil {
+		s.Signer.StartPoller(ctx)
 	}
 	s.Audit.Start(ctx)
 	s.startAuditRetention(ctx)

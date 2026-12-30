@@ -1114,13 +1114,74 @@ function TokensTab() {
     )
   ] });
 }
+function SigningKeysTab() {
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    const next = await api("/apps/iam/api/assertion-keys");
+    setStatus(next);
+  }
+  useEffect(() => {
+    load().catch((e) => {
+      setError(e instanceof Error ? e.message : "Failed to load signing keys");
+    });
+  }, []);
+  async function rotateNow() {
+    const ok = window.confirm(
+      "Rotate the Gateway assertion signing key now? The current key is dropped immediately. Docked Apps will reject assertions until they refetch the JWKS."
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api("/apps/iam/api/assertion-keys/rotate", { method: "POST" });
+      setStatus(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to rotate signing key");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (error && !status) return /* @__PURE__ */ jsx(ErrorState, { message: error });
+  if (!status) return /* @__PURE__ */ jsx("p", { children: "Loading signing keys…" });
+  return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
+    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+    /* @__PURE__ */ jsx("p", { children: "The Gateway signs every Docked App assertion with the current Ed25519 key. The JWKS publishes the current key and, during rotation, the next and previous keys." }),
+    /* @__PURE__ */ jsxs("dl", { children: [
+      /* @__PURE__ */ jsx("dt", { children: "Current kid" }),
+      /* @__PURE__ */ jsx("dd", { children: /* @__PURE__ */ jsx("code", { children: status.current_kid }) }),
+      status.next_kid ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("dt", { children: "Next kid" }),
+        /* @__PURE__ */ jsx("dd", { children: /* @__PURE__ */ jsx("code", { children: status.next_kid }) })
+      ] }) : null,
+      status.previous_kid ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("dt", { children: "Previous kid" }),
+        /* @__PURE__ */ jsx("dd", { children: /* @__PURE__ */ jsx("code", { children: status.previous_kid }) })
+      ] }) : null,
+      /* @__PURE__ */ jsx("dt", { children: "Automatic rotation" }),
+      /* @__PURE__ */ jsx("dd", { children: status.pinned ? "Disabled (operator-managed key)" : status.rotation_enabled ? "Enabled" : "Disabled" }),
+      status.rotate_every ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("dt", { children: "Rotate every" }),
+        /* @__PURE__ */ jsx("dd", { children: status.rotate_every })
+      ] }) : null,
+      status.next_rotation_at ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("dt", { children: "Next rotation" }),
+        /* @__PURE__ */ jsx("dd", { children: status.next_rotation_at })
+      ] }) : null
+    ] }),
+    /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || status.pinned, onClick: () => void rotateNow(), children: "Rotate signing key now" }) }),
+    status.pinned ? /* @__PURE__ */ jsx("p", { children: "This Gateway uses a pinned assertion key from configuration. Remove that key to enable rotation." }) : /* @__PURE__ */ jsx("p", { children: "Emergency rotation drops the old key immediately. Apps fail closed until they refetch JWKS on an unknown kid." })
+  ] });
+}
 const TABS = [
   "Users",
   "Groups",
   "Roles",
   "Grants",
   "Explore Permissions",
-  "API Tokens"
+  "API Tokens",
+  "Signing keys"
 ];
 function IamApp({ context }) {
   const [tab, setTab] = useState(0);
@@ -1141,7 +1202,8 @@ function IamApp({ context }) {
       tab === 2 ? /* @__PURE__ */ jsx(RolesTab, {}) : null,
       tab === 3 ? /* @__PURE__ */ jsx(GrantsTab, {}) : null,
       tab === 4 ? /* @__PURE__ */ jsx(ExplorePermissionsTab, { context }) : null,
-      tab === 5 ? /* @__PURE__ */ jsx(TokensTab, {}) : null
+      tab === 5 ? /* @__PURE__ */ jsx(TokensTab, {}) : null,
+      tab === 6 ? /* @__PURE__ */ jsx(SigningKeysTab, {}) : null
     ] })
   ] });
 }

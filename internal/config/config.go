@@ -15,27 +15,32 @@ import (
 
 // Config is startup-only configuration.
 type Config struct {
-	ListenAddr       string        `yaml:"listen"`
-	DBPath           string        `yaml:"db"`
-	DBURL            string        `yaml:"db_url"`
-	PublicURL        string        `yaml:"public_url"`
-	ConsoleDir       string        `yaml:"console_dir"`
-	Dev              bool          `yaml:"dev"`
-	SessionIdle      time.Duration `yaml:"session_idle"`
-	SessionMax       time.Duration `yaml:"session_max"`
-	DiscoveryPoll    time.Duration `yaml:"discovery_poll"`
-	PolicyPoll       time.Duration `yaml:"policy_poll"`
-	AuthCacheTTL     time.Duration `yaml:"auth_cache_ttl"`
-	CookieSecure     bool          `yaml:"cookie_secure"`
-	CookieName       string        `yaml:"cookie_name"`
-	LocalAuth        bool          `yaml:"local_auth"`
-	AssertionKey     string        `yaml:"assertion_key"`
-	AssertionKeyFile string        `yaml:"assertion_key_file"`
-	OIDC             OIDCConfig    `yaml:"oidc"`
-	SAML             SAMLConfig    `yaml:"saml"`
-	Branding         Branding      `yaml:"branding"`
-	Audit            AuditConfig   `yaml:"audit"`
-	Console          ConsoleConfig `yaml:"console"`
+	ListenAddr           string        `yaml:"listen"`
+	DBPath               string        `yaml:"db"`
+	DBURL                string        `yaml:"db_url"`
+	PublicURL            string        `yaml:"public_url"`
+	ConsoleDir           string        `yaml:"console_dir"`
+	Dev                  bool          `yaml:"dev"`
+	SessionIdle          time.Duration `yaml:"session_idle"`
+	SessionMax           time.Duration `yaml:"session_max"`
+	DiscoveryPoll        time.Duration `yaml:"discovery_poll"`
+	PolicyPoll           time.Duration `yaml:"policy_poll"`
+	AuthCacheTTL         time.Duration `yaml:"auth_cache_ttl"`
+	CookieSecure         bool          `yaml:"cookie_secure"`
+	CookieName           string        `yaml:"cookie_name"`
+	LocalAuth            bool          `yaml:"local_auth"`
+	AssertionKey         string        `yaml:"assertion_key"`
+	AssertionKeyFile     string        `yaml:"assertion_key_file"`
+	KeyEncryptionKey     string        `yaml:"key_encryption_key"`
+	KeyEncryptionKeyFile string        `yaml:"key_encryption_key_file"`
+	AssertionRotateEvery time.Duration `yaml:"assertion_rotate_every"`
+	AssertionPrepublish  time.Duration `yaml:"assertion_prepublish"`
+	AssertionGrace       time.Duration `yaml:"assertion_grace"`
+	OIDC                 OIDCConfig    `yaml:"oidc"`
+	SAML                 SAMLConfig    `yaml:"saml"`
+	Branding             Branding      `yaml:"branding"`
+	Audit                AuditConfig   `yaml:"audit"`
+	Console              ConsoleConfig `yaml:"console"`
 }
 
 // ConsoleConfig controls Web Console bootstrap behaviour.
@@ -181,17 +186,20 @@ func (b Branding) EffectiveHeaderBG() string {
 // Defaults returns a sensible config.
 func Defaults() Config {
 	return Config{
-		ListenAddr:    ":8080",
-		DBPath:        "gatedock.db",
-		DBURL:         "",
-		PublicURL:     "http://localhost:8080",
-		SessionIdle:   12 * time.Hour,
-		SessionMax:    7 * 24 * time.Hour,
-		DiscoveryPoll: 5 * time.Minute,
-		PolicyPoll:    3 * time.Second,
-		AuthCacheTTL:  20 * time.Second,
-		CookieName:    "gatedock_session",
-		LocalAuth:     true,
+		ListenAddr:           ":8080",
+		DBPath:               "gatedock.db",
+		DBURL:                "",
+		PublicURL:            "http://localhost:8080",
+		SessionIdle:          12 * time.Hour,
+		SessionMax:           7 * 24 * time.Hour,
+		DiscoveryPoll:        5 * time.Minute,
+		PolicyPoll:           3 * time.Second,
+		AuthCacheTTL:         20 * time.Second,
+		AssertionRotateEvery: 90 * 24 * time.Hour,
+		AssertionPrepublish:  24 * time.Hour,
+		AssertionGrace:       5 * time.Minute,
+		CookieName:           "gatedock_session",
+		LocalAuth:            true,
 	}
 }
 
@@ -281,6 +289,33 @@ func applyEnv(cfg *Config) error {
 	}
 	if v, ok := lookupEnv("GATEDOCK_ASSERTION_KEY_FILE"); ok {
 		cfg.AssertionKeyFile = v
+	}
+	if err := applySecret(&cfg.KeyEncryptionKey, "GATEDOCK_KEY_ENCRYPTION_KEY", "GATEDOCK_KEY_ENCRYPTION_KEY_FILE"); err != nil {
+		return err
+	}
+	if v, ok := lookupEnv("GATEDOCK_KEY_ENCRYPTION_KEY_FILE"); ok {
+		cfg.KeyEncryptionKeyFile = v
+	}
+	if v, ok := lookupEnv("GATEDOCK_ASSERTION_ROTATE_EVERY"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_ASSERTION_ROTATE_EVERY: %w", err)
+		}
+		cfg.AssertionRotateEvery = d
+	}
+	if v, ok := lookupEnv("GATEDOCK_ASSERTION_PREPUBLISH"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_ASSERTION_PREPUBLISH: %w", err)
+		}
+		cfg.AssertionPrepublish = d
+	}
+	if v, ok := lookupEnv("GATEDOCK_ASSERTION_GRACE"); ok {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("GATEDOCK_ASSERTION_GRACE: %w", err)
+		}
+		cfg.AssertionGrace = d
 	}
 	if v, ok := lookupEnv("GATEDOCK_PUBLIC_URL"); ok {
 		cfg.PublicURL = v
@@ -619,6 +654,36 @@ func (c Config) Validate() (warnings []string, err error) {
 		if st.IsDir() {
 			return warnings, fmt.Errorf("config: assertion_key_file must be a file, not a directory")
 		}
+	}
+	if kekFile := strings.TrimSpace(c.KeyEncryptionKeyFile); kekFile != "" {
+		cleaned := filepath.Clean(kekFile)
+		st, err := os.Stat(cleaned)
+		if err != nil {
+			return warnings, fmt.Errorf("config: key_encryption_key_file: %w", err)
+		}
+		if st.IsDir() {
+			return warnings, fmt.Errorf("config: key_encryption_key_file must be a file, not a directory")
+		}
+	}
+	if c.AssertionRotateEvery < 0 {
+		return warnings, fmt.Errorf("config: assertion_rotate_every must be >= 0")
+	}
+	if c.AssertionPrepublish < 0 {
+		return warnings, fmt.Errorf("config: assertion_prepublish must be >= 0")
+	}
+	if c.AssertionGrace < 0 {
+		return warnings, fmt.Errorf("config: assertion_grace must be >= 0")
+	}
+	rotateEvery := c.AssertionRotateEvery
+	if rotateEvery == 0 {
+		rotateEvery = 90 * 24 * time.Hour
+	}
+	prepublish := c.AssertionPrepublish
+	if prepublish == 0 {
+		prepublish = 24 * time.Hour
+	}
+	if prepublish >= rotateEvery {
+		return warnings, fmt.Errorf("config: assertion_prepublish must be shorter than assertion_rotate_every")
 	}
 
 	logoFile := strings.TrimSpace(c.Branding.LogoFile)

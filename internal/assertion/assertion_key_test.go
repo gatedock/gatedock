@@ -4,19 +4,59 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"sync"
 	"testing"
 )
 
 type memKeys struct {
-	v string
+	mu sync.Mutex
+	v  map[string]string
 }
 
-func (m *memKeys) EnsureMeta(_ context.Context, _, value string) (string, error) {
-	if m.v == "" {
-		m.v = value
+func (m *memKeys) init() {
+	if m.v == nil {
+		m.v = map[string]string{}
 	}
-	return m.v, nil
 }
+
+func (m *memKeys) GetMeta(_ context.Context, key string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	v, ok := m.v[key]
+	if !ok {
+		return "", errMetaMissing
+	}
+	return v, nil
+}
+
+func (m *memKeys) EnsureMeta(_ context.Context, key, value string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	if existing, ok := m.v[key]; ok {
+		return existing, nil
+	}
+	m.v[key] = value
+	return value, nil
+}
+
+func (m *memKeys) CompareAndSwapMeta(_ context.Context, key, oldValue, newValue string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	if m.v[key] != oldValue {
+		return false, nil
+	}
+	m.v[key] = newValue
+	return true, nil
+}
+
+var errMetaMissing = errString("meta not found")
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
 
 func TestLoadOrCreateSignerPersistsGeneratedKey(t *testing.T) {
 	ks := &memKeys{}
@@ -42,10 +82,13 @@ func TestLoadOrCreateSignerPrefersConfigKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ks := &memKeys{v: "should-not-be-used"}
+	ks := &memKeys{}
 	s, err := LoadOrCreateSigner(context.Background(), "https://gatedock.example", pemKey, "", ks)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !s.Pinned() {
+		t.Fatal("config key should pin the signer")
 	}
 	parsed, err := ParsePrivateKey(pemKey)
 	if err != nil {
@@ -57,5 +100,8 @@ func TestLoadOrCreateSignerPrefersConfigKey(t *testing.T) {
 	}
 	if s.Kid() != want.Kid() {
 		t.Fatalf("kid=%s want %s", s.Kid(), want.Kid())
+	}
+	if _, err := ks.GetMeta(context.Background(), metaAssertionSet); err == nil {
+		t.Fatal("pinned key should not write a rotating keyset")
 	}
 }
