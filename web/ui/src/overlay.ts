@@ -8,8 +8,14 @@ const OVERLAY_ATTR = "data-gatedock-overlay";
 export function gridOverlayRoot(from: Node): HTMLElement {
   const root = from.getRootNode();
   if (root instanceof ShadowRoot) {
-    const existing = root.querySelector(`:scope > [${OVERLAY_ATTR}]`);
-    if (existing instanceof HTMLElement) return existing;
+    // ShadowRoot.querySelector(":scope > …") does not match direct children, so
+    // look through the child list. A missed lookup would append a new layer on
+    // every render and remount the portal, which drops input focus.
+    for (const child of Array.from(root.children)) {
+      if (child instanceof HTMLElement && child.hasAttribute(OVERLAY_ATTR)) {
+        return child;
+      }
+    }
     const layer = document.createElement("div");
     layer.setAttribute(OVERLAY_ATTR, "");
     root.appendChild(layer);

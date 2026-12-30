@@ -109,6 +109,33 @@ test.describe("admin-configured Web Consoles", () => {
     }
   });
 
+  test("dialog fields keep focus while typing", async ({ page }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    await page.goto("/apps/inventory/consoles");
+    await page.getByRole("button", { name: "Add Web Console" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Web Console" });
+    await expect(dialog).toBeVisible();
+
+    const name = dialog.getByRole("textbox", { name: /^Display name/ });
+    await name.click();
+    await name.pressSequentially("Ops Console");
+    await expect(name).toHaveValue("Ops Console");
+    await expect(name).toBeFocused();
+
+    const prefix = dialog.getByRole("textbox", { name: /^Prefix/ });
+    await prefix.click();
+    await prefix.press("ControlOrMeta+A");
+    await prefix.pressSequentially("/ops-desk");
+    await expect(prefix).toHaveValue("/ops-desk");
+    await expect(prefix).toBeFocused();
+
+    const raw = dialog.getByRole("textbox", { name: /^Raw paths/ });
+    await raw.click();
+    await raw.pressSequentially("/download/*");
+    await expect(raw).toHaveValue("/download/*");
+    await expect(raw).toBeFocused();
+  });
+
   test("admin can create, edit, and delete a Web Console in the dialog", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.goto("/apps/inventory/consoles");
