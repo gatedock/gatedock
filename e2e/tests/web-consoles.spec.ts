@@ -109,10 +109,53 @@ test.describe("admin-configured Web Consoles", () => {
     }
   });
 
-  test("admin can open the Web Consoles page", async ({ page }) => {
+  test("admin can create, edit, and delete a Web Console in the dialog", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.goto("/apps/inventory/consoles");
     await expect(page.getByRole("heading", { name: "Web Consoles" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "default", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Web Console" })).toBeVisible();
+
+    const defaultRow = page.getByRole("row").filter({ hasText: "default" });
+    await defaultRow.getByRole("button", { name: "Edit" }).click();
+    const builtin = page.getByRole("dialog", { name: /Edit / });
+    await expect(builtin.getByRole("textbox", { name: /^Id/ })).toBeDisabled();
+    await expect(builtin.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    await builtin.getByRole("button", { name: "Cancel" }).click();
+    await expect(builtin).toHaveCount(0);
+
+    const id = `dlg${Date.now().toString(36).slice(-6)}`;
+    await page.request.delete(`/apps/inventory/api/consoles/${id}`);
+
+    await page.getByRole("button", { name: "Add Web Console" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Web Console" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await dialog.getByRole("textbox", { name: /^Id/ }).fill(id);
+    await dialog.getByRole("textbox", { name: /^Display name/ }).fill("Dialog Console");
+    await dialog.getByRole("textbox", { name: /^Prefix/ }).fill("/api");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(/reserved|prefix/i);
+
+    await dialog.getByRole("textbox", { name: /^Prefix/ }).fill(`/${id}`);
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: id, exact: true })).toBeVisible();
+
+    const row = page.getByRole("row").filter({ hasText: id });
+    await row.getByRole("button", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog", { name: /Edit / });
+    await expect(edit).toBeVisible();
+    await edit.getByRole("textbox", { name: /^Display name/ }).fill("Dialog Console Edited");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "Dialog Console Edited" })).toBeVisible();
+
+    await row.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("alert")).toContainText("Delete this Web Console");
+    await page.getByRole("button", { name: "Delete Console" }).click();
+    await expect(page.getByRole("cell", { name: id, exact: true })).toHaveCount(0);
   });
 });

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Dialog } from "@gatedock/ui";
+import { api, ApiError } from "../api";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
-import { Field, TextInput } from "../shared/Field";
+import { Field, TextArea, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
 
 type WebConsole = {
@@ -22,13 +23,40 @@ type WebConsole = {
   builtin: boolean;
 };
 
-const emptyForm = {
-  id: "ops",
-  display_name: "Ops Console",
-  prefix: "/ops",
+type DockedAppRow = { id: string };
+
+type FormState = {
+  id: string;
+  display_name: string;
+  prefix: string;
+  entrypoint: string;
+  css: string;
+  nav_tags: string[];
+  new_tag: string;
+  enabled: boolean;
+  allow_anonymous: boolean;
+  fallback_app: string;
+  raw_paths: string;
+};
+
+type FieldKey =
+  | "id"
+  | "display_name"
+  | "prefix"
+  | "entrypoint"
+  | "css"
+  | "nav_tags"
+  | "fallback_app"
+  | "raw_paths"
+  | "form";
+
+const emptyForm: FormState = {
+  id: "",
+  display_name: "",
+  prefix: "/",
   entrypoint: "",
   css: "",
-  nav_tags: [] as string[],
+  nav_tags: [],
   new_tag: "",
   enabled: true,
   allow_anonymous: false,
@@ -48,22 +76,70 @@ function uniqueTags(tags: string[]): string[] {
   return out;
 }
 
+function errorText(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Save failed";
+  const trimmed = raw.trim();
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: string };
+    if (parsed.error) return parsed.error;
+  } catch {
+    /* plain text */
+  }
+  return trimmed || (err instanceof ApiError ? err.message : "Save failed");
+}
+
+function looksBadPath(value: string): boolean {
+  const path = value.trim();
+  if (!path) return false;
+  return !path.startsWith("/") || path.startsWith("//") || path.includes("..") || path.includes("://");
+}
+
+function fieldForError(message: string, form: FormState): FieldKey {
+  const text = message.toLowerCase();
+  if (text.includes("display_name")) return "display_name";
+  if (text.includes("prefix") || text.includes("overlap")) return "prefix";
+  if (text.includes("fallback")) return "fallback_app";
+  if (text.includes("nav_tags") || text.includes("slug")) return "nav_tags";
+  if (text.includes("raw_paths")) return "raw_paths";
+  if (text.includes("path must") || text.includes("entrypoint") || text.includes("css")) {
+    if (looksBadPath(form.entrypoint)) return "entrypoint";
+    if (looksBadPath(form.css)) return "css";
+    return form.css.trim() && !form.entrypoint.trim() ? "css" : "entrypoint";
+  }
+  if (text.includes("id ")) return "id";
+  return "form";
+}
+
 /** Admin page for Gateway Web Consoles. Lives with App Inventory, not IAM Admin. */
 export function WebConsolesApp() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const editRefs = useRef(new Map<string, HTMLButtonElement>());
   const [rows, setRows] = useState<WebConsole[]>([]);
+  const [apps, setApps] = useState<DockedAppRow[]>([]);
   const [discovered, setDiscovered] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const load = useCallback(async () => {
-    const [list, tagRes] = await Promise.all([
+    const [list, tagRes, appList] = await Promise.all([
       api<WebConsole[]>("/apps/inventory/api/consoles"),
       api<{ tags: string[] }>("/apps/inventory/api/nav-tags"),
+      api<DockedAppRow[]>("/apps/inventory/api/apps"),
     ]);
     setRows(list ?? []);
     setDiscovered(tagRes?.tags ?? []);
+    setApps(appList ?? []);
+  }, []);
+
+  useEffect(() => {
+    setAnchor(rootRef.current);
   }, []);
 
   useEffect(() => {
@@ -72,12 +148,23 @@ export function WebConsolesApp() {
     });
   }, [load]);
 
+  function closeDialog() {
+    setEditing(null);
+    setConfirmDelete(false);
+    setFieldErrors({});
+  }
+
   function startCreate() {
+    setReturnFocus(addRef.current);
     setEditing("new");
     setForm(emptyForm);
+    setFieldErrors({});
+    setConfirmDelete(false);
+    setError(null);
   }
 
   function startEdit(row: WebConsole) {
+    setReturnFocus(editRefs.current.get(row.id) ?? null);
     setEditing(row.id);
     setForm({
       id: row.id,
@@ -92,6 +179,9 @@ export function WebConsolesApp() {
       fallback_app: row.fallback_app || "",
       raw_paths: (row.raw_paths ?? []).join("\n"),
     });
+    setFieldErrors({});
+    setConfirmDelete(false);
+    setError(null);
   }
 
   function toggleTag(tag: string) {
@@ -99,9 +189,10 @@ export function WebConsolesApp() {
       const has = prev.nav_tags.includes(tag);
       return {
         ...prev,
-        nav_tags: has ? prev.nav_tags.filter((t) => t !== tag) : [...prev.nav_tags, tag],
+        nav_tags: has ? prev.nav_tags.filter((item) => item !== tag) : [...prev.nav_tags, tag],
       };
     });
+    setFieldErrors((prev) => ({ ...prev, nav_tags: undefined }));
   }
 
   function addTypedTag() {
@@ -114,28 +205,32 @@ export function WebConsolesApp() {
     }));
   }
 
+  const current = rows.find((row) => row.id === editing) ?? null;
+  const builtin = current?.builtin === true;
+  const idLocked = editing !== "new";
   const pickerTags = uniqueTags([...discovered, ...form.nav_tags]).sort();
 
   async function save() {
     setBusy(true);
     setError(null);
+    setFieldErrors({});
+    const nav_tags = uniqueTags(form.nav_tags);
+    const raw_paths = form.raw_paths
+      .split(/[\n,]/)
+      .map((path) => path.trim())
+      .filter(Boolean);
+    const payload = {
+      display_name: form.display_name,
+      prefix: form.prefix,
+      entrypoint: form.entrypoint,
+      css: form.css,
+      enabled: form.enabled,
+      allow_anonymous: form.allow_anonymous,
+      nav_tags,
+      fallback_app: form.fallback_app.trim(),
+      raw_paths,
+    };
     try {
-      const nav_tags = uniqueTags(form.nav_tags);
-      const raw_paths = form.raw_paths
-        .split(/[\n,]/)
-        .map((p) => p.trim())
-        .filter(Boolean);
-      const payload = {
-        display_name: form.display_name,
-        prefix: form.prefix,
-        entrypoint: form.entrypoint,
-        css: form.css,
-        enabled: form.enabled,
-        allow_anonymous: form.allow_anonymous,
-        nav_tags,
-        fallback_app: form.fallback_app.trim(),
-        raw_paths,
-      };
       if (editing === "new") {
         await api("/apps/inventory/api/consoles", {
           method: "POST",
@@ -147,137 +242,47 @@ export function WebConsolesApp() {
           body: JSON.stringify(payload),
         });
       }
-      setEditing(null);
+      closeDialog();
       await load();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Save failed");
+      const message = errorText(e);
+      const field = fieldForError(message, form);
+      setFieldErrors({ [field]: message });
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(id: string) {
+  async function remove() {
+    if (!editing || editing === "new" || builtin) return;
     setBusy(true);
     setError(null);
     try {
-      await api(`/apps/inventory/api/consoles/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await api(`/apps/inventory/api/consoles/${encodeURIComponent(editing)}`, { method: "DELETE" });
+      closeDialog();
       await load();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Delete failed");
+      setFieldErrors({ form: errorText(e) });
+      setConfirmDelete(false);
     } finally {
       setBusy(false);
     }
   }
 
+  const title = editing === "new" ? "Add Web Console" : `Edit ${current?.display_name || editing || "Web Console"}`;
+
   return (
-    <div className="gd-app">
+    <div className="gd-app" ref={rootRef}>
       <PageHeader
         title="Web Consoles"
-        description="Admin-configured Console shells. The built-in Console stays available and can be remounted or pointed at a custom entrypoint."
+        description="Admin-configured Console shells. Add or edit a Console in the dialog."
       />
       <Panel>
         <div className="gd-toolbar">
-          <Button variant="primary" disabled={busy} onClick={startCreate}>
+          <Button ref={addRef} variant="primary" disabled={busy} onClick={startCreate}>
             Add Web Console
           </Button>
         </div>
-        {editing ? (
-          <div className="gd-inline-form">
-            {editing === "new" ? (
-              <Field label="Id">
-                <TextInput value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} />
-              </Field>
-            ) : null}
-            <Field label="Display name">
-              <TextInput
-                value={form.display_name}
-                onChange={(e) => setForm({ ...form, display_name: e.target.value })}
-              />
-            </Field>
-            <Field label="Prefix">
-              <TextInput value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
-            </Field>
-            <Field label="Entrypoint (same-origin path; blank keeps the built-in Console)">
-              <TextInput
-                value={form.entrypoint}
-                onChange={(e) => setForm({ ...form, entrypoint: e.target.value })}
-              />
-            </Field>
-            <Field label="CSS (optional same-origin path)">
-              <TextInput value={form.css} onChange={(e) => setForm({ ...form, css: e.target.value })} />
-            </Field>
-            <Field label="Nav tags (blank shows every permitted entry)">
-              <div>
-                {pickerTags.length === 0 ? (
-                  <p>No tags discovered yet. Type a tag to create one.</p>
-                ) : (
-                  pickerTags.map((tag) => (
-                    <label key={tag} style={{ display: "inline-block", marginRight: "0.75rem" }}>
-                      <input
-                        type="checkbox"
-                        checked={form.nav_tags.includes(tag)}
-                        onChange={() => toggleTag(tag)}
-                      />{" "}
-                      {tag}
-                    </label>
-                  ))
-                )}
-                <div className="gd-toolbar">
-                  <TextInput
-                    value={form.new_tag}
-                    placeholder="new-tag"
-                    onChange={(e) => setForm({ ...form, new_tag: e.target.value })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addTypedTag();
-                      }
-                    }}
-                  />
-                  <Button disabled={busy} onClick={addTypedTag}>
-                    Add tag
-                  </Button>
-                </div>
-              </div>
-            </Field>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.enabled}
-                onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-              />{" "}
-              Enabled
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.allow_anonymous}
-                onChange={(e) => setForm({ ...form, allow_anonymous: e.target.checked })}
-              />{" "}
-              Allow anonymous
-            </label>
-            <Field label="Fallback app (optional Docked App id)">
-              <TextInput
-                value={form.fallback_app}
-                placeholder="legacy-app"
-                onChange={(e) => setForm({ ...form, fallback_app: e.target.value })}
-              />
-            </Field>
-            <Field label="Raw paths (optional, comma-separated patterns)">
-              <TextInput
-                value={form.raw_paths}
-                placeholder="/download/*, *.csv"
-                onChange={(e) => setForm({ ...form, raw_paths: e.target.value })}
-              />
-            </Field>
-            <Button variant="primary" disabled={busy} onClick={() => void save()}>
-              Save
-            </Button>
-            <Button disabled={busy} onClick={() => setEditing(null)}>
-              Cancel
-            </Button>
-          </div>
-        ) : null}
         {error ? <ErrorState message={error} /> : null}
         {rows.length === 0 && !error ? (
           <EmptyState>No Web Consoles configured.</EmptyState>
@@ -321,16 +326,16 @@ export function WebConsolesApp() {
                 sortable: false,
                 filterable: false,
                 cell: (c) => (
-                  <>
-                    <Button disabled={busy} onClick={() => startEdit(c)}>
-                      Edit
-                    </Button>{" "}
-                    {c.builtin ? null : (
-                      <Button disabled={busy} onClick={() => void remove(c.id)}>
-                        Delete
-                      </Button>
-                    )}
-                  </>
+                  <Button
+                    ref={(node) => {
+                      if (node) editRefs.current.set(c.id, node);
+                      else editRefs.current.delete(c.id);
+                    }}
+                    disabled={busy}
+                    onClick={() => startEdit(c)}
+                  >
+                    Edit
+                  </Button>
                 ),
               },
             ]}
@@ -339,6 +344,177 @@ export function WebConsolesApp() {
           />
         )}
       </Panel>
+      <Dialog
+        open={editing !== null}
+        title={title}
+        anchor={anchor}
+        returnFocus={returnFocus}
+        wide
+        onClose={closeDialog}
+        footer={
+          confirmDelete ? (
+            <>
+              <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
+                Back
+              </Button>
+              <Button variant="primary" disabled={busy} onClick={() => void remove()}>
+                Delete Console
+              </Button>
+            </>
+          ) : (
+            <>
+              {!builtin && editing !== "new" ? (
+                <Button disabled={busy} onClick={() => setConfirmDelete(true)}>
+                  Delete
+                </Button>
+              ) : null}
+              <Button disabled={busy} onClick={closeDialog}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={busy} onClick={() => void save()}>
+                Save
+              </Button>
+            </>
+          )
+        }
+      >
+        {confirmDelete ? (
+          <p role="alert">Delete this Web Console? This cannot be undone.</p>
+        ) : (
+          <>
+            {fieldErrors.form ? <ErrorState message={fieldErrors.form} /> : null}
+            <fieldset className="gd-form-section">
+              <legend>Basics</legend>
+              <Field label="Id" hint="Lowercase slug. The built-in id cannot change." error={fieldErrors.id}>
+                <TextInput
+                  value={form.id}
+                  disabled={idLocked}
+                  onChange={(e) => setForm({ ...form, id: e.target.value })}
+                />
+              </Field>
+              <Field label="Display name" hint="Shown in the document title." error={fieldErrors.display_name}>
+                <TextInput
+                  value={form.display_name}
+                  onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+                />
+              </Field>
+              <Field
+                label="Prefix"
+                hint="Use / or a path such as /ops. Reserved and overlapping prefixes are rejected."
+                error={fieldErrors.prefix}
+              >
+                <TextInput value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
+              </Field>
+              <label className="gd-check">
+                <input
+                  type="checkbox"
+                  checked={form.enabled}
+                  onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+                />
+                Enabled
+              </label>
+              <span className="gd-field-hint">Disabled Consoles are not served.</span>
+              <label className="gd-check">
+                <input
+                  type="checkbox"
+                  checked={form.allow_anonymous}
+                  onChange={(e) => setForm({ ...form, allow_anonymous: e.target.checked })}
+                />
+                Allow anonymous
+              </label>
+              <span className="gd-field-hint">Visitors without a session can open this Console.</span>
+            </fieldset>
+            <fieldset className="gd-form-section">
+              <legend>Appearance</legend>
+              <Field
+                label="Entrypoint"
+                hint="Same-origin JS module. Leave blank to keep the built-in Console."
+                error={fieldErrors.entrypoint}
+              >
+                <TextInput
+                  value={form.entrypoint}
+                  onChange={(e) => setForm({ ...form, entrypoint: e.target.value })}
+                />
+              </Field>
+              <Field label="CSS" hint="Optional same-origin stylesheet." error={fieldErrors.css}>
+                <TextInput value={form.css} onChange={(e) => setForm({ ...form, css: e.target.value })} />
+              </Field>
+            </fieldset>
+            <fieldset className="gd-form-section">
+              <legend>Navigation & legacy</legend>
+              <Field
+                label="Nav tags"
+                hint="Choose discovered tags or type a new one. None shows every permitted Page."
+                error={fieldErrors.nav_tags}
+              >
+                <div>
+                  <div className="gd-chip-row">
+                    {pickerTags.length === 0 ? <span className="gd-field-hint">No tags yet.</span> : null}
+                    {pickerTags.map((tag) => {
+                      const selected = form.nav_tags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          className="gd-grid-chip"
+                          aria-pressed={selected}
+                          onClick={() => toggleTag(tag)}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="gd-toolbar">
+                    <TextInput
+                      aria-label="New nav tag"
+                      value={form.new_tag}
+                      placeholder="new-tag"
+                      onChange={(e) => setForm({ ...form, new_tag: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addTypedTag();
+                        }
+                      }}
+                    />
+                    <Button disabled={busy} onClick={addTypedTag}>
+                      Add tag
+                    </Button>
+                  </div>
+                </div>
+              </Field>
+              <Field
+                label="Fallback app"
+                hint="Docked App that serves legacy URLs under this prefix."
+                error={fieldErrors.fallback_app}
+              >
+                <select
+                  value={form.fallback_app}
+                  onChange={(e) => setForm({ ...form, fallback_app: e.target.value })}
+                >
+                  <option value="">None</option>
+                  {apps.map((app) => (
+                    <option key={app.id} value={app.id}>
+                      {app.id}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Raw paths"
+                hint="Patterns that always return the raw fallback response, such as /download/*."
+                error={fieldErrors.raw_paths}
+              >
+                <TextArea
+                  value={form.raw_paths}
+                  onChange={(e) => setForm({ ...form, raw_paths: e.target.value })}
+                />
+              </Field>
+            </fieldset>
+          </>
+        )}
+      </Dialog>
     </div>
   );
 }

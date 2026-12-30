@@ -6,7 +6,7 @@ A Console `fallback_app` covers the main custom-mount-path use case for legacy U
 
 ## Configuration
 
-Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`) or the inventory admin API:
+Manage Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with Basics, Appearance, and Navigation & legacy. The same records are available on the inventory admin API:
 
 - `GET/POST /apps/inventory/api/consoles`
 - `GET/PATCH/DELETE /apps/inventory/api/consoles/{id}`

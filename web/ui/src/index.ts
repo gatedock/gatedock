@@ -1,4 +1,6 @@
 export { DataGrid } from "./DataGrid";
+export { Dialog } from "./Dialog";
+export type { DialogProps } from "./Dialog";
 export { Badge, httpMethodTone, httpStatusTone } from "./Badge";
 export type { BadgeProps, BadgeTone } from "./Badge";
 export { buildCsv, cellCsvValue } from "./csv";

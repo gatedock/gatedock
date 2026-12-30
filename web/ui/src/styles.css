@@ -377,6 +377,28 @@
   gap: 0.65rem;
 }
 
+.gd-grid-dialog.wide {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: min(42rem, calc(100vh - 2rem));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.gd-grid-dialog-body {
+  display: grid;
+  gap: 0.65rem;
+  min-height: 0;
+  overflow: auto;
+}
+
+.gd-grid-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .gd-grid-dialog h2 {
   margin: 0;
   font-size: 0.95rem;
@@ -389,12 +411,30 @@
   font-weight: 600;
 }
 
-.gd-grid-dialog input {
+.gd-grid-dialog input:not([type="checkbox"]),
+.gd-grid-dialog select,
+.gd-grid-dialog textarea {
   font: inherit;
   font-weight: 400;
   padding: 0.35rem 0.45rem;
   border: 1px solid #e2e8f0;
   border-radius: 4px;
+}
+
+.gd-grid-dialog label.gd-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gd-grid-dialog input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.gd-grid-dialog textarea {
+  width: 100%;
+  min-height: 4.5rem;
 }
 
 .gd-grid-dialog-error {

@@ -7,15 +7,23 @@ import type {
 
 type FieldProps = {
   label: string;
+  hint?: string;
+  error?: string;
   children: ReactNode;
 };
 
 /** Label stacked above an input, matching the API Docs Try-it forms. */
-export function Field({ label, children }: FieldProps) {
+export function Field({ label, hint, error, children }: FieldProps) {
   return (
     <label className="gd-field">
       {label}
       {children}
+      {hint ? <span className="gd-field-hint">{hint}</span> : null}
+      {error ? (
+        <span className="gd-field-error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </label>
   );
 }
