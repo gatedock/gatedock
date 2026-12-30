@@ -145,7 +145,7 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 		return nil, err
 	}
 	entry := strings.TrimSpace(body.Entrypoint)
-	if err := ValidateConsoleAssetPath(entry, false); err != nil {
+	if err := ValidateConsoleAssetPath(entry, true); err != nil {
 		return nil, err
 	}
 	css := strings.TrimSpace(body.CSS)
@@ -190,8 +190,7 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 	}
 	if body.Entrypoint != nil {
 		entry := strings.TrimSpace(*body.Entrypoint)
-		optional := c.Builtin
-		if err := ValidateConsoleAssetPath(entry, optional); err != nil {
+		if err := ValidateConsoleAssetPath(entry, true); err != nil {
 			return err
 		}
 		c.Entrypoint = entry
@@ -215,9 +214,6 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 			return err
 		}
 		c.NavTags = tags
-	}
-	if !c.Builtin && strings.TrimSpace(c.Entrypoint) == "" {
-		return errString("entrypoint required")
 	}
 	return nil
 }

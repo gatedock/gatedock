@@ -279,3 +279,50 @@ func TestDefaultConsoleMountedAtPrefix(t *testing.T) {
 		t.Fatalf("prefix-aware boot missing: %s", rr.Body.String())
 	}
 }
+
+func TestPrefixedConsoleAppDocumentRoutes(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	cookie := login(t, h)
+	registerDemoApp(t, srv, st)
+	reloadPolicy(t, srv)
+
+	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js"}`)
+	if create.Code != 200 {
+		t.Fatalf("create: %d %s", create.Code, create.Body.String())
+	}
+
+	req := browserGET("/ops/apps/demo/")
+	req.AddCookie(cookie)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("GET /ops/apps/demo/: %d %s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	if !strings.Contains(body, `"console":"ops"`) || !strings.Contains(body, `"prefix":"/ops"`) {
+		t.Fatalf("prefixed document missing ops boot: %s", body)
+	}
+	if strings.Contains(body, "ok") && !strings.Contains(body, "window.gatedock") {
+		t.Fatalf("prefixed document proxied the app: %s", body)
+	}
+
+	appReq := browserGET("/apps/demo/")
+	appReq.AddCookie(cookie)
+	appRR := httptest.NewRecorder()
+	h.ServeHTTP(appRR, appReq)
+	if appRR.Code != 200 || !strings.Contains(appRR.Body.String(), "ok") {
+		t.Fatalf("canonical app document: %d %s", appRR.Code, appRR.Body.String())
+	}
+
+	anon := browserGET("/ops/apps/demo/")
+	anonRR := httptest.NewRecorder()
+	h.ServeHTTP(anonRR, anon)
+	if anonRR.Code != http.StatusFound {
+		t.Fatalf("anonymous prefixed document: %d %s", anonRR.Code, anonRR.Body.String())
+	}
+	if loc := anonRR.Header().Get("Location"); loc != "/login?return=%2Fops%2Fapps%2Fdemo%2F" {
+		t.Fatalf("login return=%q", loc)
+	}
+}

@@ -191,6 +191,27 @@ export function consoleBoot(): ConsoleBoot {
   };
 }
 
+/** Address-bar URL for a canonical `/apps/<id>/...` Page inside this Console. */
+export function consolePageURL(canonicalHref: string): string {
+  const prefix = consoleBoot().prefix;
+  if (!canonicalHref.startsWith("/")) canonicalHref = `/${canonicalHref}`;
+  if (!prefix || prefix === "/") return canonicalHref;
+  if (canonicalHref === prefix || canonicalHref.startsWith(`${prefix}/`)) return canonicalHref;
+  return `${prefix}${canonicalHref}`;
+}
+
+/** Strip this Console's prefix so Page loading uses canonical `/apps/<id>/...`. */
+export function canonicalConsolePath(pathname: string): string {
+  const prefix = consoleBoot().prefix;
+  if (!prefix || prefix === "/") return pathname;
+  if (pathname === prefix) return "/";
+  if (pathname.startsWith(`${prefix}/`)) {
+    const rest = pathname.slice(prefix.length);
+    return rest.startsWith("/") ? rest : `/${rest}`;
+  }
+  return pathname;
+}
+
 function withConsole(path: string): string {
   const id = consoleBoot().console;
   if (!id) return path;

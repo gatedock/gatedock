@@ -1,7 +1,8 @@
 import type { NavItem } from "../api";
+import { canonicalConsolePath } from "../api";
 import type { ResolvedPage } from "./types";
 
-/** Parse a same-origin GateDock Page path such as `/apps/<id>/...`. */
+/** Parse a same-origin GateDock Page path such as `/apps/<id>/...` or `<prefix>/apps/<id>/...`. */
 export function parseAppRoute(path: string): { appId: string; appPath: string; href: string } | null {
   if (typeof path !== "string" || !path.trim()) return null;
   let url: URL;
@@ -11,7 +12,8 @@ export function parseAppRoute(path: string): { appId: string; appPath: string; h
     return null;
   }
   if (url.origin !== window.location.origin) return null;
-  const match = url.pathname.match(/^\/apps\/([^/]+)(\/.*)?$/);
+  const pathname = canonicalConsolePath(url.pathname);
+  const match = pathname.match(/^\/apps\/([^/]+)(\/.*)?$/);
   if (!match) return null;
   const appId = decodeURIComponent(match[1]);
   let appPath = match[2] || "/";
@@ -21,7 +23,7 @@ export function parseAppRoute(path: string): { appId: string; appPath: string; h
   return {
     appId,
     appPath,
-    href: `${url.pathname}${url.search}${url.hash}`,
+    href: `${pathname}${url.search}${url.hash}`,
   };
 }
 

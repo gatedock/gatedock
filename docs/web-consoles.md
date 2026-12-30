@@ -21,7 +21,7 @@ Each Console stores:
 | `id` | Lowercase slug with the same rules as a Docked App id. `default` is reserved for the built-in Console |
 | `display_name` | Document title |
 | `prefix` | Mount path. `/` or a path such as `/ops` |
-| `entrypoint` | Same-origin JS/ESM module. Empty on the built-in Console keeps the embedded shell |
+| `entrypoint` | Same-origin JS/ESM module. Empty keeps the embedded Console shell |
 | `css` | Optional same-origin stylesheet |
 | `enabled` | Disabled Consoles are not served |
 | `nav_tags` | Optional list of navigation tags. Empty means every Page the user is permitted to see |
@@ -67,6 +67,17 @@ Console authors read `window.gatedock.console` and `window.gatedock.prefix`. The
 - `/api/console?console=<id>`
 
 A missing `console=` query uses `default`. An unknown or disabled id returns `400` with `{"error":"unknown console"}`. Console identification uses only that query parameter.
+
+## Page URLs
+
+Inside a Console mounted at a prefix, Page URLs in the address bar keep that prefix:
+
+- `/` Console: `/apps/<id>/<rest>`
+- `/ops` Console: `/ops/apps/<id>/<rest>` such as `/ops/apps/calc/history`
+
+The built-in Console reads `window.gatedock.prefix` for nav links, `history` updates, reload, and back/forward. A document navigation to `<prefix>/apps/<id>/<rest>` serves that Console's HTML. The Console then loads the Page at the canonical `/apps/<id>/<rest>` route. Authorization stays `/Routes/<id>/<rest>`. App API, asset, iframe, and module requests keep using canonical `/apps/<id>/...`.
+
+A copied `/ops/apps/<id>/...` link opens in the `/ops` Console. Login redirects keep the prefixed return path, so sign-in returns to the same Console and Page.
 
 ## Nav tags
 

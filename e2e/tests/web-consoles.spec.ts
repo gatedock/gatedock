@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, consoleNav, loginLocal } from "../helpers";
+import { ADMIN, consoleNav, loginLocal, logout, openNav } from "../helpers";
 
 test.describe("admin-configured Web Consoles", () => {
   test("second console at /ops serves a scoped nav", async ({ page }) => {
@@ -27,6 +27,48 @@ test.describe("admin-configured Web Consoles", () => {
 
       await page.goto("/");
       await expect(consoleNav(page).getByRole("link", { name: "Users & Permissions" })).toBeVisible();
+    } finally {
+      await page.request.delete("/apps/inventory/api/consoles/ops");
+    }
+  });
+
+  test("ops console keeps /ops on page URLs, reload, and login return", async ({ page }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    await page.request.delete("/apps/inventory/api/consoles/ops");
+
+    const created = await page.request.post("/apps/inventory/api/consoles", {
+      data: {
+        id: "ops",
+        display_name: "Ops Console",
+        prefix: "/ops",
+        nav_tags: ["ops"],
+      },
+    });
+    expect(created.status(), await created.text()).toBe(200);
+
+    try {
+      await page.goto("/ops");
+      await expect(consoleNav(page).getByRole("link", { name: "Mounted Fixture" })).toBeVisible();
+      await openNav(page, "Mounted Fixture");
+      await expect(page).toHaveURL(/\/ops\/apps\/fixture-mounted\/?/);
+      await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+
+      await page.reload();
+      await expect(page).toHaveURL(/\/ops\/apps\/fixture-mounted\/?/);
+      await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+      await expect(consoleNav(page).getByRole("link", { name: "Mounted Fixture" })).toBeVisible();
+      await expect(consoleNav(page).getByRole("link", { name: "Users & Permissions" })).toHaveCount(0);
+
+      await logout(page);
+      await page.goto("/ops/apps/fixture-mounted/");
+      await expect(page).toHaveURL(/\/login\?return=/);
+      expect(page.url()).toContain(encodeURIComponent("/ops/apps/fixture-mounted/"));
+      await page.getByLabel("Username").fill(ADMIN.username);
+      await page.getByLabel("Password").fill(ADMIN.password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL(/\/ops\/apps\/fixture-mounted\/?/);
+      await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+      await expect(consoleNav(page).getByRole("link", { name: "Users & Permissions" })).toHaveCount(0);
     } finally {
       await page.request.delete("/apps/inventory/api/consoles/ops");
     }
