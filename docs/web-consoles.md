@@ -92,7 +92,7 @@ Under a Console prefix, a request is handled for the fallback app when all of th
 - the path is not the Console bootstrap (`/self-serv` or `/self-serv/`)
 - the path is not `<prefix>/apps/...`
 
-The Gateway proxies the request to the fallback app with the full path intact. It does not strip the Console prefix. `/self-serv/other.php` is forwarded upstream as `/self-serv/other.php`. Authorization uses `/Routes/<fallback-app-id>/<path relative to the prefix>`, so that request is checked against `/Routes/<fallback-app-id>/other.php`. Identity headers, the assertion, audit, and the usual proxy behavior apply.
+The Gateway proxies the request to the fallback app with the full path intact. It does not strip the Console prefix. `/self-serv/other.php` is forwarded upstream as `/self-serv/other.php`. If the Docked App base URL includes a path such as `https://legacy.example.com/selfserv`, that base path is prepended, so the upstream request is `/selfserv/self-serv/other.php`. Authorization uses `/Routes/<fallback-app-id>/<path relative to the prefix>`, so that request is checked against `/Routes/<fallback-app-id>/other.php`. Audit records the Gateway-visible Console path. Identity headers, the assertion, and the usual proxy behavior apply. Same-host `Location` and `Set-Cookie` `Path` values have the base path stripped and stay under the Console prefix.
 
 The built-in Console shows a fallback page in a server-rendered iframe whose `src` is the same URL as the address bar. Custom Console modules should do the same.
 

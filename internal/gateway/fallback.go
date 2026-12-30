@@ -224,8 +224,7 @@ func (s *Server) proxyFallbackApp(w http.ResponseWriter, r *http.Request, c *sto
 	fullPath := r.URL.Path
 	proxy.Director = func(req *http.Request) {
 		originalDirector(req)
-		req.URL.Path = fullPath
-		req.URL.RawPath = fullPath
+		setJoinedUpstreamPath(req, target, fullPath)
 		req.Host = target.Host
 		s.injectIdentity(req, id, appID, requestID, embedded)
 	}
@@ -236,15 +235,7 @@ func (s *Server) proxyFallbackApp(w http.ResponseWriter, r *http.Request, c *sto
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		upstreamStatusLine = resp.Status
-		if loc := resp.Header.Get("Location"); loc != "" {
-			if u, err := url.Parse(loc); err == nil {
-				if u.Host == target.Host || u.Host == "" {
-					u.Scheme = ""
-					u.Host = ""
-					resp.Header.Set("Location", u.String())
-				}
-			}
-		}
+		rewriteProxyResponse(resp, target, NormalizeConsolePrefix(c.Prefix), proxyMapFallback)
 		return nil
 	}
 

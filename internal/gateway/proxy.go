@@ -235,8 +235,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	var gatewayFailure string
 	proxy.Director = func(req *http.Request) {
 		originalDirector(req)
-		req.URL.Path = rest
-		req.URL.RawPath = rest
+		setJoinedUpstreamPath(req, target, rest)
 		req.Host = target.Host
 		s.injectIdentity(req, id, appID, requestID, embedded)
 	}
@@ -247,23 +246,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		upstreamStatusLine = resp.Status
-		// Rewrite Location headers pointing at upstream host.
-		if loc := resp.Header.Get("Location"); loc != "" {
-			if u, err := url.Parse(loc); err == nil {
-				if u.Host == target.Host || u.Host == "" {
-					u.Scheme = ""
-					u.Host = ""
-					path := u.Path
-					if !strings.HasPrefix(path, "/apps/"+appID) {
-						if !strings.HasPrefix(path, "/") {
-							path = "/" + path
-						}
-						u.Path = "/apps/" + appID + path
-					}
-					resp.Header.Set("Location", u.String())
-				}
-			}
-		}
+		rewriteProxyResponse(resp, target, "/apps/"+appID, proxyMapApps)
 		return nil
 	}
 

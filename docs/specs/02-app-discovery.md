@@ -294,7 +294,7 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
 }
 ```
 
-Every path under `/apps/<id>/` proxies to the registered base URL after the Gateway authorizes `/Routes/<id>/…`. After ingestion, the IAM Admin UI offers `/Routes/<app-id>/*`, so an admin can allow the whole instance with one wildcard. Docked Apps still report concrete permission leaves only.
+Every path under `/apps/<id>/` proxies to the registered base URL after the Gateway authorizes `/Routes/<id>/…`. The base URL may include a path; the Gateway joins that path with the request rest. After ingestion, the IAM Admin UI offers `/Routes/<app-id>/*`, so an admin can allow the whole instance with one wildcard. Docked Apps still report concrete permission leaves only.
 
 Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, and a PHP permissions handler.
 
@@ -653,6 +653,8 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 - Every Docked App is mounted under **`/apps/<id>/`** on the GateDock host, where `<id>` is the GateDock-owned instance id. Same origin for everything means one TLS cert, one session cookie, no CORS, predictable URLs for scripts and future OpenAPI docs, clean multi-instance isolation, and simple audit attribution.
 - `/apps/<id>/…` maps to the Docked App's own paths. Scripts and other Docked Apps use the same URLs with a bearer token.
 - Every path under `/apps/<app-id>/` proxies to the app's registered base URL after authorization. There is no advertised route table and no method-level matcher.
+- The registered base URL may include a path, for example `https://legacy.example.com/selfserv`. The Gateway joins that base path with the authorized `/apps/<id>/…` rest, so `/apps/my_app/foo/bar.jpg` is forwarded as `/selfserv/foo/bar.jpg`. A base path of `/` or empty behaves as an upstream root mount. Query strings are preserved. Authorization still uses `/Routes/<id>/<rest>`, and audit records the Gateway-visible `/apps/<id>/…` path.
+- Same-host or relative `Location` responses have the base path stripped, then mapped onto `/apps/<id>/…`. A relative `Location` without a leading slash is resolved against the upstream request path. A same-host `Location` outside the base path keeps the previous mapping and is prefixed with `/apps/<id>` so the result stays a usable Gateway path. `Set-Cookie` `Path` values under the base path are rewritten to `/apps/<id>` plus the remainder; `Path=/` on an app with a base path is scoped to `/apps/<id>/`. A cookie `Domain` that names the upstream host is dropped.
 - GateDock is also the **API gateway**: token auth, URL-level permissions, and central audit logging are all in the same front door; no separate gateway is needed.
 - URL-level checks always use `/Routes/<app-id>/<canonical path>`. `/apps/billing/` requires `/Routes/billing`; `/apps/billing/api/add` requires `/Routes/billing/api/add`. `/Routes/billing/api/*` covers the API subtree. A missing grant returns 403. Denied requests record `missing_permission` and the required path.
 - Path canonicalization is the security boundary: resolve `.` and `..`, collapse `//`, strip a trailing slash except for root, reject encoded slashes (`%2F`, `%5C`), encoded dots (`%2E`), encoded NUL, double-encoded forms of those, invalid percent-encoding, and any path whose `..` segments escape `/apps/<id>` (HTTP 400). Matching is case-sensitive. The Gateway forwards exactly the canonical path that was authorized.
