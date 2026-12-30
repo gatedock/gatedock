@@ -115,6 +115,8 @@ test.describe("admin-configured Web Consoles", () => {
     await page.getByRole("button", { name: "Add Web Console" }).click();
     const dialog = page.getByRole("dialog", { name: "Add Web Console" });
     await expect(dialog).toBeVisible();
+    const bodyFits = await dialog.locator(".gd-grid-dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth);
+    expect(bodyFits).toBe(true);
 
     const name = dialog.getByRole("textbox", { name: /^Display name/ });
     await name.click();
@@ -134,6 +136,8 @@ test.describe("admin-configured Web Consoles", () => {
     await raw.pressSequentially("/download/*");
     await expect(raw).toHaveValue("/download/*");
     await expect(raw).toBeFocused();
+    const stillFits = await dialog.locator(".gd-grid-dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth);
+    expect(stillFits).toBe(true);
   });
 
   test("admin can create, edit, and delete a Web Console in the dialog", async ({ page }) => {

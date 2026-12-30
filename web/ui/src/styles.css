@@ -389,7 +389,9 @@
   display: grid;
   gap: 0.65rem;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .gd-grid-dialog-header {
@@ -414,6 +416,9 @@
 .gd-grid-dialog input:not([type="checkbox"]),
 .gd-grid-dialog select,
 .gd-grid-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   font: inherit;
   font-weight: 400;
   padding: 0.35rem 0.45rem;
@@ -433,8 +438,8 @@
 }
 
 .gd-grid-dialog textarea {
-  width: 100%;
   min-height: 4.5rem;
+  resize: vertical;
 }
 
 .gd-grid-dialog-error {
