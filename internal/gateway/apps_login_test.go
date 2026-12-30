@@ -42,9 +42,21 @@ func TestAppsBrowserNavigationRedirectsToLogin(t *testing.T) {
 	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F" {
 		t.Fatalf("Location=%q", loc)
 	}
+	if strings.Contains(rr.Header().Get("Location"), "reason=") {
+		t.Fatalf("missing session must not set reason: %q", rr.Header().Get("Location"))
+	}
 	ret := cookieByName(rr, "gatedock_return")
 	if ret == nil || ret.Value != "/apps/audit/" {
 		t.Fatalf("return cookie=%v", ret)
+	}
+
+	loginPage := httptest.NewRecorder()
+	h.ServeHTTP(loginPage, httptest.NewRequest(http.MethodGet, rr.Header().Get("Location"), nil))
+	if loginPage.Code != 200 {
+		t.Fatalf("login page: %d", loginPage.Code)
+	}
+	if strings.Contains(loginPage.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+		t.Fatal("missing session must not show the expired message")
 	}
 
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "audit", Limit: 10})
@@ -73,7 +85,7 @@ func TestAppsStaleSessionCookieRedirectsAndClears(t *testing.T) {
 	if rr.Code != http.StatusFound {
 		t.Fatalf("stale cookie: want 302, got %d body=%q", rr.Code, rr.Body.String())
 	}
-	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F" {
+	if loc := rr.Header().Get("Location"); loc != "/login?return=%2Fapps%2Faudit%2F&reason=expired" {
 		t.Fatalf("Location=%q", loc)
 	}
 	cleared := cookieByName(rr, "gatedock_session")
@@ -97,6 +109,70 @@ func TestAppsStaleSessionCookieRedirectsAndClears(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected session_expired deny: %+v", events)
+	}
+
+	loginPage := httptest.NewRecorder()
+	h.ServeHTTP(loginPage, httptest.NewRequest(http.MethodGet, rr.Header().Get("Location"), nil))
+	if loginPage.Code != 200 {
+		t.Fatalf("login page: %d", loginPage.Code)
+	}
+	if !strings.Contains(loginPage.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+		t.Fatalf("expired login page missing message: %s", loginPage.Body.String())
+	}
+}
+
+func TestLoginPageMapsReasonCodesAndRejectsInjection(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	ok := httptest.NewRecorder()
+	h.ServeHTTP(ok, httptest.NewRequest(http.MethodGet, "/login?reason=expired", nil))
+	if ok.Code != 200 {
+		t.Fatalf("expired login: %d", ok.Code)
+	}
+	if !strings.Contains(ok.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+		t.Fatalf("mapped message missing: %s", ok.Body.String())
+	}
+
+	inject := httptest.NewRecorder()
+	h.ServeHTTP(inject, httptest.NewRequest(http.MethodGet, "/login?reason=%3Cscript%3Ealert(1)%3C%2Fscript%3E", nil))
+	if inject.Code != 200 {
+		t.Fatalf("inject login: %d", inject.Code)
+	}
+	body := inject.Body.String()
+	if strings.Contains(body, "<script>alert(1)</script>") || strings.Contains(body, "alert(1)") {
+		t.Fatalf("arbitrary reason text rendered: %s", body)
+	}
+	if strings.Contains(body, "Your session expired. Sign in to continue where you left off.") {
+		t.Fatal("unknown reason must not show the expired message")
+	}
+
+	plain := httptest.NewRecorder()
+	h.ServeHTTP(plain, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if strings.Contains(plain.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+		t.Fatal("plain login must not show the expired message")
+	}
+}
+
+func TestConsoleStaleSessionRedirectsWithExpiredReason(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+
+	missing := httptest.NewRecorder()
+	h.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/", nil))
+	if missing.Code != http.StatusFound || missing.Header().Get("Location") != "/login" {
+		t.Fatalf("no cookie: %d loc=%q", missing.Code, missing.Header().Get("Location"))
+	}
+
+	stale := httptest.NewRequest(http.MethodGet, "/", nil)
+	stale.AddCookie(&http.Cookie{Name: "gatedock_session", Value: "stale-session-id"})
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, stale)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("stale console: %d", rr.Code)
+	}
+	if loc := rr.Header().Get("Location"); loc != "/login?reason=expired" {
+		t.Fatalf("stale console Location=%q", loc)
 	}
 }
 

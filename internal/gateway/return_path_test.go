@@ -33,4 +33,16 @@ func TestLoginURL(t *testing.T) {
 	if got := loginURL("https://evil.example"); got != "/login" {
 		t.Fatalf("open redirect leaked: %q", got)
 	}
+	if got := loginURLReason("/apps/audit/", "expired"); got != "/login?return=%2Fapps%2Faudit%2F&reason=expired" {
+		t.Fatalf("loginURLReason=%q", got)
+	}
+	if got := loginURLReason("/", "expired"); got != "/login?reason=expired" {
+		t.Fatalf("loginURLReason(/)=%q", got)
+	}
+	if got := loginURLReason("/apps/audit/", "<script>"); got != "/login?return=%2Fapps%2Faudit%2F" {
+		t.Fatalf("unknown reason leaked: %q", got)
+	}
+	if got := loginReasonMessage("<script>alert(1)</script>"); got != "" {
+		t.Fatalf("injection mapped to %q", got)
+	}
 }

@@ -79,12 +79,51 @@ func clearReturnCookie(w http.ResponseWriter, secure bool) {
 	})
 }
 
-func loginURL(returnPath string) string {
-	ret := SafeReturnPath(returnPath)
-	if ret == "/" {
-		return "/login"
+const (
+	loginReasonExpired        = "expired"
+	loginReasonExpiredMessage = "Your session expired. Sign in to continue where you left off."
+)
+
+// loginReasonMessage maps a login reason code to fixed page text. Unknown
+// codes produce no message so query text is never rendered.
+func loginReasonMessage(code string) string {
+	switch strings.TrimSpace(code) {
+	case loginReasonExpired:
+		return loginReasonExpiredMessage
+	default:
+		return ""
 	}
-	return "/login?return=" + url.QueryEscape(ret)
+}
+
+func loginURL(returnPath string) string {
+	return loginURLReason(returnPath, "")
+}
+
+func loginURLReason(returnPath, reason string) string {
+	ret := SafeReturnPath(returnPath)
+	q := url.Values{}
+	if ret != "/" {
+		q.Set("return", ret)
+	}
+	if loginReasonMessage(reason) != "" {
+		q.Set("reason", loginReasonExpired)
+	}
+	if encoded := q.Encode(); encoded != "" {
+		// Keep return first so existing login URLs stay stable when a reason is appended.
+		if ret != "/" && q.Get("reason") != "" {
+			return "/login?return=" + url.QueryEscape(ret) + "&reason=" + url.QueryEscape(loginReasonExpired)
+		}
+		return "/login?" + encoded
+	}
+	return "/login"
+}
+
+func (s *Server) loginRedirectURL(r *http.Request, returnPath string) string {
+	reason := ""
+	if s.requestHasSessionCookie(r) && !s.requestHasBearer(r) {
+		reason = loginReasonExpired
+	}
+	return loginURLReason(returnPath, reason)
 }
 
 // clearReturnOnRedirect drops gatedock_return once SSO finishes with a redirect.

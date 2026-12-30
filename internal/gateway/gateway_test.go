@@ -1213,7 +1213,7 @@ func TestUnauthenticatedConsoleRedirectsToLogin(t *testing.T) {
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
-	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/login" {
+	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/login?reason=expired" {
 		t.Fatalf("GET / after logout: %d loc=%q", rr.Code, rr.Header().Get("Location"))
 	}
 

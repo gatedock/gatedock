@@ -370,7 +370,7 @@ func (s *Server) redirectAppsToLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ret := s.appsReturnPath(r)
 	setReturnCookie(w, ret, s.Cfg.CookieSecure)
-	http.Redirect(w, r, loginURL(ret), http.StatusFound)
+	http.Redirect(w, r, s.loginRedirectURL(r, ret), http.StatusFound)
 }
 
 // denyUnauthenticatedApps rejects a /apps/ request that has no valid session.

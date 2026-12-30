@@ -216,7 +216,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
-			http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
+			http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)
 			return
 		}
 		next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
@@ -319,6 +319,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data.SAMLEnabled = s.SAML.Enabled()
 	data.OIDCEnabled = s.OIDC.Enabled()
 	data.ReturnPath = returnPathFromRequest(r)
+	data.ReasonMessage = loginReasonMessage(r.URL.Query().Get("reason"))
 	if data.ReturnPath != "/" {
 		setReturnCookie(w, data.ReturnPath, s.Cfg.CookieSecure)
 	} else if c, err := r.Cookie(returnCookieName); err == nil && SafeReturnPath(c.Value) == "/" {
@@ -945,7 +946,7 @@ func (s *Server) consoleHandler() http.Handler {
 					http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
 					return
 				}
-				http.Redirect(w, r, loginURL(r.URL.RequestURI()), http.StatusFound)
+				http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)
 				return
 			}
 		}
@@ -1086,18 +1087,19 @@ func (s *Server) startLoginStateCleanup(ctx context.Context) {
 }
 
 type loginPageData struct {
-	Title        string
-	OrgTitle     string
-	Subtitle     string
-	LogoURL      string
-	HeaderBG     string
-	Accent       string
-	FontFamily   string
-	CustomCSS    template.CSS
-	LocalEnabled bool
-	SAMLEnabled  bool
-	OIDCEnabled  bool
-	ReturnPath   string
+	Title         string
+	OrgTitle      string
+	Subtitle      string
+	LogoURL       string
+	HeaderBG      string
+	Accent        string
+	FontFamily    string
+	CustomCSS     template.CSS
+	LocalEnabled  bool
+	SAMLEnabled   bool
+	OIDCEnabled   bool
+	ReturnPath    string
+	ReasonMessage string
 }
 
 const authPageCSS = `
@@ -1143,6 +1145,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
       {{if .Subtitle}}<div class="subtitle">{{.Subtitle}}</div>{{end}}
     </div>
   </div>
+  {{if .ReasonMessage}}<div class="err" role="alert">{{.ReasonMessage}}</div>{{end}}
   {{if or .SAMLEnabled .OIDCEnabled}}
   <div class="sso">
     {{if .SAMLEnabled}}<a href="/auth/saml/login{{if ne .ReturnPath "/"}}?return={{.ReturnPath | urlquery}}{{end}}">Sign in with SAML</a>{{end}}
