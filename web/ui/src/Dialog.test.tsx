@@ -23,6 +23,11 @@ function Harness() {
         anchor={anchor}
         returnFocus={buttonRef.current}
         onClose={() => setOpen(false)}
+        footerError={
+          <button type="button" className="gd-grid-dialog-footer-error" role="alert" aria-live="assertive">
+            Couldn't save — see error above
+          </button>
+        }
         footer={
           <button type="button" onClick={() => setOpen(false)}>
             Cancel
@@ -45,6 +50,7 @@ describe("Dialog", () => {
     await user.click(screen.getByRole("button", { name: "Open" }));
     const dialog = await screen.findByRole("dialog", { name: "Example" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save — see error above");
     expect(screen.getByLabelText("Name")).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();

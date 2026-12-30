@@ -203,10 +203,20 @@ test.describe("admin-configured Web Consoles", () => {
     await dialog.getByRole("textbox", { name: /^Id/ }).fill(id);
     await dialog.getByRole("textbox", { name: /^Display name/ }).fill("Dialog Console");
     await dialog.getByRole("textbox", { name: /^Prefix/ }).fill("/api");
+    await dialog.locator(".gd-grid-dialog-body").evaluate((body) => {
+      body.scrollTop = body.scrollHeight;
+    });
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog.getByRole("alert")).toContainText(/reserved|prefix/i);
+    const saveError = dialog.getByRole("alert").filter({ hasText: "Couldn't save — see error above" });
+    await expect(saveError).toBeVisible();
+    const fieldError = dialog.locator(".gd-field-error");
+    await expect(fieldError).toContainText(/reserved|prefix/i);
+    await expect(fieldError).toBeInViewport();
+    await saveError.click();
+    await expect(dialog.getByRole("textbox", { name: /^Prefix/ })).toBeFocused();
 
     await dialog.getByRole("textbox", { name: /^Prefix/ }).fill(`/${id}`);
+    await expect(saveError).toHaveCount(0);
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("cell", { name: id, exact: true })).toBeVisible();

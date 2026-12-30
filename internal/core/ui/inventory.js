@@ -321,6 +321,7 @@ function WebConsolesApp() {
   const [returnFocus, setReturnFocus] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [saveFailed, setSaveFailed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const load = useCallback(async () => {
     const [list, tagRes, appList] = await Promise.all([
@@ -344,12 +345,40 @@ function WebConsolesApp() {
     setEditing(null);
     setConfirmDelete(false);
     setFieldErrors({});
+    setSaveFailed(false);
+  }
+  function clearSaveError() {
+    setFieldErrors({});
+    setSaveFailed(false);
+  }
+  function patchForm(patch) {
+    setForm((prev) => ({ ...prev, ...patch }));
+    clearSaveError();
+  }
+  function dialogBody() {
+    var _a;
+    const root = (_a = rootRef.current) == null ? void 0 : _a.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      return root.querySelector(".gd-grid-dialog-body");
+    }
+    return document.querySelector(".gd-grid-dialog-body");
+  }
+  function revealSaveError(focusField) {
+    var _a;
+    const body = dialogBody();
+    if (!body) return;
+    const error2 = body.querySelector(".gd-field-error") ?? body.querySelector(".gd-error");
+    error2 == null ? void 0 : error2.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!focusField || !error2) return;
+    const field = (_a = error2.closest("label")) == null ? void 0 : _a.querySelector("input, select, textarea");
+    field == null ? void 0 : field.focus();
   }
   function startCreate() {
     setReturnFocus(addRef.current);
     setEditing("new");
     setForm(emptyForm);
     setFieldErrors({});
+    setSaveFailed(false);
     setConfirmDelete(false);
     setError(null);
   }
@@ -370,6 +399,7 @@ function WebConsolesApp() {
       raw_paths: (row.raw_paths ?? []).join("\n")
     });
     setFieldErrors({});
+    setSaveFailed(false);
     setConfirmDelete(false);
     setError(null);
   }
@@ -381,7 +411,7 @@ function WebConsolesApp() {
         nav_tags: has ? prev.nav_tags.filter((item) => item !== tag) : [...prev.nav_tags, tag]
       };
     });
-    setFieldErrors((prev) => ({ ...prev, nav_tags: void 0 }));
+    clearSaveError();
   }
   function addTypedTag() {
     const tag = form.new_tag.trim();
@@ -391,6 +421,7 @@ function WebConsolesApp() {
       nav_tags: uniqueTags([...prev.nav_tags, tag]),
       new_tag: ""
     }));
+    clearSaveError();
   }
   const current = rows.find((row) => row.id === editing) ?? null;
   const builtin = (current == null ? void 0 : current.builtin) === true;
@@ -400,6 +431,7 @@ function WebConsolesApp() {
     setBusy(true);
     setError(null);
     setFieldErrors({});
+    setSaveFailed(false);
     const nav_tags = uniqueTags(form.nav_tags);
     const raw_paths = form.raw_paths.split(/[\n,]/).map((path) => path.trim()).filter(Boolean);
     const payload = {
@@ -431,6 +463,7 @@ function WebConsolesApp() {
       const message = errorText(e);
       const field = fieldForError(message, form);
       setFieldErrors({ [field]: message });
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
@@ -450,6 +483,11 @@ function WebConsolesApp() {
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (!saveFailed) return;
+    const frame = requestAnimationFrame(() => revealSaveError(false));
+    return () => cancelAnimationFrame(frame);
+  }, [saveFailed, fieldErrors]);
   const title = editing === "new" ? "Add Web Console" : `Edit ${(current == null ? void 0 : current.display_name) || editing || "Web Console"}`;
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", ref: rootRef, children: [
     /* @__PURE__ */ jsx(
@@ -530,6 +568,24 @@ function WebConsolesApp() {
         returnFocus,
         wide: true,
         onClose: closeDialog,
+        footerError: saveFailed && !confirmDelete ? /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            className: "gd-grid-dialog-footer-error",
+            role: "alert",
+            "aria-live": "assertive",
+            onClick: () => revealSaveError(true),
+            children: [
+              /* @__PURE__ */ jsxs("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", children: [
+                /* @__PURE__ */ jsx("circle", { cx: "8", cy: "8", r: "7", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
+                /* @__PURE__ */ jsx("path", { d: "M8 4.2v5", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" }),
+                /* @__PURE__ */ jsx("circle", { cx: "8", cy: "11.4", r: "0.8", fill: "currentColor" })
+              ] }),
+              "Couldn't save — see error above"
+            ]
+          }
+        ) : null,
         footer: confirmDelete ? /* @__PURE__ */ jsxs(Fragment, { children: [
           /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => setConfirmDelete(false), children: "Back" }),
           /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void remove(), children: "Delete Console" })
@@ -547,14 +603,14 @@ function WebConsolesApp() {
               {
                 value: form.id,
                 disabled: idLocked,
-                onChange: (e) => setForm({ ...form, id: e.target.value })
+                onChange: (e) => patchForm({ id: e.target.value })
               }
             ) }),
             /* @__PURE__ */ jsx(Field, { label: "Display name", hint: "Shown in the document title.", error: fieldErrors.display_name, children: /* @__PURE__ */ jsx(
               TextInput,
               {
                 value: form.display_name,
-                onChange: (e) => setForm({ ...form, display_name: e.target.value })
+                onChange: (e) => patchForm({ display_name: e.target.value })
               }
             ) }),
             /* @__PURE__ */ jsx(
@@ -563,7 +619,7 @@ function WebConsolesApp() {
                 label: "Prefix",
                 hint: "Use / or a path such as /ops. Reserved and overlapping prefixes are rejected.",
                 error: fieldErrors.prefix,
-                children: /* @__PURE__ */ jsx(TextInput, { value: form.prefix, onChange: (e) => setForm({ ...form, prefix: e.target.value }) })
+                children: /* @__PURE__ */ jsx(TextInput, { value: form.prefix, onChange: (e) => patchForm({ prefix: e.target.value }) })
               }
             ),
             /* @__PURE__ */ jsxs("label", { className: "gd-check", children: [
@@ -572,7 +628,7 @@ function WebConsolesApp() {
                 {
                   type: "checkbox",
                   checked: form.enabled,
-                  onChange: (e) => setForm({ ...form, enabled: e.target.checked })
+                  onChange: (e) => patchForm({ enabled: e.target.checked })
                 }
               ),
               "Enabled"
@@ -584,7 +640,7 @@ function WebConsolesApp() {
                 {
                   type: "checkbox",
                   checked: form.allow_anonymous,
-                  onChange: (e) => setForm({ ...form, allow_anonymous: e.target.checked })
+                  onChange: (e) => patchForm({ allow_anonymous: e.target.checked })
                 }
               ),
               "Allow anonymous"
@@ -604,7 +660,7 @@ function WebConsolesApp() {
                   {
                     value: form.entrypoint,
                     placeholder: "/apps/my-console/console.js",
-                    onChange: (e) => setForm({ ...form, entrypoint: e.target.value })
+                    onChange: (e) => patchForm({ entrypoint: e.target.value })
                   }
                 )
               }
@@ -620,7 +676,7 @@ function WebConsolesApp() {
                   {
                     value: form.css,
                     placeholder: "/apps/my-console/theme.css",
-                    onChange: (e) => setForm({ ...form, css: e.target.value })
+                    onChange: (e) => patchForm({ css: e.target.value })
                   }
                 )
               }
@@ -659,7 +715,7 @@ function WebConsolesApp() {
                         "aria-label": "New nav tag",
                         value: form.new_tag,
                         placeholder: "new-tag",
-                        onChange: (e) => setForm({ ...form, new_tag: e.target.value }),
+                        onChange: (e) => patchForm({ new_tag: e.target.value }),
                         onKeyDown: (e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
@@ -683,7 +739,7 @@ function WebConsolesApp() {
                   "select",
                   {
                     value: form.fallback_app,
-                    onChange: (e) => setForm({ ...form, fallback_app: e.target.value }),
+                    onChange: (e) => patchForm({ fallback_app: e.target.value }),
                     children: [
                       /* @__PURE__ */ jsx("option", { value: "", children: "None" }),
                       apps.map((app2) => /* @__PURE__ */ jsx("option", { value: app2.id, children: app2.id }, app2.id))
@@ -702,7 +758,7 @@ function WebConsolesApp() {
                   TextArea,
                   {
                     value: form.raw_paths,
-                    onChange: (e) => setForm({ ...form, raw_paths: e.target.value })
+                    onChange: (e) => patchForm({ raw_paths: e.target.value })
                   }
                 )
               }

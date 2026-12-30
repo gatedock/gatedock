@@ -450,6 +450,45 @@
 
 .gd-grid-dialog-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.gd-grid-dialog-actions.has-error {
+  justify-content: space-between;
+}
+
+.gd-grid-dialog-action-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.gd-grid-dialog-footer-error-slot {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.gd-grid-dialog-footer-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gd-grid-dialog-footer-error svg {
+  flex: 0 0 auto;
 }

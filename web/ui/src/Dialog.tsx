@@ -22,6 +22,8 @@ export type DialogProps = {
   wide?: boolean;
   children: ReactNode;
   footer?: ReactNode;
+  /** Compact status shown on the left of the sticky footer actions. */
+  footerError?: ReactNode;
 };
 
 /**
@@ -37,6 +39,7 @@ export function Dialog({
   wide,
   children,
   footer,
+  footerError,
 }: DialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -106,7 +109,12 @@ export function Dialog({
           </button>
         </div>
         <div className="gd-grid-dialog-body">{children}</div>
-        {footer ? <div className="gd-grid-dialog-actions">{footer}</div> : null}
+        {footer || footerError ? (
+          <div className={footerError ? "gd-grid-dialog-actions has-error" : "gd-grid-dialog-actions"}>
+            {footerError ? <div className="gd-grid-dialog-footer-error-slot">{footerError}</div> : null}
+            {footer ? <div className="gd-grid-dialog-action-buttons">{footer}</div> : null}
+          </div>
+        ) : null}
       </div>
     </div>,
     gridOverlayRoot(anchor),
