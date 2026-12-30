@@ -148,7 +148,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
 	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
-	// Always register SSO routes so disabled providers return 404 instead of the Console SPA.
+	// Always register SSO routes so disabled providers return 404 instead of the Web Console document.
 	s.Mux.HandleFunc("/auth/oidc/login", s.handleOIDCLogin)
 	s.Mux.HandleFunc("/auth/oidc/callback", s.handleOIDCCallback)
 	s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
@@ -934,14 +934,14 @@ func (s *Server) consoleHandler() http.Handler {
 			return
 		}
 		c := s.consoleForPath(r, r.URL.Path)
-		if s.serveFallbackIfNeeded(w, r, c) {
+		if s.serveDefaultAppIfNeeded(w, r, c) {
 			return
 		}
 		s.serveMatchedConsole(w, r, c)
 	})
 }
 
-// serveConsoleIndex writes the Console SPA shell. Callers that already
+// serveConsoleIndex writes the Web Console document. Callers that already
 // authenticated the request (Core Docked App Page deep links) skip a second
 // login redirect.
 func (s *Server) serveConsoleIndex(w http.ResponseWriter, r *http.Request) {

@@ -9,8 +9,8 @@ import (
 // proxyMapApps rewrites upstream Locations and cookie Paths onto /apps/<id>.
 const proxyMapApps = "apps"
 
-// proxyMapFallback rewrites upstream Locations and cookie Paths onto a Console prefix.
-const proxyMapFallback = "fallback"
+// proxyMapDefaultApp rewrites upstream Locations and cookie Paths onto a Web Console prefix.
+const proxyMapDefaultApp = "default_app"
 
 // upstreamBasePath is the path prefix of a Docked App base URL, without a trailing slash.
 // Empty and "/" mean the app is mounted at the upstream root.
@@ -27,7 +27,7 @@ func upstreamBasePath(target *url.URL) string {
 
 // joinUpstreamPath appends rest to the Docked App base path.
 // rest is the Gateway-visible path forwarded upstream: /apps rest, or the
-// fallback request path with the Console prefix kept intact.
+// Default Docked App request path with the Console prefix kept intact.
 func joinUpstreamPath(target *url.URL, rest string) (path, rawPath string) {
 	if rest == "" {
 		rest = "/"
@@ -164,7 +164,7 @@ func escapedBasePath(basePath string) string {
 //
 // A same-host Location outside the base path keeps the previous Gateway
 // mapping, using the upstream path as-is: /apps/<id> is prefixed for /apps
-// proxying, and fallback keeps the path unchanged. That avoids emitting a
+// proxying, and Default Docked App proxying keeps the path unchanged. That avoids emitting a
 // broken or empty path when the app redirects outside its mount.
 func mapUpstreamPathToGateway(upstreamPath, basePath, gatewayPrefix, mode string) string {
 	path := upstreamPath
@@ -177,7 +177,7 @@ func mapUpstreamPathToGateway(upstreamPath, basePath, gatewayPrefix, mode string
 	if remainder, ok := stripUpstreamBasePath(path, basePath); ok {
 		return joinGatewayPrefix(gatewayPrefix, remainder, mode)
 	}
-	if mode == proxyMapFallback {
+	if mode == proxyMapDefaultApp {
 		return path
 	}
 	prefix := gatewayPrefix
@@ -225,7 +225,7 @@ func joinGatewayPrefix(prefix, rest, mode string) string {
 	if prefix == "" || prefix == "/" {
 		return rest
 	}
-	if mode == proxyMapFallback && (rest == prefix || strings.HasPrefix(rest, prefix+"/")) {
+	if mode == proxyMapDefaultApp && (rest == prefix || strings.HasPrefix(rest, prefix+"/")) {
 		return rest
 	}
 	if rest == "/" {

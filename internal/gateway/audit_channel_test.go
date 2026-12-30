@@ -49,7 +49,7 @@ func TestAuditChannelConsoleWebAPIAndMCP(t *testing.T) {
 	}
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"ops","display_name":"Ops","prefix":"/ops","entrypoint":"/apps/inventory/ui/inventory.js"}`)
+		`{"id":"ops","display_name":"Ops","prefix":"/ops","script_module":"/apps/inventory/ui/inventory.js"}`)
 	if create.Code != 200 {
 		t.Fatalf("create console: %d %s", create.Code, create.Body.String())
 	}
@@ -124,18 +124,18 @@ func TestAuditChannelConsoleWebAPIAndMCP(t *testing.T) {
 	}
 }
 
-func TestAuditChannelFallbackAndLoginReturn(t *testing.T) {
-	_, h, cookie, _, st := setupFallbackConsole(t)
-	req := fallbackGET("/desk/download/report.csv", "")
+func TestAuditChannelDefaultAppAndLoginReturn(t *testing.T) {
+	_, h, cookie, _, st := setupDefaultAppConsole(t)
+	req := defaultAppGET("/desk/download/report.csv", "")
 	req.AddCookie(cookie)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 200 {
-		t.Fatalf("fallback: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("default app: %d %s", rr.Code, rr.Body.String())
 	}
-	fallback := latestAudit(t, st, store.AuditFilter{AppID: "legacy", Limit: 10})
-	if fallback.Channel != store.ConsoleChannel("desk") {
-		t.Fatalf("fallback channel=%q path=%q", fallback.Channel, fallback.Path)
+	event := latestAudit(t, st, store.AuditFilter{AppID: "legacy", Limit: 10})
+	if event.Channel != store.ConsoleChannel("desk") {
+		t.Fatalf("default app channel=%q path=%q", event.Channel, event.Path)
 	}
 
 	loginRR := doJSON(t, h, http.MethodPost, "/api/auth/login", nil, `{"username":"admin","password":"admin","return":"/desk/reports"}`)

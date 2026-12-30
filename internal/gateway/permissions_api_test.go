@@ -169,6 +169,6 @@ func TestCoreIAMPageDeepLinkServesConsole(t *testing.T) {
 		t.Fatalf("deep link: %d %s", rr.Code, rr.Body.String())
 	}
 	if body := rr.Body.String(); !strings.Contains(body, "<html>console</html>") {
-		t.Fatalf("expected Console shell, got %q", body)
+		t.Fatalf("expected Web Console document, got %q", body)
 	}
 }

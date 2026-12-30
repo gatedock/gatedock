@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { ADMIN, consoleNav, loginLocal, logout, openNav } from "../helpers";
 
 test.describe("admin-configured Web Consoles", () => {
-  test("second console at /ops serves a scoped nav", async ({ page }) => {
+  test("second Web Console at /ops serves a scoped nav", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.request.delete("/apps/inventory/api/consoles/ops");
 
@@ -11,7 +11,7 @@ test.describe("admin-configured Web Consoles", () => {
         id: "ops",
         display_name: "Ops Console",
         prefix: "/ops",
-        entrypoint: "/apps/fixture-mounted/ui/ops-console.js",
+        script_module: "/apps/fixture-mounted/ui/ops-console.js",
         nav_tags_include: ["ops"],
       },
     });
@@ -32,7 +32,7 @@ test.describe("admin-configured Web Consoles", () => {
     }
   });
 
-  test("ops console keeps /ops on page URLs, reload, and login return", async ({ page }) => {
+  test("ops Web Console keeps /ops on page URLs, reload, and login return", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.request.delete("/apps/inventory/api/consoles/ops");
 
@@ -74,7 +74,7 @@ test.describe("admin-configured Web Consoles", () => {
     }
   });
 
-  test("fallback app keeps legacy URLs inside console chrome", async ({ page }) => {
+  test("Default Docked App keeps legacy URLs inside Web Console chrome", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.request.delete("/apps/inventory/api/consoles/desk");
 
@@ -83,7 +83,7 @@ test.describe("admin-configured Web Consoles", () => {
         id: "desk",
         display_name: "Desk Console",
         prefix: "/desk",
-        fallback_app: "fixture-ssr",
+        default_app: "fixture-ssr",
       },
     });
     expect(created.status(), await created.text()).toBe(200);
@@ -138,8 +138,8 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog.getByRole("group", { name: "Basics" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
     await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "false");
-    await expect(dialog.getByText("Disabled Consoles are not served.")).toBeVisible();
-    await expect(dialog.getByText("Visitors without a session can open this Console.")).toBeVisible();
+    await expect(dialog.getByText("Disabled Web Consoles are not served.")).toBeVisible();
+    await expect(dialog.getByText("Visitors without a session can open this Web Console.")).toBeVisible();
     await dialog.getByRole("switch", { name: "Allow anonymous" }).click();
     await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "true");
     await dialog.getByRole("switch", { name: "Allow anonymous" }).press(" ");
@@ -160,8 +160,8 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog.getByRole("alert")).toContainText(/both lists/i);
     await expect(dialog.getByRole("textbox", { name: /^Script Module/ })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: /^Stylesheet/ })).toBeVisible();
-    await expect(dialog.getByText("JS module served through GateDock. Leave blank to use the built-in Console.")).toBeVisible();
-    await expect(dialog.getByText("Optional stylesheet served through GateDock, loaded before the script module.")).toBeVisible();
+    await expect(dialog.getByText("JS module served through GateDock. Leave blank to use the built-in Web Console.")).toBeVisible();
+    await expect(dialog.getByText("Optional stylesheet served through GateDock, loaded before the Script Module.")).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: /^Script Module/ })).toHaveAttribute("placeholder", "/apps/my-console/console.js");
     await expect(dialog.getByRole("textbox", { name: /^Stylesheet/ })).toHaveAttribute("placeholder", "/apps/my-console/theme.css");
     expect(sectionStyle[0]?.borderTopWidth).toBe("0px");
@@ -190,8 +190,8 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(prefix).toBeFocused();
 
     await expect(dialog.getByRole("combobox", { name: /^Default Docked App/ })).toBeVisible();
-    await expect(dialog.getByText("Docked App that serves any path under this console's prefix that isn't a console page.")).toBeVisible();
-    await expect(dialog.getByText("Paths served directly by the Default Docked App, without the console frame. Sign-in, permissions, and audit still apply.")).toBeVisible();
+    await expect(dialog.getByText("Docked App that serves any path under this Web Console's prefix that isn't a Web Console page.")).toBeVisible();
+    await expect(dialog.getByText("Paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply.")).toBeVisible();
     const raw = dialog.getByRole("textbox", { name: /^Direct Paths/ });
     await raw.click();
     await raw.pressSequentially("/download/*");
@@ -257,7 +257,7 @@ test.describe("admin-configured Web Consoles", () => {
     await row.getByRole("button", { name: "Edit" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await expect(page.getByRole("alert")).toContainText("Delete this Web Console");
-    await page.getByRole("button", { name: "Delete Console" }).click();
+    await page.getByRole("button", { name: "Delete Web Console" }).click();
     await expect(page.getByRole("cell", { name: id, exact: true })).toHaveCount(0);
   });
 });

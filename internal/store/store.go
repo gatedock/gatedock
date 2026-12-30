@@ -380,22 +380,22 @@ type DockedApp struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
-// DefaultWebConsoleID is the built-in embedded Console.
+// DefaultWebConsoleID is the built-in embedded Web Console.
 const DefaultWebConsoleID = "default"
 
-// WebConsole is an admin-configured Console shell mounted at a URL prefix.
+// WebConsole is an admin-configured Web Console mounted at a URL prefix.
 type WebConsole struct {
 	ID             string    `json:"id"`
 	DisplayName    string    `json:"display_name"`
 	Prefix         string    `json:"prefix"`
-	Entrypoint     string    `json:"entrypoint"`
-	CSS            string    `json:"css"`
+	ScriptModule   string    `json:"script_module"`
+	Stylesheet     string    `json:"stylesheet"`
 	Enabled        bool      `json:"enabled"`
 	NavTagsInclude []string  `json:"nav_tags_include"`
 	NavTagsExclude []string  `json:"nav_tags_exclude"`
 	AllowAnonymous bool      `json:"allow_anonymous"`
-	FallbackApp    string    `json:"fallback_app"`
-	RawPaths       []string  `json:"raw_paths"`
+	DefaultApp     string    `json:"default_app"`
+	DirectPaths    []string  `json:"direct_paths"`
 	Builtin        bool      `json:"builtin"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`

@@ -3,7 +3,7 @@ import {
   canonicalConsolePath,
   consoleBoot,
   consolePageURL,
-  isFallbackPagePath,
+  isDefaultAppPagePath,
   getBranding,
   getMe,
   getNav,
@@ -195,7 +195,7 @@ export function App() {
     }
 
     const boot = consoleBoot();
-    const title = boot.display_name || `${(b.org_title || "").trim() || "GateDock"} Console`;
+    const title = boot.display_name || `${(b.org_title || "").trim() || "GateDock"} Web Console`;
     document.title = title;
   }, []);
 
@@ -235,7 +235,7 @@ export function App() {
             window.location.replace(signInHref(loc));
             return;
           }
-        } else if (isFallbackPagePath(window.location.pathname)) {
+        } else if (isDefaultAppPagePath(window.location.pathname)) {
           setPageHref(loc);
         }
 
@@ -259,7 +259,7 @@ export function App() {
       } catch (e) {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) return;
-        setError(e instanceof Error ? e.message : "Failed to load Console");
+        setError(e instanceof Error ? e.message : "Failed to load Web Console");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -297,7 +297,7 @@ export function App() {
       const canonicalPath = canonicalConsolePath(window.location.pathname);
       const canonicalLoc = `${canonicalPath}${window.location.search}`;
       if (!canonicalPath.startsWith("/apps/")) {
-        if (isFallbackPagePath(window.location.pathname)) {
+        if (isDefaultAppPagePath(window.location.pathname)) {
           setPageHref(`${window.location.pathname}${window.location.search}`);
           setSelected(null);
           return;
@@ -399,7 +399,7 @@ export function App() {
       <div className="app-shell">
         <div className="loading-screen">
           <div className="loading-spinner" aria-hidden />
-          <span>Loading GateDock Console…</span>
+          <span>Loading GateDock Web Console…</span>
         </div>
       </div>
     );
@@ -409,7 +409,7 @@ export function App() {
     return (
       <div className="app-shell">
         <div className="loading-screen">
-          <span>{error ?? "Unable to start Console"}</span>
+          <span>{error ?? "Unable to start Web Console"}</span>
         </div>
       </div>
     );

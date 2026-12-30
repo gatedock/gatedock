@@ -443,8 +443,8 @@ describe("DataGrid", () => {
             filter: {
               type: "select",
               options: [
-                { value: "console:", label: "All consoles", group: "Consoles" },
-                { value: "console:default", label: "Console: default", group: "Consoles" },
+                { value: "console:", label: "All Web Consoles", group: "Web Consoles" },
+                { value: "console:default", label: "Web Console: default", group: "Web Consoles" },
                 { value: "web", label: "Web", group: "Other" },
               ],
             },
@@ -457,8 +457,8 @@ describe("DataGrid", () => {
     await openActions(user);
     await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
     const select = screen.getByLabelText("Filter Channel");
-    expect(select.querySelector("optgroup[label='Consoles']")).not.toBeNull();
-    expect(select.querySelector("option[value='console:']")).toHaveTextContent("All consoles");
+    expect(select.querySelector("optgroup[label='Web Consoles']")).not.toBeNull();
+    expect(select.querySelector("option[value='console:']")).toHaveTextContent("All Web Consoles");
   });
 
   it("loads select options from loadOptions and reloads when optionsKey changes", async () => {

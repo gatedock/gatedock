@@ -172,7 +172,7 @@ export type ConsoleBoot = {
   display_name: string;
   allow_anonymous: boolean;
   builtin: boolean;
-  fallback_app: string;
+  default_app: string;
 };
 
 declare global {
@@ -189,14 +189,14 @@ export function consoleBoot(): ConsoleBoot {
     display_name: (raw?.display_name || "").trim(),
     allow_anonymous: !!raw?.allow_anonymous,
     builtin: raw?.builtin !== false,
-    fallback_app: (raw?.fallback_app || "").trim(),
+    default_app: (raw?.default_app || "").trim(),
   };
 }
 
-/** True when this Console URL is a fallback-app page rather than bootstrap or /apps/. */
-export function isFallbackPagePath(pathname: string): boolean {
+/** True when this Web Console URL is a Default Docked App page rather than bootstrap or /apps/. */
+export function isDefaultAppPagePath(pathname: string): boolean {
   const boot = consoleBoot();
-  if (!boot.fallback_app) return false;
+  if (!boot.default_app) return false;
   const prefix = boot.prefix || "/";
   if (prefix === "/") {
     if (pathname === "/" || pathname === "/apps" || pathname.startsWith("/apps/")) return false;
@@ -208,7 +208,7 @@ export function isFallbackPagePath(pathname: string): boolean {
   return rest !== "/apps" && !rest.startsWith("/apps/");
 }
 
-/** Address-bar URL for a canonical `/apps/<id>/...` Page inside this Console. */
+/** Address-bar URL for a canonical `/apps/<id>/...` Page inside this Web Console. */
 export function consolePageURL(canonicalHref: string): string {
   const prefix = consoleBoot().prefix;
   if (!canonicalHref.startsWith("/")) canonicalHref = `/${canonicalHref}`;
@@ -217,7 +217,7 @@ export function consolePageURL(canonicalHref: string): string {
   return `${prefix}${canonicalHref}`;
 }
 
-/** Strip this Console's prefix so Page loading uses canonical `/apps/<id>/...`. */
+/** Strip this Web Console's prefix so Page loading uses canonical `/apps/<id>/...`. */
 export function canonicalConsolePath(pathname: string): string {
   const prefix = consoleBoot().prefix;
   if (!prefix || prefix === "/") return pathname;
@@ -304,7 +304,7 @@ export function navItemKey(item: Pick<NavItem, "app_id" | "path">): string {
 export function embeddedHref(href: string): string {
   try {
     const url = new URL(href, window.location.origin);
-    if (isFallbackPagePath(url.pathname)) {
+    if (isDefaultAppPagePath(url.pathname)) {
       return href;
     }
   } catch {

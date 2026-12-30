@@ -14,22 +14,22 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-type fallbackUpstream struct {
+type defaultAppUpstream struct {
 	mu   sync.Mutex
 	path string
 	meth string
 }
 
-func (u *fallbackUpstream) last() (string, string) {
+func (u *defaultAppUpstream) last() (string, string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.path, u.meth
 }
 
-func setupFallbackConsole(t *testing.T) (*gateway.Server, http.Handler, *http.Cookie, *fallbackUpstream, store.Store) {
+func setupDefaultAppConsole(t *testing.T) (*gateway.Server, http.Handler, *http.Cookie, *defaultAppUpstream, store.Store) {
 	t.Helper()
 	srv, _, st := setup(t)
-	up := &fallbackUpstream{}
+	up := &defaultAppUpstream{}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/.well-known/") {
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -59,14 +59,14 @@ func setupFallbackConsole(t *testing.T) (*gateway.Server, http.Handler, *http.Co
 	h := srv.Handler()
 	cookie := login(t, h)
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"desk","display_name":"Desk Console","prefix":"/desk","fallback_app":"legacy","raw_paths":["/download/*"]}`)
+		`{"id":"desk","display_name":"Desk Console","prefix":"/desk","default_app":"legacy","direct_paths":["/download/*"]}`)
 	if create.Code != 200 {
 		t.Fatalf("create console: %d %s", create.Code, create.Body.String())
 	}
 	return srv, h, cookie, up, st
 }
 
-func fallbackGET(path, dest string) *http.Request {
+func defaultAppGET(path, dest string) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set("Accept", "text/html")
 	if dest != "" {
@@ -76,8 +76,8 @@ func fallbackGET(path, dest string) *http.Request {
 	return req
 }
 
-func TestFallbackConsoleAPIRoundTrip(t *testing.T) {
-	_, h, cookie, _, _ := setupFallbackConsole(t)
+func TestDefaultAppConsoleAPIRoundTrip(t *testing.T) {
+	_, h, cookie, _, _ := setupDefaultAppConsole(t)
 	rr := doJSON(t, h, http.MethodGet, "/apps/inventory/api/consoles/desk", cookie, "")
 	if rr.Code != 200 {
 		t.Fatalf("get: %d %s", rr.Code, rr.Body.String())
@@ -86,18 +86,18 @@ func TestFallbackConsoleAPIRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.FallbackApp != "legacy" || len(c.RawPaths) != 1 || c.RawPaths[0] != "/download/*" {
+	if c.DefaultApp != "legacy" || len(c.DirectPaths) != 1 || c.DirectPaths[0] != "/download/*" {
 		t.Fatalf("console=%+v", c)
 	}
 	patch := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/consoles/desk", cookie,
-		`{"fallback_app":"legacy","raw_paths":["/files/*","*.csv"]}`)
+		`{"default_app":"legacy","direct_paths":["/files/*","*.csv"]}`)
 	if patch.Code != 200 {
 		t.Fatalf("patch: %d %s", patch.Code, patch.Body.String())
 	}
 }
 
-func TestFallbackDispatchRules(t *testing.T) {
-	_, h, cookie, up, _ := setupFallbackConsole(t)
+func TestDefaultAppDispatchRules(t *testing.T) {
+	_, h, cookie, up, _ := setupDefaultAppConsole(t)
 
 	serve := func(req *http.Request) *httptest.ResponseRecorder {
 		req.AddCookie(cookie)
@@ -106,7 +106,7 @@ func TestFallbackDispatchRules(t *testing.T) {
 		return rr
 	}
 
-	chrome := serve(fallbackGET("/desk/other.php", "document"))
+	chrome := serve(defaultAppGET("/desk/other.php", "document"))
 	if chrome.Code != 200 || !strings.Contains(chrome.Body.String(), `"console":"desk"`) {
 		t.Fatalf("document GET chrome: %d %s", chrome.Code, chrome.Body.String())
 	}
@@ -115,7 +115,7 @@ func TestFallbackDispatchRules(t *testing.T) {
 	}
 
 	for _, dest := range []string{"iframe", "frame", "image", "style", "script", "empty"} {
-		req := fallbackGET("/desk/other.php", dest)
+		req := defaultAppGET("/desk/other.php", dest)
 		if dest == "empty" {
 			req.Header.Set("Sec-Fetch-Dest", "")
 			req.Header.Set("Sec-Fetch-Mode", "cors")
@@ -150,31 +150,31 @@ func TestFallbackDispatchRules(t *testing.T) {
 	}
 
 	for _, ext := range []string{".pdf", ".csv", ".zip", ".xlsx", ".docx", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".css", ".js", ".json", ".xml", ".txt"} {
-		req := fallbackGET("/desk/file"+ext, "document")
+		req := defaultAppGET("/desk/file"+ext, "document")
 		rr = serve(req)
 		if rr.Code != 200 || rr.Body.String() != "legacy:/desk/file"+ext {
 			t.Fatalf("ext %s: %d %s", ext, rr.Code, rr.Body.String())
 		}
 	}
 
-	rawPath := serve(fallbackGET("/desk/download/report", "document"))
+	rawPath := serve(defaultAppGET("/desk/download/report", "document"))
 	if rawPath.Code != 200 || rawPath.Body.String() != "legacy:/desk/download/report" {
-		t.Fatalf("raw_paths: %d %s", rawPath.Code, rawPath.Body.String())
+		t.Fatalf("direct_paths: %d %s", rawPath.Code, rawPath.Body.String())
 	}
 
-	boot := serve(fallbackGET("/desk", "document"))
+	boot := serve(defaultAppGET("/desk", "document"))
 	if boot.Code != 200 || !strings.Contains(boot.Body.String(), `"console":"desk"`) {
 		t.Fatalf("bootstrap: %d %s", boot.Code, boot.Body.String())
 	}
 
-	apps := serve(fallbackGET("/desk/apps/legacy/", "document"))
+	apps := serve(defaultAppGET("/desk/apps/legacy/", "document"))
 	if apps.Code != 200 || !strings.Contains(apps.Body.String(), `"console":"desk"`) {
 		t.Fatalf("prefixed apps page: %d %s", apps.Code, apps.Body.String())
 	}
 }
 
-func TestFallbackAuthorizationPathMapping(t *testing.T) {
-	srv, h, _, up, st := setupFallbackConsole(t)
+func TestDefaultAppAuthorizationPathMapping(t *testing.T) {
+	srv, h, _, up, st := setupDefaultAppConsole(t)
 	user := seedLocalUser(t, st, "deskuser", "deskuser")
 	if err := st.CreateGrant(context.Background(), &store.Grant{
 		ID: iam.NewGrantID(), PrincipalType: store.PrincipalUser, PrincipalID: user.ID, Path: "/Routes/legacy/other.php",
@@ -184,7 +184,7 @@ func TestFallbackAuthorizationPathMapping(t *testing.T) {
 	reloadPolicy(t, srv)
 	cookie := loginAs(t, h, "deskuser", "deskuser")
 
-	ok := fallbackGET("/desk/other.php", "iframe")
+	ok := defaultAppGET("/desk/other.php", "iframe")
 	ok.AddCookie(cookie)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, ok)
@@ -196,7 +196,7 @@ func TestFallbackAuthorizationPathMapping(t *testing.T) {
 		t.Fatalf("upstream path=%q", path)
 	}
 
-	denied := fallbackGET("/desk/secret.php", "iframe")
+	denied := defaultAppGET("/desk/secret.php", "iframe")
 	denied.AddCookie(cookie)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, denied)
@@ -205,7 +205,7 @@ func TestFallbackAuthorizationPathMapping(t *testing.T) {
 	}
 }
 
-func TestFallbackUnsetKeepsConsole(t *testing.T) {
+func TestDefaultAppUnsetKeepsConsole(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
 	cookie := login(t, h)
@@ -216,20 +216,20 @@ func TestFallbackUnsetKeepsConsole(t *testing.T) {
 	if create.Code != 200 {
 		t.Fatalf("create: %d %s", create.Code, create.Body.String())
 	}
-	req := fallbackGET("/desk/other.php", "document")
+	req := defaultAppGET("/desk/other.php", "document")
 	req.AddCookie(cookie)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"console":"desk"`) {
-		t.Fatalf("no fallback: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("no default app: %d %s", rr.Code, rr.Body.String())
 	}
 	if strings.Contains(rr.Body.String(), "ok") && !strings.Contains(rr.Body.String(), "window.gatedock") {
-		t.Fatalf("no fallback proxied: %s", rr.Body.String())
+		t.Fatalf("no default app proxied: %s", rr.Body.String())
 	}
 }
 
-func TestFallbackAnonymousGrant(t *testing.T) {
-	srv, h, cookie, _, st := setupFallbackConsole(t)
+func TestDefaultAppAnonymousGrant(t *testing.T) {
+	srv, h, cookie, _, st := setupDefaultAppConsole(t)
 	on := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/consoles/desk", cookie, `{"allow_anonymous":true}`)
 	if on.Code != 200 {
 		t.Fatalf("allow anonymous: %d %s", on.Code, on.Body.String())
@@ -237,21 +237,21 @@ func TestFallbackAnonymousGrant(t *testing.T) {
 	grantAnonymous(t, st, "/Routes/legacy/other.php")
 	reloadPolicy(t, srv)
 
-	chrome := fallbackGET("/desk/other.php", "document")
+	chrome := defaultAppGET("/desk/other.php", "document")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, chrome)
 	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"console":"desk"`) {
 		t.Fatalf("anonymous chrome: %d %s", rr.Code, rr.Body.String())
 	}
 
-	raw := fallbackGET("/desk/other.php", "iframe")
+	raw := defaultAppGET("/desk/other.php", "iframe")
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, raw)
 	if rr.Code != 200 || rr.Body.String() != "legacy:/desk/other.php" {
 		t.Fatalf("anonymous raw granted: %d %s", rr.Code, rr.Body.String())
 	}
 
-	denied := fallbackGET("/desk/secret.php", "iframe")
+	denied := defaultAppGET("/desk/secret.php", "iframe")
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, denied)
 	if rr.Code != http.StatusFound && rr.Code != http.StatusUnauthorized {

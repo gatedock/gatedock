@@ -13,27 +13,27 @@ type webConsoleCreate struct {
 	ID             string   `json:"id"`
 	DisplayName    string   `json:"display_name"`
 	Prefix         string   `json:"prefix"`
-	Entrypoint     string   `json:"entrypoint"`
-	CSS            string   `json:"css"`
+	ScriptModule   string   `json:"script_module"`
+	Stylesheet     string   `json:"stylesheet"`
 	Enabled        *bool    `json:"enabled"`
 	NavTagsInclude []string `json:"nav_tags_include"`
 	NavTagsExclude []string `json:"nav_tags_exclude"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
-	FallbackApp    string   `json:"fallback_app"`
-	RawPaths       []string `json:"raw_paths"`
+	DefaultApp     string   `json:"default_app"`
+	DirectPaths    []string `json:"direct_paths"`
 }
 
 type webConsolePatch struct {
 	DisplayName    *string  `json:"display_name"`
 	Prefix         *string  `json:"prefix"`
-	Entrypoint     *string  `json:"entrypoint"`
-	CSS            *string  `json:"css"`
+	ScriptModule   *string  `json:"script_module"`
+	Stylesheet     *string  `json:"stylesheet"`
 	Enabled        *bool    `json:"enabled"`
 	NavTagsInclude []string `json:"nav_tags_include"`
 	NavTagsExclude []string `json:"nav_tags_exclude"`
 	AllowAnonymous *bool    `json:"allow_anonymous"`
-	FallbackApp    *string  `json:"fallback_app"`
-	RawPaths       []string `json:"raw_paths"`
+	DefaultApp     *string  `json:"default_app"`
+	DirectPaths    []string `json:"direct_paths"`
 }
 
 func (s *Server) handleAdminConsoles(w http.ResponseWriter, r *http.Request) {
@@ -115,7 +115,7 @@ func (s *Server) handleAdminConsole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if c.Builtin {
-			http.Error(w, `{"error":"cannot delete the built-in Console"}`, http.StatusBadRequest)
+			http.Error(w, `{"error":"cannot delete the built-in Web Console"}`, http.StatusBadRequest)
 			return
 		}
 		if err := s.Store.DeleteWebConsole(r.Context(), id); err != nil {
@@ -137,7 +137,7 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 		return nil, err
 	}
 	if id == store.DefaultWebConsoleID {
-		return nil, errString("id default is reserved for the built-in Console")
+		return nil, errString("id default is reserved for the built-in Web Console")
 	}
 	name := strings.TrimSpace(body.DisplayName)
 	if name == "" {
@@ -150,12 +150,12 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 	if err := s.prefixTaken(r, prefix, ""); err != nil {
 		return nil, err
 	}
-	entry := strings.TrimSpace(body.Entrypoint)
-	if err := ValidateConsoleAssetPath(entry, true); err != nil {
+	scriptModule := strings.TrimSpace(body.ScriptModule)
+	if err := ValidateConsoleAssetPath(scriptModule, true); err != nil {
 		return nil, err
 	}
-	css := strings.TrimSpace(body.CSS)
-	if err := ValidateConsoleAssetPath(css, true); err != nil {
+	stylesheet := strings.TrimSpace(body.Stylesheet)
+	if err := ValidateConsoleAssetPath(stylesheet, true); err != nil {
 		return nil, err
 	}
 	enabled := true
@@ -170,18 +170,18 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 	if err != nil {
 		return nil, err
 	}
-	fallback, err := s.cleanFallbackApp(r, body.FallbackApp)
+	defaultApp, err := s.cleanDefaultApp(r, body.DefaultApp)
 	if err != nil {
 		return nil, err
 	}
-	rawPaths, err := cleanRawPaths(body.RawPaths)
+	directPaths, err := cleanDirectPaths(body.DirectPaths)
 	if err != nil {
 		return nil, err
 	}
 	return &store.WebConsole{
-		ID: id, DisplayName: name, Prefix: prefix, Entrypoint: entry, CSS: css,
+		ID: id, DisplayName: name, Prefix: prefix, ScriptModule: scriptModule, Stylesheet: stylesheet,
 		Enabled: enabled, NavTagsInclude: include, NavTagsExclude: exclude, AllowAnonymous: allow,
-		FallbackApp: fallback, RawPaths: rawPaths,
+		DefaultApp: defaultApp, DirectPaths: directPaths,
 	}, nil
 }
 
@@ -203,19 +203,19 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 		}
 		c.Prefix = prefix
 	}
-	if body.Entrypoint != nil {
-		entry := strings.TrimSpace(*body.Entrypoint)
-		if err := ValidateConsoleAssetPath(entry, true); err != nil {
+	if body.ScriptModule != nil {
+		scriptModule := strings.TrimSpace(*body.ScriptModule)
+		if err := ValidateConsoleAssetPath(scriptModule, true); err != nil {
 			return err
 		}
-		c.Entrypoint = entry
+		c.ScriptModule = scriptModule
 	}
-	if body.CSS != nil {
-		css := strings.TrimSpace(*body.CSS)
-		if err := ValidateConsoleAssetPath(css, true); err != nil {
+	if body.Stylesheet != nil {
+		stylesheet := strings.TrimSpace(*body.Stylesheet)
+		if err := ValidateConsoleAssetPath(stylesheet, true); err != nil {
 			return err
 		}
-		c.CSS = css
+		c.Stylesheet = stylesheet
 	}
 	if body.Enabled != nil {
 		c.Enabled = *body.Enabled
@@ -239,40 +239,40 @@ func (s *Server) applyConsolePatch(r *http.Request, c *store.WebConsole, body we
 		c.NavTagsInclude = include
 		c.NavTagsExclude = exclude
 	}
-	if body.FallbackApp != nil {
-		fallback, err := s.cleanFallbackApp(r, *body.FallbackApp)
+	if body.DefaultApp != nil {
+		defaultApp, err := s.cleanDefaultApp(r, *body.DefaultApp)
 		if err != nil {
 			return err
 		}
-		c.FallbackApp = fallback
+		c.DefaultApp = defaultApp
 	}
-	if body.RawPaths != nil {
-		rawPaths, err := cleanRawPaths(body.RawPaths)
+	if body.DirectPaths != nil {
+		directPaths, err := cleanDirectPaths(body.DirectPaths)
 		if err != nil {
 			return err
 		}
-		c.RawPaths = rawPaths
+		c.DirectPaths = directPaths
 	}
 	return nil
 }
 
-func (s *Server) cleanFallbackApp(r *http.Request, raw string) (string, error) {
+func (s *Server) cleanDefaultApp(r *http.Request, raw string) (string, error) {
 	id := strings.TrimSpace(raw)
 	if id == "" {
 		return "", nil
 	}
 	if err := ValidateConsoleID(id); err != nil {
-		return "", errString("fallback_app must be a Docked App id")
+		return "", errString("default_app must be a Docked App id")
 	}
 	if s.Store != nil {
 		if _, err := s.Store.GetDockedApp(r.Context(), id); err != nil {
-			return "", errString("fallback_app must be a registered Docked App")
+			return "", errString("default_app must be a registered Docked App")
 		}
 	}
 	return id, nil
 }
 
-func cleanRawPaths(paths []string) ([]string, error) {
+func cleanDirectPaths(paths []string) ([]string, error) {
 	out := make([]string, 0, len(paths))
 	seen := map[string]bool{}
 	for _, raw := range paths {
@@ -281,7 +281,7 @@ func cleanRawPaths(paths []string) ([]string, error) {
 			continue
 		}
 		if strings.Contains(p, "..") || strings.ContainsAny(p, "?#\\") || len(p) > 256 {
-			return nil, errString("raw_paths entries must be path patterns")
+			return nil, errString("direct_paths entries must be path patterns")
 		}
 		seen[p] = true
 		out = append(out, p)

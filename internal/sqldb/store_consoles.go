@@ -36,11 +36,11 @@ func (s *DB) CreateWebConsole(ctx context.Context, c *store.WebConsole) error {
 	}
 	c.UpdatedAt = now()
 	_, err := s.exec(ctx, `
-INSERT INTO web_consoles (id, display_name, prefix, entrypoint, css, enabled, nav_tags_include_json, nav_tags_exclude_json, allow_anonymous, fallback_app, raw_paths_json, builtin, created_at, updated_at)
+INSERT INTO web_consoles (id, display_name, prefix, script_module, stylesheet, enabled, nav_tags_include_json, nav_tags_exclude_json, allow_anonymous, default_app, direct_paths_json, builtin, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled),
+		c.ID, c.DisplayName, c.Prefix, c.ScriptModule, c.Stylesheet, boolInt(c.Enabled),
 		stringListJSON(c.NavTagsInclude), stringListJSON(c.NavTagsExclude),
-		boolInt(c.AllowAnonymous), c.FallbackApp, stringListJSON(c.RawPaths),
+		boolInt(c.AllowAnonymous), c.DefaultApp, stringListJSON(c.DirectPaths),
 		boolInt(c.Builtin), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
 	return err
 }
@@ -51,7 +51,7 @@ func scanWebConsole(scanner interface {
 	var c store.WebConsole
 	var enabled, allowAnonymous, builtin int
 	var includeJSON, excludeJSON, rawJSON, created, updated string
-	err := scanner.Scan(&c.ID, &c.DisplayName, &c.Prefix, &c.Entrypoint, &c.CSS, &enabled, &includeJSON, &excludeJSON, &allowAnonymous, &c.FallbackApp, &rawJSON, &builtin, &created, &updated)
+	err := scanner.Scan(&c.ID, &c.DisplayName, &c.Prefix, &c.ScriptModule, &c.Stylesheet, &enabled, &includeJSON, &excludeJSON, &allowAnonymous, &c.DefaultApp, &rawJSON, &builtin, &created, &updated)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
@@ -63,14 +63,14 @@ func scanWebConsole(scanner interface {
 	c.Builtin = builtin != 0
 	c.NavTagsInclude = parseStringList(includeJSON)
 	c.NavTagsExclude = parseStringList(excludeJSON)
-	c.RawPaths = parseStringList(rawJSON)
+	c.DirectPaths = parseStringList(rawJSON)
 	c.CreatedAt = parseTime(created)
 	c.UpdatedAt = parseTime(updated)
 	return &c, nil
 }
 
 const webConsoleSelect = `
-SELECT id, display_name, prefix, entrypoint, css, enabled, nav_tags_include_json, nav_tags_exclude_json, allow_anonymous, fallback_app, raw_paths_json, builtin, created_at, updated_at
+SELECT id, display_name, prefix, script_module, stylesheet, enabled, nav_tags_include_json, nav_tags_exclude_json, allow_anonymous, default_app, direct_paths_json, builtin, created_at, updated_at
 FROM web_consoles`
 
 func (s *DB) GetWebConsole(ctx context.Context, id string) (*store.WebConsole, error) {
@@ -104,11 +104,11 @@ func (s *DB) ListWebConsoles(ctx context.Context) ([]store.WebConsole, error) {
 func (s *DB) UpdateWebConsole(ctx context.Context, c *store.WebConsole) error {
 	c.UpdatedAt = now()
 	res, err := s.exec(ctx, `
-UPDATE web_consoles SET display_name=?, prefix=?, entrypoint=?, css=?, enabled=?, nav_tags_include_json=?, nav_tags_exclude_json=?, allow_anonymous=?, fallback_app=?, raw_paths_json=?, builtin=?, updated_at=?
+UPDATE web_consoles SET display_name=?, prefix=?, script_module=?, stylesheet=?, enabled=?, nav_tags_include_json=?, nav_tags_exclude_json=?, allow_anonymous=?, default_app=?, direct_paths_json=?, builtin=?, updated_at=?
 WHERE id=?`,
-		c.DisplayName, c.Prefix, c.Entrypoint, c.CSS, boolInt(c.Enabled),
+		c.DisplayName, c.Prefix, c.ScriptModule, c.Stylesheet, boolInt(c.Enabled),
 		stringListJSON(c.NavTagsInclude), stringListJSON(c.NavTagsExclude),
-		boolInt(c.AllowAnonymous), c.FallbackApp, stringListJSON(c.RawPaths),
+		boolInt(c.AllowAnonymous), c.DefaultApp, stringListJSON(c.DirectPaths),
 		boolInt(c.Builtin), fmtTime(c.UpdatedAt), c.ID)
 	if err != nil {
 		return err
@@ -132,7 +132,7 @@ func (s *DB) DeleteWebConsole(ctx context.Context, id string) error {
 	return nil
 }
 
-// EnsureDefaultWebConsole seeds the built-in Console at / when missing.
+// EnsureDefaultWebConsole seeds the built-in Web Console at / when missing.
 func (s *DB) EnsureDefaultWebConsole(ctx context.Context) error {
 	_, err := s.GetWebConsole(ctx, store.DefaultWebConsoleID)
 	if err == nil {
@@ -143,12 +143,12 @@ func (s *DB) EnsureDefaultWebConsole(ctx context.Context) error {
 	}
 	return s.CreateWebConsole(ctx, &store.WebConsole{
 		ID:             store.DefaultWebConsoleID,
-		DisplayName:    "GateDock Console",
+		DisplayName:    "GateDock Web Console",
 		Prefix:         "/",
 		Enabled:        true,
 		NavTagsInclude: []string{},
 		NavTagsExclude: []string{},
-		RawPaths:       []string{},
+		DirectPaths:    []string{},
 		Builtin:        true,
 	})
 }

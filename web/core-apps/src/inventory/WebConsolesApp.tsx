@@ -13,14 +13,14 @@ type WebConsole = {
   id: string;
   display_name: string;
   prefix: string;
-  entrypoint: string;
-  css: string;
+  script_module: string;
+  stylesheet: string;
   enabled: boolean;
   nav_tags_include: string[];
   nav_tags_exclude: string[];
   allow_anonymous: boolean;
-  fallback_app: string;
-  raw_paths: string[];
+  default_app: string;
+  direct_paths: string[];
   builtin: boolean;
 };
 
@@ -30,43 +30,43 @@ type FormState = {
   id: string;
   display_name: string;
   prefix: string;
-  entrypoint: string;
-  css: string;
+  script_module: string;
+  stylesheet: string;
   nav_tags_include: string[];
   nav_tags_exclude: string[];
   new_include: string;
   new_exclude: string;
   enabled: boolean;
   allow_anonymous: boolean;
-  fallback_app: string;
-  raw_paths: string;
+  default_app: string;
+  direct_paths: string;
 };
 
 type FieldKey =
   | "id"
   | "display_name"
   | "prefix"
-  | "entrypoint"
-  | "css"
+  | "script_module"
+  | "stylesheet"
   | "nav_tags"
-  | "fallback_app"
-  | "raw_paths"
+  | "default_app"
+  | "direct_paths"
   | "form";
 
 const emptyForm: FormState = {
   id: "",
   display_name: "",
   prefix: "/",
-  entrypoint: "",
-  css: "",
+  script_module: "",
+  stylesheet: "",
   nav_tags_include: [],
   nav_tags_exclude: [],
   new_include: "",
   new_exclude: "",
   enabled: true,
   allow_anonymous: false,
-  fallback_app: "",
-  raw_paths: "",
+  default_app: "",
+  direct_paths: "",
 };
 
 function TagPicker({
@@ -162,13 +162,13 @@ function fieldForError(message: string, form: FormState): FieldKey {
   const text = message.toLowerCase();
   if (text.includes("display_name")) return "display_name";
   if (text.includes("prefix") || text.includes("overlap")) return "prefix";
-  if (text.includes("fallback")) return "fallback_app";
+  if (text.includes("default_app")) return "default_app";
   if (text.includes("nav_tags") || text.includes("both") || text.includes("slug")) return "nav_tags";
-  if (text.includes("raw_paths")) return "raw_paths";
-  if (text.includes("path must") || text.includes("served by gatedock") || text.includes("entrypoint") || text.includes("css")) {
-    if (looksBadPath(form.entrypoint)) return "entrypoint";
-    if (looksBadPath(form.css)) return "css";
-    return form.css.trim() && !form.entrypoint.trim() ? "css" : "entrypoint";
+  if (text.includes("direct_paths")) return "direct_paths";
+  if (text.includes("path must") || text.includes("served by gatedock") || text.includes("script_module") || text.includes("stylesheet")) {
+    if (looksBadPath(form.script_module)) return "script_module";
+    if (looksBadPath(form.stylesheet)) return "stylesheet";
+    return form.stylesheet.trim() && !form.script_module.trim() ? "stylesheet" : "script_module";
   }
   if (text.includes("id ")) return "id";
   return "form";
@@ -266,16 +266,16 @@ export function WebConsolesApp() {
       id: row.id,
       display_name: row.display_name,
       prefix: row.prefix,
-      entrypoint: row.entrypoint,
-      css: row.css,
+      script_module: row.script_module,
+      stylesheet: row.stylesheet,
       nav_tags_include: uniqueTags(row.nav_tags_include ?? []),
       nav_tags_exclude: uniqueTags(row.nav_tags_exclude ?? []),
       new_include: "",
       new_exclude: "",
       enabled: row.enabled,
       allow_anonymous: row.allow_anonymous,
-      fallback_app: row.fallback_app || "",
-      raw_paths: (row.raw_paths ?? []).join("\n"),
+      default_app: row.default_app || "",
+      direct_paths: (row.direct_paths ?? []).join("\n"),
     });
     setFieldErrors({});
     setSaveFailed(false);
@@ -336,21 +336,21 @@ export function WebConsolesApp() {
       setBusy(false);
       return;
     }
-    const raw_paths = form.raw_paths
+    const direct_paths = form.direct_paths
       .split(/[\n,]/)
       .map((path) => path.trim())
       .filter(Boolean);
     const payload = {
       display_name: form.display_name,
       prefix: form.prefix,
-      entrypoint: form.entrypoint,
-      css: form.css,
+      script_module: form.script_module,
+      stylesheet: form.stylesheet,
       enabled: form.enabled,
       allow_anonymous: form.allow_anonymous,
       nav_tags_include,
       nav_tags_exclude,
-      fallback_app: form.fallback_app.trim(),
-      raw_paths,
+      default_app: form.default_app.trim(),
+      direct_paths,
     };
     try {
       if (editing === "new") {
@@ -404,7 +404,7 @@ export function WebConsolesApp() {
     <div className="gd-app" ref={rootRef}>
       <PageHeader
         title="Web Consoles"
-        description="Admin-configured Console shells. Add or edit a Console in the dialog."
+        description="Admin-configured Web Consoles. Add or edit a Web Console in the dialog."
       />
       <Panel>
         <div className="gd-toolbar">
@@ -420,12 +420,12 @@ export function WebConsolesApp() {
             gridId="inventory.consoles"
             columns={[
               { id: "id", header: "ID", value: "id" },
-              { id: "display_name", header: "Name", value: "display_name" },
+              { id: "display_name", header: "Display name", value: "display_name" },
               { id: "prefix", header: "Prefix", value: "prefix" },
               {
-                id: "entrypoint",
+                id: "script_module",
                 header: "Script Module",
-                value: (c) => c.entrypoint || "(built-in)",
+                value: (c) => c.script_module || "(built-in)",
               },
               {
                 id: "enabled",
@@ -435,12 +435,12 @@ export function WebConsolesApp() {
               },
               {
                 id: "allow_anonymous",
-                header: "Anonymous",
+                header: "Allow anonymous",
                 value: (c) => (c.allow_anonymous ? "yes" : "no"),
               },
               {
                 id: "nav",
-                header: "Nav tags",
+                header: "Navigation Tags",
                 value: (c) => {
                   const include = (c.nav_tags_include ?? []).join(", ") || "all";
                   const exclude = (c.nav_tags_exclude ?? []).join(", ");
@@ -448,9 +448,9 @@ export function WebConsolesApp() {
                 },
               },
               {
-                id: "fallback_app",
+                id: "default_app",
                 header: "Default Docked App",
-                value: (c) => c.fallback_app || "",
+                value: (c) => c.default_app || "",
               },
               {
                 id: "actions",
@@ -509,7 +509,7 @@ export function WebConsolesApp() {
                 Back
               </Button>
               <Button variant="primary" disabled={busy} onClick={() => void remove()}>
-                Delete Console
+                Delete Web Console
               </Button>
             </>
           ) : (
@@ -568,7 +568,7 @@ export function WebConsolesApp() {
                 </span>
                 Enabled
               </button>
-              <span className="gd-field-hint">Disabled Consoles are not served.</span>
+              <span className="gd-field-hint">Disabled Web Consoles are not served.</span>
               <button
                 type="button"
                 className="gd-switch"
@@ -581,30 +581,30 @@ export function WebConsolesApp() {
                 </span>
                 Allow anonymous
               </button>
-              <span className="gd-field-hint">Visitors without a session can open this Console.</span>
+              <span className="gd-field-hint">Visitors without a session can open this Web Console.</span>
             </fieldset>
             <fieldset className="gd-form-section">
               <legend>Custom Implementation</legend>
               <Field
                 label="Script Module"
-                hint="JS module served through GateDock. Leave blank to use the built-in Console."
-                error={fieldErrors.entrypoint}
+                hint="JS module served through GateDock. Leave blank to use the built-in Web Console."
+                error={fieldErrors.script_module}
               >
                 <TextInput
-                  value={form.entrypoint}
+                  value={form.script_module}
                   placeholder="/apps/my-console/console.js"
-                  onChange={(e) => patchForm({ entrypoint: e.target.value })}
+                  onChange={(e) => patchForm({ script_module: e.target.value })}
                 />
               </Field>
               <Field
                 label="Stylesheet"
-                hint="Optional stylesheet served through GateDock, loaded before the script module."
-                error={fieldErrors.css}
+                hint="Optional stylesheet served through GateDock, loaded before the Script Module."
+                error={fieldErrors.stylesheet}
               >
                 <TextInput
-                  value={form.css}
+                  value={form.stylesheet}
                   placeholder="/apps/my-console/theme.css"
-                  onChange={(e) => patchForm({ css: e.target.value })}
+                  onChange={(e) => patchForm({ stylesheet: e.target.value })}
                 />
               </Field>
             </fieldset>
@@ -650,12 +650,12 @@ export function WebConsolesApp() {
               <legend>Navigation & legacy</legend>
               <Field
                 label="Default Docked App"
-                hint="Docked App that serves any path under this console's prefix that isn't a console page."
-                error={fieldErrors.fallback_app}
+                hint="Docked App that serves any path under this Web Console's prefix that isn't a Web Console page."
+                error={fieldErrors.default_app}
               >
                 <select
-                  value={form.fallback_app}
-                  onChange={(e) => patchForm({ fallback_app: e.target.value })}
+                  value={form.default_app}
+                  onChange={(e) => patchForm({ default_app: e.target.value })}
                 >
                   <option value="">None</option>
                   {apps.map((app) => (
@@ -667,12 +667,12 @@ export function WebConsolesApp() {
               </Field>
               <Field
                 label="Direct Paths"
-                hint="Paths served directly by the Default Docked App, without the console frame. Sign-in, permissions, and audit still apply."
-                error={fieldErrors.raw_paths}
+                hint="Paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply."
+                error={fieldErrors.direct_paths}
               >
                 <TextArea
-                  value={form.raw_paths}
-                  onChange={(e) => patchForm({ raw_paths: e.target.value })}
+                  value={form.direct_paths}
+                  onChange={(e) => patchForm({ direct_paths: e.target.value })}
                 />
               </Field>
             </fieldset>

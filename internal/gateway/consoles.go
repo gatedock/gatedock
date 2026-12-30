@@ -13,20 +13,20 @@ import (
 
 const consoleQueryKey = "console"
 
-// consoleBoot is injected as window.gatedock on every Console document.
+// consoleBoot is injected as window.gatedock on every Web Console document.
 type consoleBoot struct {
 	Console        string `json:"console"`
 	Prefix         string `json:"prefix"`
 	DisplayName    string `json:"display_name"`
 	AllowAnonymous bool   `json:"allow_anonymous"`
 	Builtin        bool   `json:"builtin"`
-	FallbackApp    string `json:"fallback_app"`
+	DefaultApp     string `json:"default_app"`
 }
 
 func bootFromConsole(c *store.WebConsole) consoleBoot {
 	return consoleBoot{
 		Console: c.ID, Prefix: c.Prefix, DisplayName: c.DisplayName,
-		AllowAnonymous: c.AllowAnonymous, Builtin: c.Builtin, FallbackApp: c.FallbackApp,
+		AllowAnonymous: c.AllowAnonymous, Builtin: c.Builtin, DefaultApp: c.DefaultApp,
 	}
 }
 
@@ -43,7 +43,7 @@ func (s *Server) listConsoles(r *http.Request) []store.WebConsole {
 
 func (s *Server) defaultConsole(r *http.Request) *store.WebConsole {
 	if s.Store == nil {
-		return fallbackDefaultConsole()
+		return builtinRootConsole()
 	}
 	if c, err := s.Store.GetWebConsole(r.Context(), store.DefaultWebConsoleID); err == nil && c != nil {
 		return c
@@ -51,18 +51,18 @@ func (s *Server) defaultConsole(r *http.Request) *store.WebConsole {
 	if c, err := s.Store.GetWebConsoleByPrefix(r.Context(), "/"); err == nil && c != nil {
 		return c
 	}
-	return fallbackDefaultConsole()
+	return builtinRootConsole()
 }
 
-func fallbackDefaultConsole() *store.WebConsole {
+func builtinRootConsole() *store.WebConsole {
 	return &store.WebConsole{
-		ID: store.DefaultWebConsoleID, DisplayName: "GateDock Console",
-		Prefix: "/", Enabled: true, Builtin: true, NavTagsInclude: []string{}, NavTagsExclude: []string{}, RawPaths: []string{},
+		ID: store.DefaultWebConsoleID, DisplayName: "GateDock Web Console",
+		Prefix: "/", Enabled: true, Builtin: true, NavTagsInclude: []string{}, NavTagsExclude: []string{}, DirectPaths: []string{},
 	}
 }
 
-// consoleForPath returns the enabled Console that owns path.
-// Longer prefixes win. If nothing claims "/", the built-in Console is used.
+// consoleForPath returns the enabled Web Console that owns path.
+// Longer prefixes win. If nothing claims "/", the built-in Web Console is used.
 func (s *Server) consoleForPath(r *http.Request, path string) *store.WebConsole {
 	if path == "" {
 		path = "/"
@@ -83,7 +83,7 @@ func (s *Server) consoleForPath(r *http.Request, path string) *store.WebConsole 
 	if best != nil {
 		return best
 	}
-	// Keep the built-in Console reachable at / when no enabled Console claims that prefix.
+	// Keep the built-in Web Console reachable at / when no enabled Web Console claims that prefix.
 	if s.consoleAtPrefix(r, "/") == nil {
 		def := s.defaultConsole(r)
 		if def != nil && def.Enabled {
@@ -104,8 +104,8 @@ func (s *Server) consoleAtPrefix(r *http.Request, prefix string) *store.WebConso
 	return nil
 }
 
-// resolveConsoleQuery identifies the Console from ?console=<id> only.
-// A missing query uses the built-in Console id default. Unknown or disabled ids fail.
+// resolveConsoleQuery identifies the Web Console from ?console=<id> only.
+// A missing query uses the built-in Web Console id default. Unknown or disabled ids fail.
 func (s *Server) resolveConsoleQuery(r *http.Request) (*store.WebConsole, error) {
 	id := store.DefaultWebConsoleID
 	if r != nil {
@@ -118,7 +118,7 @@ func (s *Server) resolveConsoleQuery(r *http.Request) (*store.WebConsole, error)
 	}
 	if s.Store == nil {
 		if id == store.DefaultWebConsoleID {
-			return fallbackDefaultConsole(), nil
+			return builtinRootConsole(), nil
 		}
 		return nil, errUnknownConsole
 	}
@@ -208,7 +208,7 @@ func (s *Server) serveMatchedConsole(w http.ResponseWriter, r *http.Request, c *
 }
 
 func (s *Server) writeConsoleDocument(w http.ResponseWriter, r *http.Request, c *store.WebConsole) {
-	if strings.TrimSpace(c.Entrypoint) == "" {
+	if strings.TrimSpace(c.ScriptModule) == "" {
 		s.writeBuiltinConsoleHTML(w, r, c)
 		return
 	}
@@ -241,20 +241,20 @@ func (s *Server) writeBootstrapHTML(w http.ResponseWriter, c *store.WebConsole) 
 	boot, _ := json.Marshal(bootFromConsole(c))
 	title := html.EscapeString(c.DisplayName)
 	if title == "" {
-		title = "GateDock Console"
+		title = "GateDock Web Console"
 	}
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n")
 	b.WriteString("<meta charset=\"utf-8\" />\n")
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n")
 	b.WriteString("<title>" + title + "</title>\n")
-	if css := strings.TrimSpace(c.CSS); css != "" {
-		b.WriteString("<link rel=\"stylesheet\" href=\"" + html.EscapeString(css) + "\" />\n")
+	if stylesheet := strings.TrimSpace(c.Stylesheet); stylesheet != "" {
+		b.WriteString("<link rel=\"stylesheet\" href=\"" + html.EscapeString(stylesheet) + "\" />\n")
 	}
 	b.WriteString("<script>window.gatedock=")
 	b.Write(boot)
 	b.WriteString(";</script>\n")
-	b.WriteString("<script type=\"module\" src=\"" + html.EscapeString(c.Entrypoint) + "\"></script>\n")
+	b.WriteString("<script type=\"module\" src=\"" + html.EscapeString(c.ScriptModule) + "\"></script>\n")
 	b.WriteString("</head>\n<body>\n<div id=\"root\"></div>\n</body>\n</html>\n")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -272,8 +272,8 @@ func injectConsoleBoot(doc string, c *store.WebConsole) string {
 			}
 		}
 	}
-	if css := strings.TrimSpace(c.CSS); css != "" {
-		link := "<link rel=\"stylesheet\" href=\"" + html.EscapeString(css) + "\" />"
+	if stylesheet := strings.TrimSpace(c.Stylesheet); stylesheet != "" {
+		link := "<link rel=\"stylesheet\" href=\"" + html.EscapeString(stylesheet) + "\" />"
 		if strings.Contains(doc, "</head>") {
 			doc = strings.Replace(doc, "</head>", link+"</head>", 1)
 		} else {

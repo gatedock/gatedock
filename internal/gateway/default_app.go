@@ -13,9 +13,9 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-// rawFileExtensions are obvious non-HTML suffixes. A top-level GET for one of
-// these always returns the fallback app's raw response. Keep this list in one place.
-var rawFileExtensions = []string{
+// directFileExtensions are obvious non-HTML suffixes. A top-level GET for one of
+// these always returns the Default Docked App response without the Web Console frame. Keep this list in one place.
+var directFileExtensions = []string{
 	".pdf", ".csv", ".zip", ".xlsx", ".xls", ".docx", ".doc", ".pptx", ".ppt",
 	".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".bmp",
 	".css", ".js", ".mjs", ".map", ".json", ".xml", ".txt", ".md",
@@ -23,26 +23,26 @@ var rawFileExtensions = []string{
 	".mp3", ".mp4", ".webm", ".wasm",
 }
 
-// serveFallbackIfNeeded handles a prefix path for the Console's fallback app.
-// Console bootstrap, <prefix>/apps/..., and Consoles with no fallback stay on the Console.
-func (s *Server) serveFallbackIfNeeded(w http.ResponseWriter, r *http.Request, c *store.WebConsole) bool {
-	if c == nil || !c.Enabled || strings.TrimSpace(c.FallbackApp) == "" {
+// serveDefaultAppIfNeeded handles a prefix path for the Web Console's Default Docked App.
+// Web Console bootstrap, <prefix>/apps/..., and Web Consoles with no Default Docked App stay on the Web Console.
+func (s *Server) serveDefaultAppIfNeeded(w http.ResponseWriter, r *http.Request, c *store.WebConsole) bool {
+	if c == nil || !c.Enabled || strings.TrimSpace(c.DefaultApp) == "" {
 		return false
 	}
-	if !isFallbackPath(c.Prefix, r.URL.Path) {
+	if !isDefaultAppPath(c.Prefix, r.URL.Path) {
 		return false
 	}
-	if serveFallbackChrome(r, c) {
+	if serveDefaultAppChrome(r, c) {
 		s.serveMatchedConsole(w, r, c)
 		return true
 	}
-	s.proxyFallbackApp(w, r, c)
+	s.proxyDefaultApp(w, r, c)
 	return true
 }
 
-// isFallbackPath reports whether path is under the Console prefix and is neither
-// the Console bootstrap nor a <prefix>/apps/... Page URL.
-func isFallbackPath(prefix, path string) bool {
+// isDefaultAppPath reports whether path is under the Web Console prefix and is neither
+// the Web Console bootstrap nor a <prefix>/apps/... Page URL.
+func isDefaultAppPath(prefix, path string) bool {
 	prefix = NormalizeConsolePrefix(prefix)
 	if path == "" {
 		path = "/"
@@ -70,8 +70,8 @@ func isFallbackPath(prefix, path string) bool {
 	return true
 }
 
-// fallbackRelativePath is the path relative to the Console prefix, used for grants.
-func fallbackRelativePath(prefix, path string) string {
+// defaultAppRelativePath is the path relative to the Web Console prefix, used for grants.
+func defaultAppRelativePath(prefix, path string) string {
 	prefix = NormalizeConsolePrefix(prefix)
 	if path == "" {
 		path = "/"
@@ -95,30 +95,30 @@ func fallbackRelativePath(prefix, path string) string {
 	return rest
 }
 
-// serveFallbackChrome reports whether a fallback request should return Console HTML.
+// serveDefaultAppChrome reports whether a Default Docked App request should return Web Console HTML.
 // Only a top-level GET/HEAD with Sec-Fetch-Dest: document does, unless the path is
-// an obvious non-HTML file or matches raw_paths.
-func serveFallbackChrome(r *http.Request, c *store.WebConsole) bool {
+// an obvious non-HTML file or matches direct_paths.
+func serveDefaultAppChrome(r *http.Request, c *store.WebConsole) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
 	if r.Header.Get("Sec-Fetch-Dest") != "document" {
 		return false
 	}
-	if hasRawFileExtension(r.URL.Path) {
+	if hasDirectFileExtension(r.URL.Path) {
 		return false
 	}
-	rel := fallbackRelativePath(c.Prefix, r.URL.Path)
-	if matchRawPaths(c.RawPaths, r.URL.Path, rel) {
+	rel := defaultAppRelativePath(c.Prefix, r.URL.Path)
+	if matchDirectPaths(c.DirectPaths, r.URL.Path, rel) {
 		return false
 	}
 	return true
 }
 
-func hasRawFileExtension(p string) bool {
+func hasDirectFileExtension(p string) bool {
 	base := path.Base(p)
 	lower := strings.ToLower(base)
-	for _, ext := range rawFileExtensions {
+	for _, ext := range directFileExtensions {
 		if strings.HasSuffix(lower, ext) {
 			return true
 		}
@@ -126,16 +126,16 @@ func hasRawFileExtension(p string) bool {
 	return false
 }
 
-func matchRawPaths(patterns []string, full, rel string) bool {
+func matchDirectPaths(patterns []string, full, rel string) bool {
 	for _, pattern := range patterns {
-		if matchRawPattern(pattern, full) || matchRawPattern(pattern, rel) {
+		if matchDirectPattern(pattern, full) || matchDirectPattern(pattern, rel) {
 			return true
 		}
 	}
 	return false
 }
 
-func matchRawPattern(pattern, candidate string) bool {
+func matchDirectPattern(pattern, candidate string) bool {
 	pattern = strings.TrimSpace(pattern)
 	if pattern == "" || candidate == "" {
 		return false
@@ -160,12 +160,12 @@ func matchRawPattern(pattern, candidate string) bool {
 	return false
 }
 
-func (s *Server) proxyFallbackApp(w http.ResponseWriter, r *http.Request, c *store.WebConsole) {
+func (s *Server) proxyDefaultApp(w http.ResponseWriter, r *http.Request, c *store.WebConsole) {
 	start := time.Now()
 	requestID := iam.NewID()
 	parentID := r.Header.Get("X-GateDock-Request-ID")
-	appID := strings.TrimSpace(c.FallbackApp)
-	rel := fallbackRelativePath(c.Prefix, r.URL.Path)
+	appID := strings.TrimSpace(c.DefaultApp)
+	rel := defaultAppRelativePath(c.Prefix, r.URL.Path)
 	need := routeGrantPath(appID, rel)
 
 	s.refreshPolicyIfChanged(r.Context())
@@ -235,7 +235,7 @@ func (s *Server) proxyFallbackApp(w http.ResponseWriter, r *http.Request, c *sto
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		upstreamStatusLine = resp.Status
-		rewriteProxyResponse(resp, target, NormalizeConsolePrefix(c.Prefix), proxyMapFallback)
+		rewriteProxyResponse(resp, target, NormalizeConsolePrefix(c.Prefix), proxyMapDefaultApp)
 		return nil
 	}
 

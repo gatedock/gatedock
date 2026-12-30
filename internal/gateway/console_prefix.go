@@ -54,7 +54,7 @@ func ValidateConsoleID(id string) error {
 	return nil
 }
 
-// ValidateConsolePrefix checks a Console mount prefix.
+// ValidateConsolePrefix checks a Web Console mount prefix.
 func ValidateConsolePrefix(prefix string) error {
 	p := NormalizeConsolePrefix(prefix)
 	if p == "" {
@@ -89,7 +89,7 @@ func ValidateConsolePrefix(prefix string) error {
 }
 
 // ConsolePrefixesOverlap reports whether two prefixes claim any of the same URLs.
-// "/" is the root Console and does not overlap a more specific prefix such as /ops.
+// "/" is the root Web Console and does not overlap a more specific prefix such as /ops.
 func ConsolePrefixesOverlap(a, b string) bool {
 	a = NormalizeConsolePrefix(a)
 	b = NormalizeConsolePrefix(b)
@@ -105,7 +105,7 @@ func ConsolePrefixesOverlap(a, b string) bool {
 	return strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
 }
 
-// ConsolePrefixMatches reports whether path is served by the Console at prefix.
+// ConsolePrefixMatches reports whether path is served by the Web Console at prefix.
 func ConsolePrefixMatches(prefix, path string) bool {
 	prefix = NormalizeConsolePrefix(prefix)
 	if prefix == "" {

@@ -178,7 +178,7 @@ func hasAnyTag(have, want []string) bool {
 	return false
 }
 
-// FilterNavByTags applies a Console include list, then an exclude list.
+// FilterNavByTags applies a Web Console include list, then an exclude list.
 // Empty include keeps every entry. A non-empty include keeps only entries that
 // carry at least one included tag; untagged entries stay hidden. Exclude then
 // removes any entry that carries any excluded tag, and exclude wins over include.

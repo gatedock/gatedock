@@ -145,7 +145,7 @@ const CHANNEL_LABELS = {
 function formatChannel(channel) {
   if (!channel) return "";
   if (channel.startsWith("console:")) {
-    return `Console: ${channel.slice("console:".length) || "default"}`;
+    return `Web Console: ${channel.slice("console:".length) || "default"}`;
   }
   return CHANNEL_LABELS[channel] ?? channel;
 }
@@ -153,9 +153,9 @@ function channelFilterOptions(values) {
   const consoles = values.filter((value) => value.startsWith("console:")).sort();
   const options = [];
   if (consoles.length) {
-    options.push({ value: "console:", label: "All consoles", group: "Consoles" });
+    options.push({ value: "console:", label: "All Web Consoles", group: "Web Consoles" });
     for (const value of consoles) {
-      options.push({ value, label: formatChannel(value), group: "Consoles" });
+      options.push({ value, label: formatChannel(value), group: "Web Consoles" });
     }
   }
   for (const value of ["web", "api", "app", "mcp", "system"]) {
@@ -487,6 +487,7 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
             {
               id: "channel",
               header: "Channel",
+              width: 220,
               value: (e) => formatChannel(e.channel),
               filter: {
                 type: "select",

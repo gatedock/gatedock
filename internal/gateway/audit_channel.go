@@ -77,7 +77,7 @@ func (s *Server) browserConsoleID(r *http.Request, path string) string {
 		if path == "/" {
 			return c.ID
 		}
-		if isFallbackPath("/", path) {
+		if isDefaultAppPath("/", path) {
 			return c.ID
 		}
 	}

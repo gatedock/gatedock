@@ -38,7 +38,7 @@ Postgres or MySQL is the right store when more than one Gateway replica shares s
 - IAM rows live in `principals`, `user_identities`, `principal_edges`, path-only `grants`, and `api_tokens`. Foreign keys use `ON DELETE CASCADE`.
 - Per-user DataGrid layouts live in `user_prefs` (`user_id`, `key`, JSON `value_json`, `updated_at`).
 - Audit rows store `outcome` (`allow`, `deny`, `error`). There is no `deny_reason` column.
-- Web Consoles live in `web_consoles`. Startup seeds the built-in Console `default` at `/`.
+- Web Consoles live in `web_consoles`. Startup seeds the built-in Web Console `default` at `/`.
 
 SQLite remains single-writer. Keep one replica (Helm default) when using the default file database.
 

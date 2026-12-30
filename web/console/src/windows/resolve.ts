@@ -1,5 +1,5 @@
 import type { NavItem } from "../api";
-import { canonicalConsolePath, consoleBoot, isFallbackPagePath } from "../api";
+import { canonicalConsolePath, consoleBoot, isDefaultAppPagePath } from "../api";
 import type { ResolvedPage } from "./types";
 
 /** Parse a same-origin GateDock Page path such as `/apps/<id>/...` or `<prefix>/apps/<id>/...`. */
@@ -52,9 +52,9 @@ export function resolvePage(path: string, nav: NavItem[]): ResolvedPage | null {
   if (!parsed) {
     try {
       const url = new URL(path, window.location.origin);
-      if (url.origin === window.location.origin && isFallbackPagePath(url.pathname)) {
+      if (url.origin === window.location.origin && isDefaultAppPagePath(url.pathname)) {
         return {
-          appId: consoleBoot().fallback_app,
+          appId: consoleBoot().default_app,
           appPath: `${url.pathname}${url.search}`,
           href: `${url.pathname}${url.search}${url.hash}`,
           label: consoleBoot().display_name || "Page",

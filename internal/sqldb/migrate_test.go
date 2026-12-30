@@ -113,7 +113,7 @@ func TestMigrateAppliesBaseSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !c.Builtin || c.Prefix != "/" || c.AllowAnonymous {
-		t.Fatalf("default console=%+v", c)
+		t.Fatalf("default Web Console=%+v", c)
 	}
 }
 

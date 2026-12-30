@@ -16,25 +16,25 @@ func TestWebConsolePrefixValidationAPI(t *testing.T) {
 	c := login(t, h)
 
 	rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", c,
-		`{"id":"bad","display_name":"Bad","prefix":"/api","entrypoint":"/apps/inventory/ui/inventory.js"}`)
+		`{"id":"bad","display_name":"Bad","prefix":"/api","script_module":"/apps/inventory/ui/inventory.js"}`)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("reserved prefix: %d %s", rr.Code, rr.Body.String())
 	}
 
 	rr = doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", c,
-		`{"id":"ops","display_name":"Ops","prefix":"/ops","entrypoint":"https://evil.example/x.js"}`)
+		`{"id":"ops","display_name":"Ops","prefix":"/ops","script_module":"https://evil.example/x.js"}`)
 	if rr.Code != http.StatusBadRequest {
-		t.Fatalf("absolute entrypoint: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("absolute script_module: %d %s", rr.Code, rr.Body.String())
 	}
 
 	rr = doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", c,
-		`{"id":"ops","display_name":"Ops","prefix":"/ops","entrypoint":"/apps/inventory/ui/inventory.js"}`)
+		`{"id":"ops","display_name":"Ops","prefix":"/ops","script_module":"/apps/inventory/ui/inventory.js"}`)
 	if rr.Code != 200 {
 		t.Fatalf("create ops: %d %s", rr.Code, rr.Body.String())
 	}
 
 	rr = doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", c,
-		`{"id":"ops2","display_name":"Ops 2","prefix":"/ops/night","entrypoint":"/apps/inventory/ui/inventory.js"}`)
+		`{"id":"ops2","display_name":"Ops 2","prefix":"/ops/night","script_module":"/apps/inventory/ui/inventory.js"}`)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("overlapping prefix: %d %s", rr.Code, rr.Body.String())
 	}
@@ -48,7 +48,7 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 	reloadPolicy(t, srv)
 
 	rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js","css":"/apps/demo/ui/ops.css","nav_tags_include":["ops"]}`)
+		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","script_module":"/apps/demo/ui/ops.js","stylesheet":"/apps/demo/ui/ops.css","nav_tags_include":["ops"]}`)
 	if rr.Code != 200 {
 		t.Fatalf("create: %d %s", rr.Code, rr.Body.String())
 	}
@@ -66,7 +66,7 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 		t.Fatalf("bootstrap missing module: %s", body)
 	}
 	if !strings.Contains(body, `href="/apps/demo/ui/ops.css"`) {
-		t.Fatalf("bootstrap missing css: %s", body)
+		t.Fatalf("bootstrap missing stylesheet: %s", body)
 	}
 	if !strings.Contains(body, "window.gatedock=") || !strings.Contains(body, `"console":"ops"`) || !strings.Contains(body, `"prefix":"/ops"`) {
 		t.Fatalf("bootstrap missing console boot: %s", body)
@@ -116,10 +116,10 @@ func TestWebConsoleBootstrapAndNavScope(t *testing.T) {
 		}
 	}
 	if !sawIAM {
-		t.Fatalf("default console nav missing iam: %+v", nav)
+		t.Fatalf("default Web Console nav missing iam: %+v", nav)
 	}
 	if !sawHome {
-		t.Fatalf("default console hid untagged entry: %+v", nav)
+		t.Fatalf("default Web Console hid untagged entry: %+v", nav)
 	}
 
 	missing := doJSON(t, h, http.MethodGet, "/api/console/nav", cookie, "")
@@ -174,7 +174,7 @@ func TestWebConsoleAnonymousPerConsole(t *testing.T) {
 	cookie := login(t, h)
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"ops","display_name":"Ops","prefix":"/ops","entrypoint":"/apps/inventory/ui/inventory.js","allow_anonymous":true}`)
+		`{"id":"ops","display_name":"Ops","prefix":"/ops","script_module":"/apps/inventory/ui/inventory.js","allow_anonymous":true}`)
 	if create.Code != 200 {
 		t.Fatalf("create: %d %s", create.Code, create.Body.String())
 	}
@@ -182,7 +182,7 @@ func TestWebConsoleAnonymousPerConsole(t *testing.T) {
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, browserGET("/"))
 	if rr.Code != http.StatusFound {
-		t.Fatalf("default console still requires sign-in: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("default Web Console still requires sign-in: %d %s", rr.Code, rr.Body.String())
 	}
 
 	rr = httptest.NewRecorder()
@@ -244,7 +244,7 @@ func TestWebConsoleAdminAuthAndBuiltinGuards(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("built-in console missing: %+v", consoles)
+		t.Fatalf("built-in Web Console missing: %+v", consoles)
 	}
 
 	del := doJSON(t, h, http.MethodDelete, "/apps/inventory/api/consoles/default", admin, "")
@@ -288,7 +288,7 @@ func TestPrefixedConsoleAppDocumentRoutes(t *testing.T) {
 	reloadPolicy(t, srv)
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","entrypoint":"/apps/demo/ui/ops.js"}`)
+		`{"id":"ops","display_name":"Ops Console","prefix":"/ops","script_module":"/apps/demo/ui/ops.js"}`)
 	if create.Code != 200 {
 		t.Fatalf("create: %d %s", create.Code, create.Body.String())
 	}

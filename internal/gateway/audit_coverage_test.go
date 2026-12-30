@@ -122,7 +122,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 	}
 
 	consoleRR := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"audit-ops","display_name":"Audit Ops","prefix":"/audit-ops","entrypoint":"/apps/inventory/ui/inventory.js"}`)
+		`{"id":"audit-ops","display_name":"Audit Ops","prefix":"/audit-ops","script_module":"/apps/inventory/ui/inventory.js"}`)
 	if consoleRR.Code != 200 {
 		t.Fatalf("seed console: %d %s", consoleRR.Code, consoleRR.Body.String())
 	}

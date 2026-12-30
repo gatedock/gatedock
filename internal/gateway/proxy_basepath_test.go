@@ -181,7 +181,7 @@ func TestAppsProxyRewritesLocationAndCookie(t *testing.T) {
 	}
 }
 
-func TestFallbackProxyJoinsBasePath(t *testing.T) {
+func TestDefaultAppProxyJoinsBasePath(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
 	cookie := login(t, h)
@@ -218,17 +218,17 @@ func TestFallbackProxyJoinsBasePath(t *testing.T) {
 	}
 	reloadPolicy(t, srv)
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
-		`{"id":"desk","display_name":"Desk Console","prefix":"/desk","fallback_app":"legacy","raw_paths":["/download/*"]}`)
+		`{"id":"desk","display_name":"Desk Console","prefix":"/desk","default_app":"legacy","direct_paths":["/download/*"]}`)
 	if create.Code != 200 {
-		t.Fatalf("create console: %d %s", create.Code, create.Body.String())
+		t.Fatalf("create Web Console: %d %s", create.Code, create.Body.String())
 	}
 
-	req := fallbackGET("/desk/other.php?x=1", "iframe")
+	req := defaultAppGET("/desk/other.php?x=1", "iframe")
 	req.AddCookie(cookie)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 200 || rr.Body.String() != "legacy:/selfserv/desk/other.php" {
-		t.Fatalf("fallback: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("default app: %d %s", rr.Code, rr.Body.String())
 	}
 	path, query := cap.last()
 	if path != "/selfserv/desk/other.php" {
@@ -239,7 +239,7 @@ func TestFallbackProxyJoinsBasePath(t *testing.T) {
 	}
 
 	get := func(path string) *httptest.ResponseRecorder {
-		req := fallbackGET(path, "iframe")
+		req := defaultAppGET(path, "iframe")
 		req.AddCookie(cookie)
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, req)
@@ -280,7 +280,7 @@ func TestFallbackProxyJoinsBasePath(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("fallback audit path should stay Gateway-visible: %+v", events)
+		t.Fatalf("default app audit path should stay Gateway-visible: %+v", events)
 	}
 
 	user := seedLocalUser(t, st, "desk-base", "pw")
@@ -291,11 +291,11 @@ func TestFallbackProxyJoinsBasePath(t *testing.T) {
 	}
 	reloadPolicy(t, srv)
 	userCookie := loginAs(t, h, "desk-base", "pw")
-	ok := fallbackGET("/desk/other.php", "iframe")
+	ok := defaultAppGET("/desk/other.php", "iframe")
 	ok.AddCookie(userCookie)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, ok)
 	if rr.Code != 200 {
-		t.Fatalf("fallback grant: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("default app grant: %d %s", rr.Code, rr.Body.String())
 	}
 }
