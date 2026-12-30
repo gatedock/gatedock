@@ -58,6 +58,7 @@ export type DockedApp = {
   id: string;
   base_url?: string;
   metadata_url?: string;
+  nav_prefix?: string;
   discovery_json: string;
   healthy: boolean;
   stale: boolean;

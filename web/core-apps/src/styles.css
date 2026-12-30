@@ -559,6 +559,21 @@
   margin-bottom: 0.75rem;
 }
 
+.gd-advanced {
+  flex: 1 1 100%;
+  min-width: 16rem;
+}
+
+.gd-advanced summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.gd-advanced .gd-field {
+  max-width: 36rem;
+}
+
 .gd-perm-category {
   margin: 0.25rem 0 0;
   font-size: 0.95rem;

@@ -16,9 +16,16 @@ test.describe("UI Modes", () => {
     await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(1);
     await page.getByRole("button", { name: "Add Docked App" }).click();
     await expect(page.getByLabel("Base URL")).toBeVisible();
-    const metadata = page.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/);
+    await expect(page.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
+    await page.getByLabel("Base URL").fill("https://app.example.com/portal");
+    await page.getByText("Advanced", { exact: true }).click();
+    const metadata = page.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
     await expect(metadata).toBeVisible();
     await expect(page.getByText("It can be any same-origin URL, such as a PHP script.")).toBeVisible();
+    await page.getByLabel("Base URL").fill("https://app.example.com/portal/");
+    await expect(
+      page.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json"),
+    ).toBeVisible();
 
     const runId = uniqueRunId();
     const phpId = `e2e-php-${runId}`;
@@ -35,6 +42,14 @@ test.describe("UI Modes", () => {
       expect(app.metadata_url).toBe("http://127.0.0.1:8091/gatedock-metadata.php");
       expect(app.discovery_json ?? "").toContain("Mounted Fixture");
 
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+      await page.getByRole("row").filter({ hasText: phpId }).getByRole("button", { name: "Edit" }).click();
+      await expect(page.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toBeVisible();
+      await expect(page.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toHaveValue(
+        "http://127.0.0.1:8091/gatedock-metadata.php",
+      );
+
       const cross = await page.request.post("/apps/inventory/api/apps", {
         data: {
           id: `e2e-cross-${runId}`,
@@ -47,6 +62,8 @@ test.describe("UI Modes", () => {
     } finally {
       await page.request.delete(`/apps/inventory/api/apps/${phpId}`);
     }
+    await page.reload();
+    await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
