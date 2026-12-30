@@ -100,6 +100,7 @@ function TagPicker({
               type="button"
               className="gd-grid-chip"
               aria-pressed={pressed}
+              title={pressed ? "Click to remove" : "Click to add"}
               onClick={() => onToggle(tag)}
             >
               {tag}
@@ -107,8 +108,9 @@ function TagPicker({
           );
         })}
       </div>
-      <div className="gd-toolbar">
+      <div className="gd-tag-add">
         <TextInput
+          className="gd-tag-input"
           aria-label={draftLabel}
           value={draft}
           placeholder="new-tag"
@@ -116,13 +118,23 @@ function TagPicker({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+              e.stopPropagation();
               onAdd();
             }
           }}
         />
-        <Button disabled={busy} onClick={onAdd}>
-          Add tag
-        </Button>
+        <button
+          type="button"
+          className="gd-btn gd-tag-add-btn"
+          title="Add tag"
+          aria-label="Add tag"
+          disabled={busy}
+          onClick={onAdd}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          </svg>
+        </button>
       </div>
     </div>
   );
@@ -191,6 +203,10 @@ export function WebConsolesApp() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [saveFailed, setSaveFailed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<{
+    list: "nav_tags_include" | "nav_tags_exclude";
+    tag: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const [list, tagRes, appList] = await Promise.all([
@@ -216,6 +232,7 @@ export function WebConsolesApp() {
   function closeDialog() {
     setEditing(null);
     setConfirmDelete(false);
+    setPendingRemove(null);
     setFieldErrors({});
     setSaveFailed(false);
   }
@@ -256,6 +273,7 @@ export function WebConsolesApp() {
     setFieldErrors({});
     setSaveFailed(false);
     setConfirmDelete(false);
+    setPendingRemove(null);
     setError(null);
   }
 
@@ -280,6 +298,7 @@ export function WebConsolesApp() {
     setFieldErrors({});
     setSaveFailed(false);
     setConfirmDelete(false);
+    setPendingRemove(null);
     setError(null);
   }
 
@@ -289,11 +308,20 @@ export function WebConsolesApp() {
   }
 
   function toggleTag(list: "nav_tags_include" | "nav_tags_exclude", tag: string) {
-    setForm((prev) => {
-      const current = prev[list];
-      const next = current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag];
-      return { ...prev, [list]: next };
-    });
+    if (form[list].includes(tag)) {
+      setPendingRemove({ list, tag });
+      return;
+    }
+    setPendingRemove(null);
+    setForm((prev) => ({ ...prev, [list]: uniqueTags([...prev[list], tag]) }));
+    clearSaveError();
+  }
+
+  function confirmRemoveTag() {
+    if (!pendingRemove) return;
+    const { list, tag } = pendingRemove;
+    setForm((prev) => ({ ...prev, [list]: prev[list].filter((item) => item !== tag) }));
+    setPendingRemove(null);
     clearSaveError();
   }
 
@@ -416,65 +444,73 @@ export function WebConsolesApp() {
         {rows.length === 0 && !error ? (
           <EmptyState>No Web Consoles configured.</EmptyState>
         ) : (
-          <DataGrid
-            gridId="inventory.consoles"
-            columns={[
-              { id: "id", header: "ID", value: "id" },
-              { id: "display_name", header: "Display name", value: "display_name" },
-              { id: "prefix", header: "Prefix", value: "prefix" },
-              {
-                id: "script_module",
-                header: "Script Module",
-                value: (c) => c.script_module || "(built-in)",
-              },
-              {
-                id: "enabled",
-                header: "Enabled",
-                value: (c) => (c.enabled ? "yes" : "no"),
-                cell: (c) => <Badge tone={c.enabled ? "success" : "danger"}>{c.enabled ? "yes" : "no"}</Badge>,
-              },
-              {
-                id: "allow_anonymous",
-                header: "Allow anonymous",
-                value: (c) => (c.allow_anonymous ? "yes" : "no"),
-              },
-              {
-                id: "nav",
-                header: "Navigation Tags",
-                value: (c) => {
-                  const include = (c.nav_tags_include ?? []).join(", ") || "all";
-                  const exclude = (c.nav_tags_exclude ?? []).join(", ");
-                  return exclude ? `include ${include}; exclude ${exclude}` : include;
+          <div className="gd-consoles-grid">
+            <DataGrid
+              gridId="inventory.consoles"
+              columns={[
+                { id: "id", header: "ID", value: "id", width: 72 },
+                { id: "display_name", header: "Display name", value: "display_name", width: 128 },
+                { id: "prefix", header: "Prefix", value: "prefix", width: 68 },
+                {
+                  id: "script_module",
+                  header: "Script Module",
+                  width: 108,
+                  value: (c) => c.script_module || "(built-in)",
                 },
-              },
-              {
-                id: "default_app",
-                header: "Default Docked App",
-                value: (c) => c.default_app || "",
-              },
-              {
-                id: "actions",
-                header: "Actions",
-                value: () => null,
-                sortable: false,
-                filterable: false,
-                cell: (c) => (
-                  <Button
-                    ref={(node) => {
-                      if (node) editRefs.current.set(c.id, node);
-                      else editRefs.current.delete(c.id);
-                    }}
-                    disabled={busy}
-                    onClick={() => startEdit(c)}
-                  >
-                    Edit
-                  </Button>
-                ),
-              },
-            ]}
-            rows={rows}
-            rowKey={(c) => c.id}
-          />
+                {
+                  id: "enabled",
+                  header: "Enabled",
+                  width: 72,
+                  value: (c) => (c.enabled ? "yes" : "no"),
+                  cell: (c) => <Badge tone={c.enabled ? "success" : "danger"}>{c.enabled ? "yes" : "no"}</Badge>,
+                },
+                {
+                  id: "allow_anonymous",
+                  header: "Allow anonymous",
+                  width: 104,
+                  value: (c) => (c.allow_anonymous ? "yes" : "no"),
+                },
+                {
+                  id: "nav",
+                  header: "Navigation Tags",
+                  width: 112,
+                  value: (c) => {
+                    const include = (c.nav_tags_include ?? []).join(", ") || "all";
+                    const exclude = (c.nav_tags_exclude ?? []).join(", ");
+                    return exclude ? `include ${include}; exclude ${exclude}` : include;
+                  },
+                },
+                {
+                  id: "default_app",
+                  header: "Default Docked App",
+                  width: 120,
+                  value: (c) => c.default_app || "",
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  width: 84,
+                  value: () => null,
+                  sortable: false,
+                  filterable: false,
+                  cell: (c) => (
+                    <Button
+                      ref={(node) => {
+                        if (node) editRefs.current.set(c.id, node);
+                        else editRefs.current.delete(c.id);
+                      }}
+                      disabled={busy}
+                      onClick={() => startEdit(c)}
+                    >
+                      Edit
+                    </Button>
+                  ),
+                },
+              ]}
+              rows={rows}
+              rowKey={(c) => c.id}
+            />
+          </div>
         )}
       </Panel>
       <Dialog
@@ -645,6 +681,19 @@ export function WebConsolesApp() {
                   <span className="gd-field-hint">Hide nav items with these tags.</span>
                 </div>
               </div>
+              {pendingRemove ? (
+                <div className="gd-tag-confirm">
+                  <p role="alert">Remove tag '{pendingRemove.tag}'?</p>
+                  <div className="gd-tag-confirm-actions">
+                    <Button disabled={busy} onClick={() => setPendingRemove(null)}>
+                      Cancel
+                    </Button>
+                    <Button variant="primary" disabled={busy} onClick={confirmRemoveTag}>
+                      Remove tag
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </fieldset>
             <fieldset className="gd-form-section">
               <legend>Navigation & legacy</legend>

@@ -299,6 +299,60 @@
   align-items: start;
 }
 
+.gd-tag-add {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.gd-grid-dialog .gd-tag-add .gd-tag-input {
+  width: 8.5rem;
+  max-width: calc(100% - 2.2rem);
+  flex: 0 0 8.5rem;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+}
+
+.gd-tag-add-btn {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.gd-tag-confirm {
+  margin-top: 0.4rem;
+}
+
+.gd-tag-confirm p {
+  margin: 0 0 0.35rem;
+}
+
+.gd-tag-confirm-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.gd-consoles-grid .gd-table {
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+}
+
+.gd-consoles-grid .gd-table th {
+  white-space: normal;
+}
+
+.gd-consoles-grid .gd-table th,
+.gd-consoles-grid .gd-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 720px) {
   .gd-tag-columns {
     grid-template-columns: 1fr;
