@@ -470,6 +470,7 @@ type AuditFilter struct {
 	Method    string
 	Status    string
 	Username  string
+	SourceIP  string
 	// Unlimited skips the default LIMIT so CSV export can stream every match.
 	Unlimited bool
 }

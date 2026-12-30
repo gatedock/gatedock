@@ -8,6 +8,7 @@ import {
   httpMethodTone,
   httpStatusTone,
   resolveDateFilter,
+  type BadgeTone,
   type DataGridServerQuery,
   type DataGridSort,
 } from "@gatedock/ui";
@@ -85,6 +86,25 @@ function outcomeTone(outcome: string) {
   if (outcome === "deny") return "danger" as const;
   if (outcome === "error") return "warning" as const;
   return "neutral" as const;
+}
+
+/** Principal type badges. Add a future App caller with one map entry. */
+const PRINCIPAL_TYPE_BADGES: Record<string, { label: string; tone: BadgeTone }> = {
+  user: { label: "User", tone: "info" },
+  pat: { label: "User", tone: "info" },
+  service: { label: "Service Account", tone: "neutral" },
+  service_account: { label: "Service Account", tone: "neutral" },
+  anonymous: { label: "Anonymous", tone: "warning" },
+};
+
+function principalTypeBadge(callerType: string | undefined) {
+  if (!callerType) return null;
+  return PRINCIPAL_TYPE_BADGES[callerType] ?? null;
+}
+
+function shortTokenId(tokenId: string | undefined): string {
+  if (!tokenId) return "";
+  return tokenId.length > 12 ? tokenId.slice(0, 12) : tokenId;
 }
 
 function RefreshIcon() {
@@ -339,8 +359,21 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
                 default: "15m",
               },
             },
-            { id: "event_type", header: "Type", value: "event_type" },
-            { id: "actor_username", header: "User", value: "actor_username" },
+            {
+              id: "actor_username",
+              header: "Principal",
+              value: "actor_username",
+              cell: (e) => {
+                const badge = principalTypeBadge(e.caller_type);
+                return (
+                  <span className="gd-audit-principal">
+                    <span>{e.actor_username || ""}</span>
+                    {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
+                  </span>
+                );
+              },
+            },
+            { id: "source_ip", header: "IP", value: "source_ip" },
             {
               id: "app_id",
               header: "App",
@@ -370,6 +403,31 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
                 e.outcome ? <Badge tone={outcomeTone(e.outcome)}>{e.outcome}</Badge> : null,
             },
             { id: "audit_note", header: "Note", value: "audit_note" },
+            {
+              id: "event_type",
+              header: "Type",
+              value: "event_type",
+              hidden: true,
+              filter: { type: "select", options: ["request", "iam", "auth"] },
+            },
+            {
+              id: "token_id",
+              header: "Token",
+              value: "token_id",
+              hidden: true,
+              cell: (e) =>
+                e.token_id ? (
+                  <span className="gd-audit-token" title={e.token_id}>
+                    {shortTokenId(e.token_id)}
+                  </span>
+                ) : null,
+            },
+            {
+              id: "on_behalf_of",
+              header: "On behalf of",
+              value: "on_behalf_of",
+              hidden: true,
+            },
           ]}
           rows={events}
           rowKey={(e) => eventKey(e)}

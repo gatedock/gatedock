@@ -47,11 +47,19 @@ func TestAuditCSVExportPermissionAndStreaming(t *testing.T) {
 		t.Fatalf("content-type=%q", ct)
 	}
 	body := ok.Body.String()
-	if !strings.HasPrefix(body, "audit_note,actor_username\n") {
+	if !strings.HasPrefix(body, "Note,Principal\n") {
 		t.Fatalf("header=%q", body)
 	}
 	if strings.Count(body, note) != 3 {
 		t.Fatalf("expected 3 matching rows, body=%q", body)
+	}
+
+	all := doJSON(t, h, http.MethodGet, "/apps/audit/api/events.csv?audit_note="+note, admin, "")
+	if all.Code != 200 {
+		t.Fatalf("default export: %d %s", all.Code, all.Body.String())
+	}
+	if !strings.HasPrefix(all.Body.String(), "Time,Principal,Principal type,IP,App,Method,Path,Status,Outcome,Note,Type,Token,On behalf of\n") {
+		t.Fatalf("default header=%q", all.Body.String())
 	}
 
 	events, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: "exported audit events as CSV", Limit: 20})

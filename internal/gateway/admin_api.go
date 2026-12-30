@@ -951,7 +951,7 @@ func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="audit-events.csv"`)
 	flusher, _ := w.(http.Flusher)
 	cw := csv.NewWriter(w)
-	if err := cw.Write(columns); err != nil {
+	if err := cw.Write(auditCSVHeaders(columns)); err != nil {
 		return
 	}
 	cw.Flush()
@@ -997,7 +997,8 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		AuditNote: q.Get("audit_note"), Since: since, Until: until,
 		Limit: defaultLimit, Sort: q.Get("sort"), Cursor: q.Get("cursor"),
 		EventType: q.Get("event_type"), Method: q.Get("method"),
-		Status: q.Get("status"), Username: firstNonEmpty(q.Get("actor_username"), q.Get("username")),
+		Status: q.Get("status"), Username: firstNonEmpty(q.Get("actor_username"), q.Get("username"), q.Get("principal")),
+		SourceIP: firstNonEmpty(q.Get("source_ip"), q.Get("ip")),
 	}
 	if order := strings.ToLower(q.Get("order")); order == "asc" {
 		filter.Desc = false
@@ -1042,6 +1043,10 @@ var auditCSVColumnSet = map[string]func(store.AuditEvent) string{
 	"timestamp":      func(e store.AuditEvent) string { return e.Timestamp.UTC().Format(time.RFC3339Nano) },
 	"event_type":     func(e store.AuditEvent) string { return e.EventType },
 	"actor_username": func(e store.AuditEvent) string { return e.ActorUsername },
+	"caller_type":    func(e store.AuditEvent) string { return e.CallerType },
+	"source_ip":      func(e store.AuditEvent) string { return e.SourceIP },
+	"token_id":       func(e store.AuditEvent) string { return e.TokenID },
+	"on_behalf_of":   func(e store.AuditEvent) string { return e.OnBehalfOf },
 	"app_id":         func(e store.AuditEvent) string { return e.AppID },
 	"method":         func(e store.AuditEvent) string { return e.Method },
 	"path":           func(e store.AuditEvent) string { return e.Path },
@@ -1050,8 +1055,39 @@ var auditCSVColumnSet = map[string]func(store.AuditEvent) string{
 	"audit_note":     func(e store.AuditEvent) string { return e.AuditNote },
 }
 
+var auditCSVHeaderNames = map[string]string{
+	"timestamp":      "Time",
+	"event_type":     "Type",
+	"actor_username": "Principal",
+	"caller_type":    "Principal type",
+	"source_ip":      "IP",
+	"token_id":       "Token",
+	"on_behalf_of":   "On behalf of",
+	"app_id":         "App",
+	"method":         "Method",
+	"path":           "Path",
+	"status":         "Status",
+	"outcome":        "Outcome",
+	"audit_note":     "Note",
+}
+
+func auditCSVHeaders(columns []string) []string {
+	headers := make([]string, len(columns))
+	for i, col := range columns {
+		if name, ok := auditCSVHeaderNames[col]; ok {
+			headers[i] = name
+			continue
+		}
+		headers[i] = col
+	}
+	return headers
+}
+
 func parseAuditCSVColumns(raw string) []string {
-	defaults := []string{"timestamp", "event_type", "actor_username", "app_id", "method", "path", "status", "outcome", "audit_note"}
+	defaults := []string{
+		"timestamp", "actor_username", "caller_type", "source_ip", "app_id", "method", "path",
+		"status", "outcome", "audit_note", "event_type", "token_id", "on_behalf_of",
+	}
 	if strings.TrimSpace(raw) == "" {
 		return defaults
 	}

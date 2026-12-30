@@ -20,7 +20,7 @@ React and react-dom stay external, using the same Console import map that mounte
 | `onRowClick` | | Row click handler. Clicks on buttons and inputs are ignored. |
 | `rowClassName` | | Extra `<tr>` class, e.g. `gd-selected`. |
 | `density` | `comfortable` | `compact` or `comfortable`. Set by the grid declaration; users cannot toggle it. |
-| `exportCsv` | off | `true` or `{ filename?, url? }`. Adds **Export CSV** to the grid actions menu only when set. Client grids export visible columns in the current order, sort, and filter. Server grids with `url` download from that streaming endpoint. |
+| `exportCsv` | off | `true` or `{ filename?, url? }`. Adds **Export CSV** to the grid actions menu only when set. Client grids export visible columns in the current order, sort, and filter. Server grids with `url` download from that streaming endpoint and include every declared column, including hidden ones. |
 | `features.columnChooser` | `true` | Show/hide columns. |
 | `features.resize` | `true` | Drag column edges to resize. |
 | `features.reorder` | `true` | Drag headers to reorder. |

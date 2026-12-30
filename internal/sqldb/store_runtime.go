@@ -488,7 +488,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 func auditSortColumn(sort string) string {
 	switch sort {
 	case "timestamp", "event_type", "actor_username", "app_id", "method", "path",
-		"status", "outcome", "audit_note", "id":
+		"status", "outcome", "audit_note", "source_ip", "token_id", "on_behalf_of", "id":
 		return sort
 	default:
 		return "id"
@@ -548,6 +548,10 @@ func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 	if filter.Username != "" {
 		q += ` AND actor_username LIKE ?`
 		args = append(args, "%"+filter.Username+"%")
+	}
+	if filter.SourceIP != "" {
+		q += ` AND source_ip LIKE ?`
+		args = append(args, "%"+filter.SourceIP+"%")
 	}
 	// Timestamps are stored as UTC RFC 3339 text on every dialect, so the same
 	// string comparison used by retention also applies the time-range window.

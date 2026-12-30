@@ -103,3 +103,42 @@ func assertListAuditTimeRange(t *testing.T, st *DB) {
 		t.Fatalf("since-only notes=%v", got)
 	}
 }
+
+func TestListAuditPrincipalAndIP(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "principal-ip-" + time.Now().UTC().Format("150405.000000000")
+	insert := func(user, ip, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: time.Now().UTC(), ActorUsername: user, SourceIP: ip,
+			AuditNote: note + suffix, EventType: "request", Outcome: "allow",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("alice", "10.1.2.3", "-a")
+	insert("bob", "192.168.0.4", "-b")
+
+	byUser, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Username: "ali", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byUser) != 1 || byUser[0].ActorUsername != "alice" {
+		t.Fatalf("username filter: %+v", byUser)
+	}
+	byIP, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, SourceIP: "192.168", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byIP) != 1 || byIP[0].SourceIP != "192.168.0.4" {
+		t.Fatalf("ip filter: %+v", byIP)
+	}
+}

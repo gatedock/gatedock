@@ -17,7 +17,7 @@ Core Docked Apps use `DataGrid` for IAM, App Inventory, and Audit Log lists. Dec
 |---|---|---|
 | `gridId` | required | Stable layout key such as `iam.users` or `audit.events`. Saved per signed-in user. |
 | `density` | `comfortable` | `compact` or `comfortable`. Set by the declaration. |
-| `exportCsv` | off | `true` or `{ filename?, url? }`. **Export CSV** appears in the grid actions menu only when this is set. Client grids export visible columns in the current order, sort, and filter. Server grids pass `url` for a streaming download. |
+| `exportCsv` | off | `true` or `{ filename?, url? }`. **Export CSV** appears in the grid actions menu only when this is set. Client grids export visible columns in the current order, sort, and filter. Server grids pass `url` for a streaming download and include every declared column, including columns hidden in the grid. |
 | `features.columnChooser` | `true` | Show or hide columns. |
 | `features.resize` | `true` | Resize columns. |
 | `features.reorder` | `true` | Drag headers to reorder. |
@@ -39,7 +39,7 @@ When filters match no rows, the grid keeps its header and filter row and shows *
 
 Server mode loads the next batch when the user scrolls within about one viewport of the end. Pass `{ sorting, filters, hasMore, loading, error, total?, totalCapped?, onChange, onLoadMore, onRetry? }`. `onChange` fires when sort or filters change and should reset to the first batch. The grid shows **Loading more…**, **End of results**, and an error row with **Retry**. It also shows **Showing 1,200**, plus **of N** or **of 10,000+** when the server returns a cheap or capped total. Client mode still loads every row, virtualizes, and does not page.
 
-The Audit Log grid uses `density="compact"` and server CSV export at `/apps/audit/api/events.csv`. `GET /apps/audit/api/events` returns `{ events, next_cursor, total, total_capped }`. Pass `cursor` with the same filter and sort params to fetch the next keyset batch. Per-column filters are sent to the server so they search every matching event. Outcome and App use select filters. Time uses the date filter and defaults to the last 15 minutes. The toolbar has a **Refresh** button and an **Auto refresh** switch. That export uses the same permission check as the audit read API and is itself audited. CSV still streams every matching row.
+The Audit Log grid uses `density="compact"` and server CSV export at `/apps/audit/api/events.csv`. `GET /apps/audit/api/events` returns `{ events, next_cursor, total, total_capped }`. Pass `cursor` with the same filter and sort params to fetch the next keyset batch. Per-column filters are sent to the server so they search every matching event. The Principal column shows the actor name and a type badge. IP is visible by default. Token, On behalf of, and Type start hidden and can be shown from Columns. Principal and IP use text filters. Outcome and App use select filters. Time uses the date filter and defaults to the last 15 minutes. The toolbar has a **Refresh** button and an **Auto refresh** switch. That export uses the same permission check as the audit read API and is itself audited. CSV still streams every matching row, including hidden columns, with headers such as Principal, IP, Token, and On behalf of.
 
 ## Badge
 

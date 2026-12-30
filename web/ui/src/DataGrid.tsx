@@ -527,10 +527,17 @@ export function DataGrid<T>({
       .filter((col): col is DataGridColumn<T> => Boolean(col));
   }
 
+  function declaredExportColumns(): DataGridColumn<T>[] {
+    return table
+      .getAllLeafColumns()
+      .map((col) => columnMap.get(col.id))
+      .filter((col): col is DataGridColumn<T> => Boolean(col));
+  }
+
   async function onExport() {
     const filename = exportFilename(exportCsv, gridId);
-    const cols = visibleExportColumns();
     const url = exportUrl(exportCsv);
+    const cols = mode === "server" && url ? declaredExportColumns() : visibleExportColumns();
     if (mode === "server" && url) {
       const q = new URLSearchParams();
       q.set("columns", cols.map((col) => col.id).join(","));

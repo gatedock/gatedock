@@ -10217,10 +10217,13 @@ function DataGrid({
   function visibleExportColumns() {
     return table.getVisibleLeafColumns().map((col) => columnMap.get(col.id)).filter((col) => Boolean(col));
   }
+  function declaredExportColumns() {
+    return table.getAllLeafColumns().map((col) => columnMap.get(col.id)).filter((col) => Boolean(col));
+  }
   async function onExport() {
     const filename = exportFilename(exportCsv, gridId);
-    const cols = visibleExportColumns();
     const url = exportUrl(exportCsv);
+    const cols = mode === "server" && url ? declaredExportColumns() : visibleExportColumns();
     if (mode === "server" && url) {
       const q = new URLSearchParams();
       q.set("columns", cols.map((col) => col.id).join(","));
