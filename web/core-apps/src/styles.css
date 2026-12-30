@@ -1,5 +1,11 @@
 /* Shared look for Core Docked Apps. Colors match the Console content pane. */
 :host {
+  --gd-slate: #0f172a;
+  --gd-sky: #0ea5e9;
+  --gd-sky-dim: #0284c7;
+  --gd-muted: #64748b;
+  --gd-line: #e2e8f0;
+  --gd-bg: #f8fafc;
   display: block;
   min-height: 100%;
 }
@@ -148,13 +154,6 @@
   padding: 0.3rem 0.55rem;
 }
 
-.gd-audit-principal {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
 .gd-audit-token {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 0.8em;
@@ -163,6 +162,7 @@
 .gd-switch {
   display: inline-flex;
   align-items: center;
+  justify-self: start;
   gap: 0.4rem;
   border: 0;
   background: transparent;
@@ -235,11 +235,128 @@
   background: #fff;
 }
 
+.gd-field input,
+.gd-field select,
 .gd-field textarea {
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
+}
+
+.gd-field textarea {
   min-height: 4.5rem;
+  resize: vertical;
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;
+}
+
+.gd-field-hint {
+  color: var(--gd-muted);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+
+.gd-field-error {
+  color: #b91c1c;
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+
+.gd-form-section {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gd-form-section + .gd-form-section {
+  /* Dialog body already gaps children by 0.65rem; this brings the break to ~1.25rem. */
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--gd-line);
+}
+
+.gd-form-section legend {
+  display: block;
+  width: 100%;
+  font-size: 1.08rem;
+  font-weight: 600;
+  padding: 0;
+  color: var(--gd-slate);
+}
+
+.gd-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.gd-tag-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.gd-tag-add {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.gd-grid-dialog .gd-tag-add .gd-tag-input {
+  width: 8.5rem;
+  max-width: calc(100% - 2.2rem);
+  flex: 0 0 8.5rem;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+}
+
+.gd-tag-add-btn {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.gd-tag-confirm {
+  margin-top: 0.4rem;
+}
+
+.gd-tag-confirm p {
+  margin: 0 0 0.35rem;
+}
+
+.gd-tag-confirm-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.gd-consoles-grid .gd-table {
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+}
+
+.gd-consoles-grid .gd-table th {
+  white-space: normal;
+}
+
+.gd-consoles-grid .gd-table th,
+.gd-consoles-grid .gd-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .gd-tag-columns {
+    grid-template-columns: 1fr;
+  }
 }
 
 .gd-table-wrap {

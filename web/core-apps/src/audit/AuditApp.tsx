@@ -9,6 +9,7 @@ import {
   httpStatusTone,
   resolveDateFilter,
   type BadgeTone,
+  type DataGridSelectOption,
   type DataGridServerQuery,
   type DataGridSort,
 } from "@gatedock/ui";
@@ -94,13 +95,71 @@ function buildFacetsPath(grid: GridQuery, now: Date, field: string): string {
   return `/apps/audit/api/events/facets?${q.toString()}`;
 }
 
-function methodFacetKey(grid: GridQuery): string {
+function facetKey(grid: GridQuery, field: string): string {
   const others = Object.entries(grid.filters)
-    .filter(([key, value]) => value && key !== "method")
+    .filter(([key, value]) => value && key !== field)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, value]) => `${key}=${value}`)
     .join("&");
   return `${grid.filters.timestamp ?? "15m"}|${grid.since ?? ""}|${grid.until ?? ""}|${others}`;
+}
+
+const CHANNEL_LABELS: Record<string, string> = {
+  web: "Web",
+  api: "API",
+  app: "App",
+  mcp: "MCP",
+  system: "System",
+};
+
+function formatChannel(channel: string | undefined): string {
+  if (!channel) return "";
+  if (channel.startsWith("console:")) {
+    return `Web Console: ${channel.slice("console:".length) || "default"}`;
+  }
+  return CHANNEL_LABELS[channel] ?? channel;
+}
+
+function channelFilterOptions(values: string[]): DataGridSelectOption[] {
+  const consoles = values.filter((value) => value.startsWith("console:")).sort();
+  const options: DataGridSelectOption[] = [];
+  if (consoles.length) {
+    options.push({ value: "console:", label: "All Web Consoles", group: "Web Consoles" });
+    for (const value of consoles) {
+      options.push({ value, label: formatChannel(value), group: "Web Consoles" });
+    }
+  }
+  for (const value of ["web", "api", "app", "mcp", "system"]) {
+    if (values.includes(value)) {
+      options.push({ value, label: CHANNEL_LABELS[value], group: "Other" });
+    }
+  }
+  for (const value of values) {
+    if (value.startsWith("console:") || CHANNEL_LABELS[value]) continue;
+    options.push({ value, label: formatChannel(value) });
+  }
+  return options;
+}
+
+function principalTypeFilterOptions(values: string[]): DataGridSelectOption[] {
+  const options: DataGridSelectOption[] = [];
+  if (values.includes("user") || values.includes("pat")) {
+    options.push({ value: "user,pat", label: "User" });
+  }
+  if (values.includes("service") || values.includes("service_account")) {
+    options.push({ value: "service", label: "Service Account" });
+  }
+  if (values.includes("anonymous")) {
+    options.push({ value: "anonymous", label: "Anonymous" });
+  }
+  if (values.includes("app")) {
+    options.push({ value: "app", label: "App" });
+  }
+  for (const value of values) {
+    if (["user", "pat", "service", "service_account", "anonymous", "app"].includes(value)) continue;
+    options.push({ value, label: value });
+  }
+  return options;
 }
 
 function csvExportUrl(): string {
@@ -125,6 +184,7 @@ const PRINCIPAL_TYPE_BADGES: Record<string, { label: string; tone: BadgeTone }> 
   service: { label: "Service Account", tone: "neutral" },
   service_account: { label: "Service Account", tone: "neutral" },
   anonymous: { label: "Anonymous", tone: "warning" },
+  app: { label: "App", tone: "neutral" },
 };
 
 function principalTypeBadge(callerType: string | undefined) {
@@ -234,8 +294,8 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     [fetchPage],
   );
 
-  const loadMethodOptions = useCallback(async () => {
-    const res = await fetch(buildFacetsPath(gridRef.current, new Date(), "method"), {
+  const loadFacetValues = useCallback(async (field: string) => {
+    const res = await fetch(buildFacetsPath(gridRef.current, new Date(), field), {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
@@ -245,6 +305,16 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     const body = (await res.json()) as { values?: string[] };
     return body.values ?? [];
   }, []);
+
+  const loadMethodOptions = useCallback(async () => loadFacetValues("method"), [loadFacetValues]);
+  const loadChannelOptions = useCallback(
+    async () => channelFilterOptions(await loadFacetValues("channel")),
+    [loadFacetValues],
+  );
+  const loadPrincipalTypeOptions = useCallback(
+    async () => principalTypeFilterOptions(await loadFacetValues("caller_type")),
+    [loadFacetValues],
+  );
 
   const loadMore = useCallback(async () => {
     if (inFlightRef.current || !cursorRef.current) return;
@@ -402,18 +472,35 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               },
             },
             {
+              id: "channel",
+              header: "Channel",
+              width: 220,
+              value: (e) => formatChannel(e.channel),
+              filter: {
+                type: "select",
+                loadOptions: loadChannelOptions,
+                optionsKey: facetKey(grid, "channel"),
+              },
+              cell: (e) => formatChannel(e.channel) || null,
+            },
+            {
+              id: "caller_type",
+              header: "Principal Type",
+              value: "caller_type",
+              filter: {
+                type: "select",
+                loadOptions: loadPrincipalTypeOptions,
+                optionsKey: facetKey(grid, "caller_type"),
+              },
+              cell: (e) => {
+                const badge = principalTypeBadge(e.caller_type);
+                return badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : e.caller_type || null;
+              },
+            },
+            {
               id: "actor_username",
               header: "Principal",
               value: "actor_username",
-              cell: (e) => {
-                const badge = principalTypeBadge(e.caller_type);
-                return (
-                  <span className="gd-audit-principal">
-                    <span>{e.actor_username || ""}</span>
-                    {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
-                  </span>
-                );
-              },
             },
             { id: "source_ip", header: "IP", value: "source_ip" },
             {
@@ -429,7 +516,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               filter: {
                 type: "select",
                 loadOptions: loadMethodOptions,
-                optionsKey: methodFacetKey(grid),
+                optionsKey: facetKey(grid, "method"),
               },
               cell: (e) =>
                 e.method ? <Badge tone={httpMethodTone(e.method)}>{e.method}</Badge> : null,

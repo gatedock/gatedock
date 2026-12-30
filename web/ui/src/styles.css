@@ -377,6 +377,30 @@
   gap: 0.65rem;
 }
 
+.gd-grid-dialog.wide {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: min(42rem, calc(100vh - 2rem));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.gd-grid-dialog-body {
+  display: grid;
+  gap: 0.65rem;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.gd-grid-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .gd-grid-dialog h2 {
   margin: 0;
   font-size: 0.95rem;
@@ -389,12 +413,33 @@
   font-weight: 600;
 }
 
-.gd-grid-dialog input {
+.gd-grid-dialog input:not([type="checkbox"]),
+.gd-grid-dialog select,
+.gd-grid-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   font: inherit;
   font-weight: 400;
   padding: 0.35rem 0.45rem;
   border: 1px solid #e2e8f0;
   border-radius: 4px;
+}
+
+.gd-grid-dialog label.gd-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gd-grid-dialog input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.gd-grid-dialog textarea {
+  min-height: 4.5rem;
+  resize: vertical;
 }
 
 .gd-grid-dialog-error {
@@ -405,6 +450,45 @@
 
 .gd-grid-dialog-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.gd-grid-dialog-actions.has-error {
+  justify-content: space-between;
+}
+
+.gd-grid-dialog-action-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.gd-grid-dialog-footer-error-slot {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.gd-grid-dialog-footer-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gd-grid-dialog-footer-error svg {
+  flex: 0 0 auto;
 }

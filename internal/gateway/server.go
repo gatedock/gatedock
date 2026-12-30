@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"io/fs"
 	"log"
 	"mime"
@@ -104,6 +103,9 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		Console:      consoleFS,
 		Mux:          http.NewServeMux(),
 	}
+	if auditLog != nil {
+		auditLog.SetLoginChannel(s.channelForLoginReturn)
+	}
 	if s.OIDC.Enabled() {
 		if err := s.OIDC.Init(context.Background()); err != nil {
 			return nil, err
@@ -127,6 +129,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 			CallerType: assertion.CallerGateway,
 			EventType:  "iam",
 			Detail:     detail,
+			Channel:    store.ChannelSystem,
 		})
 	})
 	s.routes()
@@ -145,7 +148,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/auth/login", s.handleLogin)
 	s.Mux.HandleFunc("/api/auth/logout", s.handleLogout)
 	s.Mux.HandleFunc("/api/auth/providers", s.handleProviders)
-	// Always register SSO routes so disabled providers return 404 instead of the Console SPA.
+	// Always register SSO routes so disabled providers return 404 instead of the Web Console document.
 	s.Mux.HandleFunc("/auth/oidc/login", s.handleOIDCLogin)
 	s.Mux.HandleFunc("/auth/oidc/callback", s.handleOIDCCallback)
 	s.Mux.HandleFunc("/auth/saml/login", s.handleSAMLLogin)
@@ -162,6 +165,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc(samlMetaPath, s.handleSAMLMetadata)
 	s.Mux.HandleFunc(samlACSPath, s.handleSAMLACS)
 
+	s.Mux.HandleFunc("/api/console", s.requireConsole(s.handleConsoleMeta))
 	s.Mux.HandleFunc("/api/console/me", s.requireConsole(s.handleMe))
 	s.Mux.HandleFunc("/api/console/nav", s.requireConsole(s.handleNav))
 	s.Mux.HandleFunc("/api/console/pins", s.requireConsole(s.handlePins))
@@ -183,6 +187,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/apps/", s.handleApps)
 	s.Mux.HandleFunc("/mcp", s.handleMCP)
 	s.Mux.HandleFunc("/_gatedock/gatedock.js", s.handleGateDockJS)
+	s.Mux.HandleFunc("/_gatedock/frame-login.js", s.handleFrameLoginJS)
 	s.Mux.HandleFunc("/console/ui/", s.handleConsoleUI)
 	s.Mux.Handle("/", s.consoleHandler())
 }
@@ -250,16 +255,20 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // requireConsole allows a signed-in session, or an anonymous Console visitor
-// when console.allow_anonymous is true. consoleID is reserved for #59.
+// when the resolved Web Console has allow_anonymous.
 func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.refreshPolicyIfChanged(r.Context())
+		if _, err := s.resolveConsoleQuery(r); err != nil {
+			writeUnknownConsole(w)
+			return
+		}
 		id, err := s.Sessions.Resolve(r)
 		if err == nil {
 			next(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
 			return
 		}
-		if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
+		if s.consoleAllowAnonymous(r) && !s.requestHasCredentials(r) {
 			next(w, r.WithContext(auth.WithIdentity(r.Context(), s.anonymousIdentity())))
 			return
 		}
@@ -273,13 +282,6 @@ func (s *Server) handlePreferencesRoute(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.requireAuth(s.handlePreferences)(w, r)
-}
-
-// consoleIDFromRequest identifies the Web Console for this request.
-// Until #59, GateDock serves one Console at the site root.
-func consoleIDFromRequest(r *http.Request) string {
-	_ = r
-	return ""
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
@@ -404,8 +406,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if u, err := s.Store.GetUserByUsername(r.Context(), body.Username); err == nil {
 		userID = u.ID
 	}
-	s.Audit.Auth(r.Context(), userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local"})
 	ret := SafeReturnPath(body.Return)
+	s.Audit.Auth(r.Context(), userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local", "return": ret})
 	clearLegacyReturnCookie(w, s.Cfg.CookieSecure)
 	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
 }
@@ -514,7 +516,12 @@ func (s *Server) handleNav(w http.ResponseWriter, r *http.Request) {
 		}
 		return s.navItemVisible(id, it)
 	})
-	writeJSON(w, filtered)
+	c, err := s.resolveConsoleQuery(r)
+	if err != nil {
+		writeUnknownConsole(w)
+		return
+	}
+	writeJSON(w, discovery.FilterNavByTags(filtered, c.NavTagsInclude, c.NavTagsExclude))
 }
 
 // navItemVisible reports whether a sidebar Page should appear.
@@ -924,75 +931,26 @@ func (s *Server) consoleHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if s.Console == nil {
-			http.Error(w, "console not embedded", 500)
+		if s.serveConsoleStatic(w, r) {
 			return
 		}
-		// SPA fallback
-		path := strings.TrimPrefix(r.URL.Path, "/")
-		if path == "" {
-			path = "index.html"
-		}
-		serveIndex := path == "index.html"
-		f, err := s.Console.Open(path)
-		if err != nil {
-			serveIndex = true
-			path = "index.html"
-			f, err = s.Console.Open("index.html")
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-		}
-		defer f.Close()
-		stat, err := f.Stat()
-		if err != nil {
-			http.NotFound(w, r)
+		c := s.consoleForPath(r, r.URL.Path)
+		if s.serveDefaultAppIfNeeded(w, r, c) {
 			return
 		}
-		if stat.IsDir() {
-			http.NotFound(w, r)
-			return
-		}
-		// Unauthenticated document requests must not boot the SPA (which would 401-probe /api/console/*).
-		if serveIndex {
-			if _, err := s.Sessions.Resolve(r); err != nil {
-				if s.Cfg.ConsoleAllowAnonymous(consoleIDFromRequest(r)) && !s.requestHasCredentials(r) {
-					http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
-					return
-				}
-				if !isBrowserDocument(r) {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
-					return
-				}
-				http.Redirect(w, r, s.loginRedirectURL(r, r.URL.RequestURI()), http.StatusFound)
-				return
-			}
-		}
-		http.ServeContent(w, r, path, stat.ModTime(), f.(io.ReadSeeker))
+		s.serveMatchedConsole(w, r, c)
 	})
 }
 
-// serveConsoleIndex writes the Console SPA shell. Callers that already
+// serveConsoleIndex writes the Web Console document. Callers that already
 // authenticated the request (Core Docked App Page deep links) skip a second
 // login redirect.
 func (s *Server) serveConsoleIndex(w http.ResponseWriter, r *http.Request) {
-	if s.Console == nil {
-		http.Error(w, "console not embedded", 500)
-		return
+	c := s.consoleAtPrefix(r, "/")
+	if c == nil {
+		c = s.defaultConsole(r)
 	}
-	f, err := s.Console.Open("index.html")
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	stat, err := f.Stat()
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	http.ServeContent(w, r, "index.html", stat.ModTime(), f.(io.ReadSeeker))
+	s.writeConsoleDocument(w, r, c)
 }
 
 // isCoreAppDocument reports whether rest is a Core Docked App UI Page rather

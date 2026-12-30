@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  canonicalConsolePath,
+  consoleBoot,
+  consolePageURL,
+  isDefaultAppPagePath,
   getBranding,
   getMe,
   getNav,
@@ -190,8 +194,9 @@ export function App() {
       el.remove();
     }
 
-    const title = (b.org_title || "").trim() || "GateDock";
-    document.title = `${title} Console`;
+    const boot = consoleBoot();
+    const title = boot.display_name || `${(b.org_title || "").trim() || "GateDock"} Web Console`;
+    document.title = title;
   }, []);
 
   useEffect(() => {
@@ -213,13 +218,15 @@ export function App() {
         applyBranding(brandRes);
 
         const loc = `${window.location.pathname}${window.location.search}`;
-        if (loc.startsWith("/apps/")) {
-          setPageHref(loc);
+        const canonicalPath = canonicalConsolePath(window.location.pathname);
+        const canonicalLoc = `${canonicalPath}${window.location.search}`;
+        if (canonicalPath.startsWith("/apps/")) {
+          setPageHref(canonicalLoc);
           const match = navRes.find((item) => {
             if (item.kind === "menu" || !item.path) return false;
             const href = item.href || `/apps/${item.app_id}${item.path}`;
             const base = href.split("?")[0].replace(/\/+$/, "") || "/";
-            const route = window.location.pathname.replace(/\/+$/, "") || "/";
+            const route = canonicalPath.replace(/\/+$/, "") || "/";
             return route === base || route.startsWith(`${base}/`);
           });
           if (match) {
@@ -228,6 +235,8 @@ export function App() {
             window.location.replace(signInHref(loc));
             return;
           }
+        } else if (isDefaultAppPagePath(window.location.pathname)) {
+          setPageHref(loc);
         }
 
         const collapsedPref = prefsRes.find((p) => p.key === PREF_SIDEBAR_COLLAPSED);
@@ -250,7 +259,7 @@ export function App() {
       } catch (e) {
         if (cancelled) return;
         if (e instanceof ApiError && e.status === 401) return;
-        setError(e instanceof Error ? e.message : "Failed to load Console");
+        setError(e instanceof Error ? e.message : "Failed to load Web Console");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -277,11 +286,39 @@ export function App() {
     const href = item.href || `/apps/${item.app_id}${item.path}`;
     setPageHref(href);
     try {
-      window.history.pushState({}, "", href);
+      window.history.pushState({}, "", consolePageURL(href));
     } catch {
       /* ignore history errors */
     }
   }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      const canonicalPath = canonicalConsolePath(window.location.pathname);
+      const canonicalLoc = `${canonicalPath}${window.location.search}`;
+      if (!canonicalPath.startsWith("/apps/")) {
+        if (isDefaultAppPagePath(window.location.pathname)) {
+          setPageHref(`${window.location.pathname}${window.location.search}`);
+          setSelected(null);
+          return;
+        }
+        setPageHref(null);
+        setSelected(null);
+        return;
+      }
+      setPageHref(canonicalLoc);
+      const match = nav.find((item) => {
+        if (item.kind === "menu" || !item.path) return false;
+        const href = item.href || `/apps/${item.app_id}${item.path}`;
+        const base = href.split("?")[0].replace(/\/+$/, "") || "/";
+        const route = canonicalPath.replace(/\/+$/, "") || "/";
+        return route === base || route.startsWith(`${base}/`);
+      });
+      setSelected(match ?? null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [nav]);
 
   const persistPins = useCallback(async (next: Pin[]) => {
     if (!isAuthenticated(me)) return;
@@ -362,7 +399,7 @@ export function App() {
       <div className="app-shell">
         <div className="loading-screen">
           <div className="loading-spinner" aria-hidden />
-          <span>Loading GateDock Console…</span>
+          <span>Loading GateDock Web Console…</span>
         </div>
       </div>
     );
@@ -372,7 +409,7 @@ export function App() {
     return (
       <div className="app-shell">
         <div className="loading-screen">
-          <span>{error ?? "Unable to start Console"}</span>
+          <span>{error ?? "Unable to start Web Console"}</span>
         </div>
       </div>
     );

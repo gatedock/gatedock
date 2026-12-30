@@ -35,6 +35,8 @@ export type DataGridValue = string | number | boolean | Date | null;
 export type DataGridSelectOption = {
   value: string;
   label: string;
+  /** Optional `<optgroup>` label. Options that share a group render together. */
+  group?: string;
 };
 
 /** Sync or async source for select-filter options. */

@@ -171,7 +171,7 @@ GateDock always seeds two system roles: **Anonymous** (`system:anonymous`, id `r
 
 Unauthenticated `/apps/<id>/` requests are allowed only when Anonymous grants the route. Otherwise the Gateway keeps the previous deny: `401` for `/apps/`, and a login redirect for the Console.
 
-Bootstrap Config `console.allow_anonymous` (default `false`) controls the Web Console. When false, the Console requires sign-in. When true, a visitor without a session lands in the Console and the nav shows only Pages granted to Anonymous. If none are granted, the Console shows a landing state with **Sign in**. The top-right identity menu is replaced by **Sign in**, which opens `/login` and returns to the current page. Return paths must be same-origin relative URLs. Deep links to Pages Anonymous cannot see redirect to login and back. Direct Docked App routes granted to Anonymous stay reachable without a session regardless of this setting. Core Docked App APIs stay login-gated for anonymous callers. A future multi-console release (#59) can key `allow_anonymous` by path prefix; lookup already goes through `ConsoleAllowAnonymous`.
+Each Web Console has an `allow_anonymous` setting (default `false`). When false, that Web Console requires sign-in. When true, a visitor without a session lands in that Web Console and the nav shows only Pages granted to Anonymous. If none are granted, the Web Console shows a landing state with **Sign in**. The top-right identity menu is replaced by **Sign in**, which opens `/login` and returns to the current page. Return paths must be same-origin relative URLs. Deep links to Pages Anonymous cannot see redirect to login and back. Direct Docked App routes granted to Anonymous stay reachable without a session regardless of this setting. Core Docked App APIs stay login-gated for anonymous callers. See [Web Consoles](../web-consoles.md).
 
 ### Assignment, effective grants, and the principal DAG
 
@@ -349,6 +349,7 @@ Every web and API call through the Gateway writes one structured JSON audit even
 | `latency_ms` | Duration |
 | `audit_note` | App note from `X-GateDock-Audit-Note`, a filled status reason for app responses of 400 or higher, or a Gateway note that starts with a reason code. |
 | `client_ip` | Client address (also `source_ip`); `auth_type` mirrors `caller_type` |
+| `channel` | How the request reached the Gateway: `console:<id>`, `web`, `api`, `app`, `mcp`, or `system` |
 
 - **Metadata only — no raw request/response bodies**, which can hold passwords or PII. The optional `X-GateDock-Audit-Note` gives rich context without that risk.
 - **IAM and auth control-plane events** share the same stream (`event_type=iam` / `event_type=auth` for login, failed login, logout, grants, tokens, Docked App registration).

@@ -121,6 +121,12 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		t.Fatalf("seed app: %d %s", appRR.Code, appRR.Body.String())
 	}
 
+	consoleRR := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"audit-ops","display_name":"Audit Ops","prefix":"/audit-ops","script_module":"/apps/inventory/ui/inventory.js"}`)
+	if consoleRR.Code != 200 {
+		t.Fatalf("seed console: %d %s", consoleRR.Code, consoleRR.Body.String())
+	}
+
 	routes := []mutatingAdminRoute{
 		{Name: "user.update", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"display_name":"Audit Cover 2"}`, AppID: "iam", Action: "user.update"},
 		{Name: "user.disable", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"disabled":true}`, AppID: "iam", Action: "user.update"},
@@ -144,6 +150,8 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "app.enable", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"enabled":true}`, AppID: "inventory", Action: "app.enable"},
 		{Name: "app.update", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"nav_prefix":"Calc"}`, AppID: "inventory", Action: "app.update"},
 		{Name: "app.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/apps/audit-cover-app", AppID: "inventory", Action: "app.delete"},
+		{Name: "console.update", Method: http.MethodPatch, Path: "/apps/inventory/api/consoles/audit-ops", Body: `{"display_name":"Audit Ops 2"}`, AppID: "inventory", Action: "console.update"},
+		{Name: "console.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/consoles/audit-ops", AppID: "inventory", Action: "console.delete"},
 		{Name: "pins.update", Method: http.MethodPut, Path: "/api/console/pins", Body: `[{"app_id":"iam","path":"/","label":"IAM"}]`, AppID: "console", Action: "pins.update"},
 		{Name: "preferences.update", Method: http.MethodPatch, Path: "/api/me/preferences", Body: `{"namespace":"console","preferences":{"sidebar_collapsed":true}}`, AppID: "console", Action: "preferences.update"},
 		{Name: "prefs.update", Method: http.MethodPut, Path: "/api/me/prefs/iam.users", Body: `{"value":{"columnOrder":["username"]}}`, AppID: "console", Action: "prefs.update"},
@@ -163,6 +171,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "token.create.admin", AppID: "iam", Action: "token.create"},
 		{Name: "token.create.me", AppID: "iam", Action: "token.create"},
 		{Name: "app.create", AppID: "inventory", Action: "app.create"},
+		{Name: "console.create", AppID: "inventory", Action: "console.create"},
 	}
 
 	before, err := st.ListAudit(ctx, store.AuditFilter{Limit: 1000})

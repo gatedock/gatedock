@@ -230,3 +230,50 @@ func TestDistinctAuditMethods(t *testing.T) {
 		t.Fatal("expected unsupported facet field")
 	}
 }
+
+func TestListAuditChannelAndCallerType(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	note := "channel-store-" + time.Now().UTC().Format("150405.000000000")
+	insert := func(caller, channel, suffix string) {
+		t.Helper()
+		if err := st.InsertAudit(ctx, &store.AuditEvent{
+			Timestamp: time.Now().UTC(), CallerType: caller, Channel: channel,
+			AuditNote: note + suffix, EventType: "request", Outcome: "allow",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(store.CallerUser, store.ChannelWeb, "-web")
+	insert(store.CallerPAT, store.ConsoleChannel("ops"), "-ops")
+	insert(store.CallerService, store.ChannelAPI, "-api")
+
+	got, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Channel: store.ChannelAllConsoles, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Channel != store.ConsoleChannel("ops") {
+		t.Fatalf("console prefix filter=%+v", got)
+	}
+	users, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, CallerType: "user,pat", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(users) != 2 {
+		t.Fatalf("caller_type filter=%d", len(users))
+	}
+	channels, err := st.DistinctAuditValues(ctx, "channel", store.AuditFilter{AuditNote: note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(channels) != 3 {
+		t.Fatalf("channel facets=%v", channels)
+	}
+}

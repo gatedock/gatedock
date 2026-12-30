@@ -166,20 +166,91 @@ export function normalizeBranding(raw: BrandingRaw): Branding {
   };
 }
 
+export type ConsoleBoot = {
+  console: string;
+  prefix: string;
+  display_name: string;
+  allow_anonymous: boolean;
+  builtin: boolean;
+  default_app: string;
+};
+
+declare global {
+  interface Window {
+    gatedock?: Partial<ConsoleBoot>;
+  }
+}
+
+export function consoleBoot(): ConsoleBoot {
+  const raw = typeof window !== "undefined" ? window.gatedock : undefined;
+  return {
+    console: (raw?.console || "default").trim() || "default",
+    prefix: (raw?.prefix || "/").trim() || "/",
+    display_name: (raw?.display_name || "").trim(),
+    allow_anonymous: !!raw?.allow_anonymous,
+    builtin: raw?.builtin !== false,
+    default_app: (raw?.default_app || "").trim(),
+  };
+}
+
+/** True when this Web Console URL is a Default Docked App page rather than bootstrap or /apps/. */
+export function isDefaultAppPagePath(pathname: string): boolean {
+  const boot = consoleBoot();
+  if (!boot.default_app) return false;
+  const prefix = boot.prefix || "/";
+  if (prefix === "/") {
+    if (pathname === "/" || pathname === "/apps" || pathname.startsWith("/apps/")) return false;
+    return pathname.startsWith("/");
+  }
+  if (pathname === prefix || pathname === `${prefix}/`) return false;
+  if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return false;
+  const rest = pathname.slice(prefix.length) || "/";
+  return rest !== "/apps" && !rest.startsWith("/apps/");
+}
+
+/** Address-bar URL for a canonical `/apps/<id>/...` Page inside this Web Console. */
+export function consolePageURL(canonicalHref: string): string {
+  const prefix = consoleBoot().prefix;
+  if (!canonicalHref.startsWith("/")) canonicalHref = `/${canonicalHref}`;
+  if (!prefix || prefix === "/") return canonicalHref;
+  if (canonicalHref === prefix || canonicalHref.startsWith(`${prefix}/`)) return canonicalHref;
+  return `${prefix}${canonicalHref}`;
+}
+
+/** Strip this Web Console's prefix so Page loading uses canonical `/apps/<id>/...`. */
+export function canonicalConsolePath(pathname: string): string {
+  const prefix = consoleBoot().prefix;
+  if (!prefix || prefix === "/") return pathname;
+  if (pathname === prefix) return "/";
+  if (pathname.startsWith(`${prefix}/`)) {
+    const rest = pathname.slice(prefix.length);
+    return rest.startsWith("/") ? rest : `/${rest}`;
+  }
+  return pathname;
+}
+
+function withConsole(path: string): string {
+  const id = consoleBoot().console;
+  if (!id) return path;
+  return path.includes("?")
+    ? `${path}&console=${encodeURIComponent(id)}`
+    : `${path}?console=${encodeURIComponent(id)}`;
+}
+
 export function getMe(): Promise<Me> {
-  return request<Me>("/api/console/me");
+  return request<Me>(withConsole("/api/console/me"));
 }
 
 export function getNav(): Promise<NavItem[]> {
-  return request<NavItem[]>("/api/console/nav").then((items) => items ?? []);
+  return request<NavItem[]>(withConsole("/api/console/nav")).then((items) => items ?? []);
 }
 
 export function getPins(): Promise<Pin[]> {
-  return request<Pin[]>("/api/console/pins").then((pins) => pins ?? []);
+  return request<Pin[]>(withConsole("/api/console/pins")).then((pins) => pins ?? []);
 }
 
 export function putPins(pins: Pin[]): Promise<Pin[]> {
-  return request<Pin[]>("/api/console/pins", {
+  return request<Pin[]>(withConsole("/api/console/pins"), {
     method: "PUT",
     body: JSON.stringify(pins),
   });
@@ -191,7 +262,7 @@ export function getBranding(): Promise<Branding> {
 
 export function getPreferences(namespace?: string): Promise<UserPreference[]> {
   const q = namespace ? `?namespace=${encodeURIComponent(namespace)}` : "";
-  return request<{ preferences: UserPreference[] }>(`/api/me/preferences${q}`).then(
+  return request<{ preferences: UserPreference[] }>(withConsole(`/api/me/preferences${q}`)).then(
     (res) => res.preferences ?? [],
   );
 }
@@ -231,6 +302,14 @@ export function navItemKey(item: Pick<NavItem, "app_id" | "path">): string {
 }
 
 export function embeddedHref(href: string): string {
+  try {
+    const url = new URL(href, window.location.origin);
+    if (isDefaultAppPagePath(url.pathname)) {
+      return href;
+    }
+  } catch {
+    /* keep the usual embedded query */
+  }
   const sep = href.includes("?") ? "&" : "?";
   return `${href}${sep}embedded=1`;
 }

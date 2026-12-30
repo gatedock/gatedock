@@ -87,6 +87,15 @@ type Store interface {
 	UpdateDockedApp(ctx context.Context, a *DockedApp) error
 	DeleteDockedApp(ctx context.Context, id string) error
 
+	// Admin-configured Web Consoles
+	CreateWebConsole(ctx context.Context, c *WebConsole) error
+	GetWebConsole(ctx context.Context, id string) (*WebConsole, error)
+	GetWebConsoleByPrefix(ctx context.Context, prefix string) (*WebConsole, error)
+	ListWebConsoles(ctx context.Context) ([]WebConsole, error)
+	UpdateWebConsole(ctx context.Context, c *WebConsole) error
+	DeleteWebConsole(ctx context.Context, id string) error
+	EnsureDefaultWebConsole(ctx context.Context) error
+
 	// Pins
 	ListPins(ctx context.Context, userID string) ([]Pin, error)
 	SetPins(ctx context.Context, userID string, pins []Pin) error
@@ -140,6 +149,7 @@ const (
 	PrincipalGroup   = "group"
 	PrincipalRole    = "role"
 	PrincipalService = "service_account"
+	PrincipalApp     = "app"
 )
 
 // Principal statuses.
@@ -162,7 +172,27 @@ const (
 	CallerPAT       = "pat"
 	CallerService   = "service"
 	CallerAnonymous = "anonymous"
+	CallerApp       = "app"
 )
+
+// Audit channels describe how a request reached the Gateway.
+const (
+	ChannelWeb           = "web"
+	ChannelAPI           = "api"
+	ChannelApp           = "app"
+	ChannelMCP           = "mcp"
+	ChannelSystem        = "system"
+	ChannelConsolePrefix = "console:"
+	ChannelAllConsoles   = "console:"
+)
+
+// ConsoleChannel returns the audit channel for a resolved Web Console id.
+func ConsoleChannel(id string) string {
+	if id == "" {
+		id = DefaultWebConsoleID
+	}
+	return ChannelConsolePrefix + id
+}
 
 // User is a GateDock account.
 type User struct {
@@ -350,6 +380,27 @@ type DockedApp struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
+// DefaultWebConsoleID is the built-in embedded Web Console.
+const DefaultWebConsoleID = "default"
+
+// WebConsole is an admin-configured Web Console mounted at a URL prefix.
+type WebConsole struct {
+	ID             string    `json:"id"`
+	DisplayName    string    `json:"display_name"`
+	Prefix         string    `json:"prefix"`
+	ScriptModule   string    `json:"script_module"`
+	Stylesheet     string    `json:"stylesheet"`
+	Enabled        bool      `json:"enabled"`
+	NavTagsInclude []string  `json:"nav_tags_include"`
+	NavTagsExclude []string  `json:"nav_tags_exclude"`
+	AllowAnonymous bool      `json:"allow_anonymous"`
+	DefaultApp     string    `json:"default_app"`
+	DirectPaths    []string  `json:"direct_paths"`
+	Builtin        bool      `json:"builtin"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 // Pin is a user-pinned nav shortcut.
 type Pin struct {
 	AppID    string `json:"app_id"`
@@ -453,6 +504,7 @@ type AuditEvent struct {
 	AuditNote       string    `json:"audit_note,omitempty"`
 	EventType       string    `json:"event_type"` // request | iam | auth
 	DetailJSON      string    `json:"detail_json,omitempty"`
+	Channel         string    `json:"channel"`
 }
 
 // AuditFilter narrows audit queries.
@@ -475,6 +527,8 @@ type AuditFilter struct {
 	StatusClass string // 2xx, 3xx, 4xx, or 5xx
 	Username    string
 	SourceIP    string
+	CallerType  string // exact, or comma-separated values
+	Channel     string // exact, or console: / console:% for every console:* value
 	// Unlimited skips the default LIMIT so CSV export can stream every match.
 	Unlimited bool
 }
@@ -482,7 +536,7 @@ type AuditFilter struct {
 // AuditFacetColumn maps a facets `field` query value to an audit_events column.
 func AuditFacetColumn(field string) (string, bool) {
 	switch field {
-	case "method", "app_id", "outcome", "event_type":
+	case "method", "app_id", "outcome", "event_type", "channel", "caller_type":
 		return field, true
 	default:
 		return "", false

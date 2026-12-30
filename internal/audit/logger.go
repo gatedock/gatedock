@@ -34,6 +34,38 @@ type Logger struct {
 	wg     sync.WaitGroup
 	closed atomic.Bool
 	drops  atomic.Uint64
+
+	loginChannel func(returnPath string) string
+}
+
+type auditChannelKey struct{}
+
+// WithChannel stores the Gateway-derived audit channel on ctx.
+func WithChannel(ctx context.Context, channel string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if channel == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, auditChannelKey{}, channel)
+}
+
+// ChannelFromContext returns the audit channel stored by WithChannel.
+func ChannelFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	channel, _ := ctx.Value(auditChannelKey{}).(string)
+	return channel
+}
+
+// SetLoginChannel maps a validated login return path to an audit channel.
+func (l *Logger) SetLoginChannel(fn func(returnPath string) string) {
+	if l == nil {
+		return
+	}
+	l.loginChannel = fn
 }
 
 // New creates a Logger. Call Start to run the sink worker (and optional SIGHUP reopen).
@@ -210,6 +242,7 @@ func marshalEvent(e *store.AuditEvent) ([]byte, error) {
 		"latency_ms":   e.LatencyMS,
 		"audit_note":   e.AuditNote,
 		"event_type":   e.EventType,
+		"channel":      e.Channel,
 	}
 	if reason := store.AuditReason(e.AuditNote); reason != "" {
 		payload["reason"] = reason
@@ -250,6 +283,7 @@ type ControlEvent struct {
 	Outcome       string
 	EventType     string
 	Detail        any
+	Channel       string
 }
 
 // IAM records an IAM mutation (event_type=iam) with app_id=iam.
@@ -282,6 +316,9 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 	if ev.AppID == "" {
 		ev.AppID = AppIAM
 	}
+	if ev.Channel == "" {
+		ev.Channel = ChannelFromContext(ctx)
+	}
 	dj, _ := json.Marshal(ev.Detail)
 	l.Record(ctx, &store.AuditEvent{
 		RequestID:     ev.RequestID,
@@ -298,6 +335,7 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 		EventType:     ev.EventType,
 		DetailJSON:    string(dj),
 		AuditNote:     ev.Note,
+		Channel:       ev.Channel,
 	})
 }
 
@@ -317,13 +355,39 @@ func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, m
 		}
 		note = store.ReasonNote(reason, note)
 	}
+	channel := ChannelFromContext(ctx)
+	if channel == "" && action == "login" {
+		channel = l.resolveLoginChannel(detail)
+	}
+	if channel == "" {
+		channel = store.ChannelWeb
+	}
 	l.Control(ctx, ControlEvent{
 		ActorUserID: actorUserID, ActorUsername: actorUsername,
 		AppID: AppAuth, Method: method, Action: action,
 		Note: note, ClientIP: clientIP,
 		Status: status, Outcome: outcome,
-		EventType: "auth", Detail: detail,
+		EventType: "auth", Detail: detail, Channel: channel,
 	})
+}
+
+func (l *Logger) resolveLoginChannel(detail any) string {
+	if l == nil || l.loginChannel == nil {
+		return ""
+	}
+	return l.loginChannel(returnPathFromDetail(detail))
+}
+
+func returnPathFromDetail(detail any) string {
+	switch d := detail.(type) {
+	case map[string]string:
+		return d["return"]
+	case map[string]any:
+		if v, ok := d["return"].(string); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 func denyReasonFromDetail(detail any) string {

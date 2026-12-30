@@ -35,6 +35,7 @@ type Document struct {
 	Provides         []string         `json:"provides,omitempty"`
 	Requires         []Requirement    `json:"requires,omitempty"`
 	Packages         []Package        `json:"packages,omitempty"`
+	Tags             []string         `json:"tags,omitempty"`
 	Navigation       []NavItem        `json:"navigation"`
 	Nav              []NavItem        `json:"nav,omitempty"` // deprecated alias
 	Health           string           `json:"health,omitempty"`
@@ -83,8 +84,10 @@ type NavItem struct {
 	Menu               string `json:"menu,omitempty"`
 	RequiredPermission string `json:"requiredPermission,omitempty"`
 	UIMode             string `json:"uiMode,omitempty"`
-	Order              int    `json:"order,omitempty"`
-	Icon               string `json:"icon,omitempty"`
+	Order              int      `json:"order,omitempty"`
+	Icon               string   `json:"icon,omitempty"`
+	Tags               []string `json:"tags,omitempty"`
+	tagsSet            bool
 }
 
 // IsMenu reports whether this navigation entry declares a sub-menu rather than a Page.
@@ -157,8 +160,9 @@ type MergedNavItem struct {
 	RequiredPermission string `json:"required_permission,omitempty"`
 	Order              int    `json:"order"`
 	Icon               string `json:"icon,omitempty"`
-	UIMode             string `json:"ui_mode"`
-	Entry              string `json:"entry,omitempty"`
+	UIMode             string   `json:"ui_mode"`
+	Entry              string   `json:"entry,omitempty"`
+	Tags               []string `json:"tags,omitempty"`
 }
 
 // IsMenu reports whether this merged entry is a sub-menu folder.

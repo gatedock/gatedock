@@ -161,10 +161,12 @@ CREATE TABLE IF NOT EXISTS audit_events (
   audit_note TEXT NOT NULL,
   event_type VARCHAR(32) NOT NULL DEFAULT 'request',
   detail_json TEXT NOT NULL,
+  channel VARCHAR(128) NOT NULL DEFAULT '',
   KEY idx_audit_ts (timestamp),
   KEY idx_audit_user (actor_user_id),
   KEY idx_audit_app (app_id),
-  KEY idx_audit_ts_id (timestamp, id)
+  KEY idx_audit_ts_id (timestamp, id),
+  KEY idx_audit_channel (channel)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS policy_meta (
@@ -184,4 +186,22 @@ CREATE TABLE IF NOT EXISTS login_states (
 CREATE TABLE IF NOT EXISTS gateway_meta (
   `key` VARCHAR(128) PRIMARY KEY,
   value TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS web_consoles (
+  id VARCHAR(128) PRIMARY KEY,
+  display_name VARCHAR(255) NOT NULL,
+  prefix VARCHAR(191) NOT NULL,
+  script_module VARCHAR(512) NOT NULL DEFAULT '',
+  stylesheet VARCHAR(512) NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  nav_tags_include_json TEXT NOT NULL,
+  nav_tags_exclude_json TEXT NOT NULL,
+  allow_anonymous INTEGER NOT NULL DEFAULT 0,
+  default_app VARCHAR(128) NOT NULL DEFAULT '',
+  direct_paths_json TEXT NOT NULL,
+  builtin INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(64) NOT NULL,
+  updated_at VARCHAR(64) NOT NULL,
+  UNIQUE KEY uniq_web_consoles_prefix (prefix)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

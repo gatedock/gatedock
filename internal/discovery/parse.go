@@ -32,6 +32,7 @@ type rawMetadata struct {
 	Provides         json.RawMessage `json:"provides"`
 	Requires         json.RawMessage `json:"requires"`
 	Packages         json.RawMessage `json:"packages"`
+	Tags             json.RawMessage `json:"tags"`
 	Navigation       json.RawMessage `json:"navigation"`
 	Nav              json.RawMessage `json:"nav"`
 	Permissions      json.RawMessage `json:"permissions"`
@@ -83,6 +84,7 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 		return nil, err
 	}
 	warnIgnoredRoutes(raw.Routes)
+	docTags, _ := parseTagList(raw.Tags, "metadata tags")
 	healthPath, err := parseHealth(raw.Health)
 	if err != nil {
 		return nil, err
@@ -100,6 +102,7 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 			Provides:         provides,
 			Requires:         requires,
 			Packages:         packages,
+			Tags:             docTags,
 			MCPURL:           raw.MCPURL,
 			ManifestURL:      raw.ManifestURL,
 			RegisteredBase:   raw.RegisteredBase,
@@ -481,6 +484,7 @@ func applyInlineDefaults(doc *Document, appID string) error {
 	if err := validateNavigation(doc.Navigation); err != nil {
 		return err
 	}
+	applyNavTags(doc)
 	if err := validateRoles(doc.Roles); err != nil {
 		return err
 	}

@@ -21,13 +21,6 @@ local_auth: true
 cookie_secure: false
 cookie_name: gatedock_session
 
-# Web Console bootstrap. Default false keeps today's signed-in Console.
-# When true, visitors without a session land in the Console and see only
-# Pages granted to the built-in Anonymous role. Direct Docked App routes
-# granted to Anonymous stay reachable without a session either way.
-# A future multi-console release (#59) can key this by path prefix.
-console:
-  allow_anonymous: false # GATEDOCK_CONSOLE_ALLOW_ANONYMOUS
 session_idle: 12h
 session_max: 168h
 discovery_poll: 5m

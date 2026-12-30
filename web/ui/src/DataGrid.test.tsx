@@ -429,6 +429,38 @@ describe("DataGrid", () => {
     expect(screen.getByRole("cell", { name: "admin" })).toBeVisible();
   });
 
+  it("renders grouped select filter options", async () => {
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        gridId="audit.channel"
+        columns={[
+          { id: "name", header: "Name", value: "name" },
+          {
+            id: "email",
+            header: "Channel",
+            value: "email",
+            filter: {
+              type: "select",
+              options: [
+                { value: "console:", label: "All Web Consoles", group: "Web Consoles" },
+                { value: "console:default", label: "Web Console: default", group: "Web Consoles" },
+                { value: "web", label: "Web", group: "Other" },
+              ],
+            },
+          },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.id}
+      />,
+    );
+    await openActions(user);
+    await user.click(screen.getByRole("menuitem", { name: "Show filters" }));
+    const select = screen.getByLabelText("Filter Channel");
+    expect(select.querySelector("optgroup[label='Web Consoles']")).not.toBeNull();
+    expect(select.querySelector("option[value='console:']")).toHaveTextContent("All Web Consoles");
+  });
+
   it("loads select options from loadOptions and reloads when optionsKey changes", async () => {
     const user = userEvent.setup();
     const loadOptions = vi.fn(async () => ["GET", "POST"]);

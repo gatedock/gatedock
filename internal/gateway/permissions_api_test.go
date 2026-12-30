@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gatedock/gatedock/internal/iam"
@@ -167,7 +168,7 @@ func TestCoreIAMPageDeepLinkServesConsole(t *testing.T) {
 	if rr.Code != 200 {
 		t.Fatalf("deep link: %d %s", rr.Code, rr.Body.String())
 	}
-	if body := rr.Body.String(); body != "<html>console</html>" {
-		t.Fatalf("expected Console shell, got %q", body)
+	if body := rr.Body.String(); !strings.Contains(body, "<html>console</html>") {
+		t.Fatalf("expected Web Console document, got %q", body)
 	}
 }

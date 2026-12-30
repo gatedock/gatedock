@@ -26,7 +26,6 @@ func setupConsole(t *testing.T, allowAnonymous bool) (*gateway.Server, store.Sto
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.LocalAuth = true
-	cfg.Console.AllowAnonymous = allowAnonymous
 	svc := &iam.Service{Store: st}
 	if _, err := svc.SeedAdmin(context.Background(), "admin", "admin"); err != nil {
 		t.Fatal(err)
@@ -44,6 +43,16 @@ func setupConsole(t *testing.T, allowAnonymous bool) (*gateway.Server, store.Sto
 	srv.MountCoreHandlers(handlers)
 	_ = srv.Registry.LoadFromStore(context.Background())
 	_ = srv.Engine.Reload(context.Background())
+	if allowAnonymous {
+		c, err := st.GetWebConsole(context.Background(), store.DefaultWebConsoleID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.AllowAnonymous = true
+		if err := st.UpdateWebConsole(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return srv, st
 }
 
@@ -55,9 +64,11 @@ func registerDemoApp(t *testing.T, srv *gateway.Server, st store.Store) *http.He
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"name":          "Demo",
 				"defaultUIMode": "server-rendered",
-				"navigation": []map[string]any{{
-					"category": "Demo", "label": "Demo", "path": "/",
-				}},
+				"tags":          []string{"ops"},
+				"navigation": []map[string]any{
+					{"category": "Demo", "label": "Demo", "path": "/", "tags": []string{"ops"}},
+					{"category": "Demo", "label": "Demo Home", "path": "/home", "tags": []string{}},
+				},
 				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "Use"}},
 			})
 			return

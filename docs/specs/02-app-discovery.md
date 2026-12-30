@@ -223,6 +223,7 @@ An app that wants sidebar Pages publishes `navigation` inline or as a path strin
 | `provides` | no | Capabilities this Docked App offers to others (see §5) |
 | `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
+| `tags` | no | Default navigation tags for every entry. Lowercase slugs such as `ops`. An entry's own `tags` overrides this list |
 | `navigation` | no | Inline Page array/object, or a path string. Omitted key defaults to `[]` with no extra HTTP probe |
 | `permissions` | no | Inline concrete-leaf catalog, or a path string. Omitted key defaults to `/Routes/{app-id}/*` with no extra HTTP probe |
 | `roles` | no | Inline app-provided role list, or a path string. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
@@ -293,7 +294,7 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
 }
 ```
 
-Every path under `/apps/<id>/` proxies to the registered base URL after the Gateway authorizes `/Routes/<id>/…`. After ingestion, the IAM Admin UI offers `/Routes/<app-id>/*`, so an admin can allow the whole instance with one wildcard. Docked Apps still report concrete permission leaves only.
+Every path under `/apps/<id>/` proxies to the registered base URL after the Gateway authorizes `/Routes/<id>/…`. The base URL may include a path; the Gateway joins that path with the request rest. After ingestion, the IAM Admin UI offers `/Routes/<app-id>/*`, so an admin can allow the whole instance with one wildcard. Docked Apps still report concrete permission leaves only.
 
 Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, and a PHP permissions handler.
 
@@ -393,8 +394,27 @@ A navigation entry with `menu` and no `path` declares a **sub-menu**. The `menu`
 | `uiMode` | no | Per-Page UI Mode. Falls back to `defaultUIMode` |
 | `order` | no | Sort order within the category or sub-menu (lower first); ties fall back to label |
 | `icon` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. `network`, `calculator`, `shield`, `users`, `boxes`, `scroll-text`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
+| `tags` | no | Optional list of lowercase slug tags such as `ops` or `self-serv`. When omitted, the entry inherits top-level `tags` from `metadata.json`. An explicit list, including `[]`, overrides that default. Invalid tags are dropped with a discovery warning |
 
 Only human UI Pages go here. API paths belong in the permission catalog as `/Routes/{app-id}/...` leaves when an app wants finer grants than `/Routes/{app-id}/*`.
+
+Navigation tags let one Docked App expose different Pages to different Web Consoles. Tags are free-form lowercase slugs. An empty `nav_tags_include` shows every Page the user may see. A non-empty include list shows only entries that carry at least one included tag; untagged entries stay hidden. `nav_tags_exclude` then hides entries that carry any excluded tag, and exclude wins over include. See [Web Consoles](../web-consoles.md).
+
+Example: one app, two Web Consoles.
+
+```json
+{
+  "name": "Service Desk",
+  "tags": ["ops"],
+  "navigation": [
+    { "category": "Work", "label": "Queue", "path": "/queue" },
+    { "category": "Work", "label": "My requests", "path": "/mine", "tags": ["self-serv"] },
+    { "category": "Work", "label": "Help", "path": "/help", "tags": [] }
+  ]
+}
+```
+
+**Queue** inherits `ops`. **My requests** overrides with `self-serv`. **Help** overrides with an empty list and stays untagged. An `ops` Web Console (`nav_tags_include: ["ops"]`) shows **Queue**. A `self-serv` Web Console (`nav_tags_include: ["self-serv"]`) shows **My requests**. The built-in Web Console with empty include and exclude lists shows every Page the user is permitted to see.
 
 Example: IPAM `nav.json` (or an inline `navigation` array). Two Pages under **Networking**.
 
@@ -633,6 +653,8 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 - Every Docked App is mounted under **`/apps/<id>/`** on the GateDock host, where `<id>` is the GateDock-owned instance id. Same origin for everything means one TLS cert, one session cookie, no CORS, predictable URLs for scripts and future OpenAPI docs, clean multi-instance isolation, and simple audit attribution.
 - `/apps/<id>/…` maps to the Docked App's own paths. Scripts and other Docked Apps use the same URLs with a bearer token.
 - Every path under `/apps/<app-id>/` proxies to the app's registered base URL after authorization. There is no advertised route table and no method-level matcher.
+- The registered base URL may include a path, for example `https://legacy.example.com/selfserv`. The Gateway joins that base path with the authorized `/apps/<id>/…` rest, so `/apps/my_app/foo/bar.jpg` is forwarded as `/selfserv/foo/bar.jpg`. A base path of `/` or empty behaves as an upstream root mount. Query strings are preserved. Authorization still uses `/Routes/<id>/<rest>`, and audit records the Gateway-visible `/apps/<id>/…` path.
+- Same-host or relative `Location` responses have the base path stripped, then mapped onto `/apps/<id>/…`. A relative `Location` without a leading slash is resolved against the upstream request path. A same-host `Location` outside the base path keeps the previous mapping and is prefixed with `/apps/<id>` so the result stays a usable Gateway path. `Set-Cookie` `Path` values under the base path are rewritten to `/apps/<id>` plus the remainder; `Path=/` on an app with a base path is scoped to `/apps/<id>/`. A cookie `Domain` that names the upstream host is dropped.
 - GateDock is also the **API gateway**: token auth, URL-level permissions, and central audit logging are all in the same front door; no separate gateway is needed.
 - URL-level checks always use `/Routes/<app-id>/<canonical path>`. `/apps/billing/` requires `/Routes/billing`; `/apps/billing/api/add` requires `/Routes/billing/api/add`. `/Routes/billing/api/*` covers the API subtree. A missing grant returns 403. Denied requests record `missing_permission` and the required path.
 - Path canonicalization is the security boundary: resolve `.` and `..`, collapse `//`, strip a trailing slash except for root, reject encoded slashes (`%2F`, `%5C`), encoded dots (`%2E`), encoded NUL, double-encoded forms of those, invalid percent-encoding, and any path whose `..` segments escape `/apps/<id>` (HTTP 400). Matching is case-sensitive. The Gateway forwards exactly the canonical path that was authorized.
@@ -681,7 +703,7 @@ After ingestion for instance `ipam`, those roles are `ipam:admin` and `ipam:view
 
 A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data access. It changes only these things:
 
-1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, and optional `menu` sub-menu paths, so a category-and-Page sidebar can be reproduced from what the app advertises.
+1. **Add App Discovery.** Publish `metadata.json` plus `navigation` and `permissions` when the app wants sidebar Pages or finer grants (tiny apps may inline those lists, or name path strings such as `"nav.json"`). These can be plain static JSON files, including for a Markdown wiki or other site with zero backend code. A PHP app can also emit the same JSON from a handful of small files. `navigation` lists the app's Pages with their categories, optional `menu` sub-menu paths, and optional `tags`, so a category-and-Page sidebar can be reproduced from what the app advertises and scoped per Web Console.
 2. **Stop doing its own login.** When GateDock identity headers are present, skip the app's login/session check and read `X-GateDock-User` instead. Keep the old login working only for direct access during transition, or disable it.
 3. **Drop its own chrome when docked.** When `X-GateDock-Embedded: 1` is present, don't render the app's outer header, nav menu, login box, or footer. Render only the content. Typically one `if` around the header/footer includes.
 

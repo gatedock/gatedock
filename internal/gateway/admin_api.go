@@ -959,6 +959,10 @@ func (s *Server) handleAdminAuditFacets(w http.ResponseWriter, r *http.Request) 
 		filter.Outcome = ""
 	case "event_type":
 		filter.EventType = ""
+	case "channel":
+		filter.Channel = ""
+	case "caller_type":
+		filter.CallerType = ""
 	}
 	values, err := s.Store.DistinctAuditValues(r.Context(), field, filter)
 	if err != nil {
@@ -1040,8 +1044,10 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		Limit: defaultLimit, Sort: q.Get("sort"), Cursor: q.Get("cursor"),
 		EventType: q.Get("event_type"), Method: q.Get("method"),
 		Status: q.Get("status"), StatusClass: q.Get("status_class"),
-		Username: firstNonEmpty(q.Get("actor_username"), q.Get("username"), q.Get("principal")),
-		SourceIP: firstNonEmpty(q.Get("source_ip"), q.Get("ip")),
+		Username:   firstNonEmpty(q.Get("actor_username"), q.Get("username"), q.Get("principal")),
+		SourceIP:   firstNonEmpty(q.Get("source_ip"), q.Get("ip")),
+		CallerType: firstNonEmpty(q.Get("caller_type"), q.Get("principal_type")),
+		Channel:    q.Get("channel"),
 	}
 	if filter.StatusClass == "" && isAuditStatusClass(filter.Status) {
 		filter.StatusClass = strings.ToLower(filter.Status)
@@ -1112,6 +1118,7 @@ var auditCSVColumnSet = map[string]func(store.AuditEvent) string{
 	"status":         func(e store.AuditEvent) string { return strconv.Itoa(e.Status) },
 	"outcome":        func(e store.AuditEvent) string { return e.Outcome },
 	"audit_note":     func(e store.AuditEvent) string { return e.AuditNote },
+	"channel":        func(e store.AuditEvent) string { return e.Channel },
 }
 
 var auditCSVHeaderNames = map[string]string{
@@ -1128,6 +1135,7 @@ var auditCSVHeaderNames = map[string]string{
 	"status":         "Status",
 	"outcome":        "Outcome",
 	"audit_note":     "Note",
+	"channel":        "Channel",
 }
 
 func auditCSVHeaders(columns []string) []string {
@@ -1144,7 +1152,7 @@ func auditCSVHeaders(columns []string) []string {
 
 func parseAuditCSVColumns(raw string) []string {
 	defaults := []string{
-		"timestamp", "actor_username", "caller_type", "source_ip", "app_id", "method", "path",
+		"timestamp", "actor_username", "caller_type", "channel", "source_ip", "app_id", "method", "path",
 		"status", "outcome", "audit_note", "event_type", "token_id", "on_behalf_of",
 	}
 	if strings.TrimSpace(raw) == "" {

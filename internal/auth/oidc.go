@@ -270,7 +270,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Audit != nil {
-		p.Audit.Auth(ctx, user.ID, user.Username, "login", r.Method, ip, map[string]string{"method": "oidc"})
+		p.Audit.Auth(ctx, user.ID, user.Username, "login", r.Method, ip, map[string]string{"method": "oidc", "return": SafeReturnPath(stateReturn)})
 	}
 	http.Redirect(w, r, SafeReturnPath(stateReturn), http.StatusFound)
 }

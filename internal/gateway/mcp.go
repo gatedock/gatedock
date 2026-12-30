@@ -335,6 +335,7 @@ func (s *Server) auditMCP(r *http.Request, requestID, parentID string, id *auth.
 		Status: status, Outcome: outcome,
 		SourceIP:  auth.ClientIP(r),
 		LatencyMS: time.Since(start).Milliseconds(), AuditNote: audit.LimitNote(note), EventType: "request",
+		Channel: store.ChannelMCP,
 	}
 	if id != nil {
 		e.ActorUserID = id.UserID

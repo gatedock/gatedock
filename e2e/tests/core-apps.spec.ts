@@ -144,10 +144,18 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByLabel("Filter Note").fill(note);
     await noteFilter;
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
-    await expect(page.getByRole("columnheader", { name: /Principal/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Reorder Principal Principal/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Principal Type/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Channel/ })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /\bIP\b/ })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: /\bType\b/ })).toHaveCount(0);
-    await expect(page.getByRole("cell", { name: /admin/ }).filter({ hasText: "User" })).toHaveCount(1);
+    const auditHeaders = (
+      await page.locator("thead tr").first().locator("th").allTextContents()
+    ).map((text) => text.replace(/⋮⋮/g, "").replace(/[↑↓]/g, "").trim());
+    expect(auditHeaders.slice(0, 5)).toEqual(["Time", "Channel", "Principal Type", "Principal", "IP"]);
+    await expect(page.getByRole("columnheader", { name: /Reorder Type Type/ })).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "admin", exact: true })).toHaveCount(1);
+    await expect(page.locator(".gd-badge").filter({ hasText: "User" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Web" }).first()).toBeVisible();
     await expect(page.locator(".gd-badge").filter({ hasText: "allow" }).first()).toBeVisible();
     await page.getByLabel("Filter Outcome").selectOption("allow");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
@@ -178,6 +186,24 @@ test.describe("Core Docked App UI flows", () => {
     await page.getByLabel("Filter Status").selectOption("");
     await page.getByLabel("Filter Method").selectOption("");
     await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    await expect(page.getByLabel("Filter Principal Type").locator("option", { hasText: "User" })).toHaveCount(1);
+    const principalTypeFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events") || req.url().includes("/facets")) return false;
+      return new URL(req.url()).searchParams.get("caller_type") === "user,pat";
+    });
+    await page.getByLabel("Filter Principal Type").selectOption("user,pat");
+    await principalTypeFilter;
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    await page.getByLabel("Filter Principal Type").selectOption("");
+    await expect(page.getByLabel("Filter Channel").locator("option", { hasText: "Web" })).toHaveCount(1);
+    const channelFilter = page.waitForRequest((req) => {
+      if (!req.url().includes("/apps/audit/api/events") || req.url().includes("/facets")) return false;
+      return new URL(req.url()).searchParams.get("channel") === "web";
+    });
+    await page.getByLabel("Filter Channel").selectOption("web");
+    await channelFilter;
+    await expect(page.getByRole("cell", { name: note })).toHaveCount(1);
+    await page.getByLabel("Filter Channel").selectOption("");
 
     const missing = `no-such-audit-note-${Date.now()}`;
     await page.getByLabel("Filter Note").fill(missing);

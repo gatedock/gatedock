@@ -11,7 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { NavItem, Pin } from "../api";
-import { isNavMenu, navItemKey } from "../api";
+import { consolePageURL, isNavMenu, navItemKey } from "../api";
 import { NavIcon, categoryIconName } from "../icons";
 import {
   ancestorMenuKeys,
@@ -341,7 +341,7 @@ function NavTreeNode({
   return (
     <div className="nav-page">
       <a
-        href={item.href}
+        href={consolePageURL(item.href)}
         className={`nav-page-link${selectedKey === key ? " active" : ""}`}
         data-nav-focus=""
         onClick={(e) => {

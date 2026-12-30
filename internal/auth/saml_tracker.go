@@ -124,3 +124,19 @@ func samlReturnURI(r *http.Request) string {
 	}
 	return SafeReturnPath(r.URL.RequestURI())
 }
+
+// samlLoginReturn reads the signed RelayState return path from an ACS request.
+func samlLoginReturn(r *http.Request, key []byte) string {
+	if r == nil {
+		return "/"
+	}
+	relay := strings.TrimSpace(r.FormValue("RelayState"))
+	if relay == "" {
+		return "/"
+	}
+	_, ret, ok := VerifyReturnState(key, relay)
+	if !ok {
+		return "/"
+	}
+	return SafeReturnPath(ret)
+}

@@ -183,7 +183,7 @@ See [`config.example.yaml`](config.example.yaml).
 | `GATEDOCK_AUDIT_FILE` | Optional JSONL audit file sink (off by default) |
 | `GATEDOCK_AUDIT_STDOUT` | Optional JSONL audit lines on stdout (off by default) |
 | `GATEDOCK_AUDIT_RETENTION_DAYS` | Prune SQLite audit rows older than N days (`0` = keep) |
-| `console.allow_anonymous` / `GATEDOCK_CONSOLE_ALLOW_ANONYMOUS` | Let signed-out visitors open the Console (default `false`) |
+| Web Console `allow_anonymous` | Per-Web Console setting in App Inventory → Web Consoles (default `false`). See [docs/web-consoles.md](docs/web-consoles.md) |
 
 Startup validation fails fast if OIDC/SAML is enabled without required fields, or if every auth method is disabled. An `https://` `public_url` with `cookie_secure: false` logs a warning. A set `branding.logo_file` that is missing, a directory, or an invalid path fails startup; setting both `logo_file` and `logo_url` logs a warning (`logo_file` wins).
 
@@ -252,6 +252,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 - [Shared UI and DataGrid](docs/ui.md)
 - [Dev mode (Vite HMR)](docs/dev-mode.md)
 - [Playwright end-to-end tests](docs/e2e.md)
+- [Web Consoles](docs/web-consoles.md)
 - [WAF in front of the Gateway](docs/waf.md)
 - [RFC 01 — Auth & IAM](docs/specs/01-auth-iam.md)
 - [RFC 02 — App Discovery](docs/specs/02-app-discovery.md)
