@@ -675,7 +675,7 @@ function InventoryApp() {
             {
               id: "ui_mode",
               header: "UI Mode",
-              value: (a) => a.default_ui_mode || parseDiscovery(a.discovery_json).defaultUIMode || parseDiscovery(a.discovery_json).uiMode || "—",
+              value: (a) => a.default_ui_mode || parseDiscovery(a.discovery_json).defaultUIMode || "—",
               filter: { type: "select" }
             },
             {

@@ -385,7 +385,6 @@ export function InventoryApp() {
                 value: (a) =>
                   a.default_ui_mode ||
                   parseDiscovery(a.discovery_json).defaultUIMode ||
-                  parseDiscovery(a.discovery_json).uiMode ||
                   "—",
                 filter: { type: "select" },
               },

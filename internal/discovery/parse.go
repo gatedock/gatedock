@@ -20,14 +20,12 @@ type rawMetadata struct {
 	Name             string          `json:"name"`
 	Version          string          `json:"version"`
 	DefaultUIMode    string          `json:"defaultUIMode"`
-	UIMode           string          `json:"uiMode"`
 	ScriptModule     string          `json:"scriptModule"`
 	Provides         json.RawMessage `json:"provides"`
 	Requires         json.RawMessage `json:"requires"`
 	Packages         json.RawMessage `json:"packages"`
 	Tags             json.RawMessage `json:"tags"`
 	Navigation       json.RawMessage `json:"navigation"`
-	Nav              json.RawMessage `json:"nav"`
 	Permissions      json.RawMessage `json:"permissions"`
 	Roles            json.RawMessage `json:"roles"`
 	OpenAPI          json.RawMessage `json:"openapi"`
@@ -55,9 +53,6 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 	}
 
 	mode := strings.TrimSpace(raw.DefaultUIMode)
-	if mode == "" {
-		mode = strings.TrimSpace(raw.UIMode)
-	}
 	if mode != "" {
 		if err := validateUIMode(mode); err != nil {
 			return nil, err
@@ -90,7 +85,6 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 			Name:             strings.TrimSpace(raw.Name),
 			Version:          raw.Version,
 			DefaultUIMode:    mode,
-			UIMode:           raw.UIMode,
 			ScriptModule:     raw.ScriptModule,
 			Provides:         provides,
 			Requires:         requires,
@@ -106,7 +100,7 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 		rawPermissions: raw.Permissions,
 	}
 
-	if err := parseInlineNavigation(meta, firstRaw(raw.Navigation, raw.Nav)); err != nil {
+	if err := parseInlineNavigation(meta, raw.Navigation); err != nil {
 		return nil, err
 	}
 	if err := parseInlinePermissions(meta, raw.Permissions); err != nil {
@@ -128,13 +122,6 @@ func validateUIMode(mode string) error {
 	default:
 		return errInvalidf("unknown defaultUIMode %q (valid: %s, %s, %s)", mode, UIModeMounted, UIModeServerRendered, UIModeAPIOnly)
 	}
-}
-
-func firstRaw(a, b json.RawMessage) json.RawMessage {
-	if len(bytesTrim(a)) > 0 && string(bytesTrim(a)) != "null" {
-		return a
-	}
-	return b
 }
 
 func parseProvides(raw json.RawMessage) ([]string, error) {
@@ -331,17 +318,13 @@ func decodeNavigation(raw json.RawMessage) ([]NavItem, error) {
 	if raw[0] == '{' {
 		var wrap struct {
 			Navigation []NavItem `json:"navigation"`
-			Nav        []NavItem `json:"nav"`
 		}
 		if err := json.Unmarshal(raw, &wrap); err != nil {
-			return nil, errInvalid("navigation object must contain a navigation or nav array")
+			return nil, errInvalid("navigation object must contain a navigation array")
 		}
 		pages := wrap.Navigation
 		if pages == nil {
-			pages = wrap.Nav
-		}
-		if pages == nil {
-			return nil, errInvalid("navigation object must contain a navigation or nav array")
+			return nil, errInvalid("navigation object must contain a navigation array")
 		}
 		return pages, validateNavigation(pages)
 	}
@@ -432,23 +415,14 @@ func validateRoles(roles []AppRole) error {
 
 func applyInlineDefaults(doc *Document, appID string) error {
 	if doc.DefaultUIMode == "" {
-		doc.DefaultUIMode = doc.UIMode
-	}
-	if doc.DefaultUIMode == "" {
 		doc.DefaultUIMode = UIModeServerRendered
 	}
 	if err := validateUIMode(doc.DefaultUIMode); err != nil {
 		return err
 	}
-	doc.UIMode = doc.DefaultUIMode
 	if doc.Navigation == nil {
-		if doc.Nav != nil {
-			doc.Navigation = doc.Nav
-		} else {
-			doc.Navigation = []NavItem{}
-		}
+		doc.Navigation = []NavItem{}
 	}
-	doc.Nav = doc.Navigation
 	if doc.Roles == nil {
 		doc.Roles = []AppRole{}
 	}
@@ -520,7 +494,6 @@ func expandDocument(doc *Document, appID string) error {
 		}
 		doc.Navigation[i].RequiredPermission = exp
 	}
-	doc.Nav = doc.Navigation
 	for i := range doc.Permissions {
 		exp, err := ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {

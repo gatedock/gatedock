@@ -154,4 +154,13 @@ func TestDiscoveryJSONIsMounted(t *testing.T) {
 	if raw["defaultUIMode"] != "mounted" {
 		t.Fatalf("defaultUIMode=%v", raw["defaultUIMode"])
 	}
+	if _, ok := raw["nav"]; ok {
+		t.Fatalf("stored core metadata still has nav: %s", app.DiscoveryJSON)
+	}
+	if _, ok := raw["uiMode"]; ok {
+		t.Fatalf("stored core metadata still has top-level uiMode: %s", app.DiscoveryJSON)
+	}
+	if _, ok := raw["navigation"]; !ok {
+		t.Fatalf("stored core metadata missing navigation: %s", app.DiscoveryJSON)
+	}
 }

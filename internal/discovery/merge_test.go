@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -74,6 +75,33 @@ func TestParseDocumentAcceptsMountedUIMode(t *testing.T) {
 	}
 	if doc.DefaultUIMode != UIModeMounted {
 		t.Fatalf("defaultUIMode=%q", doc.DefaultUIMode)
+	}
+}
+
+func TestParseDocumentIgnoresDeprecatedAliases(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{"name":"x","uiMode":"mounted","scriptModule":"/ui/x.js","nav":[{"category":"Ops","label":"Home","path":"/"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.DefaultUIMode != UIModeServerRendered {
+		t.Fatalf("defaultUIMode=%q, want omitted alias to leave the server-rendered default", doc.DefaultUIMode)
+	}
+	if len(doc.Navigation) != 0 {
+		t.Fatalf("navigation=%v, want nav alias ignored", doc.Navigation)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := stored["nav"]; ok {
+		t.Fatalf("stored document still has nav: %s", raw)
+	}
+	if _, ok := stored["uiMode"]; ok {
+		t.Fatalf("stored document still has top-level uiMode: %s", raw)
 	}
 }
 

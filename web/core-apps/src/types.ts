@@ -79,7 +79,6 @@ export type DiscoveryDoc = {
   name?: string;
   version?: string;
   defaultUIMode?: string;
-  uiMode?: string;
 };
 
 export type PermissionNode = {

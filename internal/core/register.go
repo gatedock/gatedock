@@ -193,7 +193,6 @@ func expandCoreDocument(doc *discovery.Document, appID string) error {
 		}
 		doc.Navigation[i].RequiredPermission = exp
 	}
-	doc.Nav = doc.Navigation
 	for i := range doc.Permissions {
 		exp, err := discovery.ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {
@@ -201,7 +200,6 @@ func expandCoreDocument(doc *discovery.Document, appID string) error {
 		}
 		doc.Permissions[i].Path = exp
 	}
-	doc.UIMode = doc.DefaultUIMode
 	return nil
 }
 

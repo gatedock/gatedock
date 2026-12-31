@@ -77,7 +77,6 @@ func applyNavTags(doc *Document) {
 		}
 		doc.Navigation[i].Tags = append([]string{}, defaults...)
 	}
-	doc.Nav = doc.Navigation
 }
 
 // ResolvedNavTags returns the tags that apply to a navigation entry after inheritance.
