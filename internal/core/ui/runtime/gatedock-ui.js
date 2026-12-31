@@ -10917,7 +10917,7 @@ function httpMethodTone(method) {
       return "neutral";
   }
 }
-const IconButton = forwardRef(function IconButton2({ label, className, children, type = "button", ...rest }, ref) {
+const IconButton = forwardRef(function IconButton2({ label, title, className, children, type = "button", ...rest }, ref) {
   const localRef = useRef(null);
   useLayoutEffect(() => {
     ensureGridStyles(localRef.current);
@@ -10933,7 +10933,7 @@ const IconButton = forwardRef(function IconButton2({ label, className, children,
       },
       type,
       className: classes,
-      title: label,
+      title: title ?? label,
       "aria-label": label,
       ...rest,
       children

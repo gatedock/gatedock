@@ -11,6 +11,7 @@ import { Field, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
+import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 
 type MetadataView = {
   id: string;
@@ -187,6 +188,8 @@ export function InventoryApp() {
   }, [saveFailed, fieldErrors]);
 
   async function refreshOne(id: string) {
+    const app = apps.find((row) => row.id === id);
+    if (!appIsEnabled(app)) return;
     setBusy(true);
     try {
       await api(`/apps/inventory/api/apps/${id}/refresh`, { method: "POST" });
@@ -202,6 +205,7 @@ export function InventoryApp() {
     setBusy(true);
     try {
       for (const app of apps) {
+        if (!appIsEnabled(app)) continue;
         try {
           await api(`/apps/inventory/api/apps/${app.id}/refresh`, { method: "POST" });
         } catch {
@@ -318,6 +322,7 @@ export function InventoryApp() {
 
   async function refreshMetadata() {
     if (!viewId) return;
+    if (!appIsEnabled(apps.find((app) => app.id === viewId))) return;
     setBusy(true);
     setCopied(false);
     try {
@@ -347,6 +352,7 @@ export function InventoryApp() {
   const metadataJSON = metadata?.document == null ? "" : prettyJSON(metadata.document);
   const idLocked = editing !== null && editing !== "new";
   const formTitle = editing === "new" ? "Add Docked App" : "Edit Docked App";
+  const viewDisabled = viewId !== null && !appIsEnabled(apps.find((app) => app.id === viewId));
 
   return (
     <div className="gd-app" ref={rootRef}>
@@ -423,7 +429,12 @@ export function InventoryApp() {
                     >
                       <Lightbulb size={16} aria-hidden="true" />
                     </IconButton>
-                    <IconButton label="Refresh metadata" disabled={busy} onClick={() => void refreshOne(a.id)}>
+                    <IconButton
+                      label="Refresh metadata"
+                      title={refreshMetadataTitle(a.enabled)}
+                      disabled={busy || !appIsEnabled(a)}
+                      onClick={() => void refreshOne(a.id)}
+                    >
                       <RefreshCw size={16} aria-hidden="true" />
                     </IconButton>
                     {a.core ? null : (
@@ -556,7 +567,12 @@ export function InventoryApp() {
             <Button disabled={busy || metadata?.document == null} onClick={() => void copyMetadata()}>
               {copied ? "Copied" : "Copy"}
             </Button>
-            <Button variant="primary" disabled={busy || !viewId} onClick={() => void refreshMetadata()}>
+            <Button
+              variant="primary"
+              disabled={busy || !viewId || viewDisabled}
+              title={viewDisabled ? DISABLED_REFRESH_TITLE : undefined}
+              onClick={() => void refreshMetadata()}
+            >
               Refresh
             </Button>
           </>

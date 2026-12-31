@@ -809,13 +809,22 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(path, "/")
 	appID := parts[0]
 	if len(parts) > 1 && parts[1] == "refresh" {
+		a, err := s.Store.GetDockedApp(r.Context(), appID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		if !a.Enabled {
+			http.Error(w, "enable this Docked App to refresh", http.StatusConflict)
+			return
+		}
 		if err := s.Registry.RefreshOne(r.Context(), appID); err != nil {
 			http.Error(w, err.Error(), 502)
 			return
 		}
 		s.reloadPolicy(r.Context())
 		s.auditInventory(r, "app.refresh", "refreshed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
-		a, _ := s.Store.GetDockedApp(r.Context(), appID)
+		a, _ = s.Store.GetDockedApp(r.Context(), appID)
 		writeJSON(w, a)
 		return
 	}
