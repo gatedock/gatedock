@@ -176,7 +176,7 @@ function fieldForError(message: string, form: FormState): FieldKey {
     if (looksBadPath(form.stylesheet)) return "stylesheet";
     return form.stylesheet.trim() && !form.script_module.trim() ? "stylesheet" : "script_module";
   }
-  if (text.includes("id ")) return "id";
+  if (text.includes("console id") || text.includes("id ")) return "id";
   return "form";
 }
 
@@ -552,7 +552,7 @@ export function WebConsolesApp() {
             {fieldErrors.form ? <ErrorState message={fieldErrors.form} /> : null}
             <fieldset className="gd-form-section">
               <legend>General</legend>
-              <Field label="Console ID" hint="Lowercase slug. The built-in id cannot change." error={fieldErrors.id}>
+              <Field label="Console ID" hint="Lowercase slug. The built-in Console ID cannot change." error={fieldErrors.id}>
                 <TextInput
                   value={form.id}
                   disabled={idLocked}

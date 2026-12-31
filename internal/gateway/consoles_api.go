@@ -137,7 +137,7 @@ func (s *Server) consoleFromCreate(r *http.Request, body webConsoleCreate) (*sto
 		return nil, err
 	}
 	if id == store.DefaultWebConsoleID {
-		return nil, errString("id default is reserved for the built-in Web Console")
+		return nil, errString("Console ID default is reserved for the built-in Web Console")
 	}
 	name := strings.TrimSpace(body.DisplayName)
 	if name == "" {

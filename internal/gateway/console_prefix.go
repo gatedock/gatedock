@@ -49,7 +49,7 @@ func NormalizeConsolePrefix(raw string) string {
 // ValidateConsoleID reports whether id is a usable Web Console id.
 func ValidateConsoleID(id string) error {
 	if !consoleIDPattern.MatchString(id) {
-		return fmt.Errorf("id must match %s", consoleIDPattern.String())
+		return fmt.Errorf("Console ID must match %s", consoleIDPattern.String())
 	}
 	return nil
 }

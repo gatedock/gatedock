@@ -144,28 +144,33 @@ const CHANNEL_LABELS = {
 };
 function formatChannel(channel) {
   if (!channel) return "";
-  if (channel.startsWith("console:")) {
-    return `Web Console: ${channel.slice("console:".length) || "default"}`;
-  }
   return CHANNEL_LABELS[channel] ?? channel;
 }
 function channelFilterOptions(values) {
-  const consoles = values.filter((value) => value.startsWith("console:")).sort();
   const options = [];
-  if (consoles.length) {
-    options.push({ value: "console:", label: "All Web Consoles", group: "Web Consoles" });
-    for (const value of consoles) {
-      options.push({ value, label: formatChannel(value), group: "Web Consoles" });
-    }
-  }
   for (const value of ["web", "api", "app", "mcp", "system"]) {
     if (values.includes(value)) {
-      options.push({ value, label: CHANNEL_LABELS[value], group: "Other" });
+      options.push({ value, label: CHANNEL_LABELS[value] });
     }
   }
   for (const value of values) {
-    if (value.startsWith("console:") || CHANNEL_LABELS[value]) continue;
+    if (CHANNEL_LABELS[value]) continue;
     options.push({ value, label: formatChannel(value) });
+  }
+  return options;
+}
+function formatConsole(consoleId) {
+  if (!consoleId) return "";
+  return consoleId;
+}
+function consoleFilterOptions(values) {
+  const options = [];
+  if (values.includes("direct")) {
+    options.push({ value: "direct", label: "direct" });
+  }
+  for (const value of values) {
+    if (value === "direct") continue;
+    options.push({ value, label: value });
   }
   return options;
 }
@@ -325,6 +330,10 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
   const loadMethodOptions = useCallback(async () => loadFacetValues("method"), [loadFacetValues]);
   const loadChannelOptions = useCallback(
     async () => channelFilterOptions(await loadFacetValues("channel")),
+    [loadFacetValues]
+  );
+  const loadConsoleOptions = useCallback(
+    async () => consoleFilterOptions(await loadFacetValues("console")),
     [loadFacetValues]
   );
   const loadPrincipalTypeOptions = useCallback(
@@ -495,6 +504,18 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
                 optionsKey: facetKey(grid, "channel")
               },
               cell: (e) => formatChannel(e.channel) || null
+            },
+            {
+              id: "console",
+              header: "Console",
+              width: 180,
+              value: (e) => formatConsole(e.console),
+              filter: {
+                type: "select",
+                loadOptions: loadConsoleOptions,
+                optionsKey: facetKey(grid, "console")
+              },
+              cell: (e) => formatConsole(e.console) || null
             },
             {
               id: "caller_type",
