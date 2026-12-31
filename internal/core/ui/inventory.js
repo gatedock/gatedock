@@ -363,6 +363,9 @@ function appFormErrors(form) {
 function appFormValid(form) {
   return Object.keys(appFormErrors(form)).length === 0;
 }
+function enabledLabel(enabled) {
+  return enabled !== false ? "yes" : "no";
+}
 const emptyForm$1 = {
   id: "sandbox",
   baseURL: "http://localhost:9090",
@@ -662,6 +665,16 @@ function InventoryApp() {
           exportCsv: { filename: "inventory-apps.csv" },
           columns: [
             { id: "id", header: "App ID", value: "id" },
+            {
+              id: "enabled",
+              header: "Enabled",
+              value: (a) => enabledLabel(a.enabled),
+              filter: { type: "select", options: ["yes", "no"] },
+              cell: (a) => {
+                const label = enabledLabel(a.enabled);
+                return /* @__PURE__ */ jsx(Badge, { tone: label === "yes" ? "success" : "danger", children: label });
+              }
+            },
             {
               id: "name",
               header: "Name",
