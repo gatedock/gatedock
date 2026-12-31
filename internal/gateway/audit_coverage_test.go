@@ -142,6 +142,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "grant.create", Method: http.MethodPost, Path: "/apps/iam/api/grants", Body: `{"principal_type":"user","principal_id":"` + user.ID + `","path":"/Routes/iam/*"}`, AppID: "iam", Action: "grant.create"},
 		{Name: "token.revoke.admin", Method: http.MethodDelete, Path: "/apps/iam/api/tokens/" + adminTok.ID, AppID: "iam", Action: "token.revoke"},
 		{Name: "token.revoke.me", Method: http.MethodDelete, Path: "/api/me/tokens/" + meTok.ID, AppID: "iam", Action: "token.revoke"},
+		{Name: "group.update", Method: http.MethodPatch, Path: "/apps/iam/api/groups/" + group.ID, Body: `{"description":"coverage-updated"}`, AppID: "iam", Action: "group.update"},
 		{Name: "group.delete", Method: http.MethodDelete, Path: "/apps/iam/api/groups/" + group.ID, AppID: "iam", Action: "group.delete"},
 		{Name: "role.uninherit.before_delete", Method: http.MethodDelete, Path: "/apps/iam/api/roles/" + role.ID + "/inherits?role_id=" + child.ID, AppID: "iam", Action: "role.uninherit"},
 		{Name: "role.delete.child", Method: http.MethodDelete, Path: "/apps/iam/api/roles/" + child.ID, AppID: "iam", Action: "role.delete"},

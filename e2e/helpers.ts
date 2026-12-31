@@ -72,6 +72,20 @@ export async function showGridFilters(page: Page) {
   await expect(page.locator(".gd-grid-filter-row")).toBeVisible();
 }
 
+export async function openIamPrincipals(page: Page) {
+  await openNav(page, "Users & Permissions");
+  await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+}
+
+export async function filterPrincipals(page: Page, query: string) {
+  await page.getByLabel("Filter principals").fill(query);
+}
+
+export async function openPrincipalRow(page: Page, name: string | RegExp) {
+  await page.getByRole("row", { name }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+}
+
 export async function hideGridFilters(page: Page) {
   const filter = page.locator(".gd-grid-filter-row");
   if (!(await filter.count())) return;

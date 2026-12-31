@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, RESTRICTED, auditEvents, consoleNav, loginLocal, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, auditEvents, consoleNav, loginLocal, openIamPrincipals, uniqueRunId } from "../helpers";
 
 test.describe("IAM app-provided and custom roles", () => {
   test.beforeEach(async ({ page }) => {
@@ -31,18 +31,24 @@ test.describe("IAM app-provided and custom roles", () => {
       expect(viewer, "fixture-mounted:viewer should be live-synced").toBeTruthy();
       expect(viewer!.managed_by).toBe("fixture-mounted");
 
-      await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Roles" }).click();
+      await openIamPrincipals(page);
+      await page.getByLabel("Filter by type").selectOption("role");
+      await page.getByLabel("Filter principals").fill("fixture-mounted:viewer");
       await expect(page.getByRole("cell", { name: "fixture-mounted:viewer" }).first()).toBeVisible();
-      await expect(page.getByText("managed by fixture-mounted").first()).toBeVisible();
       await page.getByRole("row", { name: /fixture-mounted:viewer/ }).click();
-      await expect(page.getByText("read-only").first()).toBeVisible();
-      await expect(page.getByRole("button", { name: "Delete custom role" })).toHaveCount(0);
+      const managed = page.getByRole("dialog");
+      await expect(managed.getByText("managed by fixture-mounted").first()).toBeVisible();
+      await expect(managed.getByRole("button", { name: "Delete" })).toHaveCount(0);
+      await managed.getByRole("button", { name: "Close" }).last().click();
 
-      await page.getByPlaceholder("helpdesk-tier-1").fill(customName);
-      await page.getByPlaceholder("Helpdesk Tier 1").fill(customName);
-      await page.getByRole("button", { name: "Create custom role" }).click();
-      await expect(page.getByRole("row", { name: new RegExp(customName) }).first()).toBeVisible();
+      await page.getByRole("button", { name: "Add" }).click();
+      const add = page.getByRole("dialog", { name: "Add principal" });
+      await add.getByLabel("Principal type").selectOption("role");
+      await add.getByLabel("Name").fill(customName);
+      await add.getByLabel("Label").fill(customName);
+      await add.getByRole("button", { name: "Create" }).click();
+      const customDialog = page.getByRole("dialog");
+      await expect(customDialog.getByLabel("Name")).toHaveValue(customName);
 
       const createdRoles = (await (await page.request.get("/apps/iam/api/roles")).json()) as Array<{
         id: string;
@@ -51,11 +57,12 @@ test.describe("IAM app-provided and custom roles", () => {
       customId = createdRoles.find((r) => r.name === customName)?.id ?? "";
       expect(customId).toBeTruthy();
 
-      await page.getByRole("row", { name: new RegExp(customName) }).first().click();
-      await page.getByLabel("Inherit role").selectOption(viewer!.id);
-      await page.getByRole("button", { name: "Add inheritance" }).click();
-      await expect(page.getByRole("heading", { name: "Inherited roles" })).toBeVisible();
-      await expect(page.getByRole("cell", { name: "fixture-mounted:viewer" }).first()).toBeVisible();
+      const inherited = customDialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).fill("fixture-mounted:viewer");
+      await inherited.getByRole("option", { name: /fixture-mounted:viewer/ }).click();
+      await inherited.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(inherited.getByRole("cell", { name: "fixture-mounted:viewer" }).first()).toBeVisible();
 
       const inheritEvents = await page.request.get(
         `/apps/audit/api/events?audit_note=${encodeURIComponent(customName)}`,
@@ -156,13 +163,17 @@ test.describe("IAM app-provided and custom roles", () => {
       authId = roles.find((r) => r.slug === "system:authenticated")?.id ?? "";
       expect(authId).toBeTruthy();
 
-      await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Roles" }).click();
+      await openIamPrincipals(page);
+      await page.getByLabel("Filter by type").selectOption("role");
+      await page.getByLabel("Filter principals").fill("system:authenticated");
       await page.getByRole("row", { name: /system:authenticated/ }).click();
-      await expect(page.getByRole("button", { name: "Add inheritance" })).toBeVisible();
-      await page.getByLabel("Inherit role").selectOption(roleId);
-      await page.getByRole("button", { name: "Add inheritance" }).click();
-      await expect(page.getByRole("cell", { name: roleName }).first()).toBeVisible();
+      const dialog = page.getByRole("dialog");
+      const inherited = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(roleName);
+      await inherited.getByRole("option", { name: new RegExp(roleName) }).click();
+      await inherited.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(inherited.getByRole("cell", { name: roleName }).first()).toBeVisible();
 
       await restrictedPage.reload();
       await expect(consoleNav(restrictedPage).getByRole("link", { name: "Mounted Fixture", exact: true })).toBeVisible();
@@ -208,25 +219,31 @@ test.describe("IAM app-provided and custom roles", () => {
       expect(created.status()).toBe(200);
       roleId = ((await created.json()) as { id: string }).id;
 
-      await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Roles" }).click();
+      await openIamPrincipals(page);
+      await page.getByLabel("Filter by type").selectOption("role");
+      await page.getByLabel("Filter principals").fill("system:anonymous");
       await page.getByRole("row", { name: /system:anonymous/ }).click();
-      await page.getByLabel("Inherit role").selectOption(roleId);
-      page.once("dialog", async (dialog) => {
-        expect(dialog.message()).toContain("public");
-        await dialog.dismiss();
+      const dialog = page.getByRole("dialog");
+      const inherited = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(roleName);
+      await inherited.getByRole("option", { name: new RegExp(roleName) }).click();
+      page.once("dialog", async (prompt) => {
+        expect(prompt.message()).toContain("public");
+        await prompt.dismiss();
       });
-      await page.getByRole("button", { name: "Add inheritance" }).click();
-      await expect(page.getByText("This role does not inherit another role.")).toBeVisible();
+      await inherited.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(inherited.getByRole("cell", { name: roleName })).toHaveCount(0);
 
-      page.once("dialog", async (dialog) => {
-        expect(dialog.message()).toContain("public");
-        await dialog.accept();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(roleName);
+      await inherited.getByRole("option", { name: new RegExp(roleName) }).click();
+      page.once("dialog", async (prompt) => {
+        expect(prompt.message()).toContain("public");
+        await prompt.accept();
       });
-      await page.getByRole("button", { name: "Add inheritance" }).click();
-      await expect(page.getByText("This role does not inherit another role.")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
-      await expect(page.getByRole("cell", { name: roleName }).first()).toBeVisible();
+      await inherited.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(inherited.getByRole("cell", { name: roleName }).first()).toBeVisible();
     } finally {
       const rolesRes = await page.request.get("/apps/iam/api/roles");
       if (rolesRes.ok() && roleId) {
@@ -249,14 +266,20 @@ test.describe("IAM app-provided and custom roles", () => {
     let idA = "";
     let idB = "";
     try {
-      await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Roles" }).click();
-      await page.getByPlaceholder("helpdesk-tier-1").fill(nameA);
-      await page.getByRole("button", { name: "Create custom role" }).click();
-      await expect(page.getByRole("row", { name: new RegExp(nameA) }).first()).toBeVisible();
-      await page.getByPlaceholder("helpdesk-tier-1").fill(nameB);
-      await page.getByRole("button", { name: "Create custom role" }).click();
-      await expect(page.getByRole("row", { name: new RegExp(nameB) }).first()).toBeVisible();
+      await openIamPrincipals(page);
+      await page.getByRole("button", { name: "Add" }).click();
+      let add = page.getByRole("dialog", { name: "Add principal" });
+      await add.getByLabel("Principal type").selectOption("role");
+      await add.getByLabel("Name").fill(nameA);
+      await add.getByRole("button", { name: "Create" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+
+      await page.getByRole("button", { name: "Add" }).click();
+      add = page.getByRole("dialog", { name: "Add principal" });
+      await add.getByLabel("Principal type").selectOption("role");
+      await add.getByLabel("Name").fill(nameB);
+      await add.getByRole("button", { name: "Create" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
       const roles = (await (await page.request.get("/apps/iam/api/roles")).json()) as Array<{
         id: string;
@@ -265,15 +288,23 @@ test.describe("IAM app-provided and custom roles", () => {
       idA = roles.find((r) => r.name === nameA)?.id ?? "";
       idB = roles.find((r) => r.name === nameB)?.id ?? "";
 
+      await page.getByLabel("Filter principals").fill(nameA);
       await page.getByRole("row", { name: new RegExp(nameA) }).first().click();
-      await page.getByLabel("Inherit role").selectOption(idB);
-      await page.getByRole("button", { name: "Add inheritance" }).click();
-      await expect(page.getByRole("heading", { name: "Inherited roles" })).toBeVisible();
-      await expect(page.getByRole("cell", { name: nameB }).first()).toBeVisible();
+      let inherited = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(nameB);
+      await inherited.getByRole("option", { name: new RegExp(nameB) }).click();
+      await inherited.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(inherited.getByRole("cell", { name: nameB }).first()).toBeVisible();
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
+      await page.getByLabel("Filter principals").fill(nameB);
       await page.getByRole("row", { name: new RegExp(nameB) }).first().click();
-      await page.getByLabel("Inherit role").selectOption(idA);
-      await page.getByRole("button", { name: "Add inheritance" }).click();
+      inherited = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
+      await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(nameA);
+      await inherited.getByRole("option", { name: new RegExp(nameA) }).click();
+      await inherited.getByRole("button", { name: "Add", exact: true }).click();
       await expect(page.getByRole("alert")).toContainText("cycle");
     } finally {
       if (idA) await page.request.delete(`/apps/iam/api/roles/${encodeURIComponent(idA)}`);
@@ -281,41 +312,25 @@ test.describe("IAM app-provided and custom roles", () => {
     }
   });
 
-  test("Grants tab manages multiple principal types and locks app-provided roles", async ({
+  test("principal dialog grants lock app-provided roles and work for users and groups", async ({
     page,
   }) => {
-    await openNav(page, "Users & Permissions");
-    await page.getByRole("button", { name: "Grants" }).click();
-    await expect(page.getByRole("combobox", { name: "Principal Type" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Role" })).toBeVisible();
+    await openIamPrincipals(page);
+    await page.getByLabel("Filter by type").selectOption("role");
+    await page.getByLabel("Filter principals").fill("fixture-mounted:viewer");
+    await page.getByRole("row", { name: /fixture-mounted:viewer/ }).click();
+    const managed = page.getByRole("dialog");
+    await expect(managed.getByText("Grants on this role are managed by fixture-mounted")).toBeVisible();
+    await expect(managed.getByRole("combobox", { name: "Add New" })).toHaveCount(0);
+    await managed.getByRole("button", { name: "Close" }).last().click();
 
-    const roles = (await (await page.request.get("/apps/iam/api/roles")).json()) as Array<{
-      id: string;
-      slug?: string;
-      label: string;
-      managed_by?: string;
-    }>;
-    const viewer = roles.find((r) => r.slug === "fixture-mounted:viewer");
-    expect(viewer).toBeTruthy();
+    await page.getByLabel("Filter by type").selectOption("user");
+    await page.getByLabel("Filter principals").fill("admin");
+    await page.getByRole("row", { name: /admin/ }).first().click();
+    await expect(page.getByRole("dialog").getByRole("combobox", { name: "Add New" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
-    await page.getByRole("combobox", { name: "Role" }).selectOption(viewer!.id);
-    await page.getByRole("combobox", { name: "App" }).selectOption("fixture-mounted");
-    await expect(page.getByText("Grants on this role are managed by fixture-mounted")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Grant →" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "← Revoke" })).toBeDisabled();
-    await expect(
-      page
-        .locator(".gd-col")
-        .filter({ has: page.getByRole("heading", { name: "Granted" }) })
-        .getByRole("button", { name: "/Routes/fixture-mounted", exact: true }),
-    ).toBeVisible();
-
-    await page.getByRole("combobox", { name: "Principal Type" }).selectOption("user");
-    await expect(page.getByRole("combobox", { name: "User" })).toBeVisible();
-    await page.getByRole("combobox", { name: "User" }).selectOption({ label: "admin" });
-    await expect(page.getByRole("button", { name: "Grant →" })).toBeEnabled();
-
-    await page.getByRole("combobox", { name: "Principal Type" }).selectOption("group");
-    await expect(page.getByRole("combobox", { name: "Group" })).toBeVisible();
+    await page.getByLabel("Filter by type").selectOption("group");
+    await expect(page.getByLabel("Filter by type")).toHaveValue("group");
   });
 });

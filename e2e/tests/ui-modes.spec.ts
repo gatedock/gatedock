@@ -8,8 +8,9 @@ test.describe("UI Modes", () => {
 
   test("mounted Core Docked Apps and fixture-mounted render and interact", async ({ page }) => {
     await openNav(page, "Users & Permissions");
-    await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Users" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Principals" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add" })).toBeVisible();
 
     await openNav(page, "Docked Apps");
     await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();

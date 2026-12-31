@@ -52,6 +52,7 @@ func (s *Server) coreAPIMux(appID string) http.Handler {
 
 func (s *Server) iamAPIMux() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/principals", s.handleAdminPrincipals)
 	mux.HandleFunc("/api/users", s.handleAdminUsers)
 	mux.HandleFunc("/api/users/", s.handleAdminUser)
 	mux.HandleFunc("/api/groups", s.handleAdminGroups)
@@ -61,6 +62,7 @@ func (s *Server) iamAPIMux() http.Handler {
 	mux.HandleFunc("/api/grants", s.handleAdminGrants)
 	mux.HandleFunc("/api/explain", s.handleIAMExplain)
 	mux.HandleFunc("/api/service-accounts", s.handleServiceAccounts)
+	mux.HandleFunc("/api/service-accounts/", s.handleServiceAccount)
 	mux.HandleFunc("/api/tokens", s.handleAdminTokens)
 	mux.HandleFunc("/api/tokens/", s.handleAdminToken)
 	mux.HandleFunc("/api/permissions", s.handlePermissionCatalog)

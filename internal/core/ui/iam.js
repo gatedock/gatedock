@@ -3,9 +3,9 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { jsxs, jsx, Fragment } from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
-import { useState, useEffect, forwardRef, useMemo } from "react";
-import { DataGrid, Badge } from "@gatedock/ui";
-const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-audit-toolbar {\n  display: flex;\n  gap: 0.65rem;\n  flex-wrap: wrap;\n  align-items: center;\n}\n\n.gd-audit-refresh {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.35rem;\n  font-size: 0.75rem;\n  padding: 0.3rem 0.55rem;\n}\n\n.gd-audit-token {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.8em;\n}\n\n.gd-switch {\n  display: inline-flex;\n  align-items: center;\n  justify-self: start;\n  gap: 0.4rem;\n  border: 0;\n  background: transparent;\n  color: var(--gd-slate);\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  cursor: pointer;\n  padding: 0.15rem 0.1rem;\n}\n\n.gd-switch:focus-visible {\n  outline: 2px solid var(--gd-sky);\n  outline-offset: 2px;\n}\n\n.gd-switch-track {\n  position: relative;\n  width: 1.85rem;\n  height: 1.05rem;\n  border-radius: 999px;\n  background: #cbd5e1;\n  transition: background-color 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-track {\n  background: var(--gd-sky);\n}\n\n.gd-switch-thumb {\n  position: absolute;\n  top: 0.12rem;\n  left: 0.12rem;\n  width: 0.8rem;\n  height: 0.8rem;\n  border-radius: 50%;\n  background: #fff;\n  transition: transform 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-thumb {\n  transform: translateX(0.8rem);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-switch-track,\n  .gd-switch-thumb {\n    transition: none;\n  }\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea {\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-field textarea {\n  min-height: 4.5rem;\n  resize: vertical;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-field-hint {\n  color: var(--gd-muted);\n  font-weight: 400;\n  font-size: 0.75rem;\n}\n\n.gd-field-error {\n  color: #b91c1c;\n  font-weight: 600;\n  font-size: 0.75rem;\n}\n\n.gd-form-section {\n  display: grid;\n  gap: 0.65rem;\n  margin: 0;\n  padding: 0;\n  border: 0;\n}\n\n.gd-form-section + .gd-form-section {\n  /* Dialog body already gaps children by 0.65rem; this brings the break to ~1.25rem. */\n  margin-top: 0.6rem;\n  padding-top: 0.5rem;\n  border-top: 1px solid var(--gd-line);\n}\n\n.gd-form-section legend {\n  display: block;\n  width: 100%;\n  font-size: 1.08rem;\n  font-weight: 600;\n  padding: 0;\n  margin: 0 0 0.65rem;\n  color: var(--gd-slate);\n}\n\n.gd-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n}\n\n.gd-tag-columns {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 1rem;\n  align-items: start;\n}\n\n.gd-tag-add {\n  display: flex;\n  align-items: center;\n  gap: 0.35rem;\n  margin-top: 0.35rem;\n}\n\n.gd-grid-dialog .gd-tag-add .gd-tag-input {\n  width: 8.5rem;\n  max-width: calc(100% - 2.2rem);\n  flex: 0 0 8.5rem;\n  padding: 0.25rem 0.4rem;\n  font-size: 0.8rem;\n}\n\n.gd-tag-add-btn {\n  width: 1.7rem;\n  height: 1.7rem;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n}\n\n.gd-tag-confirm {\n  margin-top: 0.4rem;\n}\n\n.gd-tag-confirm p {\n  margin: 0 0 0.35rem;\n}\n\n.gd-tag-confirm-actions {\n  display: flex;\n  gap: 0.35rem;\n}\n\n.gd-consoles-grid .gd-table {\n  table-layout: fixed;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-consoles-grid .gd-table th {\n  white-space: normal;\n}\n\n.gd-consoles-grid .gd-table th,\n.gd-consoles-grid .gd-table td {\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n@media (max-width: 720px) {\n  .gd-tag-columns {\n    grid-template-columns: 1fr;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-advanced {\n  display: grid;\n  gap: 0.65rem;\n  flex: 1 1 100%;\n  min-width: 16rem;\n}\n\n.gd-advanced summary {\n  cursor: pointer;\n  font-weight: 600;\n}\n\n.gd-advanced .gd-field {\n  max-width: 36rem;\n}\n\n/* Help text sits inside the previous field, so the next label needs extra air. */\n.gd-advanced .gd-field + .gd-field {\n  margin-top: 1rem;\n}\n\n.gd-field-hint code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.72rem;\n  font-weight: 500;\n  color: var(--gd-slate);\n}\n\n.gd-nav-label-preview {\n  display: block;\n  margin-top: 0.35rem;\n}\n\n.gd-nav-label-preview-value {\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-meta-facts {\n  display: grid;\n  gap: 0.35rem;\n  margin: 0 0 0.75rem;\n}\n\n.gd-meta-facts div {\n  display: grid;\n  grid-template-columns: 8.5rem 1fr;\n  gap: 0.5rem;\n}\n\n.gd-meta-facts dt {\n  margin: 0;\n  color: var(--gd-muted);\n  font-weight: 600;\n}\n\n.gd-meta-facts dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n\n.gd-json {\n  margin: 0;\n  max-height: 24rem;\n  overflow: auto;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: var(--gd-slate);\n  color: #e2e8f0;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.8rem;\n  line-height: 1.45;\n  white-space: pre;\n}\n\n.gd-json-key {\n  color: #7dd3fc;\n}\n\n.gd-json-string {\n  color: #86efac;\n}\n\n.gd-json-number {\n  color: #fde68a;\n}\n\n.gd-json-literal {\n  color: #c4b5fd;\n}\n\n.gd-json-punct {\n  color: #cbd5e1;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n';
+import { forwardRef, useState, useEffect, useMemo, useRef } from "react";
+import { Dialog, Badge, DataGrid } from "@gatedock/ui";
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-audit-toolbar {\n  display: flex;\n  gap: 0.65rem;\n  flex-wrap: wrap;\n  align-items: center;\n}\n\n.gd-audit-refresh {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.35rem;\n  font-size: 0.75rem;\n  padding: 0.3rem 0.55rem;\n}\n\n.gd-audit-token {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.8em;\n}\n\n.gd-switch {\n  display: inline-flex;\n  align-items: center;\n  justify-self: start;\n  gap: 0.4rem;\n  border: 0;\n  background: transparent;\n  color: var(--gd-slate);\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  cursor: pointer;\n  padding: 0.15rem 0.1rem;\n}\n\n.gd-switch:focus-visible {\n  outline: 2px solid var(--gd-sky);\n  outline-offset: 2px;\n}\n\n.gd-switch-track {\n  position: relative;\n  width: 1.85rem;\n  height: 1.05rem;\n  border-radius: 999px;\n  background: #cbd5e1;\n  transition: background-color 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-track {\n  background: var(--gd-sky);\n}\n\n.gd-switch-thumb {\n  position: absolute;\n  top: 0.12rem;\n  left: 0.12rem;\n  width: 0.8rem;\n  height: 0.8rem;\n  border-radius: 50%;\n  background: #fff;\n  transition: transform 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-thumb {\n  transform: translateX(0.8rem);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-switch-track,\n  .gd-switch-thumb {\n    transition: none;\n  }\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea {\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-field textarea {\n  min-height: 4.5rem;\n  resize: vertical;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-field-hint {\n  color: var(--gd-muted);\n  font-weight: 400;\n  font-size: 0.75rem;\n}\n\n.gd-field-error {\n  color: #b91c1c;\n  font-weight: 600;\n  font-size: 0.75rem;\n}\n\n.gd-form-section {\n  display: grid;\n  gap: 0.65rem;\n  margin: 0;\n  padding: 0;\n  border: 0;\n}\n\n.gd-form-section + .gd-form-section {\n  /* Dialog body already gaps children by 0.65rem; this brings the break to ~1.25rem. */\n  margin-top: 0.6rem;\n  padding-top: 0.5rem;\n  border-top: 1px solid var(--gd-line);\n}\n\n.gd-form-section legend {\n  display: block;\n  width: 100%;\n  font-size: 1.08rem;\n  font-weight: 600;\n  padding: 0;\n  margin: 0 0 0.65rem;\n  color: var(--gd-slate);\n}\n\n.gd-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n}\n\n.gd-tag-columns {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 1rem;\n  align-items: start;\n}\n\n.gd-tag-add {\n  display: flex;\n  align-items: center;\n  gap: 0.35rem;\n  margin-top: 0.35rem;\n}\n\n.gd-grid-dialog .gd-tag-add .gd-tag-input {\n  width: 8.5rem;\n  max-width: calc(100% - 2.2rem);\n  flex: 0 0 8.5rem;\n  padding: 0.25rem 0.4rem;\n  font-size: 0.8rem;\n}\n\n.gd-tag-add-btn {\n  width: 1.7rem;\n  height: 1.7rem;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n}\n\n.gd-tag-confirm {\n  margin-top: 0.4rem;\n}\n\n.gd-tag-confirm p {\n  margin: 0 0 0.35rem;\n}\n\n.gd-tag-confirm-actions {\n  display: flex;\n  gap: 0.35rem;\n}\n\n.gd-consoles-grid .gd-table {\n  table-layout: fixed;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-consoles-grid .gd-table th {\n  white-space: normal;\n}\n\n.gd-consoles-grid .gd-table th,\n.gd-consoles-grid .gd-table td {\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n@media (max-width: 720px) {\n  .gd-tag-columns {\n    grid-template-columns: 1fr;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-advanced {\n  display: grid;\n  gap: 0.65rem;\n  flex: 1 1 100%;\n  min-width: 16rem;\n}\n\n.gd-advanced summary {\n  cursor: pointer;\n  font-weight: 600;\n}\n\n.gd-advanced .gd-field {\n  max-width: 36rem;\n}\n\n/* Help text sits inside the previous field, so the next label needs extra air. */\n.gd-advanced .gd-field + .gd-field {\n  margin-top: 1rem;\n}\n\n.gd-field-hint code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.72rem;\n  font-weight: 500;\n  color: var(--gd-slate);\n}\n\n.gd-nav-label-preview {\n  display: block;\n  margin-top: 0.35rem;\n}\n\n.gd-nav-label-preview-value {\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-meta-facts {\n  display: grid;\n  gap: 0.35rem;\n  margin: 0 0 0.75rem;\n}\n\n.gd-meta-facts div {\n  display: grid;\n  grid-template-columns: 8.5rem 1fr;\n  gap: 0.5rem;\n}\n\n.gd-meta-facts dt {\n  margin: 0;\n  color: var(--gd-muted);\n  font-weight: 600;\n}\n\n.gd-meta-facts dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n\n.gd-json {\n  margin: 0;\n  max-height: 24rem;\n  overflow: auto;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: var(--gd-slate);\n  color: #e2e8f0;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.8rem;\n  line-height: 1.45;\n  white-space: pre;\n}\n\n.gd-json-key {\n  color: #7dd3fc;\n}\n\n.gd-json-string {\n  color: #86efac;\n}\n\n.gd-json-number {\n  color: #fde68a;\n}\n\n.gd-json-literal {\n  color: #c4b5fd;\n}\n\n.gd-json-punct {\n  color: #cbd5e1;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n\n.gd-combobox {\n  position: relative;\n  min-width: 16rem;\n  flex: 1;\n}\n\n.gd-combobox-list {\n  position: absolute;\n  z-index: 5;\n  left: 0;\n  right: 0;\n  max-height: 12rem;\n  overflow: auto;\n  margin: 0.2rem 0 0;\n  padding: 0.2rem 0;\n  list-style: none;\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n}\n\n.gd-combobox-list button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.35rem 0.6rem;\n  font: inherit;\n  cursor: pointer;\n}\n\n.gd-combobox-list button:hover,\n.gd-combobox-list button[aria-selected="true"] {\n  background: #e0f2fe;\n}\n\n.gd-scroll-table {\n  max-height: 14rem;\n  overflow: auto;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n}\n\n.gd-add-row {\n  display: flex;\n  gap: 0.5rem;\n  align-items: end;\n  flex-wrap: wrap;\n}\n';
 const mounted = /* @__PURE__ */ new Map();
 function paint(instance) {
   instance.style.textContent = css;
@@ -89,138 +89,16 @@ async function api(path, init) {
   }
   return JSON.parse(text);
 }
+const Button = forwardRef(function Button2({ variant = "default", className, children, type = "button", ...rest }, ref) {
+  const classes = ["gd-btn", variant === "primary" ? "gd-btn-primary" : "", className].filter(Boolean).join(" ");
+  return /* @__PURE__ */ jsx("button", { ref, type, className: classes, ...rest, children });
+});
 function EmptyState({ children }) {
   return /* @__PURE__ */ jsx("div", { className: "gd-empty gd-muted", children });
 }
 function ErrorState({ message }) {
   return /* @__PURE__ */ jsx("div", { className: "gd-error", role: "alert", children: message });
 }
-function UsersTab() {
-  const [users, setUsers] = useState([]);
-  const [error, setError] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [grants, setGrants] = useState(null);
-  const [grantError, setGrantError] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    api("/apps/iam/api/users").then((list) => {
-      if (!cancelled) setUsers(list ?? []);
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load users");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  async function openUser(user) {
-    setSelected(user);
-    setGrants(null);
-    setGrantError(null);
-    try {
-      const list = await api(`/apps/iam/api/users/${user.id}/grants`);
-      setGrants(list ?? []);
-    } catch (e) {
-      setGrantError(e instanceof Error ? e.message : "Failed to load grants");
-    }
-  }
-  if (error) return /* @__PURE__ */ jsx(ErrorState, { message: error });
-  return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Click a user to see effective grants. Inherited grants are greyed with tooltips." }),
-    users.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No users yet." }) : /* @__PURE__ */ jsx(
-      DataGrid,
-      {
-        gridId: "iam.users",
-        exportCsv: { filename: "iam-users.csv" },
-        columns: [
-          { id: "username", header: "Username", value: "username" },
-          { id: "email", header: "Email", value: "email" },
-          { id: "name", header: "Name", value: "display_name" },
-          {
-            id: "status",
-            header: "Status",
-            value: (u) => u.disabled ? "disabled" : "active",
-            filter: { type: "select", options: ["active", "disabled"] },
-            cell: (u) => /* @__PURE__ */ jsx(Badge, { tone: u.disabled ? "danger" : "success", children: u.disabled ? "disabled" : "active" })
-          }
-        ],
-        rows: users,
-        rowKey: (u) => u.id,
-        onRowClick: (u) => {
-          void openUser(u);
-        }
-      }
-    ),
-    selected ? /* @__PURE__ */ jsxs("div", { children: [
-      /* @__PURE__ */ jsxs("h3", { children: [
-        selected.username,
-        " — effective grants"
-      ] }),
-      grantError ? /* @__PURE__ */ jsx(ErrorState, { message: grantError }) : null,
-      grants && grants.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "This user has no effective grants." }) : null,
-      grants && grants.length > 0 ? /* @__PURE__ */ jsx(
-        DataGrid,
-        {
-          gridId: "iam.users.grants",
-          columns: [
-            { id: "path", header: "Path", value: "path" },
-            { id: "category", header: "Category", value: "category" },
-            { id: "app", header: "App", value: "app_id" },
-            {
-              id: "source",
-              header: "Source",
-              value: (g) => g.inherited ? g.inherited_from || g.source_name : "direct",
-              cell: (g) => g.inherited ? /* @__PURE__ */ jsx(
-                "span",
-                {
-                  className: "gd-inherited gd-tooltip",
-                  title: `Inherited from ${g.inherited_from || g.source_name}`,
-                  children: g.inherited_from || g.source_name
-                }
-              ) : "direct"
-            }
-          ],
-          rows: grants,
-          rowKey: (g, i) => `${g.app_id}:${g.category}:${g.path}:${i}`,
-          rowClassName: (g) => g.inherited ? "gd-inherited" : void 0
-        }
-      ) : null
-    ] }) : null
-  ] });
-}
-function GroupsTab() {
-  const [groups, setGroups] = useState([]);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    api("/apps/iam/api/groups").then((list) => {
-      if (!cancelled) setGroups(list ?? []);
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load groups");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  if (error) return /* @__PURE__ */ jsx(ErrorState, { message: error });
-  if (groups.length === 0) return /* @__PURE__ */ jsx(EmptyState, { children: "No groups yet." });
-  return /* @__PURE__ */ jsx(
-    DataGrid,
-    {
-      gridId: "iam.groups",
-      exportCsv: { filename: "iam-groups.csv" },
-      columns: [
-        { id: "name", header: "Name", value: "name" },
-        { id: "description", header: "Description", value: "description" }
-      ],
-      rows: groups,
-      rowKey: (g) => g.id
-    }
-  );
-}
-const Button = forwardRef(function Button2({ variant = "default", className, children, type = "button", ...rest }, ref) {
-  const classes = ["gd-btn", variant === "primary" ? "gd-btn-primary" : "", className].filter(Boolean).join(" ");
-  return /* @__PURE__ */ jsx("button", { ref, type, className: classes, ...rest, children });
-});
 function Field({ label, hint, error, children }) {
   return /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
     label,
@@ -235,602 +113,1023 @@ function TextInput(props) {
 function Select(props) {
   return /* @__PURE__ */ jsx("select", { ...props });
 }
-function isBuiltIn(role) {
-  return Boolean(role.built_in || role.managed_by === "system");
+const PRINCIPAL_TYPE_LABEL = {
+  user: "User",
+  group: "Group",
+  role: "Role",
+  service_account: "Service Account",
+  app: "App"
+};
+const ADDABLE_TYPES = [
+  { value: "user", label: "User" },
+  { value: "group", label: "Group" },
+  { value: "role", label: "Role" },
+  { value: "service_account", label: "Service Account" }
+];
+const TYPE_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "user", label: "User" },
+  { value: "group", label: "Group" },
+  { value: "role", label: "Role" },
+  { value: "service_account", label: "Service Account" },
+  { value: "app", label: "App" }
+];
+function typeLabel$1(type) {
+  return PRINCIPAL_TYPE_LABEL[type] || type;
 }
-function isManaged(role) {
-  return !isBuiltIn(role) && Boolean(role.managed_by || role.app_id || role.is_preset);
+function principalHaystack(row) {
+  return [row.type, typeLabel$1(row.type), row.name, row.display_name, row.email, row.description, row.status, row.slug, row.label, row.managed_by].filter(Boolean).join(" ").toLowerCase();
 }
-function managedBy(role) {
-  return role.managed_by || role.app_id || "";
+function filterPrincipals(rows, type, query) {
+  const q = query.trim().toLowerCase();
+  return rows.filter((row) => {
+    if (type !== "all" && row.type !== type) return false;
+    if (!q) return true;
+    return principalHaystack(row).includes(q);
+  });
 }
-function roleLabel(role) {
-  return role.label || role.name;
+function catalogPaths(permissions) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const perm of permissions) {
+    const path = (perm.path || "").trim();
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    out.push(path);
+  }
+  return out;
 }
-function RolesTab() {
-  const [roles, setRoles] = useState([]);
-  const [error, setError] = useState(null);
-  const [selectedId, setSelectedId] = useState("");
-  const [inherited, setInherited] = useState([]);
-  const [inheritId, setInheritId] = useState("");
+function isBuiltInRole(row) {
+  return Boolean(row.built_in || row.managed_by === "system");
+}
+function isManagedRole(row) {
+  return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
+}
+function errorText$1(err) {
+  const raw = err instanceof Error ? err.message : "Create failed";
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed.error) return parsed.error;
+  } catch {
+  }
+  return raw;
+}
+function AddPrincipalDialog({ open, anchor, onClose, onCreated }) {
+  const [type, setType] = useState("");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
-  const [editName, setEditName] = useState("");
-  const [editLabel, setEditLabel] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [reload, setReload] = useState(0);
-  const selected = useMemo(
-    () => roles.find((r) => r.id === selectedId) ?? null,
-    [roles, selectedId]
-  );
-  useEffect(() => {
-    let cancelled = false;
-    api("/apps/iam/api/roles").then((list) => {
-      if (cancelled) return;
-      const next = list ?? [];
-      setRoles(next);
-      setError(null);
-      if (selectedId && !next.some((r) => r.id === selectedId)) {
-        setSelectedId("");
-      }
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load roles");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [reload, selectedId]);
-  useEffect(() => {
-    if (!selected) {
-      setInherited([]);
-      return;
-    }
-    setEditName(selected.name);
-    setEditLabel(selected.label);
-    setEditDescription(selected.description ?? "");
-    let cancelled = false;
-    api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`).then((list) => {
-      if (!cancelled) setInherited(list ?? []);
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load inherited roles");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [selected, reload]);
-  async function createRole() {
-    try {
-      const created = await api("/apps/iam/api/roles", {
-        method: "POST",
-        body: JSON.stringify({ name, label: label || name, description })
-      });
-      setName("");
-      setLabel("");
-      setDescription("");
-      setSelectedId(created.id);
-      setReload((n) => n + 1);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create role");
-    }
-  }
-  async function saveRole() {
-    if (!selected || isManaged(selected) || isBuiltIn(selected)) return;
-    try {
-      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: editName,
-          label: editLabel,
-          description: editDescription
-        })
-      });
-      setReload((n) => n + 1);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update role");
-    }
-  }
-  async function deleteRole() {
-    if (!selected || isManaged(selected) || isBuiltIn(selected)) return;
-    try {
-      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}`, {
-        method: "DELETE"
-      });
-      setSelectedId("");
-      setReload((n) => n + 1);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to delete role");
-    }
-  }
-  async function addInheritance() {
-    if (!selected || isManaged(selected) || !inheritId) return;
-    if (selected.slug === "system:anonymous" || selected.name === "anonymous") {
-      const inheritedRole = roles.find((r) => r.id === inheritId);
-      const label2 = inheritedRole ? inheritedRole.slug || inheritedRole.name : inheritId;
-      if (!window.confirm(
-        `Anonymous will inherit ${label2}. Those permissions become public to signed-out visitors. Continue?`
-      )) {
-        return;
-      }
-    }
-    try {
-      await api(`/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits`, {
-        method: "POST",
-        body: JSON.stringify({ role_id: inheritId })
-      });
-      setInheritId("");
-      setReload((n) => n + 1);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add inherited role");
-    }
-  }
-  async function removeInheritance(roleId) {
-    if (!selected || isManaged(selected)) return;
-    try {
-      await api(
-        `/apps/iam/api/roles/${encodeURIComponent(selected.id)}/inherits?role_id=${encodeURIComponent(roleId)}`,
-        { method: "DELETE" }
-      );
-      setReload((n) => n + 1);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to remove inherited role");
-    }
-  }
-  const inheritChoices = roles.filter(
-    (r) => r.id !== selectedId && !isBuiltIn(r) && !inherited.some((inh) => inh.id === r.id)
-  );
-  return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Built-in Anonymous and Authenticated roles always exist. Membership is computed. Admins can grant permissions on them and let them inherit custom or app-provided roles. No role may inherit a built-in role. Grants or inheritance on Anonymous make those permissions public. App-provided roles are live-synced from Docked Apps and cannot be edited. Custom roles can inherit one or more roles and hold extra grants." }),
-    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
-    /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-      /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(
-        TextInput,
-        {
-          value: name,
-          onChange: (e) => setName(e.target.value),
-          placeholder: "helpdesk-tier-1"
-        }
-      ) }),
-      /* @__PURE__ */ jsx(Field, { label: "Label", children: /* @__PURE__ */ jsx(
-        TextInput,
-        {
-          value: label,
-          onChange: (e) => setLabel(e.target.value),
-          placeholder: "Helpdesk Tier 1"
-        }
-      ) }),
-      /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(
-        TextInput,
-        {
-          value: description,
-          onChange: (e) => setDescription(e.target.value)
-        }
-      ) }),
-      /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void createRole(), disabled: !name.trim(), children: "Create custom role" })
-    ] }),
-    roles.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No roles yet." }) : /* @__PURE__ */ jsx(
-      DataGrid,
-      {
-        gridId: "iam.roles",
-        exportCsv: { filename: "iam-roles.csv" },
-        columns: [
-          { id: "name", header: "Name", value: (r) => r.slug || r.name },
-          { id: "label", header: "Label", value: "label" },
-          {
-            id: "kind",
-            header: "Kind",
-            value: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
-            filter: { type: "select" },
-            cell: (r) => isBuiltIn(r) ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : isManaged(r) ? /* @__PURE__ */ jsxs(Badge, { tone: "warning", children: [
-              "managed by ",
-              managedBy(r)
-            ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
-          },
-          {
-            id: "access",
-            header: "Access",
-            value: (r) => isBuiltIn(r) ? "grants and inheritance editable" : isManaged(r) ? "read-only" : "editable"
-          }
-        ],
-        rows: roles,
-        rowKey: (r) => r.id,
-        onRowClick: (r) => setSelectedId(r.id),
-        rowClassName: (r) => r.id === selectedId ? "gd-selected" : void 0
-      }
-    ),
-    selected ? /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-      /* @__PURE__ */ jsxs("h3", { children: [
-        roleLabel(selected),
-        " ",
-        isBuiltIn(selected) ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : isManaged(selected) ? /* @__PURE__ */ jsxs(Badge, { tone: "warning", children: [
-          "managed by ",
-          managedBy(selected),
-          " · read-only"
-        ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
-      ] }),
-      isBuiltIn(selected) ? /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed: Anonymous covers signed-out requests, and Authenticated covers every signed-in user and service account. Signed-in callers also receive Anonymous grants. This role can inherit custom or app-provided roles. Edit direct grants on the Grants tab." }),
-        selected.slug === "system:anonymous" ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
-        /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-          /* @__PURE__ */ jsx(Field, { label: "Inherit role", children: /* @__PURE__ */ jsxs(Select, { value: inheritId, onChange: (e) => setInheritId(e.target.value), children: [
-            /* @__PURE__ */ jsx("option", { value: "", children: "Select a role…" }),
-            inheritChoices.map((r) => /* @__PURE__ */ jsxs("option", { value: r.id, children: [
-              r.slug || r.name,
-              " (",
-              roleLabel(r),
-              ")"
-            ] }, r.id))
-          ] }) }),
-          /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void addInheritance(), disabled: !inheritId, children: "Add inheritance" })
-        ] })
-      ] }) : isManaged(selected) ? /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
-        "This role is provided by ",
-        managedBy(selected),
-        ". Name, grants, and inheritance are managed by that Docked App."
-      ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-          /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: editName, onChange: (e) => setEditName(e.target.value) }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Label", children: /* @__PURE__ */ jsx(TextInput, { value: editLabel, onChange: (e) => setEditLabel(e.target.value) }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(
-            TextInput,
-            {
-              value: editDescription,
-              onChange: (e) => setEditDescription(e.target.value)
-            }
-          ) }),
-          /* @__PURE__ */ jsx(Button, { onClick: () => void saveRole(), children: "Save" }),
-          /* @__PURE__ */ jsx(Button, { onClick: () => void deleteRole(), children: "Delete custom role" })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-          /* @__PURE__ */ jsx(Field, { label: "Inherit role", children: /* @__PURE__ */ jsxs(Select, { value: inheritId, onChange: (e) => setInheritId(e.target.value), children: [
-            /* @__PURE__ */ jsx("option", { value: "", children: "Select a role…" }),
-            inheritChoices.map((r) => /* @__PURE__ */ jsxs("option", { value: r.id, children: [
-              r.slug || r.name,
-              " (",
-              roleLabel(r),
-              ")"
-            ] }, r.id))
-          ] }) }),
-          /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void addInheritance(), disabled: !inheritId, children: "Add inheritance" })
-        ] })
-      ] }),
-      /* @__PURE__ */ jsx("h4", { children: "Inherited roles" }),
-      inherited.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "This role does not inherit another role." }) : /* @__PURE__ */ jsx(
-        DataGrid,
-        {
-          gridId: "iam.roles.inherited",
-          columns: [
-            { id: "name", header: "Name", value: (r) => r.slug || r.name },
-            { id: "label", header: "Label", value: "label" },
-            {
-              id: "kind",
-              header: "Kind",
-              value: (r) => isBuiltIn(r) ? "built-in" : isManaged(r) ? `managed by ${managedBy(r)}` : "custom",
-              filter: { type: "select" },
-              cell: (r) => isBuiltIn(r) ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : isManaged(r) ? /* @__PURE__ */ jsxs(Badge, { tone: "warning", children: [
-                "managed by ",
-                managedBy(r)
-              ] }) : /* @__PURE__ */ jsx(Badge, { children: "custom" })
-            },
-            {
-              id: "actions",
-              header: "Actions",
-              value: () => null,
-              sortable: false,
-              filterable: false,
-              cell: (r) => isManaged(selected) ? "—" : /* @__PURE__ */ jsx(Button, { onClick: () => void removeInheritance(r.id), children: "Remove" })
-            }
-          ],
-          rows: inherited,
-          rowKey: (r) => r.id
-        }
-      )
-    ] }) : null
-  ] });
-}
-const PRINCIPAL_TYPES = [
-  { value: "role", label: "Role" },
-  { value: "group", label: "Group" },
-  { value: "user", label: "User" },
-  { value: "service_account", label: "Service Account" }
-];
-function isBuiltInRole(role) {
-  return Boolean(role && (role.built_in || role.managed_by === "system"));
-}
-function isManagedRole(role) {
-  return Boolean(role && !isBuiltInRole(role) && (role.managed_by || role.app_id || role.is_preset));
-}
-function GrantsTab() {
-  const [apps, setApps] = useState([]);
-  const [roles, setRoles] = useState([]);
-  const [groups, setGroups] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [services, setServices] = useState([]);
-  const [principalType, setPrincipalType] = useState("role");
-  const [principalId, setPrincipalId] = useState("");
-  const [appId, setAppId] = useState("");
-  const [categories, setCategories] = useState([]);
-  const [category, setCategory] = useState("Routes");
-  const [available, setAvailable] = useState([]);
-  const [granted, setGranted] = useState([]);
-  const [selectedAvail, setSelectedAvail] = useState([]);
-  const [selectedGranted, setSelectedGranted] = useState([]);
   const [error, setError] = useState(null);
-  const [reload, setReload] = useState(0);
-  const selectedRole = useMemo(
-    () => principalType === "role" ? roles.find((r) => r.id === principalId) : void 0,
-    [principalType, roles, principalId]
-  );
-  const managed = isManagedRole(selectedRole);
-  const managedBy2 = (selectedRole == null ? void 0 : selectedRole.managed_by) || (selectedRole == null ? void 0 : selectedRole.app_id) || "";
-  const anonymousRole = isBuiltInRole(selectedRole) && ((selectedRole == null ? void 0 : selectedRole.slug) === "system:anonymous" || (selectedRole == null ? void 0 : selectedRole.name) === "anonymous");
-  const pickerLabel = principalType === "role" ? "Role" : principalType === "group" ? "Group" : principalType === "user" ? "User" : "Service Account";
-  const pickerOptions = useMemo(() => {
-    if (principalType === "role") {
-      return roles.map((r) => ({
-        id: r.id,
-        label: `${r.label || r.name}${isBuiltInRole(r) ? " (built-in)" : isManagedRole(r) ? ` (managed by ${r.managed_by || r.app_id})` : ""}`
-      }));
-    }
-    if (principalType === "group") {
-      return groups.map((g) => ({ id: g.id, label: g.name }));
-    }
-    if (principalType === "user") {
-      return users.map((u) => ({ id: u.id, label: u.username }));
-    }
-    return services.map((s) => ({ id: s.id, label: s.name }));
-  }, [principalType, roles, groups, users, services]);
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      api("/apps/inventory/api/apps"),
-      api("/apps/iam/api/roles"),
-      api("/apps/iam/api/groups"),
-      api("/apps/iam/api/users"),
-      api("/apps/iam/api/service-accounts")
-    ]).then(([appList, roleList, groupList, userList, serviceList]) => {
-      if (cancelled) return;
-      const nextApps = appList ?? [];
-      const nextRoles = roleList ?? [];
-      setApps(nextApps);
-      setRoles(nextRoles);
-      setGroups(groupList ?? []);
-      setUsers(userList ?? []);
-      setServices(serviceList ?? []);
-      if (nextApps[0]) setAppId(nextApps[0].id);
-      if (nextRoles[0]) setPrincipalId(nextRoles[0].id);
-    }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load grants UI");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  useEffect(() => {
-    var _a;
-    const first = ((_a = pickerOptions[0]) == null ? void 0 : _a.id) ?? "";
-    if (!pickerOptions.some((o) => o.id === principalId)) {
-      setPrincipalId(first);
-    }
-  }, [pickerOptions, principalId]);
-  useEffect(() => {
-    if (!appId || !principalId) return;
-    let cancelled = false;
-    async function refresh() {
-      var _a;
-      try {
-        let catalog = { categories: [] };
-        try {
-          catalog = await api(`/apps/iam/api/permissions/${appId}`);
-        } catch {
-          catalog = { categories: [] };
-        }
-        const cats = ((_a = catalog.categories) == null ? void 0 : _a.length) > 0 ? catalog.categories : [{ category: "Routes", children: [{ path: "/*" }] }];
-        if (cancelled) return;
-        setCategories(cats);
-        const active = cats.find((c) => c.category === category) ?? cats[0];
-        const activeName = (active == null ? void 0 : active.category) ?? "Routes";
-        if (activeName !== category) {
-          setCategory(activeName);
-        }
-        const nodes = (active == null ? void 0 : active.children) ?? [{ path: "/*" }];
-        const [direct, effective] = await Promise.all([
-          api(
-            `/apps/iam/api/grants?principal_type=${encodeURIComponent(principalType)}&principal_id=${encodeURIComponent(principalId)}`
-          ),
-          api(
-            `/apps/iam/api/grants?principal_id=${encodeURIComponent(principalId)}&effective=1`
-          )
-        ]);
-        if (cancelled) return;
-        const compose = (p) => {
-          if (p.startsWith("/Routes/") || p === "/*") return p;
-          if (activeName === "Routes") {
-            if (p === "/*" || p === "*") return `/Routes/${appId}/*`;
-            return `/Routes/${appId}${p.startsWith("/") ? p : `/${p}`}`;
+  const [busy, setBusy] = useState(false);
+  function reset() {
+    setType("");
+    setUsername("");
+    setEmail("");
+    setDisplayName("");
+    setPassword("");
+    setName("");
+    setLabel("");
+    setDescription("");
+    setError(null);
+    setBusy(false);
+  }
+  function close() {
+    reset();
+    onClose();
+  }
+  const canCreate = type === "user" ? Boolean(username.trim() && password) : type === "role" ? Boolean(name.trim()) : type === "group" || type === "service_account" ? Boolean(name.trim()) : false;
+  async function create() {
+    if (!type || !canCreate) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (type === "user") {
+        const created = await api(
+          "/apps/iam/api/users",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              username: username.trim(),
+              email: email.trim(),
+              display_name: displayName.trim() || username.trim(),
+              password
+            })
           }
-          if (p.startsWith(`/${activeName}`)) return p;
-          return `/${activeName}${p.startsWith("/") ? p : `/${p}`}`;
-        };
-        const inCategory = (path) => {
-          if (path === "/*") return true;
-          if (activeName === "Routes") return path.startsWith("/Routes/");
-          return path === `/${activeName}` || path.startsWith(`/${activeName}/`);
-        };
-        const directList = (direct ?? []).filter((g) => inCategory(g.path) || g.path === "/*");
-        const inheritedList = (effective ?? []).filter(
-          (g) => g.inherited && (inCategory(g.path) || g.path === "/*")
         );
-        const grantedPaths = /* @__PURE__ */ new Set([
-          ...directList.map((g) => g.path),
-          ...inheritedList.map((g) => g.path)
-        ]);
-        setAvailable(
-          nodes.filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path)).map((n) => ({ path: compose(n.path), label: compose(n.path) }))
-        );
-        setGranted([
-          ...directList.map((g) => ({
-            path: g.path,
-            label: g.path,
-            grantId: g.id
-          })),
-          ...inheritedList.filter((g) => !directList.some((d) => d.path === g.path)).map((g) => ({
-            path: g.path,
-            label: `${g.path} (inherited from ${g.inherited_from || g.source_name})`,
-            inherited: true,
-            inheritedFrom: g.inherited_from || g.source_name
-          }))
-        ]);
-        setSelectedAvail([]);
-        setSelectedGranted([]);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to refresh grants");
-      }
-    }
-    void refresh();
-    return () => {
-      cancelled = true;
-    };
-  }, [appId, principalId, principalType, category, reload]);
-  function toggle(list, path) {
-    return list.includes(path) ? list.filter((p) => p !== path) : [...list, path];
-  }
-  async function grantSelected() {
-    if (managed) return;
-    if (anonymousRole) {
-      if (!window.confirm(
-        "Granting a permission to Anonymous makes it public to signed-out visitors. Continue?"
-      )) {
-        return;
-      }
-    }
-    try {
-      for (const path of selectedAvail) {
-        await api("/apps/iam/api/grants", {
+        onCreated({
+          type: "user",
+          id: created.id,
+          name: created.username,
+          display_name: created.display_name || created.username,
+          email: created.email,
+          status: "active"
+        });
+      } else if (type === "group") {
+        const created = await api("/apps/iam/api/groups", {
           method: "POST",
-          body: JSON.stringify({
-            principal_type: principalType,
-            principal_id: principalId,
-            path
-          })
+          body: JSON.stringify({ name: name.trim(), description })
+        });
+        onCreated({
+          type: "group",
+          id: created.id,
+          name: created.name,
+          display_name: created.name,
+          description: created.description,
+          status: "active"
+        });
+      } else if (type === "role") {
+        const created = await api(
+          "/apps/iam/api/roles",
+          {
+            method: "POST",
+            body: JSON.stringify({ name: name.trim(), label: label.trim() || name.trim(), description })
+          }
+        );
+        onCreated({
+          type: "role",
+          id: created.id,
+          name: created.name,
+          display_name: created.label || created.name,
+          description: created.description,
+          status: "active",
+          label: created.label
+        });
+      } else {
+        const created = await api(
+          "/apps/iam/api/service-accounts",
+          {
+            method: "POST",
+            body: JSON.stringify({ name: name.trim(), description })
+          }
+        );
+        onCreated({
+          type: "service_account",
+          id: created.id,
+          name: created.name,
+          display_name: created.name,
+          description: created.description,
+          status: "active"
         });
       }
-      setReload((n) => n + 1);
+      reset();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to grant permission");
+      setError(errorText$1(e));
+    } finally {
+      setBusy(false);
     }
   }
-  async function revokeSelected() {
-    if (managed) return;
-    try {
-      for (const path of selectedGranted) {
-        const item = granted.find((g) => g.path === path);
-        if ((item == null ? void 0 : item.inherited) || !(item == null ? void 0 : item.grantId)) continue;
-        await api(`/apps/iam/api/grants?id=${encodeURIComponent(item.grantId)}`, {
-          method: "DELETE"
-        });
-      }
-      setReload((n) => n + 1);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to revoke permission");
-    }
-  }
-  if (error && apps.length === 0) return /* @__PURE__ */ jsx(ErrorState, { message: error });
-  return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Dual-listbox permission assignment by category. Inherited grants appear greyed." }),
-    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
-    managed ? /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
-      "Grants on this role are managed by ",
-      managedBy2,
-      " and cannot be changed here."
-    ] }) : null,
-    anonymousRole ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants on Anonymous are public to signed-out visitors." }) : null,
-    /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
-      /* @__PURE__ */ jsxs("label", { children: [
-        "Principal Type",
-        " ",
-        /* @__PURE__ */ jsx(
+  return /* @__PURE__ */ jsxs(
+    Dialog,
+    {
+      open,
+      title: "Add principal",
+      anchor,
+      onClose: close,
+      footer: /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: close, children: "Cancel" }),
+        /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !canCreate, onClick: () => void create(), children: "Create" })
+      ] }),
+      children: [
+        error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+        /* @__PURE__ */ jsx(Field, { label: "Type", children: /* @__PURE__ */ jsxs(
           Select,
           {
-            value: principalType,
-            onChange: (e) => setPrincipalType(e.target.value),
-            children: PRINCIPAL_TYPES.map((t) => /* @__PURE__ */ jsx("option", { value: t.value, children: t.label }, t.value))
+            "aria-label": "Principal type",
+            value: type,
+            onChange: (e) => setType(e.target.value),
+            children: [
+              /* @__PURE__ */ jsx("option", { value: "", children: "Select a type…" }),
+              ADDABLE_TYPES.map((opt) => /* @__PURE__ */ jsx("option", { value: opt.value, children: opt.label }, opt.value))
+            ]
           }
-        )
-      ] }),
-      /* @__PURE__ */ jsxs("label", { children: [
-        pickerLabel,
-        " ",
-        /* @__PURE__ */ jsx(Select, { value: principalId, onChange: (e) => setPrincipalId(e.target.value), children: pickerOptions.map((o) => /* @__PURE__ */ jsx("option", { value: o.id, children: o.label }, o.id)) })
-      ] }),
-      /* @__PURE__ */ jsxs("label", { children: [
-        "App",
-        " ",
-        /* @__PURE__ */ jsx(Select, { value: appId, onChange: (e) => setAppId(e.target.value), children: apps.map((a) => /* @__PURE__ */ jsx("option", { value: a.id, children: a.id }, a.id)) })
-      ] }),
-      /* @__PURE__ */ jsxs("label", { children: [
-        "Category",
-        " ",
-        /* @__PURE__ */ jsx(Select, { value: category, onChange: (e) => setCategory(e.target.value), children: categories.map((c) => /* @__PURE__ */ jsx("option", { value: c.category, children: c.category }, c.category)) })
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxs("div", { className: "gd-row", children: [
-      /* @__PURE__ */ jsxs("div", { className: "gd-col", children: [
-        /* @__PURE__ */ jsx("h3", { children: "Available" }),
-        /* @__PURE__ */ jsx("div", { className: "gd-listbox", children: available.map((item) => /* @__PURE__ */ jsx(
-          "button",
-          {
-            type: "button",
-            className: selectedAvail.includes(item.path) ? "sel" : void 0,
-            onClick: () => setSelectedAvail((cur) => toggle(cur, item.path)),
-            disabled: managed,
-            children: item.label
-          },
-          item.path
-        )) })
-      ] }),
-      /* @__PURE__ */ jsxs(
-        "div",
+        ) }),
+        type === "user" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Field, { label: "Username", children: /* @__PURE__ */ jsx(TextInput, { value: username, onChange: (e) => setUsername(e.target.value) }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Email", children: /* @__PURE__ */ jsx(TextInput, { value: email, onChange: (e) => setEmail(e.target.value) }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(TextInput, { value: displayName, onChange: (e) => setDisplayName(e.target.value) }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Password", children: /* @__PURE__ */ jsx(TextInput, { type: "password", value: password, onChange: (e) => setPassword(e.target.value) }) })
+        ] }) : null,
+        type === "group" || type === "service_account" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value) }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
+        ] }) : null,
+        type === "role" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value), placeholder: "helpdesk-tier-1" }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Label", children: /* @__PURE__ */ jsx(TextInput, { value: label, onChange: (e) => setLabel(e.target.value), placeholder: "Helpdesk Tier 1" }) }),
+          /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
+        ] }) : null,
+        !type ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Apps are created in App Inventory." }) : null
+      ]
+    }
+  );
+}
+function FilterCombobox({
+  label,
+  options,
+  value,
+  onChange,
+  placeholder,
+  disabled
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const selected = options.find((opt) => opt.id === value);
+  useEffect(() => {
+    if (!value) setQuery("");
+  }, [value]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(
+      (opt) => opt.label.toLowerCase().includes(q) || opt.id.toLowerCase().includes(q)
+    );
+  }, [options, query]);
+  return /* @__PURE__ */ jsxs("div", { className: "gd-combobox", children: [
+    /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
+      label,
+      /* @__PURE__ */ jsx(
+        "input",
         {
-          style: {
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.5rem",
-            justifyContent: "center"
+          role: "combobox",
+          "aria-label": label,
+          "aria-expanded": open,
+          "aria-autocomplete": "list",
+          disabled,
+          placeholder,
+          value: open ? query : (selected == null ? void 0 : selected.label) ?? query,
+          onFocus: () => {
+            setOpen(true);
+            setQuery((selected == null ? void 0 : selected.label) ?? "");
           },
-          children: [
-            /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void grantSelected(), disabled: managed, children: "Grant →" }),
-            /* @__PURE__ */ jsx(Button, { onClick: () => void revokeSelected(), disabled: managed, children: "← Revoke" })
-          ]
+          onChange: (e) => {
+            setOpen(true);
+            setQuery(e.target.value);
+            onChange("");
+          },
+          onBlur: () => {
+            window.setTimeout(() => setOpen(false), 120);
+          }
+        }
+      )
+    ] }),
+    open && !disabled ? /* @__PURE__ */ jsx("ul", { className: "gd-combobox-list", role: "listbox", "aria-label": `${label} options`, children: filtered.length === 0 ? /* @__PURE__ */ jsx("li", { className: "gd-muted", children: "No matching options" }) : filtered.map((opt) => /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsx(
+      "button",
+      {
+        type: "button",
+        role: "option",
+        "aria-selected": opt.id === value,
+        onMouseDown: (e) => e.preventDefault(),
+        onClick: () => {
+          onChange(opt.id);
+          setQuery(opt.label);
+          setOpen(false);
+        },
+        children: opt.label
+      }
+    ) }, opt.id)) }) : null
+  ] });
+}
+function errorText(err) {
+  const raw = err instanceof Error ? err.message : "Request failed";
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed.error) return parsed.error;
+  } catch {
+  }
+  return raw;
+}
+function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) {
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [disabled, setDisabled] = useState(false);
+  const [name, setName] = useState("");
+  const [label, setLabel] = useState("");
+  const [description, setDescription] = useState("");
+  const [grants, setGrants] = useState([]);
+  const [grantFilter, setGrantFilter] = useState("");
+  const [grantChoice, setGrantChoice] = useState("");
+  const [catalog, setCatalog] = useState([]);
+  const [memberFilter, setMemberFilter] = useState("");
+  const [memberChoice, setMemberChoice] = useState("");
+  const [memberOfFilter, setMemberOfFilter] = useState("");
+  const [memberOfChoice, setMemberOfChoice] = useState("");
+  const [members, setMembers] = useState([]);
+  const [memberOf, setMemberOf] = useState([]);
+  const managed = principal ? isManagedRole(principal) : false;
+  const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
+  const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
+  const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
+  const canEditGrants = Boolean(principal && principal.type !== "app" && !managed);
+  const showMembers = (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
+  const showMemberOf = (principal == null ? void 0 : principal.type) === "user" || (principal == null ? void 0 : principal.type) === "service_account" || (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
+  useEffect(() => {
+    if (!principal) return;
+    setEmail(principal.email ?? "");
+    setDisplayName(principal.display_name ?? "");
+    setDisabled(principal.status === "disabled");
+    setName(principal.name);
+    setLabel(principal.label || principal.display_name);
+    setDescription(principal.description ?? "");
+    setGrantFilter("");
+    setGrantChoice("");
+    setMemberFilter("");
+    setMemberChoice("");
+    setMemberOfFilter("");
+    setMemberOfChoice("");
+    setError(null);
+    void reload(principal);
+  }, [principal]);
+  async function reload(row) {
+    try {
+      const catalogRes = await api("/apps/iam/api/permissions");
+      setCatalog(catalogPaths((catalogRes == null ? void 0 : catalogRes.permissions) ?? []));
+      if (row.type === "app") {
+        setGrants([]);
+        setMembers([]);
+        setMemberOf([]);
+        return;
+      }
+      const [direct, effective] = await Promise.all([
+        api(
+          `/apps/iam/api/grants?principal_type=${encodeURIComponent(row.type)}&principal_id=${encodeURIComponent(row.id)}`
+        ),
+        api(
+          `/apps/iam/api/grants?principal_id=${encodeURIComponent(row.id)}&effective=1`
+        )
+      ]);
+      const directList = direct ?? [];
+      const inherited = (effective ?? []).filter((g) => g.inherited);
+      const nextGrants = [
+        ...directList.map((g) => ({ key: g.id, path: g.path, grantId: g.id })),
+        ...inherited.filter((g) => !directList.some((d) => d.path === g.path)).map((g, i) => ({
+          key: `inh:${g.path}:${i}`,
+          path: g.path,
+          inherited: true,
+          inheritedFrom: g.inherited_from || g.source_name
+        }))
+      ];
+      setGrants(nextGrants);
+      await loadMembership(row);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  async function loadMembership(row) {
+    if (row.type === "group") {
+      const [users, roles] = await Promise.all([
+        api(`/apps/iam/api/groups/${encodeURIComponent(row.id)}/members`),
+        api(`/apps/iam/api/groups/${encodeURIComponent(row.id)}/roles`)
+      ]);
+      setMembers(
+        (users ?? []).map((u) => ({
+          key: u.id,
+          id: u.id,
+          label: u.username,
+          kind: "user"
+        }))
+      );
+      setMemberOf(
+        (roles ?? []).map((r) => ({
+          key: r.id,
+          id: r.id,
+          label: r.slug || r.label || r.name,
+          kind: "role"
+        }))
+      );
+      return;
+    }
+    if (row.type === "role") {
+      const [assignees, inherited] = await Promise.all([
+        api(`/apps/iam/api/roles/${encodeURIComponent(row.id)}/members`),
+        api(`/apps/iam/api/roles/${encodeURIComponent(row.id)}/inherits`)
+      ]);
+      setMembers(
+        (assignees ?? []).map((m) => ({
+          key: m.principal_id,
+          id: m.principal_id,
+          label: m.display_name || m.name,
+          kind: m.principal_type
+        }))
+      );
+      setMemberOf(
+        (inherited ?? []).map((r) => ({
+          key: r.id,
+          id: r.id,
+          label: r.slug || r.label || r.name,
+          kind: "role"
+        }))
+      );
+      return;
+    }
+    if (row.type === "user") {
+      const [groups, roles] = await Promise.all([
+        api(`/apps/iam/api/users/${encodeURIComponent(row.id)}/groups`),
+        api(`/apps/iam/api/users/${encodeURIComponent(row.id)}/roles`)
+      ]);
+      setMemberOf([
+        ...(groups ?? []).map((g) => ({ key: `g:${g.id}`, id: g.id, label: g.name, kind: "group" })),
+        ...(roles ?? []).map((r) => ({
+          key: `r:${r.id}`,
+          id: r.id,
+          label: r.slug || r.label || r.name,
+          kind: "role"
+        }))
+      ]);
+      setMembers([]);
+      return;
+    }
+    if (row.type === "service_account") {
+      const [groups, roles] = await Promise.all([
+        api(`/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}/groups`),
+        api(`/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}/roles`)
+      ]);
+      setMemberOf([
+        ...(groups ?? []).map((g) => ({ key: `g:${g.id}`, id: g.id, label: g.name, kind: "group" })),
+        ...(roles ?? []).map((r) => ({
+          key: `r:${r.id}`,
+          id: r.id,
+          label: r.slug || r.label || r.name,
+          kind: "role"
+        }))
+      ]);
+      setMembers([]);
+    }
+  }
+  const visibleGrants = useMemo(() => {
+    const q = grantFilter.trim().toLowerCase();
+    if (!q) return grants;
+    return grants.filter((g) => g.path.toLowerCase().includes(q));
+  }, [grants, grantFilter]);
+  const grantOptions = useMemo(() => {
+    const held = new Set(grants.filter((g) => !g.inherited).map((g) => g.path));
+    return catalog.filter((path) => !held.has(path)).map((path) => ({ id: path, label: path }));
+  }, [catalog, grants]);
+  const memberOptions = useMemo(() => {
+    if (!principal) return [];
+    const taken = new Set(members.map((m) => m.id));
+    if (principal.type === "group") {
+      return principals.filter((p) => p.type === "user" && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.name }));
+    }
+    if (principal.type === "role") {
+      return principals.filter((p) => p.id !== principal.id && p.type !== "app" && p.type !== "role" && !taken.has(p.id)).map((p) => ({
+        id: `${p.type}:${p.id}`,
+        label: `${typeLabel$1(p.type)} ${p.slug || p.display_name || p.name}`
+      }));
+    }
+    return [];
+  }, [principal, principals, members]);
+  const memberOfOptions = useMemo(() => {
+    if (!principal) return [];
+    const taken = new Set(memberOf.map((m) => `${m.kind}:${m.id}`));
+    const roles = principals.filter((p) => p.type === "role" && !isBuiltInRole(p) && p.id !== principal.id && !taken.has(`role:${p.id}`)).map((p) => ({ id: `role:${p.id}`, label: `Role ${p.slug || p.display_name || p.name}` }));
+    if (principal.type === "role") return roles;
+    const groups = principals.filter((p) => p.type === "group" && !taken.has(`group:${p.id}`)).map((p) => ({ id: `group:${p.id}`, label: `Group ${p.name}` }));
+    return [...groups, ...roles];
+  }, [principal, principals, memberOf]);
+  const visibleMembers = members.filter((m) => m.label.toLowerCase().includes(memberFilter.trim().toLowerCase()));
+  const visibleMemberOf = memberOf.filter(
+    (m) => `${m.kind} ${m.label}`.toLowerCase().includes(memberOfFilter.trim().toLowerCase())
+  );
+  async function saveInfo() {
+    if (!principal || readOnlyInfo) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (principal.type === "user") {
+        await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ email, display_name: displayName, disabled })
+        });
+      } else if (principal.type === "group") {
+        await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name, description })
+        });
+      } else if (principal.type === "role") {
+        await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name, label, description })
+        });
+      } else if (principal.type === "service_account") {
+        await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name, description, disabled })
+        });
+      }
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deletePrincipal() {
+    if (!principal) return;
+    if (principal.type === "group") {
+      if (!window.confirm(`Delete group ${principal.name}?`)) return;
+      await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+    } else if (principal.type === "role" && !managed && !builtIn) {
+      if (!window.confirm(`Delete role ${principal.display_name || principal.name}?`)) return;
+      await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+    } else {
+      return;
+    }
+    onChanged();
+    onClose();
+  }
+  async function addGrant() {
+    if (!principal || !canEditGrants || !grantChoice) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/apps/iam/api/grants", {
+        method: "POST",
+        body: JSON.stringify({
+          principal_type: principal.type,
+          principal_id: principal.id,
+          path: grantChoice
+        })
+      });
+      setGrantChoice("");
+      await reload(principal);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteGrant(row) {
+    if (!principal || !row.grantId || row.inherited) return;
+    if (!window.confirm(`Delete grant ${row.path}?`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/apps/iam/api/grants?id=${encodeURIComponent(row.grantId)}`, { method: "DELETE" });
+      await reload(principal);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function addMember() {
+    if (!principal || !memberChoice) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (principal.type === "group") {
+        await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}/members`, {
+          method: "POST",
+          body: JSON.stringify({ user_id: memberChoice })
+        });
+      } else if (principal.type === "role") {
+        const [ptype, pid] = memberChoice.split(":");
+        await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}/members`, {
+          method: "POST",
+          body: JSON.stringify({ principal_type: ptype, principal_id: pid })
+        });
+      }
+      setMemberChoice("");
+      await loadMembership(principal);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteMember(row) {
+    if (!principal) return;
+    if (!window.confirm(`Remove ${row.label}?`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (principal.type === "group") {
+        await api(
+          `/apps/iam/api/groups/${encodeURIComponent(principal.id)}/members?user_id=${encodeURIComponent(row.id)}`,
+          { method: "DELETE" }
+        );
+      } else if (principal.type === "role") {
+        await api(
+          `/apps/iam/api/roles/${encodeURIComponent(principal.id)}/members?principal_id=${encodeURIComponent(row.id)}`,
+          { method: "DELETE" }
+        );
+      }
+      await loadMembership(principal);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function addMemberOf() {
+    if (!principal || !memberOfChoice) return;
+    const [kind, id] = memberOfChoice.split(":");
+    if (principal.type === "role" && anonymous) {
+      if (!window.confirm(`Anonymous will inherit ${id}. Those permissions become public to signed-out visitors. Continue?`)) {
+        return;
+      }
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      if (principal.type === "user") {
+        if (kind === "group") {
+          await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}/groups`, {
+            method: "POST",
+            body: JSON.stringify({ group_id: id })
+          });
+        } else {
+          await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}/roles`, {
+            method: "POST",
+            body: JSON.stringify({ role_id: id })
+          });
+        }
+      } else if (principal.type === "service_account") {
+        if (kind === "group") {
+          await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/groups`, {
+            method: "POST",
+            body: JSON.stringify({ group_id: id })
+          });
+        } else {
+          await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/roles`, {
+            method: "POST",
+            body: JSON.stringify({ role_id: id })
+          });
+        }
+      } else if (principal.type === "group") {
+        await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}/roles`, {
+          method: "POST",
+          body: JSON.stringify({ role_id: id })
+        });
+      } else if (principal.type === "role") {
+        await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}/inherits`, {
+          method: "POST",
+          body: JSON.stringify({ role_id: id })
+        });
+      }
+      setMemberOfChoice("");
+      await loadMembership(principal);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteMemberOf(row) {
+    if (!principal) return;
+    if (!window.confirm(`Remove ${row.label}?`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (principal.type === "user") {
+        if (row.kind === "group") {
+          await api(
+            `/apps/iam/api/users/${encodeURIComponent(principal.id)}/groups?group_id=${encodeURIComponent(row.id)}`,
+            { method: "DELETE" }
+          );
+        } else {
+          await api(
+            `/apps/iam/api/users/${encodeURIComponent(principal.id)}/roles?role_id=${encodeURIComponent(row.id)}`,
+            { method: "DELETE" }
+          );
+        }
+      } else if (principal.type === "service_account") {
+        if (row.kind === "group") {
+          await api(
+            `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/groups?group_id=${encodeURIComponent(row.id)}`,
+            { method: "DELETE" }
+          );
+        } else {
+          await api(
+            `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/roles?role_id=${encodeURIComponent(row.id)}`,
+            { method: "DELETE" }
+          );
+        }
+      } else if (principal.type === "group") {
+        await api(
+          `/apps/iam/api/groups/${encodeURIComponent(principal.id)}/roles?role_id=${encodeURIComponent(row.id)}`,
+          { method: "DELETE" }
+        );
+      } else if (principal.type === "role") {
+        await api(
+          `/apps/iam/api/roles/${encodeURIComponent(principal.id)}/inherits?role_id=${encodeURIComponent(row.id)}`,
+          { method: "DELETE" }
+        );
+      }
+      await loadMembership(principal);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const title = principal ? `${typeLabel$1(principal.type)} ${principal.display_name || principal.name}` : "Principal";
+  return /* @__PURE__ */ jsxs(
+    Dialog,
+    {
+      open: Boolean(principal),
+      title,
+      anchor,
+      wide: true,
+      onClose,
+      footer: /* @__PURE__ */ jsxs(Fragment, { children: [
+        principal && (principal.type === "group" || principal.type === "role" && !managed && !builtIn) ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void deletePrincipal(), children: "Delete" }) : null,
+        /* @__PURE__ */ jsx(Button, { onClick: onClose, children: "Close" }),
+        !readOnlyInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void saveInfo(), children: "Save" }) : null
+      ] }),
+      children: [
+        error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+        principal ? /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
+          /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
+            /* @__PURE__ */ jsx("h3", { children: "Info" }),
+            principal.type === "app" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+              /* @__PURE__ */ jsxs("p", { children: [
+                "App ID: ",
+                /* @__PURE__ */ jsx("code", { children: principal.id })
+              ] }),
+              /* @__PURE__ */ jsx("p", { className: "gd-muted", children: principal.description || "Docked App" }),
+              /* @__PURE__ */ jsx("p", { children: /* @__PURE__ */ jsx("a", { href: "/apps/inventory/", children: "Open App Inventory" }) })
+            ] }) : null,
+            principal.type === "user" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+              /* @__PURE__ */ jsxs("p", { children: [
+                "Username: ",
+                /* @__PURE__ */ jsx("code", { children: principal.name })
+              ] }),
+              /* @__PURE__ */ jsx(Field, { label: "Email", children: /* @__PURE__ */ jsx(TextInput, { value: email, onChange: (e) => setEmail(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(TextInput, { value: displayName, onChange: (e) => setDisplayName(e.target.value) }) }),
+              /* @__PURE__ */ jsxs("label", { children: [
+                /* @__PURE__ */ jsx("input", { type: "checkbox", checked: disabled, onChange: (e) => setDisabled(e.target.checked) }),
+                " Disabled"
+              ] })
+            ] }) : null,
+            principal.type === "group" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+              /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
+            ] }) : null,
+            principal.type === "role" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+              builtIn ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : null,
+              managed ? /* @__PURE__ */ jsxs(Badge, { tone: "warning", children: [
+                "managed by ",
+                principal.managed_by
+              ] }) : null,
+              builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
+              anonymous ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
+              /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: readOnlyInfo || builtIn, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Label", children: /* @__PURE__ */ jsx(TextInput, { value: label, disabled: readOnlyInfo || builtIn, onChange: (e) => setLabel(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(
+                TextInput,
+                {
+                  value: description,
+                  disabled: readOnlyInfo || builtIn,
+                  onChange: (e) => setDescription(e.target.value)
+                }
+              ) })
+            ] }) : null,
+            principal.type === "service_account" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+              /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) }),
+              /* @__PURE__ */ jsxs("label", { children: [
+                /* @__PURE__ */ jsx("input", { type: "checkbox", checked: disabled, onChange: (e) => setDisabled(e.target.checked) }),
+                " Disabled"
+              ] })
+            ] }) : null
+          ] }),
+          principal.type !== "app" ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
+            /* @__PURE__ */ jsx("h3", { children: "Grants" }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                "aria-label": "Filter grants",
+                placeholder: "Filter grants",
+                value: grantFilter,
+                onChange: (e) => setGrantFilter(e.target.value)
+              }
+            ),
+            /* @__PURE__ */ jsx("div", { className: "gd-scroll-table", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
+              /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
+                /* @__PURE__ */ jsx("th", { children: "Path" }),
+                /* @__PURE__ */ jsx("th", { children: "Source" }),
+                /* @__PURE__ */ jsx("th", { children: " " })
+              ] }) }),
+              /* @__PURE__ */ jsx("tbody", { children: visibleGrants.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No grants match this filter." }) }) }) : visibleGrants.map((g) => /* @__PURE__ */ jsxs("tr", { className: g.inherited ? "gd-inherited" : void 0, children: [
+                /* @__PURE__ */ jsx("td", { children: g.path }),
+                /* @__PURE__ */ jsx("td", { title: g.inherited ? `Inherited from ${g.inheritedFrom}` : void 0, children: g.inherited ? g.inheritedFrom || "inherited" : "direct" }),
+                /* @__PURE__ */ jsx("td", { children: g.inherited || !canEditGrants ? null : /* @__PURE__ */ jsx(Button, { onClick: () => void deleteGrant(g), children: "Delete" }) })
+              ] }, g.key)) })
+            ] }) }),
+            canEditGrants ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+              /* @__PURE__ */ jsx(
+                FilterCombobox,
+                {
+                  label: "Add New",
+                  options: grantOptions,
+                  value: grantChoice,
+                  onChange: setGrantChoice,
+                  placeholder: "Filter permissions",
+                  disabled: busy
+                }
+              ),
+              /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !grantChoice, onClick: () => void addGrant(), children: "Add" })
+            ] }) : /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
+              "Grants on this role are managed by ",
+              principal.managed_by,
+              "."
+            ] })
+          ] }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Apps are not IAM grant principals. Manage Docked Apps in App Inventory." }),
+          showMembers ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
+            /* @__PURE__ */ jsx("h3", { children: "Members" }),
+            builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Membership is computed. Anonymous covers signed-out requests; Authenticated covers every signed-in user and service account." }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  "aria-label": "Filter members",
+                  placeholder: "Filter members",
+                  value: memberFilter,
+                  onChange: (e) => setMemberFilter(e.target.value)
+                }
+              ),
+              /* @__PURE__ */ jsx("div", { className: "gd-scroll-table", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
+                /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
+                  /* @__PURE__ */ jsx("th", { children: "Member" }),
+                  /* @__PURE__ */ jsx("th", { children: "Type" }),
+                  /* @__PURE__ */ jsx("th", { children: " " })
+                ] }) }),
+                /* @__PURE__ */ jsx("tbody", { children: visibleMembers.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No members match this filter." }) }) }) : visibleMembers.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
+                  /* @__PURE__ */ jsx("td", { children: m.label }),
+                  /* @__PURE__ */ jsx("td", { children: typeLabel$1(m.kind) }),
+                  /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(Button, { onClick: () => void deleteMember(m), children: "Delete" }) })
+                ] }, m.key)) })
+              ] }) }),
+              !managed && !builtIn ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+                /* @__PURE__ */ jsx(
+                  FilterCombobox,
+                  {
+                    label: "Add member",
+                    options: memberOptions,
+                    value: memberChoice,
+                    onChange: setMemberChoice,
+                    placeholder: "Filter principals",
+                    disabled: busy
+                  }
+                ),
+                /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !memberChoice, onClick: () => void addMember(), children: "Add" })
+              ] }) : null
+            ] })
+          ] }) : null,
+          showMemberOf ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
+            /* @__PURE__ */ jsx("h3", { children: principal.type === "role" ? "Inherited roles" : "Member of" }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                "aria-label": principal.type === "role" ? "Filter inherited roles" : "Filter membership",
+                placeholder: "Filter",
+                value: memberOfFilter,
+                onChange: (e) => setMemberOfFilter(e.target.value)
+              }
+            ),
+            /* @__PURE__ */ jsx("div", { className: "gd-scroll-table", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
+              /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
+                /* @__PURE__ */ jsx("th", { children: "Name" }),
+                /* @__PURE__ */ jsx("th", { children: "Type" }),
+                /* @__PURE__ */ jsx("th", { children: " " })
+              ] }) }),
+              /* @__PURE__ */ jsx("tbody", { children: visibleMemberOf.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No memberships match this filter." }) }) }) : visibleMemberOf.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
+                /* @__PURE__ */ jsx("td", { children: m.label }),
+                /* @__PURE__ */ jsx("td", { children: typeLabel$1(m.kind) }),
+                /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(Button, { onClick: () => void deleteMemberOf(m), children: "Delete" }) })
+              ] }, m.key)) })
+            ] }) }),
+            !managed ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+              /* @__PURE__ */ jsx(
+                FilterCombobox,
+                {
+                  label: principal.type === "role" ? "Add inherited role" : "Add membership",
+                  options: memberOfOptions,
+                  value: memberOfChoice,
+                  onChange: setMemberOfChoice,
+                  placeholder: "Filter",
+                  disabled: busy
+                }
+              ),
+              /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !memberOfChoice, onClick: () => void addMemberOf(), children: "Add" })
+            ] }) : null
+          ] }) : null
+        ] }) : null
+      ]
+    }
+  );
+}
+function PrincipalsTab() {
+  const rootRef = useRef(null);
+  const [anchor, setAnchor] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState(null);
+  const [type, setType] = useState("all");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    setAnchor(rootRef.current);
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    api("/apps/iam/api/principals").then((list) => {
+      if (cancelled) return;
+      const next = list ?? [];
+      setRows(next);
+      setError(null);
+      setSelected((cur) => cur ? next.find((p) => p.id === cur.id && p.type === cur.type) ?? cur : null);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load principals");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reload]);
+  const filtered = useMemo(() => filterPrincipals(rows, type, query), [rows, type, query]);
+  return /* @__PURE__ */ jsxs("div", { className: "gd-stack", ref: rootRef, children: [
+    /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
+      /* @__PURE__ */ jsxs("label", { children: [
+        "Type",
+        " ",
+        /* @__PURE__ */ jsx(Select, { "aria-label": "Filter by type", value: type, onChange: (e) => setType(e.target.value), children: TYPE_FILTERS.map((opt) => /* @__PURE__ */ jsx("option", { value: opt.value, children: opt.label }, opt.value)) })
+      ] }),
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          "aria-label": "Filter principals",
+          placeholder: "Filter principals",
+          value: query,
+          onChange: (e) => setQuery(e.target.value)
         }
       ),
-      /* @__PURE__ */ jsxs("div", { className: "gd-col", children: [
-        /* @__PURE__ */ jsx("h3", { children: "Granted" }),
-        /* @__PURE__ */ jsx("div", { className: "gd-listbox", children: granted.map((item) => /* @__PURE__ */ jsx(
-          "button",
+      /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => setAdding(true), children: "Add" })
+    ] }),
+    error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+    filtered.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No principals match this filter." }) : /* @__PURE__ */ jsx(
+      DataGrid,
+      {
+        gridId: "iam.principals",
+        exportCsv: { filename: "iam-principals.csv" },
+        columns: [
           {
-            type: "button",
-            className: [
-              selectedGranted.includes(item.path) ? "sel" : "",
-              item.inherited ? "inherited" : ""
-            ].filter(Boolean).join(" ") || void 0,
-            title: item.inherited ? `Inherited from ${item.inheritedFrom || "another principal"}` : void 0,
-            onClick: () => {
-              if (item.inherited) return;
-              setSelectedGranted((cur) => toggle(cur, item.path));
-            },
-            children: item.label
+            id: "type",
+            header: "Type",
+            value: (r) => typeLabel$1(r.type),
+            filter: { type: "select" },
+            cell: (r) => /* @__PURE__ */ jsx(Badge, { children: typeLabel$1(r.type) })
           },
-          item.grantId || `${item.path}:${item.inherited ? "inh" : "dir"}`
-        )) })
-      ] })
-    ] })
+          { id: "name", header: "Name", value: (r) => r.display_name || r.name },
+          { id: "id", header: "ID", value: "name" },
+          {
+            id: "status",
+            header: "Status",
+            value: "status",
+            filter: { type: "select", options: ["active", "disabled"] },
+            cell: (r) => /* @__PURE__ */ jsx(Badge, { tone: r.status === "disabled" ? "danger" : "success", children: r.status })
+          }
+        ],
+        rows: filtered,
+        rowKey: (r) => `${r.type}:${r.id}`,
+        onRowClick: (r) => setSelected(r)
+      }
+    ),
+    /* @__PURE__ */ jsx(
+      AddPrincipalDialog,
+      {
+        open: adding,
+        anchor,
+        onClose: () => setAdding(false),
+        onCreated: (created) => {
+          setAdding(false);
+          setReload((n) => n + 1);
+          setSelected(created);
+        }
+      }
+    ),
+    /* @__PURE__ */ jsx(
+      PrincipalDialog,
+      {
+        principal: selected,
+        principals: rows,
+        anchor,
+        onClose: () => setSelected(null),
+        onChanged: () => setReload((n) => n + 1)
+      }
+    )
   ] });
 }
 function principalsHref(path) {
@@ -1169,15 +1468,7 @@ function SigningKeysTab() {
     status.pinned ? /* @__PURE__ */ jsx("p", { children: "This Gateway uses a pinned assertion key from configuration. Remove that key to enable rotation." }) : /* @__PURE__ */ jsx("p", { children: "Emergency rotation drops the old key immediately. Apps fail closed until they refetch JWKS on an unknown kid." })
   ] });
 }
-const TABS = [
-  "Users",
-  "Groups",
-  "Roles",
-  "Grants",
-  "Explore Permissions",
-  "API Tokens",
-  "Signing keys"
-];
+const TABS = ["Principals", "Explore Permissions", "API Tokens", "Signing keys"];
 function IamApp({ context }) {
   const [tab, setTab] = useState(0);
   const holdersPath = permissionPathFromContext(context.path || "/");
@@ -1189,16 +1480,13 @@ function IamApp({ context }) {
     return /* @__PURE__ */ jsx(PermissionPrincipalsPage, { context, permissionPath: holdersPath });
   }
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
-    /* @__PURE__ */ jsx(PageHeader, { title: "Users & Permissions" }),
+    /* @__PURE__ */ jsx(PageHeader, { title: "Principals" }),
     /* @__PURE__ */ jsx(Tabs, { labels: TABS, active: tab, onChange: setTab }),
     /* @__PURE__ */ jsxs(Panel, { children: [
-      tab === 0 ? /* @__PURE__ */ jsx(UsersTab, {}) : null,
-      tab === 1 ? /* @__PURE__ */ jsx(GroupsTab, {}) : null,
-      tab === 2 ? /* @__PURE__ */ jsx(RolesTab, {}) : null,
-      tab === 3 ? /* @__PURE__ */ jsx(GrantsTab, {}) : null,
-      tab === 4 ? /* @__PURE__ */ jsx(ExplorePermissionsTab, { context }) : null,
-      tab === 5 ? /* @__PURE__ */ jsx(TokensTab, {}) : null,
-      tab === 6 ? /* @__PURE__ */ jsx(SigningKeysTab, {}) : null
+      tab === 0 ? /* @__PURE__ */ jsx(PrincipalsTab, {}) : null,
+      tab === 1 ? /* @__PURE__ */ jsx(ExplorePermissionsTab, { context }) : null,
+      tab === 2 ? /* @__PURE__ */ jsx(TokensTab, {}) : null,
+      tab === 3 ? /* @__PURE__ */ jsx(SigningKeysTab, {}) : null
     ] })
   ] });
 }

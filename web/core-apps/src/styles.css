@@ -669,3 +669,54 @@
 .gd-reason-list li {
   margin: 0.15rem 0;
 }
+
+.gd-combobox {
+  position: relative;
+  min-width: 16rem;
+  flex: 1;
+}
+
+.gd-combobox-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0.2rem 0 0;
+  padding: 0.2rem 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+}
+
+.gd-combobox-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0.35rem 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gd-combobox-list button:hover,
+.gd-combobox-list button[aria-selected="true"] {
+  background: #e0f2fe;
+}
+
+.gd-scroll-table {
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid var(--gd-line);
+  border-radius: 6px;
+}
+
+.gd-add-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+  flex-wrap: wrap;
+}

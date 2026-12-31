@@ -16,34 +16,25 @@ test.describe("Core Docked App UI flows", () => {
 
     try {
       await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Grants" }).click();
-      const roleSelect = page.getByRole("combobox", { name: "Role" });
-      const appSelect = page.getByRole("combobox", { name: "App" });
-      await expect(roleSelect).toBeVisible();
-      await roleSelect.selectOption({ label: roleName });
-      await appSelect.selectOption("fixture-mounted");
-
-      const available = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Available" }) });
-      const fixtureGrant = available.getByRole("button", { name: "/Routes/fixture-mounted", exact: true });
-      await expect(fixtureGrant).toBeVisible();
-      await fixtureGrant.click();
-      await page.getByRole("button", { name: "Grant →" }).click();
-
-      const granted = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Granted" }) });
-      await expect(granted.getByRole("button", { name: "/Routes/fixture-mounted", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+      await page.getByLabel("Filter principals").fill(roleName);
+      await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      const grantsSection = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Grants" }) });
+      await grantsSection.getByRole("combobox", { name: "Add New" }).click();
+      await grantsSection.getByRole("combobox", { name: "Add New" }).fill("/Routes/fixture-mounted");
+      await grantsSection.getByRole("option", { name: "/Routes/fixture-mounted", exact: true }).click();
+      await grantsSection.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(grantsSection.getByRole("cell", { name: "/Routes/fixture-mounted", exact: true })).toBeVisible();
 
       await page.reload();
       await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
       await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Grants" }).click();
-      await expect(page.getByRole("combobox", { name: "Role" })).toBeVisible();
-      await page.getByRole("combobox", { name: "Role" }).selectOption({ label: roleName });
-      await page.getByRole("combobox", { name: "App" }).selectOption("fixture-mounted");
+      await page.getByLabel("Filter principals").fill(roleName);
+      await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
       await expect(
-        page
-          .locator(".gd-col")
-          .filter({ has: page.getByRole("heading", { name: "Granted" }) })
-          .getByRole("button", { name: "/Routes/fixture-mounted", exact: true }),
+        page.getByRole("dialog").getByRole("cell", { name: "/Routes/fixture-mounted", exact: true }),
       ).toBeVisible();
 
       const grants = await page.request.get(
@@ -77,6 +68,7 @@ test.describe("Core Docked App UI flows", () => {
       const iamRows = await auditEvents(iamFiltered);
       expect(iamRows.some((e) => e.app_id === "iam" && e.path === "grant.create")).toBeTruthy();
 
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
       await openNav(page, "Audit Log");
       await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
       await showGridFilters(page);
