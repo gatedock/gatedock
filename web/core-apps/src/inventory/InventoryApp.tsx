@@ -560,7 +560,7 @@ export function InventoryApp() {
                   <span
                     className="gd-nav-label-preview-value"
                     dangerouslySetInnerHTML={{
-                      __html: applyNavLabelOverride(form.navLabelOverride, "Phones").html,
+                      __html: applyNavLabelOverride(form.navLabelOverride, "Nav Link").html,
                     }}
                   />
                 </span>

@@ -30,6 +30,7 @@ test.describe("UI Modes", () => {
     const metadata = addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
     await expect(metadata).toBeVisible();
     await expect(addDialog.getByLabel("Nav Link Label Override")).toBeVisible();
+    await expect(addDialog.locator(".gd-nav-label-preview-value")).toHaveText("Nav Link");
     await expect(
       addDialog.getByText("Optional. {label} is replaced by the nav link's label, so you can add a prefix, a suffix, or both."),
     ).toBeVisible();

@@ -576,6 +576,11 @@
   max-width: 36rem;
 }
 
+/* Help text sits inside the previous field, so the next label needs extra air. */
+.gd-advanced .gd-field + .gd-field {
+  margin-top: 1rem;
+}
+
 .gd-field-hint code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.72rem;
