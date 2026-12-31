@@ -55,6 +55,52 @@ func TestDisabledAppManagedRolesExcludedUntilReenabled(t *testing.T) {
 	}
 }
 
+func TestDisabledAppPrincipalExcludedUntilReenabled(t *testing.T) {
+	now := time.Now().UTC()
+	principals := []store.Principal{
+		{ID: "books", Type: store.PrincipalApp, Slug: "books", Status: store.PrincipalActive},
+		{ID: "role", Type: store.PrincipalRole, Slug: "ledger-reader", Status: store.PrincipalActive},
+		{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Status: store.PrincipalActive},
+	}
+	edges := []store.PrincipalEdge{
+		{SubjectID: "books", InheritsFromID: "role", Source: store.EdgeSourceManual},
+	}
+	grants := []store.Grant{
+		{ID: "app-direct", PrincipalID: "books", Path: "/Routes/ledger/direct"},
+		{ID: "role-grant", PrincipalID: "role", Path: "/Routes/ledger/inherited"},
+		{ID: "user-direct", PrincipalID: "u1", Path: "/Routes/books"},
+	}
+	appsEnabled := []store.DockedApp{{ID: "books", Enabled: true}, {ID: "ledger", Enabled: true}}
+	appsDisabled := []store.DockedApp{{ID: "books", Enabled: false}, {ID: "ledger", Enabled: true}}
+
+	enabled := BuildSnapshot(1, SnapshotPrincipals(principals, appsEnabled), edges,
+		FilterInactiveManagedRoleGrants(grants, principals, appsEnabled),
+		appsEnabled, nil, now)
+	if !enabled.Allows("books", "/Routes/ledger/direct") || !enabled.Allows("books", "/Routes/ledger/inherited") {
+		t.Fatal("enabled app principal should hold direct and inherited grants")
+	}
+
+	disabled := BuildSnapshot(2, SnapshotPrincipals(principals, appsDisabled), edges,
+		FilterInactiveManagedRoleGrants(grants, principals, appsDisabled),
+		appsDisabled, nil, now)
+	if disabled.Allows("books", "/Routes/ledger/direct") || disabled.Allows("books", "/Routes/ledger/inherited") {
+		t.Fatal("disabled app principal should hold nothing")
+	}
+	if !disabled.Allows("u1", "/Routes/books") {
+		t.Fatal("direct grants on other principals must stay active")
+	}
+	if principals[0].Status != store.PrincipalActive {
+		t.Fatal("stored app principal status must stay unchanged")
+	}
+
+	restored := BuildSnapshot(3, SnapshotPrincipals(principals, appsEnabled), edges,
+		FilterInactiveManagedRoleGrants(grants, principals, appsEnabled),
+		appsEnabled, nil, now)
+	if !restored.Allows("books", "/Routes/ledger/direct") || !restored.Allows("books", "/Routes/ledger/inherited") {
+		t.Fatal("re-enable should restore the app principal")
+	}
+}
+
 func TestRoutesGrantForAppSegmentMatch(t *testing.T) {
 	if !RoutesGrantForApp("/Routes/ipam", "ipam") {
 		t.Fatal("exact /Routes/<app-id> should match")

@@ -32,8 +32,17 @@ func ManagedRoleInactive(p store.Principal, apps []store.DockedApp) bool {
 	return AppDisabled(apps, p.ManagedBy)
 }
 
-// SnapshotPrincipals copies principals and marks app-managed roles of disabled
-// apps as disabled in the snapshot only. Stored rows are unchanged.
+// AppPrincipalInactive reports whether p is the App principal of a disabled Docked App.
+func AppPrincipalInactive(p store.Principal, apps []store.DockedApp) bool {
+	if p.Type != store.PrincipalApp {
+		return false
+	}
+	return AppDisabled(apps, p.ID)
+}
+
+// SnapshotPrincipals copies principals and marks app-managed roles and App
+// principals of disabled apps as disabled in the snapshot only. Stored rows
+// are unchanged.
 func SnapshotPrincipals(principals []store.Principal, apps []store.DockedApp) []store.Principal {
 	if len(principals) == 0 {
 		return principals
@@ -41,7 +50,7 @@ func SnapshotPrincipals(principals []store.Principal, apps []store.DockedApp) []
 	out := make([]store.Principal, len(principals))
 	copy(out, principals)
 	for i := range out {
-		if ManagedRoleInactive(out[i], apps) {
+		if ManagedRoleInactive(out[i], apps) || AppPrincipalInactive(out[i], apps) {
 			out[i].Status = store.PrincipalDisabled
 		}
 	}
@@ -49,14 +58,14 @@ func SnapshotPrincipals(principals []store.Principal, apps []store.DockedApp) []
 }
 
 // FilterInactiveManagedRoleGrants drops grants that sit on app-managed roles
-// whose providing app is disabled.
+// or App principals whose Docked App is disabled.
 func FilterInactiveManagedRoleGrants(grants []store.Grant, principals []store.Principal, apps []store.DockedApp) []store.Grant {
 	if len(grants) == 0 {
 		return grants
 	}
 	inactive := map[string]bool{}
 	for _, p := range principals {
-		if ManagedRoleInactive(p, apps) {
+		if ManagedRoleInactive(p, apps) || AppPrincipalInactive(p, apps) {
 			inactive[p.ID] = true
 		}
 	}

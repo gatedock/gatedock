@@ -159,6 +159,74 @@ func TestPolicyVersionBumpsOnIAMAndApps(t *testing.T) {
 	}
 }
 
+func TestAppPrincipalBackfillGrantAndDelete(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := st.CreateDockedApp(ctx, &store.DockedApp{
+		ID: "calc", BaseURL: "http://127.0.0.1:9", Enabled: true, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.GetPrincipal(ctx, "calc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Type != store.PrincipalApp || p.Status != store.PrincipalActive {
+		t.Fatalf("app principal=%+v", p)
+	}
+
+	if _, err := st.exec(ctx, `DELETE FROM principals WHERE id=?`, "calc"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EnsureAppPrincipals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetPrincipal(ctx, "calc"); err != nil {
+		t.Fatalf("backfill: %v", err)
+	}
+	start, err := st.GetPolicyVersion(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EnsureAppPrincipals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetPolicyVersion(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != start {
+		t.Fatalf("idempotent EnsureAppPrincipals bumped policy_version to %d", got)
+	}
+
+	grant := &store.Grant{PrincipalType: store.PrincipalApp, PrincipalID: "calc", Path: "/Routes/calc"}
+	if err := st.CreateGrant(ctx, grant); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := st.ListGrants(ctx, store.GrantFilter{PrincipalType: store.PrincipalApp, PrincipalID: "calc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].Path != "/Routes/calc" {
+		t.Fatalf("grants=%+v", listed)
+	}
+	if err := st.DeleteGrant(ctx, grant.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.DeleteDockedApp(ctx, "calc"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetPrincipal(ctx, "calc"); err != store.ErrNotFound {
+		t.Fatalf("deleted app principal still present: %v", err)
+	}
+}
+
 func TestDockedAppMetadataPersistence(t *testing.T) {
 	st, err := Open(":memory:")
 	if err != nil {

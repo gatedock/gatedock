@@ -4,7 +4,9 @@ import {
   catalogPaths,
   filterOptionLabels,
   filterPrincipals,
+  initialAddType,
   isCatalogPath,
+  PRINCIPALS_VIEW_LABEL,
   principalStatusNote,
 } from "./src/iam/principals.ts";
 import type { Principal } from "./src/types.ts";
@@ -50,6 +52,23 @@ test("principalStatusNote labels inactive app-managed roles", () => {
   assert.equal(principalStatusNote({ status: "inactive", status_note: "app disabled" }), "app disabled");
   assert.equal(principalStatusNote({ status: "inactive" }), "app disabled");
   assert.equal(principalStatusNote({ status: "active" }), "");
+});
+
+test("Add preselects the current type filter except All and App", () => {
+  assert.equal(PRINCIPALS_VIEW_LABEL, "Directory");
+  assert.equal(initialAddType("user"), "user");
+  assert.equal(initialAddType("group"), "group");
+  assert.equal(initialAddType("role"), "role");
+  assert.equal(initialAddType("service_account"), "service_account");
+  assert.equal(initialAddType("all"), "");
+  assert.equal(initialAddType("app"), "");
+});
+
+test("apps stay in the principals list as grant-capable rows", () => {
+  assert.deepEqual(
+    filterPrincipals(rows, "app", "iam").map((r) => r.id),
+    ["iam"],
+  );
 });
 
 test("grant add accepts catalog paths only", () => {

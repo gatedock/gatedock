@@ -63,6 +63,7 @@ func (s *Server) iamAPIMux() http.Handler {
 	mux.HandleFunc("/api/explain", s.handleIAMExplain)
 	mux.HandleFunc("/api/service-accounts", s.handleServiceAccounts)
 	mux.HandleFunc("/api/service-accounts/", s.handleServiceAccount)
+	mux.HandleFunc("/api/apps/", s.handleIAMApp)
 	mux.HandleFunc("/api/tokens", s.handleAdminTokens)
 	mux.HandleFunc("/api/tokens/", s.handleAdminToken)
 	mux.HandleFunc("/api/permissions", s.handlePermissionCatalog)

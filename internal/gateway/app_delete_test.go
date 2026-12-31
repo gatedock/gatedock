@@ -148,6 +148,127 @@ func TestDisableLeavesDirectGrantsAndExcludesManagedRoles(t *testing.T) {
 	}
 }
 
+func TestDisabledAppPrincipalDeniesPATUntilReenabled(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+	books := startPermFixture(t, "Books", []string{"/Routes/{app-id}"})
+	ledger := startPermFixture(t, "Ledger", []string{"/Routes/{app-id}"})
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"books","base_url":"`+books.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create books: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"ledger","base_url":"`+ledger.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create ledger: %d %s", rr.Code, rr.Body.String())
+	}
+
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin, `{"principal_type":"app","principal_id":"books","path":"/Routes/ledger/direct"}`); rr.Code != 200 {
+		t.Fatalf("direct app grant: %d %s", rr.Code, rr.Body.String())
+	}
+	roleRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles", admin, `{"name":"ledger-reader","label":"Ledger Reader"}`)
+	if roleRR.Code != 200 {
+		t.Fatalf("role: %d %s", roleRR.Code, roleRR.Body.String())
+	}
+	var role store.Role
+	if err := json.Unmarshal(roleRR.Body.Bytes(), &role); err != nil {
+		t.Fatal(err)
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin, `{"principal_type":"role","principal_id":"`+role.ID+`","path":"/Routes/ledger/inherited"}`); rr.Code != 200 {
+		t.Fatalf("role grant: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/apps/books/roles", admin, `{"role_id":"`+role.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("assign app role: %d %s", rr.Code, rr.Body.String())
+	}
+
+	tokRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/tokens", admin, `{"name":"books-pat","owner_type":"app","owner_id":"books"}`)
+	if tokRR.Code != 200 {
+		t.Fatalf("app token: %d %s", tokRR.Code, tokRR.Body.String())
+	}
+	var created struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(tokRR.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Token == "" {
+		t.Fatal("missing app token")
+	}
+
+	call := func(path string, obo bool) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+created.Token)
+		if obo {
+			req.Header.Set("X-GateDock-On-Behalf-Of", "user-assertion")
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr.Code
+	}
+	if code := call("/apps/ledger/direct", false); code != 200 {
+		t.Fatalf("enabled app PAT direct: %d", code)
+	}
+	if code := call("/apps/ledger/inherited", true); code != 200 {
+		t.Fatalf("enabled app PAT inherited: %d", code)
+	}
+
+	if rr := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/books", admin, `{"enabled":false}`); rr.Code != 200 {
+		t.Fatalf("disable books: %d %s", rr.Code, rr.Body.String())
+	}
+	reloadPolicy(t, srv)
+	stored, err := st.GetPrincipal(context.Background(), "books")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != store.PrincipalActive {
+		t.Fatalf("disable must not rewrite stored app principal status: %+v", stored)
+	}
+	if srv.Engine.Snapshot().Allows("books", "/Routes/ledger/direct") || srv.Engine.Snapshot().Allows("books", "/Routes/ledger/inherited") {
+		t.Fatal("disabled app principal should authorize nothing")
+	}
+	if code := call("/apps/ledger/direct", false); code == 200 {
+		t.Fatal("disabled app PAT should be denied")
+	}
+	if code := call("/apps/ledger/inherited", true); code == 200 {
+		t.Fatal("disabled app on-behalf-of call should be denied")
+	}
+
+	listed := doJSON(t, h, http.MethodGet, "/apps/iam/api/principals", admin, "")
+	if listed.Code != 200 {
+		t.Fatalf("principals: %d %s", listed.Code, listed.Body.String())
+	}
+	var rows []struct {
+		ID         string `json:"id"`
+		Type       string `json:"type"`
+		Status     string `json:"status"`
+		StatusNote string `json:"status_note"`
+	}
+	if err := json.Unmarshal(listed.Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, row := range rows {
+		if row.Type == store.PrincipalApp && row.ID == "books" {
+			if row.Status != iam.RoleStatusInactive || row.StatusNote != iam.RoleNoteAppDisabled {
+				t.Fatalf("disabled app principal should be inactive: %+v", row)
+			}
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing books app principal")
+	}
+
+	if rr := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/books", admin, `{"enabled":true}`); rr.Code != 200 {
+		t.Fatalf("enable books: %d %s", rr.Code, rr.Body.String())
+	}
+	reloadPolicy(t, srv)
+	if code := call("/apps/ledger/direct", false); code != 200 {
+		t.Fatalf("re-enabled app PAT direct: %d", code)
+	}
+	if code := call("/apps/ledger/inherited", true); code != 200 {
+		t.Fatalf("re-enabled app PAT inherited: %d", code)
+	}
+}
+
 func TestDeletePreviewAndRoutesGrantCleanup(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()

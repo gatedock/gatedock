@@ -16,8 +16,8 @@ test.describe("Core Docked App UI flows", () => {
 
     try {
       await openNav(page, "Users & Permissions");
-      await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
-      await page.getByLabel("Filter principals").fill(roleName);
+      await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
+      await page.getByLabel("Filter Directory").fill(roleName);
       await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -31,7 +31,7 @@ test.describe("Core Docked App UI flows", () => {
       await page.reload();
       await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
       await openNav(page, "Users & Permissions");
-      await page.getByLabel("Filter principals").fill(roleName);
+      await page.getByLabel("Filter Directory").fill(roleName);
       await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
       await expect(
         page.getByRole("dialog").getByRole("cell", { name: "/Routes/fixture-mounted", exact: true }),

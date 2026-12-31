@@ -76,11 +76,12 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
-  const canEditGrants = Boolean(principal && principal.type !== "app" && !managed);
+  const canEditGrants = Boolean(principal && !managed);
   const showMembers = principal?.type === "group" || principal?.type === "role";
   const showMemberOf =
     principal?.type === "user" ||
     principal?.type === "service_account" ||
+    principal?.type === "app" ||
     principal?.type === "group" ||
     principal?.type === "role";
 
@@ -106,12 +107,6 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     try {
       const catalogRes = await api<{ permissions: AssignablePermission[] }>("/apps/iam/api/permissions");
       setCatalog(catalogPaths(catalogRes?.permissions ?? []));
-      if (row.type === "app") {
-        setGrants([]);
-        setMembers([]);
-        setMemberOf([]);
-        return;
-      }
       const [direct, effective] = await Promise.all([
         api<Grant[]>(
           `/apps/iam/api/grants?principal_type=${encodeURIComponent(row.type)}&principal_id=${encodeURIComponent(row.id)}`,
@@ -208,10 +203,14 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
       setMembers([]);
       return;
     }
-    if (row.type === "service_account") {
+    if (row.type === "service_account" || row.type === "app") {
+      const base =
+        row.type === "app"
+          ? `/apps/iam/api/apps/${encodeURIComponent(row.id)}`
+          : `/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}`;
       const [groups, roles] = await Promise.all([
-        api<Group[]>(`/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}/groups`),
-        api<Role[]>(`/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}/roles`),
+        api<Group[]>(`${base}/groups`),
+        api<Role[]>(`${base}/roles`),
       ]);
       setMemberOf([
         ...(groups ?? []).map((g) => ({ key: `g:${g.id}`, id: g.id, label: g.name, kind: "group" })),
@@ -247,7 +246,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     }
     if (principal.type === "role") {
       return principals
-        .filter((p) => p.id !== principal.id && p.type !== "app" && p.type !== "role" && !taken.has(p.id))
+        .filter((p) => p.id !== principal.id && p.type !== "role" && !taken.has(p.id))
         .map((p) => ({
         id: `${p.type}:${p.id}`,
         label: `${typeLabel(p.type)} ${p.slug || p.display_name || p.name}`,
@@ -438,14 +437,18 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             body: JSON.stringify({ role_id: id }),
           });
         }
-      } else if (principal.type === "service_account") {
+      } else if (principal.type === "service_account" || principal.type === "app") {
+        const base =
+          principal.type === "app"
+            ? `/apps/iam/api/apps/${encodeURIComponent(principal.id)}`
+            : `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`;
         if (kind === "group") {
-          await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/groups`, {
+          await api(`${base}/groups`, {
             method: "POST",
             body: JSON.stringify({ group_id: id }),
           });
         } else {
-          await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/roles`, {
+          await api(`${base}/roles`, {
             method: "POST",
             body: JSON.stringify({ role_id: id }),
           });
@@ -489,17 +492,15 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             { method: "DELETE" },
           );
         }
-      } else if (principal.type === "service_account") {
+      } else if (principal.type === "service_account" || principal.type === "app") {
+        const base =
+          principal.type === "app"
+            ? `/apps/iam/api/apps/${encodeURIComponent(principal.id)}`
+            : `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`;
         if (row.kind === "group") {
-          await api(
-            `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/groups?group_id=${encodeURIComponent(row.id)}`,
-            { method: "DELETE" },
-          );
+          await api(`${base}/groups?group_id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
         } else {
-          await api(
-            `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/roles?role_id=${encodeURIComponent(row.id)}`,
-            { method: "DELETE" },
-          );
+          await api(`${base}/roles?role_id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
         }
       } else if (principal.type === "group") {
         await api(
@@ -548,7 +549,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     >
       {error ? <ErrorState message={error} /> : null}
       {principal ? (
-        <div className="gd-stack">
+        <div className="gd-stack gd-principal-dialog">
           <section className="gd-stack">
             <h3>Info</h3>
             {principal.type === "app" ? (
@@ -557,6 +558,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   App ID: <code>{principal.id}</code>
                 </p>
                 <p className="gd-muted">{principal.description || "Docked App"}</p>
+                {principal.status === "inactive" || principal.status_note ? (
+                  <Badge tone="warning">{principal.status_note || "app disabled"}</Badge>
+                ) : null}
                 <p>
                   <a href="/apps/inventory/">Open App Inventory</a>
                 </p>
@@ -573,9 +577,19 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                 <Field label="Display name">
                   <TextInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
                 </Field>
-                <label>
-                  <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} /> Disabled
-                </label>
+                <button
+                  type="button"
+                  className="gd-switch"
+                  role="switch"
+                  aria-checked={disabled}
+                  aria-label="Disabled"
+                  onClick={() => setDisabled((on) => !on)}
+                >
+                  <span className="gd-switch-track" aria-hidden="true">
+                    <span className="gd-switch-thumb" />
+                  </span>
+                  Disabled
+                </button>
               </>
             ) : null}
             {principal.type === "group" ? (
@@ -627,77 +641,83 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                 <Field label="Description">
                   <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
-                <label>
-                  <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} /> Disabled
-                </label>
+                <button
+                  type="button"
+                  className="gd-switch"
+                  role="switch"
+                  aria-checked={disabled}
+                  aria-label="Disabled"
+                  onClick={() => setDisabled((on) => !on)}
+                >
+                  <span className="gd-switch-track" aria-hidden="true">
+                    <span className="gd-switch-thumb" />
+                  </span>
+                  Disabled
+                </button>
               </>
             ) : null}
           </section>
 
-          {principal.type !== "app" ? (
-            <section className="gd-stack">
-              <h3>Grants</h3>
-              <input
-                aria-label="Filter grants"
-                placeholder="Filter grants"
-                value={grantFilter}
-                onChange={(e) => setGrantFilter(e.target.value)}
-              />
-              <div className="gd-scroll-table">
-                <table className="gd-table">
-                  <thead>
+          <section className="gd-stack">
+            <h3>Grants</h3>
+            <input
+              aria-label="Filter grants"
+              placeholder="Filter grants"
+              value={grantFilter}
+              onChange={(e) => setGrantFilter(e.target.value)}
+            />
+            <div className="gd-scroll-table">
+              <table className="gd-table">
+                <thead>
+                  <tr>
+                    <th>Path</th>
+                    <th>Source</th>
+                    <th> </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleGrants.length === 0 ? (
                     <tr>
-                      <th>Path</th>
-                      <th>Source</th>
-                      <th> </th>
+                      <td colSpan={3}>
+                        <EmptyState>No grants match this filter.</EmptyState>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {visibleGrants.length === 0 ? (
-                      <tr>
-                        <td colSpan={3}>
-                          <EmptyState>No grants match this filter.</EmptyState>
+                  ) : (
+                    visibleGrants.map((g) => (
+                      <tr key={g.key} className={g.inherited ? "gd-inherited" : undefined}>
+                        <td>{g.path}</td>
+                        <td title={g.inherited ? `Inherited from ${g.inheritedFrom}` : undefined}>
+                          {g.inherited ? g.inheritedFrom || "inherited" : "direct"}
+                        </td>
+                        <td>
+                          {g.inherited || !canEditGrants ? null : (
+                            <Button onClick={() => void deleteGrant(g)}>Delete</Button>
+                          )}
                         </td>
                       </tr>
-                    ) : (
-                      visibleGrants.map((g) => (
-                        <tr key={g.key} className={g.inherited ? "gd-inherited" : undefined}>
-                          <td>{g.path}</td>
-                          <td title={g.inherited ? `Inherited from ${g.inheritedFrom}` : undefined}>
-                            {g.inherited ? g.inheritedFrom || "inherited" : "direct"}
-                          </td>
-                          <td>
-                            {g.inherited || !canEditGrants ? null : (
-                              <Button onClick={() => void deleteGrant(g)}>Delete</Button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {canEditGrants ? (
+              <div className="gd-add-row">
+                <FilterCombobox
+                  label="Add New"
+                  options={grantOptions}
+                  value={grantChoice}
+                  onChange={setGrantChoice}
+                  placeholder="Filter permissions"
+                  disabled={busy}
+                />
+                <Button variant="primary" disabled={busy || !grantChoice} onClick={() => void addGrant()}>
+                  Add
+                </Button>
               </div>
-              {canEditGrants ? (
-                <div className="gd-add-row">
-                  <FilterCombobox
-                    label="Add New"
-                    options={grantOptions}
-                    value={grantChoice}
-                    onChange={setGrantChoice}
-                    placeholder="Filter permissions"
-                    disabled={busy}
-                  />
-                  <Button variant="primary" disabled={busy || !grantChoice} onClick={() => void addGrant()}>
-                    Add
-                  </Button>
-                </div>
-              ) : (
-                <p className="gd-muted">Grants on this role are managed by {principal.managed_by}.</p>
-              )}
-            </section>
-          ) : (
-            <p className="gd-muted">Apps are not IAM grant principals. Manage Docked Apps in App Inventory.</p>
-          )}
+            ) : (
+              <p className="gd-muted">Grants on this role are managed by {principal.managed_by}.</p>
+            )}
+          </section>
 
           {showMembers ? (
             <section className="gd-stack">

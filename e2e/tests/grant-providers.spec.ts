@@ -52,7 +52,7 @@ test.describe("App-managed roles follow their Docked App", () => {
       expect(disabled.status()).toBe(200);
 
       await openIamPrincipals(page);
-      await page.getByLabel("Filter principals").fill(roleSlug);
+      await page.getByLabel("Filter Directory").fill(roleSlug);
       await expect(page.getByText("app disabled")).toBeVisible();
       await page.getByRole("row", { name: new RegExp(roleSlug) }).first().click();
       const principal = page.getByRole("dialog");
@@ -61,7 +61,7 @@ test.describe("App-managed roles follow their Docked App", () => {
       await expect(principal.getByText("no provider")).toHaveCount(0);
       await principal.getByRole("button", { name: "Close" }).last().click();
 
-      await page.getByLabel("Filter principals").fill(userName);
+      await page.getByLabel("Filter Directory").fill(userName);
       await page.getByRole("row", { name: new RegExp(userName) }).first().click();
       const userDialog = page.getByRole("dialog");
       await expect(userDialog.getByRole("cell", { name: grantPath, exact: true })).toBeVisible();

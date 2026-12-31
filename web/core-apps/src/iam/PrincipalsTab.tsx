@@ -36,7 +36,7 @@ export function PrincipalsTab() {
         setSelected((cur) => (cur ? next.find((p) => p.id === cur.id && p.type === cur.type) ?? cur : null));
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load principals");
+        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load Directory");
       });
     return () => {
       cancelled = true;
@@ -59,22 +59,22 @@ export function PrincipalsTab() {
           </Select>
         </label>
         <input
-          aria-label="Filter principals"
-          placeholder="Filter principals"
+          aria-label="Filter Directory"
+          placeholder="Filter Directory"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <Button variant="primary" onClick={() => setAdding(true)}>
+        <Button className="gd-toolbar-end" variant="primary" onClick={() => setAdding(true)}>
           Add
         </Button>
       </div>
       {error ? <ErrorState message={error} /> : null}
       {filtered.length === 0 && !error ? (
-        <EmptyState>No principals match this filter.</EmptyState>
+        <EmptyState>No Directory entries match this filter.</EmptyState>
       ) : (
         <DataGrid
           gridId="iam.principals"
-          exportCsv={{ filename: "iam-principals.csv" }}
+          exportCsv={{ filename: "iam-directory.csv" }}
           columns={[
             {
               id: "type",
@@ -104,6 +104,7 @@ export function PrincipalsTab() {
       )}
       <AddPrincipalDialog
         open={adding}
+        initialFilter={type}
         anchor={anchor}
         onClose={() => setAdding(false)}
         onCreated={(created) => {
