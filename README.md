@@ -2,7 +2,7 @@
 
 **GateDock** is a single-binary portal Gateway: SSO + IAM, App Discovery, same-origin `/apps/<id>/` mounting, central audit, and an embedded React Console.
 
-This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the Docking Protocol (`metadata.json` as one self-contained document) and the **v0.4** permission model (single-string path grants).
+This repository contains the **v0.1 prototype** implementing the locked architecture RFCs in [`docs/specs/`](docs/specs/), including the Docking Protocol (`metadata.json` as one self-contained document, **v0.7**) and the **v0.4** permission model (single-string path grants). The metadata fetch is the Docked App health check: `2xx` or `304` is healthy, and two consecutive failures mark the app down.
 
 Audit rows now use `outcome` (`allow`, `deny`, `error`) instead of `decision`, and `deny_reason` is removed. Gateway deny and error notes start with a reason code in `audit_note`. This is a pre-1.0 breaking change.
 

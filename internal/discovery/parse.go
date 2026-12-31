@@ -10,7 +10,6 @@ import (
 // Metadata is a parsed metadata.json document.
 type Metadata struct {
 	Document
-	HealthPath     string
 	rawPermissions json.RawMessage
 }
 
@@ -29,12 +28,11 @@ type rawMetadata struct {
 	Permissions         json.RawMessage `json:"permissions"`
 	Roles               json.RawMessage `json:"roles"`
 	OpenAPI             json.RawMessage `json:"openapi"`
-	Health              json.RawMessage `json:"health"`
+	Health              json.RawMessage `json:"health"` // ignored; kept so old metadata still loads
 	Routes              json.RawMessage `json:"routes"` // ignored; kept so old metadata still loads
 	MCPURL              string          `json:"mcp_url"`
 	ManifestURL         string          `json:"manifestURL"`
 	RegisteredBase      string          `json:"registeredBase"`
-	HealthURL           string          `json:"healthURL"`
 }
 
 // ParseMetadata unmarshals metadata.json and validates field types.
@@ -72,11 +70,8 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 		return nil, err
 	}
 	warnIgnoredRoutes(raw.Routes)
+	warnIgnoredHealth(raw.Health)
 	docTags, _ := parseTagList(raw.Tags, "metadata tags")
-	healthPath, err := parseHealth(raw.Health)
-	if err != nil {
-		return nil, err
-	}
 
 	meta := &Metadata{
 		Document: Document{
@@ -93,10 +88,7 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 			MCPURL:              raw.MCPURL,
 			ManifestURL:         raw.ManifestURL,
 			RegisteredBase:      raw.RegisteredBase,
-			HealthURL:           raw.HealthURL,
-			Health:              healthPath,
 		},
-		HealthPath:     healthPath,
 		rawPermissions: raw.Permissions,
 	}
 
@@ -213,23 +205,12 @@ func warnIgnoredRoutes(raw json.RawMessage) {
 	log.Printf("discovery: metadata field routes is ignored; the Gateway authorizes /apps/<id>/<path> against /Routes/<id>/<path>")
 }
 
-func parseHealth(raw json.RawMessage) (string, error) {
+func warnIgnoredHealth(raw json.RawMessage) {
 	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
-		return "", nil
+		return
 	}
-	if raw[0] != '"' {
-		return "", errInvalid("health must be a path string")
-	}
-	var path string
-	if err := json.Unmarshal(raw, &path); err != nil {
-		return "", errInvalid("health must be a path string")
-	}
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return "", errInvalid("health path string is empty")
-	}
-	return path, nil
+	log.Printf("discovery: metadata field health is ignored; a successful metadata fetch is the health check")
 }
 
 func parseInlineNavigation(meta *Metadata, raw json.RawMessage) error {

@@ -282,6 +282,7 @@ export function App() {
   const selectedKey = selected ? navItemKey(selected) : null;
 
   const openNavItem = useCallback((item: NavItem) => {
+    if (item.down) return;
     setSelected(item);
     const href = item.href || `/apps/${item.app_id}${item.path}`;
     setPageHref(href);

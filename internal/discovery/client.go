@@ -59,17 +59,20 @@ func (c *Client) attachDiscoveryAssertion(req *http.Request, rawURL, appID, base
 // FetchDiscovery GETs and resolves the Docking Protocol metadata document.
 // Prefer Discover when the instance id is known so {app-id} can be expanded.
 func (c *Client) FetchDiscovery(ctx context.Context, baseURL, metadataURL, appID string) (*Document, []byte, error) {
-	res, err := c.Discover(ctx, baseURL, metadataURL, appID)
+	res, err := c.Discover(ctx, baseURL, metadataURL, appID, "")
 	if err != nil {
 		return nil, nil, err
 	}
 	return res.Doc, res.Raw, nil
 }
 
-func (c *Client) getRaw(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, int, string, error) {
+func (c *Client) getRaw(ctx context.Context, rawURL, appID, baseURL, ifNoneMatch string, limit int64) ([]byte, int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, 0, "", err
+	}
+	if strings.TrimSpace(ifNoneMatch) != "" {
+		req.Header.Set("If-None-Match", ifNoneMatch)
 	}
 	if err := c.attachDiscoveryAssertion(req, rawURL, appID, baseURL); err != nil {
 		return nil, 0, "", err
@@ -91,7 +94,7 @@ func (c *Client) getJSON(ctx context.Context, rawURL, appID, baseURL string) ([]
 }
 
 func (c *Client) getJSONLimit(ctx context.Context, rawURL, appID, baseURL string, limit int64) ([]byte, error) {
-	body, status, _, err := c.getRaw(ctx, rawURL, appID, baseURL, limit)
+	body, status, _, err := c.getRaw(ctx, rawURL, appID, baseURL, "", limit)
 	if err != nil {
 		return nil, err
 	}
@@ -179,26 +182,6 @@ func ResolveURL(baseURL, ref string) string {
 	return strings.TrimRight(baseURL, "/") + ref
 }
 
-// CheckHealth probes a resolved health URL. An empty URL is treated as healthy
-// because a successful metadata.json fetch is the default health check.
-func (c *Client) CheckHealth(ctx context.Context, healthURL, appID, baseURL string) (bool, string) {
-	if healthURL == "" {
-		return true, "ok"
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
-	if err != nil {
-		return false, err.Error()
-	}
-	if err := c.attachDiscoveryAssertion(req, healthURL, appID, baseURL); err != nil {
-		return false, err.Error()
-	}
-	resp, err := c.http().Do(req)
-	if err != nil {
-		return false, err.Error()
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return true, "ok"
-	}
-	return false, resp.Status
+func metadataFetchOK(status int) bool {
+	return status == http.StatusNotModified || (status >= 200 && status < 300)
 }

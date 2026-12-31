@@ -33,11 +33,8 @@ func TestRefreshAllSkipsDisabledDockedAppFetches(t *testing.T) {
 		case "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"name":    "Skip Disabled",
-				"health":  "/healthz",
 				"mcp_url": "/mcp",
 			})
-		case "/healthz":
-			w.WriteHeader(http.StatusOK)
 		case "/mcp":
 			_, _ = io.ReadAll(r.Body)
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -75,7 +72,7 @@ func TestRefreshAllSkipsDisabledDockedAppFetches(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	for _, path := range []string{"/", "/.well-known/gatedock/metadata.json", "/healthz", "/mcp"} {
+	for _, path := range []string{"/", "/.well-known/gatedock/metadata.json", "/mcp"} {
 		if hits[path] != 0 {
 			t.Fatalf("RefreshAll contacted disabled app %s: %v", path, hits)
 		}

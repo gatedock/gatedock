@@ -133,10 +133,9 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   provides_json LONGTEXT NOT NULL,
   requires_json LONGTEXT NOT NULL,
   packages_json LONGTEXT NOT NULL,
-  health_url VARCHAR(512) NOT NULL DEFAULT '',
   last_discovery_at VARCHAR(64),
-  stale INTEGER NOT NULL DEFAULT 0,
-  healthy INTEGER NOT NULL DEFAULT 0,
+  healthy INTEGER NOT NULL DEFAULT 1,
+  health_failures INTEGER NOT NULL DEFAULT 0,
   health_message TEXT NOT NULL,
   created_at VARCHAR(64) NOT NULL,
   updated_at VARCHAR(64) NOT NULL

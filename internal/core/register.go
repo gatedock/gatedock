@@ -75,13 +75,11 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		{
 			id: "iam",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.5", Name: "IAM Admin", Version: "0.1.0",
+				DiscoveryVersion: "0.7", Name: "IAM Admin", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("iam", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Users & Permissions", Path: "/", Order: 10, Icon: "users"},
 				},
-				Health:    "/healthz",
-				HealthURL: "/healthz",
 			},
 			label: "IAM Admin",
 			leaf:  "/Routes/{app-id}",
@@ -89,14 +87,12 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		{
 			id: "inventory",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.5", Name: "App Inventory", Version: "0.1.0",
+				DiscoveryVersion: "0.7", Name: "App Inventory", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("inventory", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Docked Apps", Path: "/", Order: 20, Icon: "boxes"},
 					{Category: "Admin", Label: "Web Consoles", Path: "/consoles", Order: 21, Icon: "layout"},
 				},
-				Health:    "/healthz",
-				HealthURL: "/healthz",
 			},
 			label: "App Inventory",
 			leaf:  "/Routes/{app-id}",
@@ -104,13 +100,11 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		{
 			id: "audit",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.5", Name: "Audit Log Viewer", Version: "0.1.0",
+				DiscoveryVersion: "0.7", Name: "Audit Log Viewer", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("audit", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Audit Log", Path: "/", Order: 30, Icon: "scroll-text"},
 				},
-				Health:    "/healthz",
-				HealthURL: "/healthz",
 			},
 			label: "Audit Log",
 			leaf:  "/Routes/{app-id}",
@@ -118,13 +112,11 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		{
 			id: "apidocs",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.5", Name: "API Docs", Version: "0.1.0",
+				DiscoveryVersion: "0.7", Name: "API Docs", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("apidocs", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
-				Health:    "/healthz",
-				HealthURL: "/healthz",
 			},
 			label: "API Docs",
 			leaf:  "/Routes/{app-id}",
@@ -151,7 +143,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 				Core: true, Enabled: true, DiscoveryJSON: string(docJSON), PermissionsJSON: string(permJSON),
 				AppVersion: doc.Version, DefaultUIMode: doc.DefaultUIMode,
 				ProvidesJSON: string(providesJSON), RequiresJSON: string(requiresJSON), PackagesJSON: string(packagesJSON),
-				HealthURL: doc.HealthURL, Healthy: true, LastDiscoveryAt: &now,
+				Healthy: true, LastDiscoveryAt: &now,
 			}
 			if err := st.CreateDockedApp(ctx, a); err != nil {
 				return nil, err
@@ -171,7 +163,8 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		existing.ProvidesJSON = string(providesJSON)
 		existing.RequiresJSON = string(requiresJSON)
 		existing.PackagesJSON = string(packagesJSON)
-		existing.HealthURL = doc.HealthURL
+		existing.HealthFailures = 0
+		existing.HealthMessage = "ok"
 		existing.MetadataURL = ""
 		if err := st.UpdateDockedApp(ctx, existing); err != nil {
 			return nil, err

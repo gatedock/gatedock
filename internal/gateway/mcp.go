@@ -124,7 +124,7 @@ func (s *Server) handleMCPToolsCall(w http.ResponseWriter, r *http.Request, id *
 		writeMCPError(w, msg.ID, -32000, "unknown tool")
 		return
 	}
-	if snap.Stale || !snap.Healthy {
+	if !snap.Healthy {
 		s.auditMCP(r, requestID, parentID, id, appID, "tools/call", params.Name, 200, store.OutcomeDeny, store.ReasonNote(store.DenyAppUnavailable, appID), start)
 		writeMCPError(w, msg.ID, -32000, "docked app unavailable")
 		return
@@ -243,7 +243,7 @@ func (s *Server) listMCPTools(id *auth.Identity) []map[string]any {
 	allow := s.mcpAllow(id)
 	out := make([]map[string]any, 0)
 	for _, snap := range s.Registry.Snapshot() {
-		if !snap.Enabled || snap.Doc == nil || snap.Doc.MCPURL == "" || snap.Stale || !snap.Healthy {
+		if !snap.Enabled || snap.Doc == nil || snap.Doc.MCPURL == "" || !snap.Healthy {
 			continue
 		}
 		for _, tool := range snap.MCPTools {

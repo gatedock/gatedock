@@ -372,10 +372,9 @@ type DockedApp struct {
 	ProvidesJSON     string     `json:"provides_json,omitempty"`
 	RequiresJSON     string     `json:"requires_json,omitempty"`
 	PackagesJSON     string     `json:"packages_json,omitempty"`
-	HealthURL        string     `json:"health_url,omitempty"`
 	LastDiscoveryAt  *time.Time `json:"last_discovery_at,omitempty"`
-	Stale            bool       `json:"stale"`
 	Healthy          bool       `json:"healthy"`
+	HealthFailures   int        `json:"-"`
 	HealthMessage    string     `json:"health_message"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`

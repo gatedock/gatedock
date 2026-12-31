@@ -407,14 +407,6 @@ export function InventoryApp() {
                   return <Badge tone={tone}>{label}</Badge>;
                 },
               },
-              {
-                id: "stale",
-                header: "Stale",
-                value: (a) => (a.stale ? "stale" : "fresh"),
-                cell: (a) => (
-                  <Badge tone={a.stale ? "warning" : "success"}>{a.stale ? "stale" : "fresh"}</Badge>
-                ),
-              },
               { id: "core", header: "Core", value: (a) => (a.core ? "yes" : "no") },
               {
                 id: "actions",

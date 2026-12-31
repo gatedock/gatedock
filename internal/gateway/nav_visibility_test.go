@@ -116,7 +116,6 @@ func TestNavRequiredPermissionRejectsForeignRoutes(t *testing.T) {
 		t.Fatalf("create: %d %s", create.Code, create.Body.String())
 	}
 	var app struct {
-		Stale         bool   `json:"stale"`
 		Healthy       bool   `json:"healthy"`
 		HealthMessage string `json:"health_message"`
 		DiscoveryJSON string `json:"discovery_json"`
@@ -124,8 +123,11 @@ func TestNavRequiredPermissionRejectsForeignRoutes(t *testing.T) {
 	if err := json.Unmarshal(create.Body.Bytes(), &app); err != nil {
 		t.Fatal(err)
 	}
-	if !app.Stale || app.Healthy || app.DiscoveryJSON != "" || !strings.Contains(app.HealthMessage, "/Routes/nav-bad/") {
+	if !app.Healthy || app.DiscoveryJSON != "" || !strings.Contains(app.HealthMessage, "/Routes/nav-bad/") {
 		t.Fatalf("foreign /Routes requiredPermission should fail discovery: %+v", app)
+	}
+	if strings.Contains(create.Body.String(), `"stale"`) {
+		t.Fatalf("inventory API should not include stale: %s", create.Body.String())
 	}
 }
 

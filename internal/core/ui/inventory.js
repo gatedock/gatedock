@@ -3009,12 +3009,6 @@ function InventoryApp() {
                 return /* @__PURE__ */ jsx(Badge, { tone, children: label });
               }
             },
-            {
-              id: "stale",
-              header: "Stale",
-              value: (a) => a.stale ? "stale" : "fresh",
-              cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.stale ? "warning" : "success", children: a.stale ? "stale" : "fresh" })
-            },
             { id: "core", header: "Core", value: (a) => a.core ? "yes" : "no" },
             {
               id: "actions",

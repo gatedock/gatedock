@@ -30,12 +30,8 @@ func TestDisabledDockedAppIsNotContacted(t *testing.T) {
 		case "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"name":    current,
-				"health":  "/healthz",
 				"mcp_url": "/mcp",
 			})
-		case "/healthz":
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("ok"))
 		case "/mcp":
 			body, _ := io.ReadAll(r.Body)
 			if !strings.Contains(string(body), `"method":"tools/list"`) {
@@ -65,7 +61,7 @@ func TestDisabledDockedAppIsNotContacted(t *testing.T) {
 	}
 	assertNoHits := func(when string) {
 		t.Helper()
-		for _, path := range []string{"/", "/.well-known/gatedock/metadata.json", "/healthz", "/mcp"} {
+		for _, path := range []string{"/", "/.well-known/gatedock/metadata.json", "/mcp"} {
 			if n := count(path); n != 0 {
 				t.Fatalf("%s: %s got %d requests", when, path, n)
 			}
@@ -89,8 +85,11 @@ func TestDisabledDockedAppIsNotContacted(t *testing.T) {
 	if created.Code != 200 {
 		t.Fatalf("create enabled: %d %s", created.Code, created.Body.String())
 	}
-	if count("/.well-known/gatedock/metadata.json") == 0 || count("/healthz") == 0 || count("/mcp") == 0 {
-		t.Fatalf("enabled create should fetch metadata, health, and MCP: %v", hits)
+	if count("/.well-known/gatedock/metadata.json") == 0 || count("/mcp") == 0 {
+		t.Fatalf("enabled create should fetch metadata and MCP: %v", hits)
+	}
+	if count("/healthz") != 0 {
+		t.Fatalf("enabled create should not probe a health URL: %v", hits)
 	}
 
 	disable := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/probe-on", admin, `{"enabled":false}`)
@@ -139,8 +138,11 @@ func TestDisabledDockedAppIsNotContacted(t *testing.T) {
 	if enable.Code != 200 {
 		t.Fatalf("enable: %d %s", enable.Code, enable.Body.String())
 	}
-	if count("/.well-known/gatedock/metadata.json") == 0 || count("/healthz") == 0 || count("/mcp") == 0 {
+	if count("/.well-known/gatedock/metadata.json") == 0 || count("/mcp") == 0 {
 		t.Fatalf("re-enable should refresh immediately: %v", hits)
+	}
+	if count("/healthz") != 0 {
+		t.Fatalf("re-enable should not probe a health URL: %v", hits)
 	}
 	got, err := srv.Store.GetDockedApp(context.Background(), "probe-on")
 	if err != nil {

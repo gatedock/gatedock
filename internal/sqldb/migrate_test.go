@@ -171,7 +171,7 @@ func TestDockedAppMetadataPersistence(t *testing.T) {
 		ID: "ipam", BaseURL: "http://127.0.0.1:9", MetadataURL: "http://127.0.0.1:9/portal/gatedock-metadata.php", MetadataETag: `"ipam-1"`, Enabled: true,
 		AppVersion: "1.2.0", DefaultUIMode: "mounted",
 		ProvidesJSON: `["ipam.allocate"]`, RequiresJSON: `[{"capability":"dns.lookup","optional":true}]`,
-		PackagesJSON: `[{"name":"go","version":"1.23.0"}]`, HealthURL: "http://127.0.0.1:9/.well-known/gatedock/metadata.json",
+		PackagesJSON: `[{"name":"go","version":"1.23.0"}]`, Healthy: true,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := st.CreateDockedApp(ctx, app); err != nil {
@@ -187,8 +187,8 @@ func TestDockedAppMetadataPersistence(t *testing.T) {
 	if got.ProvidesJSON != `["ipam.allocate"]` || got.PackagesJSON != `[{"name":"go","version":"1.23.0"}]` {
 		t.Fatalf("provides/packages: %+v", got)
 	}
-	if got.HealthURL == "" {
-		t.Fatal("expected health_url")
+	if !got.Healthy {
+		t.Fatal("expected healthy")
 	}
 	if got.MetadataURL != "http://127.0.0.1:9/portal/gatedock-metadata.php" {
 		t.Fatalf("metadata_url=%q", got.MetadataURL)

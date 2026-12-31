@@ -348,7 +348,6 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"/Routes/{app-id}/api/add",
 				}},
 			},
-			"health": "/healthz",
 		})
 	case "server-rendered":
 		writeJSON(w, map[string]any{
@@ -366,7 +365,6 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"roles": []map[string]any{{
 				"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}"},
 			}},
-			"health": "/healthz",
 		})
 	case "api-only":
 		writeJSON(w, map[string]any{
@@ -387,7 +385,6 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"/Routes/{app-id}/healthz",
 				},
 			}},
-			"health": "/healthz",
 		})
 	}
 }
