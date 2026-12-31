@@ -51,7 +51,7 @@ Each column needs `id`, `header`, and `value`. `value` is a field name or a func
 
 Column visibility, **Show filters** / **Hide filters**, **Reset columns**, and **Export CSV** open from a right-click on the column header row. Header cells stay focusable. Shift+F10 or the ContextMenu key on a focused header cell opens the same menu; focus moves into the menu and returns to the cell on close. A long-press of about 500 ms opens it on touch. The header row has `aria-haspopup="menu"` and visually hidden shortcut text. **Columns** shows each column as a toggle chip. Visible chips use the Console accent and a check mark; hidden chips are muted grey. The last visible column cannot be hidden. Arrow keys move through the menu, Space or Enter toggles a chip, and Esc closes it and returns focus to the header cell. It closes on outside click and stays inside the viewport. Items for disabled features are hidden; if none remain, the header menu is omitted.
 
-Layouts (visibility, widths, order, sort, filter-row visibility) save to `PUT /api/me/prefs/{gridId}` after a short debounce. `localStorage` is only a cache. Older saved pinning keys are ignored. **Reset columns** restores the declared defaults.
+Layouts (visibility, widths, order, sort, filter-row visibility) save to `PUT /api/me/preferences/grid/{gridId}` after a short debounce. `localStorage` is only a cache. Older saved pinning keys are ignored. **Reset columns** restores the declared defaults.
 
 When no rows match, the header and filter row stay visible. The body shows **No matching rows**. Users can edit the filter inputs to change or clear the filters.
 

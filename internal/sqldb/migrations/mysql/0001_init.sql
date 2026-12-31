@@ -107,15 +107,6 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   CONSTRAINT user_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS user_prefs (
-  user_id VARCHAR(128) NOT NULL,
-  `key` VARCHAR(128) NOT NULL,
-  value_json TEXT NOT NULL,
-  updated_at VARCHAR(64) NOT NULL,
-  PRIMARY KEY (user_id, `key`),
-  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE IF NOT EXISTS docked_apps (
   id VARCHAR(128) PRIMARY KEY,
   base_url VARCHAR(255) NOT NULL,

@@ -1,7 +1,11 @@
 import { parseLayout, readCachedLayout, writeCachedLayout } from "./layout";
 import type { DataGridLayout } from "./types";
 
-const PREFS_PREFIX = "/api/me/prefs/";
+const GRID_NAMESPACE = "grid";
+
+function gridPrefURL(gridId: string): string {
+  return `/api/me/preferences/${GRID_NAMESPACE}/${encodeURIComponent(gridId)}`;
+}
 
 export async function loadGridLayout(
   gridId: string,
@@ -9,7 +13,7 @@ export async function loadGridLayout(
 ): Promise<DataGridLayout> {
   const cached = parseLayout(readCachedLayout(gridId), fallback);
   try {
-    const res = await fetch(`${PREFS_PREFIX}${encodeURIComponent(gridId)}`, {
+    const res = await fetch(gridPrefURL(gridId), {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
@@ -30,14 +34,14 @@ export async function saveGridLayout(
 ): Promise<void> {
   writeCachedLayout(gridId, layout);
   try {
-    await fetch(`${PREFS_PREFIX}${encodeURIComponent(gridId)}`, {
+    await fetch(gridPrefURL(gridId), {
       method: "PUT",
       credentials: "same-origin",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ value: layout }),
+      body: JSON.stringify(layout),
     });
   } catch {
     /* cache still holds the layout */

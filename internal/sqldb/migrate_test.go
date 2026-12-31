@@ -98,8 +98,11 @@ func TestMigrateAppliesBaseSchema(t *testing.T) {
 	}
 
 	var prefs string
-	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name='user_prefs'`).Scan(&prefs); err != nil {
+	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name='user_preferences'`).Scan(&prefs); err != nil {
 		t.Fatal(err)
+	}
+	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name='user_prefs'`).Scan(&prefs); err == nil {
+		t.Fatal("user_prefs table should be gone")
 	}
 	var index string
 	if err := st.sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ts_id'`).Scan(&index); err != nil {

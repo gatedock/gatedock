@@ -495,7 +495,7 @@ func TestUserPreferencesRoundTrip(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 
-	req := httptest.NewRequest(http.MethodGet, "/api/me/preferences", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/me/preferences/console", nil)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 401 {
@@ -503,7 +503,7 @@ func TestUserPreferencesRoundTrip(t *testing.T) {
 	}
 
 	c := login(t, h)
-	req = httptest.NewRequest(http.MethodGet, "/api/me/preferences?namespace=console", nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/me/preferences/console", nil)
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -520,22 +520,22 @@ func TestUserPreferencesRoundTrip(t *testing.T) {
 		t.Fatalf("expected empty prefs, got %+v", empty.Preferences)
 	}
 
-	patch := bytes.NewBufferString(`{"namespace":"console","preferences":{"sidebar_collapsed":true}}`)
-	req = httptest.NewRequest(http.MethodPatch, "/api/me/preferences", patch)
+	put := bytes.NewBufferString(`true`)
+	req = httptest.NewRequest(http.MethodPut, "/api/me/preferences/console/sidebar_collapsed", put)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 200 {
-		t.Fatalf("patch prefs: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("put prefs: %d %s", rr.Code, rr.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/api/me/preferences?namespace=console", nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/me/preferences/console", nil)
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != 200 {
-		t.Fatalf("get prefs after patch: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("get prefs after put: %d %s", rr.Code, rr.Body.String())
 	}
 	var got struct {
 		Preferences []store.UserPreference `json:"preferences"`
@@ -1218,7 +1218,7 @@ func TestUnauthenticatedConsoleRedirectsToLogin(t *testing.T) {
 	}
 
 	// Console bootstrap APIs still 401 without a session (SPA must not be served to probe them).
-	for _, path := range []string{"/api/console/me", "/api/console/nav", "/api/console/pins", "/api/me/preferences?namespace=console"} {
+	for _, path := range []string{"/api/console/me", "/api/console/nav", "/api/console/pins", "/api/me/preferences/console"} {
 		rr = httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
 		if rr.Code != http.StatusUnauthorized {
@@ -1633,7 +1633,7 @@ func TestGateDockHelperScript(t *testing.T) {
 		t.Fatalf("content-type: %s", ct)
 	}
 	body := rr.Body.String()
-	for _, needle := range []string{"openWindow", "closeWindow", "setDirty", "setTitle", "event.origin", "postMessage"} {
+	for _, needle := range []string{"openWindow", "closeWindow", "setDirty", "setTitle", "event.origin", "postMessage", "preferences", "/api/me/preferences/"} {
 		if !strings.Contains(body, needle) {
 			t.Fatalf("gatedock.js missing %q", needle)
 		}

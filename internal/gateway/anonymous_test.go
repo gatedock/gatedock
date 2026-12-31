@@ -139,6 +139,12 @@ func TestAnonymousConsoleAllowAnonymous(t *testing.T) {
 	}
 
 	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/me/preferences/console", nil))
+	if rr.Code != 200 {
+		t.Fatalf("anonymous prefs: %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/console/nav", nil))
 	if rr.Code != 200 {
 		t.Fatalf("nav: %d %s", rr.Code, rr.Body.String())

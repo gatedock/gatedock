@@ -30,7 +30,7 @@ describe("DataGrid", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
-        if (url.includes("/api/me/prefs/") && (!init || init.method === "GET" || !init.method)) {
+        if (url.includes("/api/me/preferences/grid/") && (!init || init.method === "GET" || !init.method)) {
           return new Response("{}", { status: 404 });
         }
         return new Response(JSON.stringify({ ok: true }), { status: 200 });

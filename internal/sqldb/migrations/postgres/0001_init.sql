@@ -98,15 +98,6 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   PRIMARY KEY (user_id, namespace, key)
 );
 
-CREATE TABLE IF NOT EXISTS user_prefs (
-  user_id TEXT NOT NULL,
-  key TEXT NOT NULL,
-  value_json TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  PRIMARY KEY (user_id, key),
-  FOREIGN KEY (user_id) REFERENCES principals(id) ON DELETE CASCADE
-);
-
 CREATE TABLE IF NOT EXISTS docked_apps (
   id TEXT PRIMARY KEY,
   base_url TEXT NOT NULL,

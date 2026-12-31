@@ -262,21 +262,17 @@ export function getBranding(): Promise<Branding> {
   return request<BrandingRaw>("/api/console/branding").then(normalizeBranding);
 }
 
-export function getPreferences(namespace?: string): Promise<UserPreference[]> {
-  const q = namespace ? `?namespace=${encodeURIComponent(namespace)}` : "";
-  return request<{ preferences: UserPreference[] }>(withConsole(`/api/me/preferences${q}`)).then(
-    (res) => res.preferences ?? [],
-  );
+export function getPreferences(namespace: string): Promise<UserPreference[]> {
+  return request<{ preferences: UserPreference[] }>(
+    withConsole(`/api/me/preferences/${encodeURIComponent(namespace)}`),
+  ).then((res) => res.preferences ?? []);
 }
 
-export function patchPreferences(
-  namespace: string,
-  preferences: Record<string, unknown>,
-): Promise<UserPreference[]> {
-  return request<{ preferences: UserPreference[] }>("/api/me/preferences", {
-    method: "PATCH",
-    body: JSON.stringify({ namespace, preferences }),
-  }).then((res) => res.preferences ?? []);
+export function putPreference(namespace: string, key: string, value: unknown): Promise<UserPreference> {
+  return request<UserPreference>(`/api/me/preferences/${encodeURIComponent(namespace)}/${encodeURIComponent(key)}`, {
+    method: "PUT",
+    body: JSON.stringify(value),
+  });
 }
 
 function redirectToLoggedOut() {
