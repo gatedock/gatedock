@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Dialog } from "@gatedock/ui";
+import { Badge, Dialog, IconButton } from "@gatedock/ui";
+import { X } from "lucide-react";
 import { api } from "../api";
 import type {
   AssignablePermission,
@@ -681,7 +682,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                         </td>
                         <td>
                           {g.inherited || !canEditGrants ? null : (
-                            <Button onClick={() => void deleteGrant(g)}>Delete</Button>
+                            <IconButton label={`Remove grant ${g.path}`} disabled={busy} onClick={() => void deleteGrant(g)}>
+                              <X size={16} aria-hidden="true" />
+                            </IconButton>
                           )}
                         </td>
                       </tr>
@@ -745,7 +748,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                               <td>{typeLabel(m.kind)}</td>
                               <td>
                                 {managed ? null : (
-                                  <Button onClick={() => void deleteMember(m)}>Delete</Button>
+                                  <IconButton label={`Remove ${m.label}`} disabled={busy} onClick={() => void deleteMember(m)}>
+                                    <X size={16} aria-hidden="true" />
+                                  </IconButton>
                                 )}
                               </td>
                             </tr>
@@ -806,7 +811,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                           <td>{typeLabel(m.kind)}</td>
                           <td>
                             {managed ? null : (
-                              <Button onClick={() => void deleteMemberOf(m)}>Delete</Button>
+                              <IconButton label={`Remove from ${m.label}`} disabled={busy} onClick={() => void deleteMemberOf(m)}>
+                                <X size={16} aria-hidden="true" />
+                              </IconButton>
                             )}
                           </td>
                         </tr>

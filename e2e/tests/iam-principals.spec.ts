@@ -140,7 +140,7 @@ test.describe("IAM Principals", () => {
         expect(prompt.message()).toContain("/Routes/iam");
         await prompt.accept();
       });
-      await grants.getByRole("row", { name: /\/Routes\/iam/ }).getByRole("button", { name: "Delete" }).click();
+      await grants.getByRole("row", { name: /\/Routes\/iam/ }).getByRole("button", { name: "Remove grant /Routes/iam" }).click();
       await expect(grants.getByRole("cell", { name: "/Routes/iam", exact: true })).toHaveCount(0);
 
       const memberOf = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Member of" }) });
@@ -153,7 +153,7 @@ test.describe("IAM Principals", () => {
       page.once("dialog", async (prompt) => {
         await prompt.accept();
       });
-      await memberOf.getByRole("row", { name: new RegExp(groupName) }).getByRole("button", { name: "Delete" }).click();
+      await memberOf.getByRole("row", { name: new RegExp(groupName) }).getByRole("button", { name: `Remove from ${groupName}` }).click();
       await expect(memberOf.getByRole("cell", { name: groupName, exact: true })).toHaveCount(0);
     } finally {
       await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { disabled: true } });
@@ -192,7 +192,7 @@ test.describe("IAM Principals", () => {
         expect(prompt.message()).toContain("/Routes/iam");
         await prompt.accept();
       });
-      await directGrant.getByRole("button", { name: "Delete" }).click();
+      await directGrant.getByRole("button", { name: "Remove grant /Routes/iam" }).click();
       await expect(grants.getByRole("row").filter({ hasText: "/Routes/iam" }).filter({ hasText: "direct" })).toHaveCount(0);
 
       const memberOf = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Member of" }) });
@@ -205,7 +205,7 @@ test.describe("IAM Principals", () => {
       page.once("dialog", async (prompt) => {
         await prompt.accept();
       });
-      await memberOf.getByRole("row", { name: new RegExp(groupName) }).getByRole("button", { name: "Delete" }).click();
+      await memberOf.getByRole("row", { name: new RegExp(groupName) }).getByRole("button", { name: `Remove from ${groupName}` }).click();
       await expect(memberOf.getByRole("cell", { name: groupName, exact: true })).toHaveCount(0);
     } finally {
       await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
