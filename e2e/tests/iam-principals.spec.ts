@@ -30,7 +30,7 @@ test.describe("IAM Principals", () => {
     await page.getByRole("row", { name: /iam/ }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("link", { name: "Open App Inventory" })).toBeVisible();
-    await expect(dialog.getByRole("heading", { name: "Grants" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Grants" })).toHaveCount(0);
     await expect(dialog.getByRole("heading", { name: "Member of" })).toBeVisible();
     await expect(dialog.getByText("Apps are not IAM grant principals")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Close" }).last().click();
@@ -104,6 +104,27 @@ test.describe("IAM Principals", () => {
     await expect(page.getByRole("row", { name: new RegExp(saName) }).first()).toBeVisible();
   });
 
+  test("selects Directory rows and manages grants for one principal", async ({ page }) => {
+    await openIamPrincipals(page);
+    const manage = page.getByRole("button", { name: "Manage Grants" });
+    await expect(manage).toBeDisabled();
+    await page.getByLabel("Filter Directory").fill("admin");
+    const adminRow = page.getByRole("row", { name: /admin/ }).first();
+    await adminRow.getByRole("checkbox").check();
+    await expect(page.getByText("1 selected")).toBeVisible();
+    await expect(manage).toBeEnabled();
+    await adminRow.getByRole("cell", { name: "admin", exact: true }).click();
+    await expect(page.getByRole("dialog").getByRole("switch", { name: "Disabled" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+    await manage.click();
+    const grants = page.getByRole("dialog", { name: "Manage Grants" });
+    await expect(grants.getByText("Administrator")).toBeVisible();
+    await expect(grants.getByRole("cell", { name: "/*", exact: true })).toBeVisible();
+    await grants.getByRole("button", { name: "Close" }).last().click();
+    await page.getByRole("button", { name: "Clear" }).click();
+    await expect(manage).toBeDisabled();
+  });
+
   test("adds and deletes a grant and a membership from the principal dialog", async ({ page }) => {
     const runId = uniqueRunId();
     const userName = `prin-mem-${runId}`;
@@ -127,9 +148,9 @@ test.describe("IAM Principals", () => {
     try {
       await openIamPrincipals(page);
       await page.getByLabel("Filter Directory").fill(userName);
-      await page.getByRole("row", { name: new RegExp(userName) }).first().click();
-      const dialog = page.getByRole("dialog");
-      const grants = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Grants" }) });
+      await page.getByRole("row", { name: new RegExp(userName) }).first().getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Manage Grants" }).click();
+      const grants = page.getByRole("dialog", { name: "Manage Grants" });
       await grants.getByRole("combobox", { name: "Add New" }).click();
       await grants.getByRole("combobox", { name: "Add New" }).fill("/Routes/iam");
       await grants.getByRole("option", { name: "/Routes/iam", exact: true }).click();
@@ -142,7 +163,10 @@ test.describe("IAM Principals", () => {
       });
       await grants.getByRole("row", { name: /\/Routes\/iam/ }).getByRole("button", { name: "Remove grant /Routes/iam" }).click();
       await expect(grants.getByRole("cell", { name: "/Routes/iam", exact: true })).toHaveCount(0);
+      await grants.getByRole("button", { name: "Close" }).last().click();
 
+      await page.getByRole("row", { name: new RegExp(userName) }).first().click();
+      const dialog = page.getByRole("dialog");
       const memberOf = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Member of" }) });
       await memberOf.getByRole("combobox", { name: "Add membership" }).click();
       await memberOf.getByRole("combobox", { name: "Add membership" }).fill(groupName);
@@ -174,12 +198,9 @@ test.describe("IAM Principals", () => {
       await openIamPrincipals(page);
       await page.getByLabel("Filter by type").selectOption("app");
       await page.getByLabel("Filter Directory").fill("iam");
-      await page.getByRole("row", { name: /iam/ }).first().click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("link", { name: "Open App Inventory" })).toBeVisible();
-      await expect(dialog.getByText("Apps are not IAM grant principals")).toHaveCount(0);
-
-      const grants = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Grants" }) });
+      await page.getByRole("row", { name: /iam/ }).first().getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Manage Grants" }).click();
+      const grants = page.getByRole("dialog", { name: "Manage Grants" });
       await grants.getByLabel("Filter grants").fill("/Routes/iam");
       await grants.getByRole("combobox", { name: "Add New" }).click();
       await grants.getByRole("combobox", { name: "Add New" }).fill("/Routes/iam");
@@ -194,7 +215,12 @@ test.describe("IAM Principals", () => {
       });
       await directGrant.getByRole("button", { name: "Remove grant /Routes/iam" }).click();
       await expect(grants.getByRole("row").filter({ hasText: "/Routes/iam" }).filter({ hasText: "direct" })).toHaveCount(0);
+      await grants.getByRole("button", { name: "Close" }).last().click();
 
+      await page.getByRole("row", { name: /iam/ }).first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("link", { name: "Open App Inventory" })).toBeVisible();
+      await expect(dialog.getByText("Apps are not IAM grant principals")).toHaveCount(0);
       const memberOf = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Member of" }) });
       await memberOf.getByRole("combobox", { name: "Add membership" }).click();
       await memberOf.getByRole("combobox", { name: "Add membership" }).fill(groupName);
@@ -208,6 +234,65 @@ test.describe("IAM Principals", () => {
       await memberOf.getByRole("row", { name: new RegExp(groupName) }).getByRole("button", { name: `Remove from ${groupName}` }).click();
       await expect(memberOf.getByRole("cell", { name: groupName, exact: true })).toHaveCount(0);
     } finally {
+      await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
+    }
+  });
+
+  test("adds and removes a grant across several selected principals", async ({ page }) => {
+    const runId = uniqueRunId();
+    const userName = `prin-bulk-${runId}`;
+    const groupName = `prin-bulk-group-${runId}`;
+    const createdUser = await page.request.post("/apps/iam/api/users", {
+      data: {
+        username: userName,
+        email: `${userName}@example.test`,
+        display_name: userName,
+        password: "prin-pw",
+      },
+    });
+    expect(createdUser.status()).toBe(200);
+    const user = await createdUser.json();
+    const createdGroup = await page.request.post("/apps/iam/api/groups", {
+      data: { name: groupName, description: "bulk grants" },
+    });
+    expect(createdGroup.status()).toBe(200);
+    const group = await createdGroup.json();
+
+    try {
+      await openIamPrincipals(page);
+      await page.getByLabel("Filter Directory").fill(runId);
+      await page.getByRole("row", { name: new RegExp(userName) }).getByRole("checkbox").check();
+      await page.getByRole("row", { name: new RegExp(groupName) }).getByRole("checkbox").check();
+      await expect(page.getByText("2 selected")).toBeVisible();
+      await page.getByRole("button", { name: "Manage Grants" }).click();
+      const grants = page.getByRole("dialog", { name: "Manage Grants" });
+      await expect(grants.getByText(userName)).toBeVisible();
+      await expect(grants.getByText(groupName)).toBeVisible();
+      await grants.getByRole("combobox", { name: "Add New" }).click();
+      await grants.getByRole("combobox", { name: "Add New" }).fill("/Routes/iam");
+      await grants.getByRole("option", { name: "/Routes/iam", exact: true }).click();
+      await grants.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(grants.getByRole("cell", { name: "2 of 2" })).toBeVisible();
+
+      page.once("dialog", async (prompt) => {
+        expect(prompt.message()).toContain("2 principals");
+        await prompt.accept();
+      });
+      await grants.getByRole("button", { name: "Remove grant /Routes/iam" }).click();
+      await expect(grants.getByRole("cell", { name: "/Routes/iam", exact: true })).toHaveCount(0);
+
+      const userGrants = await page.request.get(
+        `/apps/iam/api/grants?principal_type=user&principal_id=${encodeURIComponent(user.id)}`,
+      );
+      const groupGrants = await page.request.get(
+        `/apps/iam/api/grants?principal_type=group&principal_id=${encodeURIComponent(group.id)}`,
+      );
+      const userList = ((await userGrants.json()) as Array<{ path: string }> | null) ?? [];
+      const groupList = ((await groupGrants.json()) as Array<{ path: string }> | null) ?? [];
+      expect(userList.some((g) => g.path === "/Routes/iam")).toBeFalsy();
+      expect(groupList.some((g) => g.path === "/Routes/iam")).toBeFalsy();
+    } finally {
+      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { disabled: true } });
       await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
     }
   });

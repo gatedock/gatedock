@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, DataGrid } from "@gatedock/ui";
+import { Plus } from "lucide-react";
 import { api } from "../api";
 import type { Principal } from "../types";
 import { Button } from "../shared/Button";
@@ -7,6 +8,8 @@ import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Select } from "../shared/Field";
 import { AddPrincipalDialog } from "./AddPrincipalDialog";
+import { ManageGrantsDialog } from "./ManageGrantsDialog";
+import { principalKey } from "./manageGrants";
 import { PrincipalDialog } from "./PrincipalDialog";
 import { TYPE_FILTERS, filterPrincipals, typeLabel } from "./principals";
 
@@ -19,6 +22,8 @@ export function PrincipalsTab() {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<Principal | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [managing, setManaging] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -34,6 +39,8 @@ export function PrincipalsTab() {
         setRows(next);
         setError(null);
         setSelected((cur) => (cur ? next.find((p) => p.id === cur.id && p.type === cur.type) ?? cur : null));
+        const live = new Set(next.map(principalKey));
+        setSelectedIds((cur) => cur.filter((id) => live.has(id)));
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load Directory");
@@ -44,6 +51,10 @@ export function PrincipalsTab() {
   }, [reload]);
 
   const filtered = useMemo(() => filterPrincipals(rows, type, query), [rows, type, query]);
+  const selectedPrincipals = useMemo(
+    () => rows.filter((row) => selectedIds.includes(principalKey(row))),
+    [rows, selectedIds],
+  );
 
   return (
     <div className="gd-stack" ref={rootRef}>
@@ -64,9 +75,23 @@ export function PrincipalsTab() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <Button className="gd-toolbar-end" variant="primary" onClick={() => setAdding(true)}>
-          Add
-        </Button>
+        <div className="gd-toolbar-end gd-toolbar-actions">
+          {selectedIds.length > 0 ? (
+            <span className="gd-selection-count">
+              {selectedIds.length} selected
+              <button type="button" className="gd-link-btn" onClick={() => setSelectedIds([])}>
+                Clear
+              </button>
+            </span>
+          ) : null}
+          <Button disabled={selectedIds.length === 0} onClick={() => setManaging(true)}>
+            Manage Grants
+          </Button>
+          <Button variant="primary" onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden="true" />
+            Add
+          </Button>
+        </div>
       </div>
       {error ? <ErrorState message={error} /> : null}
       {filtered.length === 0 && !error ? (
@@ -94,7 +119,10 @@ export function PrincipalsTab() {
             },
           ]}
           rows={filtered}
-          rowKey={(r) => `${r.type}:${r.id}`}
+          rowKey={principalKey}
+          selectable
+          selectedIds={selectedIds}
+          onSelectedIdsChange={setSelectedIds}
           onRowClick={(r) => setSelected(r)}
         />
       )}
@@ -108,6 +136,12 @@ export function PrincipalsTab() {
           setReload((n) => n + 1);
           setSelected(created);
         }}
+      />
+      <ManageGrantsDialog
+        principals={managing ? selectedPrincipals : []}
+        anchor={anchor}
+        onClose={() => setManaging(false)}
+        onChanged={() => setReload((n) => n + 1)}
       />
       <PrincipalDialog
         principal={selected}

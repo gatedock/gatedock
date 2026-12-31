@@ -20,6 +20,8 @@ export type DialogProps = {
   /** Focus returns here when the dialog closes. */
   returnFocus?: HTMLElement | null;
   wide?: boolean;
+  /** Nearly full-screen dialog, for multi-principal grant editing. */
+  large?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   /** Compact status shown on the left of the sticky footer actions. */
@@ -37,6 +39,7 @@ export function Dialog({
   anchor,
   returnFocus,
   wide,
+  large,
   children,
   footer,
   footerError,
@@ -97,7 +100,7 @@ export function Dialog({
     <div className="gd-grid-dialog-backdrop">
       <div
         ref={dialogRef}
-        className={wide ? "gd-grid-dialog wide" : "gd-grid-dialog"}
+        className={large ? "gd-grid-dialog large" : wide ? "gd-grid-dialog wide" : "gd-grid-dialog"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

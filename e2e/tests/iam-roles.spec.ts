@@ -318,17 +318,20 @@ test.describe("IAM app-provided and custom roles", () => {
     await openIamPrincipals(page);
     await page.getByLabel("Filter by type").selectOption("role");
     await page.getByLabel("Filter Directory").fill("fixture-mounted:viewer");
-    await page.getByRole("row", { name: /fixture-mounted:viewer/ }).click();
-    const managed = page.getByRole("dialog");
-    await expect(managed.getByText("Grants on this role are managed by fixture-mounted")).toBeVisible();
+    await page.getByRole("row", { name: /fixture-mounted:viewer/ }).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Manage Grants" }).click();
+    const managed = page.getByRole("dialog", { name: "Manage Grants" });
+    await expect(managed.getByText("Grants on the selected roles are managed by their apps.")).toBeVisible();
     await expect(managed.getByRole("combobox", { name: "Add New" })).toHaveCount(0);
     await managed.getByRole("button", { name: "Close" }).last().click();
+    await page.getByRole("button", { name: "Clear" }).click();
 
     await page.getByLabel("Filter by type").selectOption("user");
     await page.getByLabel("Filter Directory").fill("admin");
-    await page.getByRole("row", { name: /admin/ }).first().click();
-    await expect(page.getByRole("dialog").getByRole("combobox", { name: "Add New" })).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+    await page.getByRole("row", { name: /admin/ }).first().getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Manage Grants" }).click();
+    await expect(page.getByRole("dialog", { name: "Manage Grants" }).getByRole("combobox", { name: "Add New" })).toBeVisible();
+    await page.getByRole("dialog", { name: "Manage Grants" }).getByRole("button", { name: "Close" }).last().click();
 
     await page.getByLabel("Filter by type").selectOption("group");
     await expect(page.getByLabel("Filter by type")).toHaveValue("group");

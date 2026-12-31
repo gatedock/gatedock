@@ -18,23 +18,24 @@ test.describe("Core Docked App UI flows", () => {
       await openNav(page, "Users & Permissions");
       await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
       await page.getByLabel("Filter Directory").fill(roleName);
-      await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
-      const dialog = page.getByRole("dialog");
+      await page.getByRole("row", { name: new RegExp(roleName) }).first().getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Manage Grants" }).click();
+      const dialog = page.getByRole("dialog", { name: "Manage Grants" });
       await expect(dialog).toBeVisible();
-      const grantsSection = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Grants" }) });
-      await grantsSection.getByRole("combobox", { name: "Add New" }).click();
-      await grantsSection.getByRole("combobox", { name: "Add New" }).fill("/Routes/fixture-mounted");
-      await grantsSection.getByRole("option", { name: "/Routes/fixture-mounted", exact: true }).click();
-      await grantsSection.getByRole("button", { name: "Add", exact: true }).click();
-      await expect(grantsSection.getByRole("cell", { name: "/Routes/fixture-mounted", exact: true })).toBeVisible();
+      await dialog.getByRole("combobox", { name: "Add New" }).click();
+      await dialog.getByRole("combobox", { name: "Add New" }).fill("/Routes/fixture-mounted");
+      await dialog.getByRole("option", { name: "/Routes/fixture-mounted", exact: true }).click();
+      await dialog.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(dialog.getByRole("cell", { name: "/Routes/fixture-mounted", exact: true })).toBeVisible();
 
       await page.reload();
       await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
       await openNav(page, "Users & Permissions");
       await page.getByLabel("Filter Directory").fill(roleName);
-      await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
+      await page.getByRole("row", { name: new RegExp(roleName) }).first().getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Manage Grants" }).click();
       await expect(
-        page.getByRole("dialog").getByRole("cell", { name: "/Routes/fixture-mounted", exact: true }),
+        page.getByRole("dialog", { name: "Manage Grants" }).getByRole("cell", { name: "/Routes/fixture-mounted", exact: true }),
       ).toBeVisible();
 
       const grants = await page.request.get(

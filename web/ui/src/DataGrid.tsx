@@ -86,6 +86,7 @@ import {
 } from "./types";
 
 const SAVE_DEBOUNCE_MS = 400;
+const SELECT_COLUMN_ID = "gd-select";
 
 function renderSelectFilterOptions(options: DataGridSelectOption[]) {
   const ungrouped = options.filter((option) => !option.group);
@@ -266,6 +267,45 @@ function SortableHeader<T>({
   );
 }
 
+function SelectAllCheckbox({
+  view,
+}: {
+  view: {
+    current: {
+      visibleIds: string[];
+      selected: Set<string>;
+      onChange?: (ids: string[]) => void;
+    };
+  };
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const visibleIds = view.current.visibleIds;
+  const selectedVisible = visibleIds.filter((id) => view.current.selected.has(id)).length;
+  const all = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+  const some = selectedVisible > 0 && !all;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = some;
+  }, [some]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label="Select all visible rows"
+      checked={all}
+      onClick={(event) => event.stopPropagation()}
+      onChange={() => {
+        const next = new Set(view.current.selected);
+        if (all) {
+          for (const id of view.current.visibleIds) next.delete(id);
+        } else {
+          for (const id of view.current.visibleIds) next.add(id);
+        }
+        view.current.onChange?.([...next]);
+      }}
+    />
+  );
+}
+
 export function DataGrid<T>({
   gridId,
   columns,
@@ -273,6 +313,9 @@ export function DataGrid<T>({
   rowKey,
   onRowClick,
   rowClassName,
+  selectable = false,
+  selectedIds,
+  onSelectedIdsChange,
   density = "comfortable",
   exportCsv,
   features: featuresProp,
@@ -408,9 +451,16 @@ export function DataGrid<T>({
     return map;
   }, [columns]);
 
+  const selectedSet = useMemo(() => new Set(selectedIds ?? []), [selectedIds]);
+  const selectView = useRef({
+    visibleIds: [] as string[],
+    selected: selectedSet,
+    onChange: onSelectedIdsChange,
+  });
+
   const defs = useMemo<ColumnDef<T>[]>(
-    () =>
-      columns.map((col) => ({
+    () => {
+      const dataDefs: ColumnDef<T>[] = columns.map((col) => ({
         id: col.id,
         accessorFn: (row: T) => resolveColumnValue(col, row),
         header: col.header,
@@ -442,8 +492,40 @@ export function DataGrid<T>({
         enableResizing: features.resize,
         size: layout.columnSizing[col.id] ?? col.width ?? 160,
         minSize: 60,
-      })),
-    [columns, features.filters, features.resize, features.sorting, layout.columnSizing],
+      }));
+      if (!selectable) return dataDefs;
+      const selectDef: ColumnDef<T> = {
+        id: SELECT_COLUMN_ID,
+        header: () => <SelectAllCheckbox view={selectView} />,
+        cell: ({ row }) => {
+          const id = rowKey(row.original, row.index);
+          const checked = selectView.current.selected.has(id);
+          return (
+            <input
+              type="checkbox"
+              aria-label={`Select row ${id}`}
+              checked={checked}
+              onClick={(event) => event.stopPropagation()}
+              onChange={(event) => {
+                const next = new Set(selectView.current.selected);
+                if (event.target.checked) next.add(id);
+                else next.delete(id);
+                selectView.current.onChange?.([...next]);
+              }}
+            />
+          );
+        },
+        enableSorting: false,
+        enableColumnFilter: false,
+        enableHiding: false,
+        enableResizing: false,
+        size: 36,
+        minSize: 36,
+        maxSize: 36,
+      };
+      return [selectDef, ...dataDefs];
+    },
+    [columns, features.filters, features.resize, features.sorting, layout.columnSizing, rowKey, selectable],
   );
 
   const sorting: SortingState =
@@ -460,7 +542,9 @@ export function DataGrid<T>({
     state: {
       sorting,
       columnVisibility: visibility,
-      columnOrder: layout.columnOrder,
+      columnOrder: selectable
+        ? [SELECT_COLUMN_ID, ...layout.columnOrder.filter((id) => id !== SELECT_COLUMN_ID)]
+        : layout.columnOrder,
       columnSizing: layout.columnSizing,
       columnFilters: mode === "client" ? clientFilters : [],
     },
@@ -517,6 +601,11 @@ export function DataGrid<T>({
   });
 
   const visibleRows = table.getRowModel().rows;
+  selectView.current = {
+    visibleIds: visibleRows.map((row) => rowKey(row.original, row.index)),
+    selected: selectedSet,
+    onChange: onSelectedIdsChange,
+  };
   const rowHeight = density === "compact" ? 32 : 44;
   const virtualize = features.virtualize && visibleRows.length > 20;
   const virtualizer = useVirtualizer({
@@ -1063,7 +1152,7 @@ export function DataGrid<T>({
                       <SortableHeader
                         key={header.id}
                         header={header}
-                        reorder={features.reorder}
+                        reorder={features.reorder && header.column.id !== SELECT_COLUMN_ID}
                         menuEnabled={showMenu}
                         onOpenMenu={(cell, x, y) => openMenuAt(x, y, cell)}
                       >

@@ -92,6 +92,60 @@
   margin-left: auto;
 }
 
+.gd-toolbar-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.gd-toolbar-actions .gd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.gd-selection-count {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  color: var(--gd-muted);
+  font-size: 0.8rem;
+}
+
+.gd-link-btn {
+  border: 0;
+  background: transparent;
+  color: var(--gd-sky-dim);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.gd-manage-grants {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  flex: 1;
+}
+
+.gd-manage-grants-who p {
+  margin: 0;
+}
+
+.gd-manage-grants-who ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.gd-manage-grants-table {
+  min-height: 12rem;
+  max-height: none;
+  flex: 1;
+}
+
 .gd-row {
   display: flex;
   gap: 1rem;
