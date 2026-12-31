@@ -664,6 +664,7 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 - GateDock expands `{app-id}` when the role is ingested. The synced role stores resolved paths such as `/Routes/ipam/Networks` or `/Extensions/rc-east/1001`.
 - Docked Apps advertise concrete leaves only. An admin who wants IAM-generated wildcards such as `/Routes/ipam/*` or `/*` puts those grants on a custom role that inherits the app-provided role.
 - An app upgrade that adds or removes a permission on an advertised role propagates on the next metadata refresh. Custom roles that inherit the app-provided role pick up those changes automatically.
+- While the Docked App is disabled, its app-managed roles stay stored but inactive. PolicySnapshot excludes their grants until the app is re-enabled. Deleting the app removes those roles, their grants, and memberships or inheritance edges that point at them.
 
 Example: IPAM inline `roles`.
 

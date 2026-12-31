@@ -35,7 +35,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `grant.create` / `grant.delete` | `iam` | granted / revoked permission path |
 | `service_account.create` | `iam` | created service account |
 | `token.create` / `token.revoke` | `iam` | created / revoked token (id and name only) |
-| `app.create` / `app.delete` | `inventory` | registered / removed Docked App. Delete also writes `grant.delete` for each solely provided grant that is removed |
+| `app.create` / `app.delete` | `inventory` | registered / removed Docked App. Delete also writes `grant.delete` for each solely provided grant that is removed, and `role.delete` / `grant.delete` / `role.unassign` / `role.uninherit` for app-managed roles removed with the app |
 | `app.refresh` | `inventory` | refreshed Docked App |
 | `app.enable` / `app.disable` | `inventory` | enabled / disabled Docked App |
 | `app.update` | `inventory` | updated metadata |

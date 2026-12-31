@@ -6,6 +6,7 @@ import {
   filterPrincipals,
   grantStatusNote,
   isCatalogPath,
+  principalStatusNote,
 } from "./src/iam/principals.ts";
 import type { Principal } from "./src/types.ts";
 
@@ -50,6 +51,12 @@ test("grantStatusNote labels inactive and orphaned grants", () => {
   assert.equal(grantStatusNote({ status: "inactive", status_note: "provider app disabled" }), "provider app disabled");
   assert.equal(grantStatusNote({ status: "orphaned" }), "no provider");
   assert.equal(grantStatusNote({}), "");
+});
+
+test("principalStatusNote labels inactive app-managed roles", () => {
+  assert.equal(principalStatusNote({ status: "inactive", status_note: "provider app disabled" }), "provider app disabled");
+  assert.equal(principalStatusNote({ status: "inactive" }), "provider app disabled");
+  assert.equal(principalStatusNote({ status: "active" }), "");
 });
 
 test("grant add accepts catalog paths only", () => {

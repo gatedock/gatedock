@@ -898,6 +898,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 "managed by ",
                 principal.managed_by
               ] }) : null,
+              principal.status === "inactive" || principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note || "provider app disabled" }) : null,
               builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
               anonymous ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
               /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: readOnlyInfo || builtIn, onChange: (e) => setName(e.target.value) }) }),
@@ -1125,8 +1126,8 @@ function PrincipalsTab() {
             id: "status",
             header: "Status",
             value: "status",
-            filter: { type: "select", options: ["active", "disabled"] },
-            cell: (r) => /* @__PURE__ */ jsx(Badge, { tone: r.status === "disabled" ? "danger" : "success", children: r.status })
+            filter: { type: "select", options: ["active", "disabled", "inactive"] },
+            cell: (r) => /* @__PURE__ */ jsx(Badge, { tone: r.status === "disabled" ? "danger" : r.status === "inactive" ? "warning" : "success", children: r.status_note ? `${r.status} (${r.status_note})` : r.status })
           }
         ],
         rows: filtered,

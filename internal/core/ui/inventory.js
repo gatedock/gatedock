@@ -2689,6 +2689,12 @@ function soleGrantLabel(grant) {
   const kind = grant.principal_type ? `${grant.principal_type} ` : "";
   return `${grant.path} — ${kind}${who}`.trim();
 }
+function managedRoleDeleteLabel(role) {
+  const name = role.slug || role.name || role.id;
+  const n = role.assignee_count || 0;
+  const who = n === 1 ? "1 principal" : `${n} principals`;
+  return `${name} — ${who} assigned or inheriting`;
+}
 const emptyForm$1 = {
   id: "sandbox",
   baseURL: "http://localhost:9090",
@@ -2751,6 +2757,7 @@ function InventoryApp() {
   const [copied, setCopied] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [soleGrants, setSoleGrants] = useState([]);
+  const [managedRoles, setManagedRoles] = useState([]);
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState(null);
   const load = useCallback(async () => {
@@ -2917,10 +2924,14 @@ function InventoryApp() {
     setDeleteError(null);
     setDeleteGrants(true);
     setSoleGrants([]);
+    setManagedRoles([]);
     setDeleteId(id);
     try {
-      const res = await api(`/apps/inventory/api/apps/${encodeURIComponent(id)}/sole-grants`);
+      const res = await api(
+        `/apps/inventory/api/apps/${encodeURIComponent(id)}/sole-grants`
+      );
       setSoleGrants((res == null ? void 0 : res.grants) ?? []);
+      setManagedRoles((res == null ? void 0 : res.managed_roles) ?? []);
     } catch (e) {
       setDeleteError(e instanceof Error ? e.message : "Failed to load grants for this Docked App");
     }
@@ -2928,6 +2939,7 @@ function InventoryApp() {
   function closeDelete() {
     setDeleteId(null);
     setSoleGrants([]);
+    setManagedRoles([]);
     setDeleteError(null);
     setDeleteGrants(true);
   }
@@ -3262,6 +3274,10 @@ function InventoryApp() {
             deleteId,
             "? This stops proxying and drops it from inventory."
           ] }),
+          managedRoles.length > 0 ? /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsx("p", { children: "These app-managed roles are removed with this app:" }),
+            /* @__PURE__ */ jsx("ul", { className: "gd-sole-grants", children: managedRoles.map((role) => /* @__PURE__ */ jsx("li", { children: managedRoleDeleteLabel(role) }, role.id)) })
+          ] }) : null,
           soleGrants.length > 0 ? /* @__PURE__ */ jsxs(Fragment, { children: [
             /* @__PURE__ */ jsx("p", { children: "These grants are solely provided by this app:" }),
             /* @__PURE__ */ jsx("ul", { className: "gd-sole-grants", children: soleGrants.map((grant) => /* @__PURE__ */ jsx("li", { children: soleGrantLabel(grant) }, grant.id)) }),

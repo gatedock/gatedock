@@ -1018,12 +1018,18 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		cleanup, err := s.managedRoleCleanup(r.Context(), appID)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 		if err := s.Store.DeleteDockedApp(r.Context(), appID); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
 		s.Registry.Remove(appID)
 		s.reloadPolicy(r.Context())
+		s.auditManagedRoleCleanup(r, cleanup)
 		s.auditInventory(r, "app.delete", "removed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:

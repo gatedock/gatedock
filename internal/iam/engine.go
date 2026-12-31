@@ -69,7 +69,9 @@ func (e *Engine) Reload(ctx context.Context) error {
 		settings["instance"] = v
 	}
 	idx := ProvidersFromApps(apps)
-	snap := BuildSnapshot(version, principals, edges, FilterInactiveGrants(grants, idx), apps, settings, time.Now().UTC())
+	snapPrincipals := SnapshotPrincipals(principals, apps)
+	filtered := FilterInactiveManagedRoleGrants(FilterInactiveGrants(grants, idx), principals, apps)
+	snap := BuildSnapshot(version, snapPrincipals, edges, filtered, apps, settings, time.Now().UTC())
 	snap.Providers = idx
 	e.Holder.Store(snap)
 	e.mu.Lock()

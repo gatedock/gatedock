@@ -78,6 +78,58 @@ func TestFilterInactiveGrantsDisableSharedWildcardAndRestore(t *testing.T) {
 	}
 }
 
+func TestDisabledAppManagedRolesExcludedUntilReenabled(t *testing.T) {
+	now := time.Now().UTC()
+	principals := []store.Principal{
+		{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Status: store.PrincipalActive},
+		{ID: "r1", Type: store.PrincipalRole, Slug: "books:viewer", DisplayName: "Books Viewer", Status: store.PrincipalActive, ManagedBy: "books"},
+		{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Status: store.PrincipalActive},
+	}
+	edges := []store.PrincipalEdge{
+		{SubjectID: "u1", InheritsFromID: "r1", Source: store.EdgeSourceManual},
+		{SubjectID: "custom", InheritsFromID: "r1", Source: store.EdgeSourceManual},
+	}
+	grants := []store.Grant{
+		{ID: "role-shared", PrincipalID: "r1", Path: "/Accounting/800101"},
+		{ID: "role-route", PrincipalID: "r1", Path: "/Routes/books"},
+	}
+	appsEnabled := []store.DockedApp{
+		{ID: "books", Enabled: true, PermissionsJSON: `["/Routes/books","/Accounting/800101"]`},
+		{ID: "ledger", Enabled: true, PermissionsJSON: `["/Accounting/800101"]`},
+	}
+	appsDisabled := []store.DockedApp{
+		{ID: "books", Enabled: false, PermissionsJSON: `["/Routes/books","/Accounting/800101"]`},
+		{ID: "ledger", Enabled: true, PermissionsJSON: `["/Accounting/800101"]`},
+	}
+
+	enabled := BuildSnapshot(1, SnapshotPrincipals(principals, appsEnabled), edges,
+		FilterInactiveManagedRoleGrants(FilterInactiveGrants(grants, ProvidersFromApps(appsEnabled)), principals, appsEnabled),
+		appsEnabled, nil, now)
+	if !enabled.Allows("u1", "/Accounting/800101") || !enabled.Allows("custom", "/Routes/books") {
+		t.Fatal("enabled app-managed role should grant assigned and inheriting principals")
+	}
+
+	disabled := BuildSnapshot(2, SnapshotPrincipals(principals, appsDisabled), edges,
+		FilterInactiveManagedRoleGrants(FilterInactiveGrants(grants, ProvidersFromApps(appsDisabled)), principals, appsDisabled),
+		appsDisabled, nil, now)
+	if disabled.Allows("u1", "/Accounting/800101") || disabled.Allows("u1", "/Routes/books") {
+		t.Fatal("disabled app-managed role should grant nothing to assignees")
+	}
+	if disabled.Allows("custom", "/Accounting/800101") || disabled.Allows("r1", "/Accounting/800101") {
+		t.Fatal("disabled app-managed role should grant nothing to inheriting roles")
+	}
+	if principals[1].Status != store.PrincipalActive {
+		t.Fatal("stored managed role status must stay unchanged")
+	}
+
+	restored := BuildSnapshot(3, SnapshotPrincipals(principals, appsEnabled), edges,
+		FilterInactiveManagedRoleGrants(FilterInactiveGrants(grants, ProvidersFromApps(appsEnabled)), principals, appsEnabled),
+		appsEnabled, nil, now)
+	if !restored.Allows("u1", "/Accounting/800101") || !restored.Allows("custom", "/Routes/books") {
+		t.Fatal("re-enable should restore the app-managed role")
+	}
+}
+
 func TestSoleProvidedGrantsSkipWildcardsSharedAndManagedRoles(t *testing.T) {
 	idx := NewProviderIndex([]CatalogProvider{
 		{AppID: "books", Enabled: true, Paths: []string{"/Routes/books", "/Accounting/800101"}},

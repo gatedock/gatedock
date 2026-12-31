@@ -84,3 +84,9 @@ export function grantStatusNote(grant: { status?: string; status_note?: string }
   if (grant.status === "orphaned") return "no provider";
   return "";
 }
+
+export function principalStatusNote(row: { status?: string; status_note?: string }): string {
+  if (row.status_note) return row.status_note;
+  if (row.status === "inactive") return "provider app disabled";
+  return "";
+}

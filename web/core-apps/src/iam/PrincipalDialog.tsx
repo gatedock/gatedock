@@ -598,6 +598,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
               <>
                 {builtIn ? <Badge>built-in</Badge> : null}
                 {managed ? <Badge tone="warning">managed by {principal.managed_by}</Badge> : null}
+                {principal.status === "inactive" || principal.status_note ? (
+                  <Badge tone="warning">{principal.status_note || "provider app disabled"}</Badge>
+                ) : null}
                 {builtIn ? (
                   <p className="gd-muted">
                     This built-in role cannot be renamed, deleted, assigned, or inherited by another role.

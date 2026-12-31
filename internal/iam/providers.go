@@ -154,6 +154,76 @@ func FilterInactiveGrants(grants []store.Grant, idx *ProviderIndex) []store.Gran
 	return out
 }
 
+// AppDisabled reports whether appID is installed and currently disabled.
+func AppDisabled(apps []store.DockedApp, appID string) bool {
+	if appID == "" || IsBuiltInManagedBy(appID) {
+		return false
+	}
+	for _, a := range apps {
+		if a.ID == appID {
+			return !a.Enabled
+		}
+	}
+	return false
+}
+
+// ManagedRoleInactive reports whether p is an app-managed role whose app is disabled.
+func ManagedRoleInactive(p store.Principal, apps []store.DockedApp) bool {
+	if p.Type != store.PrincipalRole || p.ManagedBy == "" || IsBuiltInPrincipal(p) {
+		return false
+	}
+	return AppDisabled(apps, p.ManagedBy)
+}
+
+// SnapshotPrincipals copies principals and marks app-managed roles of disabled
+// apps as disabled in the snapshot only. Stored rows are unchanged.
+func SnapshotPrincipals(principals []store.Principal, apps []store.DockedApp) []store.Principal {
+	if len(principals) == 0 {
+		return principals
+	}
+	out := make([]store.Principal, len(principals))
+	copy(out, principals)
+	for i := range out {
+		if ManagedRoleInactive(out[i], apps) {
+			out[i].Status = store.PrincipalDisabled
+		}
+	}
+	return out
+}
+
+// FilterInactiveManagedRoleGrants drops grants that sit on app-managed roles
+// whose providing app is disabled.
+func FilterInactiveManagedRoleGrants(grants []store.Grant, principals []store.Principal, apps []store.DockedApp) []store.Grant {
+	if len(grants) == 0 {
+		return grants
+	}
+	inactive := map[string]bool{}
+	for _, p := range principals {
+		if ManagedRoleInactive(p, apps) {
+			inactive[p.ID] = true
+		}
+	}
+	if len(inactive) == 0 {
+		return grants
+	}
+	out := make([]store.Grant, 0, len(grants))
+	for _, g := range grants {
+		if inactive[g.PrincipalID] {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// ManagedRoleGrantStatus marks every grant on a disabled app's managed role inactive.
+func ManagedRoleGrantStatus(p store.Principal, apps []store.DockedApp) (status, note string) {
+	if ManagedRoleInactive(p, apps) {
+		return GrantStatusInactive, GrantNoteProviderDisabled
+	}
+	return "", ""
+}
+
 // SoleProvidedGrants returns grants solely provided by appID.
 // Grants on roles managed by that app are omitted; those roles are deleted with the app.
 func SoleProvidedGrants(grants []store.Grant, principals map[string]store.Principal, idx *ProviderIndex, appID string) []store.Grant {

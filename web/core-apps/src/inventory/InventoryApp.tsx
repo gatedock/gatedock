@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api, ApiError } from "../api";
-import type { DiscoveryDoc, DockedApp, SoleGrant } from "../types";
+import type { DiscoveryDoc, DockedApp, ManagedRoleDelete, SoleGrant } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
@@ -14,7 +14,7 @@ import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
-import { alsoDeleteGrantsLabel, deleteAppQuery, soleGrantLabel } from "./deleteApp";
+import { alsoDeleteGrantsLabel, deleteAppQuery, managedRoleDeleteLabel, soleGrantLabel } from "./deleteApp";
 
 type MetadataView = {
   id: string;
@@ -112,6 +112,7 @@ export function InventoryApp() {
   const [copied, setCopied] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [soleGrants, setSoleGrants] = useState<SoleGrant[]>([]);
+  const [managedRoles, setManagedRoles] = useState<ManagedRoleDelete[]>([]);
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -292,10 +293,14 @@ export function InventoryApp() {
     setDeleteError(null);
     setDeleteGrants(true);
     setSoleGrants([]);
+    setManagedRoles([]);
     setDeleteId(id);
     try {
-      const res = await api<{ grants: SoleGrant[] }>(`/apps/inventory/api/apps/${encodeURIComponent(id)}/sole-grants`);
+      const res = await api<{ grants: SoleGrant[]; managed_roles: ManagedRoleDelete[] }>(
+        `/apps/inventory/api/apps/${encodeURIComponent(id)}/sole-grants`,
+      );
       setSoleGrants(res?.grants ?? []);
+      setManagedRoles(res?.managed_roles ?? []);
     } catch (e: unknown) {
       setDeleteError(e instanceof Error ? e.message : "Failed to load grants for this Docked App");
     }
@@ -304,6 +309,7 @@ export function InventoryApp() {
   function closeDelete() {
     setDeleteId(null);
     setSoleGrants([]);
+    setManagedRoles([]);
     setDeleteError(null);
     setDeleteGrants(true);
   }
@@ -627,6 +633,16 @@ export function InventoryApp() {
       >
         {deleteError ? <ErrorState message={deleteError} /> : null}
         <p>Remove Docked App {deleteId}? This stops proxying and drops it from inventory.</p>
+        {managedRoles.length > 0 ? (
+          <>
+            <p>These app-managed roles are removed with this app:</p>
+            <ul className="gd-sole-grants">
+              {managedRoles.map((role) => (
+                <li key={role.id}>{managedRoleDeleteLabel(role)}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         {soleGrants.length > 0 ? (
           <>
             <p>These grants are solely provided by this app:</p>
