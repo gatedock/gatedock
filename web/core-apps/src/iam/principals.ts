@@ -46,7 +46,7 @@ export function initialAddType(filter: string): Exclude<PrincipalType, "app"> | 
 }
 
 export function principalHaystack(row: Principal): string {
-  return [row.type, typeLabel(row.type), row.name, row.display_name, row.email, row.description, row.status, row.slug, row.label, row.managed_by]
+  return [row.type, typeLabel(row.type), row.name, row.display_name, row.email, row.description, principalEnabledLabel(row), row.slug, row.label, row.managed_by]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -95,16 +95,19 @@ export function isManagedRole(row: { built_in?: boolean; managed_by?: string; ty
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
 
-export function principalStatusNote(row: { status?: string; status_note?: string }): string {
+export function principalEnabledLabel(row: { enabled?: boolean }): "Enabled" | "Disabled" {
+  return row.enabled === false ? "Disabled" : "Enabled";
+}
+
+export function principalStatusNote(row: { enabled?: boolean; status_note?: string }): string {
   if (row.status_note) return row.status_note;
-  if (row.status === "inactive") return "app disabled";
   return "";
 }
 
 export type PrincipalInfoFields = {
   email: string;
   displayName: string;
-  disabled: boolean;
+  enabled: boolean;
   name: string;
   label: string;
   description: string;
@@ -117,13 +120,13 @@ export function principalInfoSnapshot(row: {
   display_name: string;
   email?: string;
   description?: string;
-  status: string;
+  enabled: boolean;
   label?: string;
 }): PrincipalInfoFields {
   return {
     email: row.email ?? "",
     displayName: row.display_name ?? "",
-    disabled: row.status === "disabled",
+    enabled: row.enabled !== false,
     name: row.name,
     label: row.label || row.display_name,
     description: row.description ?? "",
@@ -140,7 +143,7 @@ export function principalInfoChanged(
     return (
       current.email !== loaded.email ||
       current.displayName !== loaded.displayName ||
-      current.disabled !== loaded.disabled
+      current.enabled !== loaded.enabled
     );
   }
   if (type === "group") {
@@ -157,7 +160,7 @@ export function principalInfoChanged(
     return (
       current.name !== loaded.name ||
       current.description !== loaded.description ||
-      current.disabled !== loaded.disabled
+      current.enabled !== loaded.enabled
     );
   }
   return false;

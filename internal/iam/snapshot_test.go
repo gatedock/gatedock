@@ -11,9 +11,9 @@ func TestExplainInheritanceChain(t *testing.T) {
 	now := time.Now().UTC()
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
-			{ID: "g1", Type: store.PrincipalGroup, Slug: "NetOps", DisplayName: "NetOps", Status: store.PrincipalActive},
-			{ID: "r1", Type: store.PrincipalRole, Slug: "Net_Viewer", DisplayName: "Network Viewer", Status: store.PrincipalActive},
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Enabled: true},
+			{ID: "g1", Type: store.PrincipalGroup, Slug: "NetOps", DisplayName: "NetOps", Enabled: true},
+			{ID: "r1", Type: store.PrincipalRole, Slug: "Net_Viewer", DisplayName: "Network Viewer", Enabled: true},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e1", SubjectID: "u1", InheritsFromID: "g1", Source: store.EdgeSourceManual},
@@ -42,7 +42,7 @@ func TestExplainInheritanceChain(t *testing.T) {
 
 func TestDisabledPrincipalDenied(t *testing.T) {
 	snap := BuildSnapshot(1,
-		[]store.Principal{{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Status: store.PrincipalDisabled}},
+		[]store.Principal{{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Enabled: false}},
 		nil,
 		[]store.Grant{{ID: "g", PrincipalID: "u1", Path: "/*"}},
 		nil, nil, time.Now().UTC(),
@@ -56,8 +56,8 @@ func TestExpiredGrantAndEdgeFiltered(t *testing.T) {
 	past := time.Now().UTC().Add(-time.Hour)
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Status: store.PrincipalActive},
-			{ID: "g1", Type: store.PrincipalGroup, Slug: "ops", Status: store.PrincipalActive},
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Enabled: true},
+			{ID: "g1", Type: store.PrincipalGroup, Slug: "ops", Enabled: true},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e1", SubjectID: "u1", InheritsFromID: "g1", Source: store.EdgeSourceManual, ExpiresAt: &past},
@@ -76,9 +76,9 @@ func TestExpiredGrantAndEdgeFiltered(t *testing.T) {
 func TestCycleSafeEvaluation(t *testing.T) {
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "a", Type: store.PrincipalRole, Slug: "a", Status: store.PrincipalActive},
-			{ID: "b", Type: store.PrincipalRole, Slug: "b", Status: store.PrincipalActive},
-			{ID: "u", Type: store.PrincipalUser, Slug: "u", Status: store.PrincipalActive},
+			{ID: "a", Type: store.PrincipalRole, Slug: "a", Enabled: true},
+			{ID: "b", Type: store.PrincipalRole, Slug: "b", Enabled: true},
+			{ID: "u", Type: store.PrincipalUser, Slug: "u", Enabled: true},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e1", SubjectID: "u", InheritsFromID: "a", Source: store.EdgeSourceManual},

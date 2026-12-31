@@ -48,7 +48,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [disabled, setDisabled] = useState(false);
+  const [enabled, setEnabled] = useState(true);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
@@ -76,7 +76,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     if (!principal) return;
     setEmail(principal.email ?? "");
     setDisplayName(principal.display_name ?? "");
-    setDisabled(principal.status === "disabled");
+    setEnabled(principal.enabled !== false);
     setName(principal.name);
     setLabel(principal.label || principal.display_name);
     setDescription(principal.description ?? "");
@@ -228,7 +228,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
       if (principal.type === "user") {
         await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ email, display_name: displayName, disabled }),
+          body: JSON.stringify({ email, display_name: displayName, enabled }),
         });
       } else if (principal.type === "group") {
         await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, {
@@ -243,10 +243,10 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
       } else if (principal.type === "service_account") {
         await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ name, description, disabled }),
+          body: JSON.stringify({ name, description, enabled }),
         });
       }
-      setLoadedInfo({ email, displayName, disabled, name, label, description });
+      setLoadedInfo({ email, displayName, enabled, name, label, description });
       onChanged();
     } catch (e: unknown) {
       setError(errorText(e));
@@ -436,8 +436,8 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     Boolean(principal && loadedInfo) &&
     principalInfoChanged(
       principal?.type ?? "",
-      { email, displayName, disabled, name, label, description },
-      loadedInfo ?? principalInfoSnapshot({ type: "", name: "", display_name: "", status: "active" }),
+      { email, displayName, enabled, name, label, description },
+      loadedInfo ?? principalInfoSnapshot({ type: "", name: "", display_name: "", enabled: true }),
     );
 
   return (
@@ -474,8 +474,8 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   App ID: <code>{principal.id}</code>
                 </p>
                 <p className="gd-muted">{principal.description || "Docked App"}</p>
-                {principal.status === "inactive" || principal.status_note ? (
-                  <Badge tone="warning">{principal.status_note || "app disabled"}</Badge>
+                {principal.status_note ? (
+                  <Badge tone="warning">{principal.status_note}</Badge>
                 ) : null}
                 <p>
                   <a href="/apps/inventory/">Open App Inventory</a>
@@ -497,14 +497,14 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   type="button"
                   className="gd-switch"
                   role="switch"
-                  aria-checked={disabled}
-                  aria-label="Disabled"
-                  onClick={() => setDisabled((on) => !on)}
+                  aria-checked={enabled}
+                  aria-label="Enabled"
+                  onClick={() => setEnabled((on) => !on)}
                 >
                   <span className="gd-switch-track" aria-hidden="true">
                     <span className="gd-switch-thumb" />
                   </span>
-                  Disabled
+                  Enabled
                 </button>
               </>
             ) : null}
@@ -522,8 +522,8 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
               <>
                 {builtIn ? <Badge>built-in</Badge> : null}
                 {managed ? <Badge tone="warning">managed by {principal.managed_by}</Badge> : null}
-                {principal.status === "inactive" || principal.status_note ? (
-                  <Badge tone="warning">{principal.status_note || "app disabled"}</Badge>
+                {principal.status_note ? (
+                  <Badge tone="warning">{principal.status_note}</Badge>
                 ) : null}
                 {builtIn ? (
                   <p className="gd-muted">
@@ -561,14 +561,14 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   type="button"
                   className="gd-switch"
                   role="switch"
-                  aria-checked={disabled}
-                  aria-label="Disabled"
-                  onClick={() => setDisabled((on) => !on)}
+                  aria-checked={enabled}
+                  aria-label="Enabled"
+                  onClick={() => setEnabled((on) => !on)}
                 >
                   <span className="gd-switch-track" aria-hidden="true">
                     <span className="gd-switch-thumb" />
                   </span>
-                  Disabled
+                  Enabled
                 </button>
               </>
             ) : null}

@@ -322,10 +322,10 @@ func (s *DB) DeleteDockedApp(ctx context.Context, id string) error {
 	})
 }
 
-func appPrincipalStatus() string {
+func appPrincipalEnabled() bool {
 	// Disable is computed at snapshot time from docked_apps.enabled.
-	// The stored App principal stays active so re-enabling needs no status flip.
-	return store.PrincipalActive
+	// The stored App principal stays enabled so re-enabling needs no flag flip.
+	return true
 }
 
 func (s *DB) upsertAppPrincipalTx(ctx context.Context, tx *sqlx.Tx, a *store.DockedApp) error {
@@ -334,7 +334,7 @@ func (s *DB) upsertAppPrincipalTx(ctx context.Context, tx *sqlx.Tx, a *store.Doc
 	}
 	var typ string
 	err := tx.QueryRowContext(ctx, s.rebind(`SELECT type FROM principals WHERE id=?`), a.ID).Scan(&typ)
-	status := appPrincipalStatus()
+	enabled := s.enabledArg(appPrincipalEnabled())
 	ts := fmtTime(now())
 	created := fmtTime(a.CreatedAt)
 	if created == "" {
@@ -342,9 +342,9 @@ func (s *DB) upsertAppPrincipalTx(ctx context.Context, tx *sqlx.Tx, a *store.Doc
 	}
 	if err == sql.ErrNoRows {
 		_, err = s.txExec(ctx, tx, `
-INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+INSERT INTO principals (id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
-			a.ID, store.PrincipalApp, a.ID, a.ID, status, nullStr(a.BaseURL), created, ts)
+			a.ID, store.PrincipalApp, a.ID, a.ID, enabled, nullStr(a.BaseURL), created, ts)
 		return err
 	}
 	if err != nil {
@@ -353,8 +353,8 @@ VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
 	if typ != store.PrincipalApp {
 		return fmt.Errorf("principal id %s is already used", a.ID)
 	}
-	_, err = s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, status=?, updated_at=? WHERE id=? AND type=?`,
-		a.ID, a.ID, nullStr(a.BaseURL), status, ts, a.ID, store.PrincipalApp)
+	_, err = s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, enabled=?, updated_at=? WHERE id=? AND type=?`,
+		a.ID, a.ID, nullStr(a.BaseURL), enabled, ts, a.ID, store.PrincipalApp)
 	return err
 }
 
@@ -391,10 +391,11 @@ func (s *DB) EnsureAppPrincipals(ctx context.Context) error {
 }
 
 func (s *DB) appPrincipalNeedsUpsertTx(ctx context.Context, tx *sqlx.Tx, a *store.DockedApp) (bool, error) {
-	var typ, slug, display, status string
+	var typ, slug, display string
+	var enabled sqlBool
 	var desc sql.NullString
-	err := tx.QueryRowContext(ctx, s.rebind(`SELECT type, slug, display_name, status, description FROM principals WHERE id=?`), a.ID).
-		Scan(&typ, &slug, &display, &status, &desc)
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT type, slug, display_name, enabled, description FROM principals WHERE id=?`), a.ID).
+		Scan(&typ, &slug, &display, &enabled, &desc)
 	if err == sql.ErrNoRows {
 		return true, nil
 	}
@@ -409,7 +410,7 @@ func (s *DB) appPrincipalNeedsUpsertTx(ctx context.Context, tx *sqlx.Tx, a *stor
 	if desc.Valid {
 		gotDesc = desc.String
 	}
-	if slug != a.ID || display != a.ID || status != appPrincipalStatus() || gotDesc != wantDesc {
+	if slug != a.ID || display != a.ID || enabled.B != appPrincipalEnabled() || gotDesc != wantDesc {
 		return true, nil
 	}
 	return false, nil

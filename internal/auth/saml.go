@@ -210,7 +210,7 @@ func (s *gateDockSAMLSession) CreateSession(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return err
 	}
-	if user.Disabled {
+	if !user.Enabled {
 		return fmt.Errorf("user disabled")
 	}
 	if _, err = s.Sessions.CreateSession(w, r, user.ID); err != nil {

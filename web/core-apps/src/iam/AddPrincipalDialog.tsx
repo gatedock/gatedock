@@ -89,7 +89,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
           name: created.username,
           display_name: created.display_name || created.username,
           email: created.email,
-          status: "active",
+          enabled: true,
         });
       } else if (type === "group") {
         const created = await api<{ id: string; name: string; description: string }>("/apps/iam/api/groups", {
@@ -102,7 +102,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
           name: created.name,
           display_name: created.name,
           description: created.description,
-          status: "active",
+          enabled: true,
         });
       } else if (type === "role") {
         const created = await api<{ id: string; name: string; label: string; description?: string }>(
@@ -118,7 +118,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
           name: created.name,
           display_name: created.label || created.name,
           description: created.description,
-          status: "active",
+          enabled: true,
           label: created.label,
         });
       } else {
@@ -135,7 +135,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
           name: created.name,
           display_name: created.name,
           description: created.description,
-          status: "active",
+          enabled: true,
         });
       }
       reset();

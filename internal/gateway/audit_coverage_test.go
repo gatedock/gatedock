@@ -129,8 +129,8 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 
 	routes := []mutatingAdminRoute{
 		{Name: "user.update", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"display_name":"Audit Cover 2"}`, AppID: "iam", Action: "user.update"},
-		{Name: "user.disable", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"disabled":true}`, AppID: "iam", Action: "user.update"},
-		{Name: "user.enable", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"disabled":false}`, AppID: "iam", Action: "user.update"},
+		{Name: "user.disable", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"enabled":false}`, AppID: "iam", Action: "user.update"},
+		{Name: "user.enable", Method: http.MethodPatch, Path: "/apps/iam/api/users/" + user.ID, Body: `{"enabled":true}`, AppID: "iam", Action: "user.update"},
 		{Name: "member.remove", Method: http.MethodDelete, Path: "/apps/iam/api/users/" + user.ID + "/groups?group_id=" + group.ID, AppID: "iam", Action: "member.remove"},
 		{Name: "member.add", Method: http.MethodPost, Path: "/apps/iam/api/users/" + user.ID + "/groups", Body: `{"group_id":"` + group.ID + `"}`, AppID: "iam", Action: "member.add"},
 		{Name: "role.unassign", Method: http.MethodDelete, Path: "/apps/iam/api/users/" + user.ID + "/roles?role_id=" + role.ID, AppID: "iam", Action: "role.unassign"},

@@ -104,7 +104,7 @@ test.describe("IAM app-provided and custom roles", () => {
     } finally {
       if (userId) {
         await page.request.patch(`/apps/iam/api/users/${userId}`, {
-          data: { disabled: true },
+          data: { enabled: false },
         });
       }
       if (customId) {

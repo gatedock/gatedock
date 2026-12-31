@@ -54,7 +54,7 @@ func (p *Provisioner) UpsertFromSSO(ctx context.Context, claims SSOClaims) (*sto
 			return nil, err
 		}
 	} else {
-		if user.Disabled {
+		if !user.Enabled {
 			return nil, fmt.Errorf("user disabled")
 		}
 		user.Email = claims.Email

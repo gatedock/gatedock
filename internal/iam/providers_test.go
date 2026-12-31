@@ -10,9 +10,9 @@ import (
 func TestDisabledAppManagedRolesExcludedUntilReenabled(t *testing.T) {
 	now := time.Now().UTC()
 	principals := []store.Principal{
-		{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Status: store.PrincipalActive},
-		{ID: "r1", Type: store.PrincipalRole, Slug: "books:viewer", DisplayName: "Books Viewer", Status: store.PrincipalActive, ManagedBy: "books"},
-		{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Status: store.PrincipalActive},
+		{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Enabled: true},
+		{ID: "r1", Type: store.PrincipalRole, Slug: "books:viewer", DisplayName: "Books Viewer", Enabled: true, ManagedBy: "books"},
+		{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Enabled: true},
 	}
 	edges := []store.PrincipalEdge{
 		{SubjectID: "u1", InheritsFromID: "r1", Source: store.EdgeSourceManual},
@@ -43,8 +43,8 @@ func TestDisabledAppManagedRolesExcludedUntilReenabled(t *testing.T) {
 	if !disabled.Allows("u1", "/Routes/books") || !disabled.Allows("u1", "/Accounting/800101") {
 		t.Fatal("direct grants must stay active while the app is disabled")
 	}
-	if principals[1].Status != store.PrincipalActive {
-		t.Fatal("stored managed role status must stay unchanged")
+	if !principals[1].Enabled {
+		t.Fatal("stored managed role enabled must stay unchanged")
 	}
 
 	restored := BuildSnapshot(3, SnapshotPrincipals(principals, appsEnabled), edges,
@@ -58,9 +58,9 @@ func TestDisabledAppManagedRolesExcludedUntilReenabled(t *testing.T) {
 func TestDisabledAppPrincipalExcludedUntilReenabled(t *testing.T) {
 	now := time.Now().UTC()
 	principals := []store.Principal{
-		{ID: "books", Type: store.PrincipalApp, Slug: "books", Status: store.PrincipalActive},
-		{ID: "role", Type: store.PrincipalRole, Slug: "ledger-reader", Status: store.PrincipalActive},
-		{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Status: store.PrincipalActive},
+		{ID: "books", Type: store.PrincipalApp, Slug: "books", Enabled: true},
+		{ID: "role", Type: store.PrincipalRole, Slug: "ledger-reader", Enabled: true},
+		{ID: "u1", Type: store.PrincipalUser, Slug: "alice", Enabled: true},
 	}
 	edges := []store.PrincipalEdge{
 		{SubjectID: "books", InheritsFromID: "role", Source: store.EdgeSourceManual},
@@ -89,8 +89,8 @@ func TestDisabledAppPrincipalExcludedUntilReenabled(t *testing.T) {
 	if !disabled.Allows("u1", "/Routes/books") {
 		t.Fatal("direct grants on other principals must stay active")
 	}
-	if principals[0].Status != store.PrincipalActive {
-		t.Fatal("stored app principal status must stay unchanged")
+	if !principals[0].Enabled {
+		t.Fatal("stored app principal enabled must stay unchanged")
 	}
 
 	restored := BuildSnapshot(3, SnapshotPrincipals(principals, appsEnabled), edges,
@@ -98,6 +98,14 @@ func TestDisabledAppPrincipalExcludedUntilReenabled(t *testing.T) {
 		appsEnabled, nil, now)
 	if !restored.Allows("books", "/Routes/ledger/direct") || !restored.Allows("books", "/Routes/ledger/inherited") {
 		t.Fatal("re-enable should restore the app principal")
+	}
+
+	principals[0].Enabled = false
+	flagOff := BuildSnapshot(4, SnapshotPrincipals(principals, appsEnabled), edges,
+		FilterInactiveManagedRoleGrants(grants, principals, appsEnabled),
+		appsEnabled, nil, now)
+	if flagOff.Allows("books", "/Routes/ledger/direct") {
+		t.Fatal("app principal requires principals.enabled even when the Docked App is enabled")
 	}
 }
 

@@ -12,13 +12,13 @@ func TestPrincipalsWithPermissionUsesExplain(t *testing.T) {
 	now := time.Now().UTC()
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
-			{ID: "u3", Type: store.PrincipalUser, Slug: "cara", DisplayName: "Cara", Status: store.PrincipalActive},
-			{ID: "g1", Type: store.PrincipalGroup, Slug: "acct", DisplayName: "Accounting", Status: store.PrincipalActive},
-			{ID: "r1", Type: store.PrincipalRole, Slug: "ledger", DisplayName: "Ledger", Status: store.PrincipalActive},
-			{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Status: store.PrincipalActive},
-			{ID: "sa1", Type: store.PrincipalService, Slug: "billing-bot", DisplayName: "Billing Bot", Status: store.PrincipalActive},
-			{ID: "u2", Type: store.PrincipalUser, Slug: "bob", DisplayName: "Bob", Status: store.PrincipalDisabled},
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Enabled: true},
+			{ID: "u3", Type: store.PrincipalUser, Slug: "cara", DisplayName: "Cara", Enabled: true},
+			{ID: "g1", Type: store.PrincipalGroup, Slug: "acct", DisplayName: "Accounting", Enabled: true},
+			{ID: "r1", Type: store.PrincipalRole, Slug: "ledger", DisplayName: "Ledger", Enabled: true},
+			{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Enabled: true},
+			{ID: "sa1", Type: store.PrincipalService, Slug: "billing-bot", DisplayName: "Billing Bot", Enabled: true},
+			{ID: "u2", Type: store.PrincipalUser, Slug: "bob", DisplayName: "Bob", Enabled: false},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e1", SubjectID: "u1", InheritsFromID: "g1", Source: store.EdgeSourceManual},

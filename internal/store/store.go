@@ -152,12 +152,6 @@ const (
 	PrincipalApp     = "app"
 )
 
-// Principal statuses.
-const (
-	PrincipalActive   = "active"
-	PrincipalDisabled = "disabled"
-)
-
 // Edge sources.
 const (
 	EdgeSourceManual = "manual"
@@ -194,7 +188,7 @@ type User struct {
 	Email        string    `json:"email"`
 	DisplayName  string    `json:"display_name"`
 	PasswordHash string    `json:"-"`
-	Disabled     bool      `json:"disabled"`
+	Enabled      bool      `json:"enabled"`
 	IsLocal      bool      `json:"is_local"`
 	OIDCSubject  string    `json:"oidc_subject,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
@@ -217,7 +211,7 @@ type Principal struct {
 	Slug        string     `json:"slug"`
 	DisplayName string     `json:"display_name"`
 	Email       string     `json:"email,omitempty"`
-	Status      string     `json:"status"`
+	Enabled     bool       `json:"enabled"`
 	ManagedBy   string     `json:"managed_by,omitempty"`
 	Description string     `json:"description,omitempty"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
@@ -543,7 +537,7 @@ type ServiceAccount struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
-	Disabled    bool      `json:"disabled"`
+	Enabled     bool      `json:"enabled"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 

@@ -11,7 +11,7 @@ test.describe("IAM Principals", () => {
     await page.getByLabel("Filter Directory").fill("admin");
     await page.getByRole("row", { name: /admin/ }).first().click();
     const adminDialog = page.getByRole("dialog");
-    await expect(adminDialog.getByRole("switch", { name: "Disabled" })).toBeVisible();
+    await expect(adminDialog.getByRole("switch", { name: "Enabled" })).toBeVisible();
     const save = adminDialog.getByRole("button", { name: "Save" });
     await expect(save).toBeDisabled();
     const display = adminDialog.getByLabel("Display name");
@@ -20,9 +20,9 @@ test.describe("IAM Principals", () => {
     await expect(save).toBeEnabled();
     await display.fill(originalDisplay);
     await expect(save).toBeDisabled();
-    await adminDialog.getByRole("switch", { name: "Disabled" }).click();
+    await adminDialog.getByRole("switch", { name: "Enabled" }).click();
     await expect(save).toBeEnabled();
-    await adminDialog.getByRole("switch", { name: "Disabled" }).click();
+    await adminDialog.getByRole("switch", { name: "Enabled" }).click();
     await expect(save).toBeDisabled();
     await display.fill(`${originalDisplay} edited`);
     await save.click();
@@ -160,7 +160,7 @@ test.describe("IAM Principals", () => {
     await expect(page.getByText("1 selected")).toBeVisible();
     await expect(manage).toBeEnabled();
     await adminRow.getByRole("cell", { name: "admin", exact: true }).click();
-    await expect(page.getByRole("dialog").getByRole("switch", { name: "Disabled" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("switch", { name: "Enabled" })).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
     await manage.click();
     const grants = page.getByRole("dialog", { name: "Manage Grants" });
@@ -240,7 +240,7 @@ test.describe("IAM Principals", () => {
       await memberOf.getByRole("row", { name: new RegExp(groupName) }).getByRole("button", { name: `Remove from ${groupName}` }).click();
       await expect(memberOf.getByRole("cell", { name: groupName, exact: true })).toHaveCount(0);
     } finally {
-      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { disabled: true } });
+      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { enabled: false } });
       await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
     }
   });
@@ -352,7 +352,7 @@ test.describe("IAM Principals", () => {
       expect(userList.some((g) => g.path === "/Routes/iam")).toBeFalsy();
       expect(groupList.some((g) => g.path === "/Routes/iam")).toBeFalsy();
     } finally {
-      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { disabled: true } });
+      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { enabled: false } });
       await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
     }
   });

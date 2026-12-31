@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS principals (
   slug VARCHAR(128) NOT NULL,
   display_name VARCHAR(255) NOT NULL DEFAULT '',
   email VARCHAR(255) NULL,
-  status VARCHAR(16) NOT NULL DEFAULT 'active',
+  enabled INTEGER NOT NULL DEFAULT 1,
   managed_by VARCHAR(128) NULL,
   description TEXT NULL,
   last_login_at VARCHAR(64) NULL,
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS principals (
   updated_at VARCHAR(64) NOT NULL,
   UNIQUE KEY uniq_principals_type_slug (type, slug),
   KEY idx_principals_type (type),
-  KEY idx_principals_status (status)
+  KEY idx_principals_enabled (enabled)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS user_identities (

@@ -20,22 +20,15 @@ func normalizePrincipalType(t string) string {
 	}
 }
 
-func principalStatus(disabled bool) string {
-	if disabled {
-		return store.PrincipalDisabled
-	}
-	return store.PrincipalActive
-}
-
 func (s *DB) GetPrincipal(ctx context.Context, id string) (*store.Principal, error) {
 	return s.scanPrincipal(s.queryRow(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE id=?`, id))
 }
 
 func (s *DB) ListPrincipals(ctx context.Context) ([]store.Principal, error) {
 	rows, err := s.query(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals ORDER BY type, slug`)
 	if err != nil {
 		return nil, err
@@ -67,11 +60,13 @@ type principalScanner interface {
 func scanPrincipalRow(row principalScanner) (*store.Principal, error) {
 	var p store.Principal
 	var email, managed, desc, last sql.NullString
+	var enabled sqlBool
 	var created, updated string
-	if err := row.Scan(&p.ID, &p.Type, &p.Slug, &p.DisplayName, &email, &p.Status, &managed, &desc, &last, &created, &updated); err != nil {
+	if err := row.Scan(&p.ID, &p.Type, &p.Slug, &p.DisplayName, &email, &enabled, &managed, &desc, &last, &created, &updated); err != nil {
 		return nil, err
 	}
 	p.Email = deref(email)
+	p.Enabled = enabled.B
 	p.ManagedBy = deref(managed)
 	p.Description = deref(desc)
 	p.LastLoginAt = parseTimePtr(last)
@@ -82,14 +77,14 @@ func scanPrincipalRow(row principalScanner) (*store.Principal, error) {
 
 func (s *DB) getPrincipalBySlug(ctx context.Context, typ, slug string) (*store.Principal, error) {
 	return s.scanPrincipal(s.queryRow(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE type=? AND slug=?`, typ, slug))
 }
 
 func (s *DB) loadUser(ctx context.Context, p *store.Principal) (*store.User, error) {
 	u := &store.User{
 		ID: p.ID, Username: p.Slug, Email: p.Email, DisplayName: p.DisplayName,
-		Disabled: p.Status == store.PrincipalDisabled, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		Enabled: p.Enabled, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 	rows, err := s.query(ctx, `
 SELECT provider, subject, password_hash FROM user_identities WHERE principal_id=?`, p.ID)
@@ -124,11 +119,12 @@ func (s *DB) CreateUser(ctx context.Context, u *store.User) error {
 		u.CreatedAt = now()
 	}
 	u.UpdatedAt = now()
+	u.Enabled = true
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
-INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+INSERT INTO principals (id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
-			u.ID, store.PrincipalUser, u.Username, u.DisplayName, nullStr(u.Email), principalStatus(u.Disabled),
+			u.ID, store.PrincipalUser, u.Username, u.DisplayName, nullStr(u.Email), s.enabledArg(u.Enabled),
 			fmtTime(u.CreatedAt), fmtTime(u.UpdatedAt))
 		if err != nil {
 			return err
@@ -195,7 +191,7 @@ func (s *DB) GetUserByOIDCSubject(ctx context.Context, subject string) (*store.U
 
 func (s *DB) ListUsers(ctx context.Context) ([]store.User, error) {
 	rows, err := s.query(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE type=? ORDER BY slug`, store.PrincipalUser)
 	if err != nil {
 		return nil, err
@@ -227,8 +223,8 @@ func (s *DB) UpdateUser(ctx context.Context, u *store.User) error {
 	u.UpdatedAt = now()
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		res, err := s.txExec(ctx, tx, `
-UPDATE principals SET slug=?, display_name=?, email=?, status=?, updated_at=? WHERE id=? AND type=?`,
-			u.Username, u.DisplayName, nullStr(u.Email), principalStatus(u.Disabled), fmtTime(u.UpdatedAt), u.ID, store.PrincipalUser)
+UPDATE principals SET slug=?, display_name=?, email=?, enabled=?, updated_at=? WHERE id=? AND type=?`,
+			u.Username, u.DisplayName, nullStr(u.Email), s.enabledArg(u.Enabled), fmtTime(u.UpdatedAt), u.ID, store.PrincipalUser)
 		if err != nil {
 			return err
 		}
@@ -236,7 +232,7 @@ UPDATE principals SET slug=?, display_name=?, email=?, status=?, updated_at=? WH
 		if n == 0 {
 			return store.ErrNotFound
 		}
-		if u.Disabled {
+		if !u.Enabled {
 			if _, err := s.txExec(ctx, tx, `DELETE FROM sessions WHERE user_id=?`, u.ID); err != nil {
 				return err
 			}
@@ -295,9 +291,9 @@ func (s *DB) CreateGroup(ctx context.Context, g *store.Group) error {
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
-INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+INSERT INTO principals (id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
-			g.ID, store.PrincipalGroup, g.Name, g.Name, store.PrincipalActive, nullStr(desc), fmtTime(g.CreatedAt), fmtTime(g.CreatedAt))
+			g.ID, store.PrincipalGroup, g.Name, g.Name, s.enabledArg(true), nullStr(desc), fmtTime(g.CreatedAt), fmtTime(g.CreatedAt))
 		return err
 	})
 }
@@ -331,7 +327,7 @@ func (s *DB) GetGroupByName(ctx context.Context, name string) (*store.Group, err
 
 func (s *DB) ListGroups(ctx context.Context) ([]store.Group, error) {
 	rows, err := s.query(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE type=? ORDER BY slug`, store.PrincipalGroup)
 	if err != nil {
 		return nil, err
@@ -405,7 +401,7 @@ func (s *DB) RemoveUserFromGroup(ctx context.Context, userID, groupID string) er
 
 func (s *DB) ListUserGroups(ctx context.Context, userID string) ([]store.Group, error) {
 	rows, err := s.query(ctx, `
-SELECT p.id, p.type, p.slug, p.display_name, p.email, p.status, p.managed_by, p.description, p.last_login_at, p.created_at, p.updated_at
+SELECT p.id, p.type, p.slug, p.display_name, p.email, p.enabled, p.managed_by, p.description, p.last_login_at, p.created_at, p.updated_at
 FROM principals p JOIN principal_edges e ON e.inherits_from_id = p.id
 WHERE e.subject_id=? AND p.type=? ORDER BY p.slug`, userID, store.PrincipalGroup)
 	if err != nil {
@@ -522,9 +518,9 @@ func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
 	r.IsPreset = false
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
-INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+INSERT INTO principals (id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
-			r.ID, store.PrincipalRole, r.Name, label, store.PrincipalActive, nullStr(r.Description),
+			r.ID, store.PrincipalRole, r.Name, label, s.enabledArg(true), nullStr(r.Description),
 			fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt))
 		return err
 	})
@@ -553,7 +549,7 @@ func (s *DB) GetRole(ctx context.Context, id string) (*store.Role, error) {
 
 func (s *DB) ListRoles(ctx context.Context) ([]store.Role, error) {
 	rows, err := s.query(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE type=? ORDER BY slug`, store.PrincipalRole)
 	if err != nil {
 		return nil, err
@@ -646,7 +642,7 @@ func (s *DB) UnassignRole(ctx context.Context, principalType, principalID, roleI
 func (s *DB) ListPrincipalRoles(ctx context.Context, principalType, principalID string) ([]store.Role, error) {
 	_ = principalType
 	rows, err := s.query(ctx, `
-SELECT p.id, p.type, p.slug, p.display_name, p.email, p.status, p.managed_by, p.description, p.last_login_at, p.created_at, p.updated_at
+SELECT p.id, p.type, p.slug, p.display_name, p.email, p.enabled, p.managed_by, p.description, p.last_login_at, p.created_at, p.updated_at
 FROM principals p JOIN principal_edges e ON e.inherits_from_id = p.id
 WHERE e.subject_id=? AND p.type=? ORDER BY p.slug`, principalID, store.PrincipalRole)
 	if err != nil {
@@ -1040,11 +1036,12 @@ func (s *DB) CreateServiceAccount(ctx context.Context, sa *store.ServiceAccount)
 	if sa.CreatedAt.IsZero() {
 		sa.CreatedAt = now()
 	}
+	sa.Enabled = true
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		_, err := s.txExec(ctx, tx, `
-INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+INSERT INTO principals (id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
-			sa.ID, store.PrincipalService, sa.Name, sa.Name, principalStatus(sa.Disabled), nullStr(sa.Description),
+			sa.ID, store.PrincipalService, sa.Name, sa.Name, s.enabledArg(sa.Enabled), nullStr(sa.Description),
 			fmtTime(sa.CreatedAt), fmtTime(sa.CreatedAt))
 		return err
 	})
@@ -1060,13 +1057,13 @@ func (s *DB) GetServiceAccount(ctx context.Context, id string) (*store.ServiceAc
 	}
 	return &store.ServiceAccount{
 		ID: p.ID, Name: p.Slug, Description: p.Description,
-		Disabled: p.Status == store.PrincipalDisabled, CreatedAt: p.CreatedAt,
+		Enabled: p.Enabled, CreatedAt: p.CreatedAt,
 	}, nil
 }
 
 func (s *DB) ListServiceAccounts(ctx context.Context) ([]store.ServiceAccount, error) {
 	rows, err := s.query(ctx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE type=? ORDER BY slug`, store.PrincipalService)
 	if err != nil {
 		return nil, err
@@ -1080,7 +1077,7 @@ FROM principals WHERE type=? ORDER BY slug`, store.PrincipalService)
 		}
 		out = append(out, store.ServiceAccount{
 			ID: p.ID, Name: p.Slug, Description: p.Description,
-			Disabled: p.Status == store.PrincipalDisabled, CreatedAt: p.CreatedAt,
+			Enabled: p.Enabled, CreatedAt: p.CreatedAt,
 		})
 	}
 	return out, rows.Err()
@@ -1088,8 +1085,8 @@ FROM principals WHERE type=? ORDER BY slug`, store.PrincipalService)
 
 func (s *DB) UpdateServiceAccount(ctx context.Context, sa *store.ServiceAccount) error {
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
-		res, err := s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, status=?, updated_at=? WHERE id=? AND type=?`,
-			sa.Name, sa.Name, nullStr(sa.Description), principalStatus(sa.Disabled), fmtTime(now()), sa.ID, store.PrincipalService)
+		res, err := s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, enabled=?, updated_at=? WHERE id=? AND type=?`,
+			sa.Name, sa.Name, nullStr(sa.Description), s.enabledArg(sa.Enabled), fmtTime(now()), sa.ID, store.PrincipalService)
 		if err != nil {
 			return err
 		}
@@ -1097,7 +1094,7 @@ func (s *DB) UpdateServiceAccount(ctx context.Context, sa *store.ServiceAccount)
 		if n == 0 {
 			return store.ErrNotFound
 		}
-		if sa.Disabled {
+		if !sa.Enabled {
 			_, err = s.txExec(ctx, tx, `UPDATE api_tokens SET revoked_at=? WHERE principal_id=? AND revoked_at IS NULL`, fmtTime(now()), sa.ID)
 		}
 		return err
@@ -1165,9 +1162,9 @@ func (s *DB) SyncAppRoles(ctx context.Context, appID string, roles []store.AppPr
 				id := iam.NewRoleID()
 				ts := fmtTime(now())
 				if _, err := s.txExec(ctx, tx, `
-INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+INSERT INTO principals (id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
-					id, store.PrincipalRole, canon, decl.Name, store.PrincipalActive, appID, nullStr(decl.Description), ts, ts); err != nil {
+					id, store.PrincipalRole, canon, decl.Name, s.enabledArg(true), appID, nullStr(decl.Description), ts, ts); err != nil {
 					return err
 				}
 				if err := s.replaceRoleGrantsTx(ctx, tx, id, decl.Permissions); err != nil {
@@ -1220,7 +1217,7 @@ UPDATE principals SET slug=?, display_name=?, description=?, managed_by=?, updat
 
 func (s *DB) listManagedRolesTx(ctx context.Context, tx *sqlx.Tx, appID string) ([]store.Principal, error) {
 	rows, err := s.txQuery(ctx, tx, `
-SELECT id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
 FROM principals WHERE type=? AND managed_by=?`, store.PrincipalRole, appID)
 	if err != nil {
 		return nil, err

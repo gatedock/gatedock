@@ -11,7 +11,7 @@ import { AddPrincipalDialog } from "./AddPrincipalDialog";
 import { ManageGrantsDialog } from "./ManageGrantsDialog";
 import { principalKey } from "./manageGrants";
 import { PrincipalDialog } from "./PrincipalDialog";
-import { TYPE_FILTERS, filterPrincipals, typeLabel } from "./principals";
+import { TYPE_FILTERS, filterPrincipals, principalEnabledLabel, typeLabel } from "./principals";
 
 export function PrincipalsTab() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -125,15 +125,18 @@ export function PrincipalsTab() {
             },
             { id: "id", header: "ID", value: "name" },
             {
-              id: "status",
-              header: "Status",
-              value: "status",
-              filter: { type: "select", options: ["active", "disabled", "inactive"] },
-              cell: (r) => (
-                <Badge tone={r.status === "disabled" ? "danger" : r.status === "inactive" ? "warning" : "success"}>
-                  {r.status_note ? `${r.status} (${r.status_note})` : r.status}
-                </Badge>
-              ),
+              id: "enabled",
+              header: "Enabled",
+              value: (r) => principalEnabledLabel(r),
+              filter: { type: "select", options: ["Enabled", "Disabled"] },
+              cell: (r) => {
+                const label = principalEnabledLabel(r);
+                return (
+                  <Badge tone={label === "Disabled" ? "danger" : "success"}>
+                    {r.status_note ? `${label} (${r.status_note})` : label}
+                  </Badge>
+                );
+              },
             },
           ]}
           rows={filtered}

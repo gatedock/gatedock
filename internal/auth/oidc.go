@@ -260,7 +260,7 @@ func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusForbidden, "OIDC provisioning failed", "provision_failed", nil)
 		return
 	}
-	if user.Disabled {
+	if !user.Enabled {
 		fail(http.StatusForbidden, "user disabled", "user_disabled", nil)
 		return
 	}

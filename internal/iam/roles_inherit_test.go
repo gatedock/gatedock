@@ -11,11 +11,11 @@ func TestTransitiveRoleToRoleInheritance(t *testing.T) {
 	now := time.Now().UTC()
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
-			{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk-tier-1", DisplayName: "Helpdesk Tier 1", Status: store.PrincipalActive},
-			{ID: "appA", Type: store.PrincipalRole, Slug: "app-a:viewer", DisplayName: "App A Viewer", Status: store.PrincipalActive, ManagedBy: "app-a"},
-			{ID: "appB", Type: store.PrincipalRole, Slug: "app-b:viewer", DisplayName: "App B Viewer", Status: store.PrincipalActive, ManagedBy: "app-b"},
-			{ID: "mid", Type: store.PrincipalRole, Slug: "mid", DisplayName: "Mid", Status: store.PrincipalActive},
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Enabled: true},
+			{ID: "custom", Type: store.PrincipalRole, Slug: "helpdesk-tier-1", DisplayName: "Helpdesk Tier 1", Enabled: true},
+			{ID: "appA", Type: store.PrincipalRole, Slug: "app-a:viewer", DisplayName: "App A Viewer", Enabled: true, ManagedBy: "app-a"},
+			{ID: "appB", Type: store.PrincipalRole, Slug: "app-b:viewer", DisplayName: "App B Viewer", Enabled: true, ManagedBy: "app-b"},
+			{ID: "mid", Type: store.PrincipalRole, Slug: "mid", DisplayName: "Mid", Enabled: true},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e1", SubjectID: "u1", InheritsFromID: "custom", Source: store.EdgeSourceManual},
@@ -62,10 +62,10 @@ func TestTransitiveRoleToRoleInheritance(t *testing.T) {
 func TestRoleInheritanceCycleSafeVisited(t *testing.T) {
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u", Type: store.PrincipalUser, Slug: "u", Status: store.PrincipalActive},
-			{ID: "a", Type: store.PrincipalRole, Slug: "a", Status: store.PrincipalActive},
-			{ID: "b", Type: store.PrincipalRole, Slug: "b", Status: store.PrincipalActive},
-			{ID: "c", Type: store.PrincipalRole, Slug: "c", Status: store.PrincipalActive},
+			{ID: "u", Type: store.PrincipalUser, Slug: "u", Enabled: true},
+			{ID: "a", Type: store.PrincipalRole, Slug: "a", Enabled: true},
+			{ID: "b", Type: store.PrincipalRole, Slug: "b", Enabled: true},
+			{ID: "c", Type: store.PrincipalRole, Slug: "c", Enabled: true},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e1", SubjectID: "u", InheritsFromID: "a", Source: store.EdgeSourceManual},

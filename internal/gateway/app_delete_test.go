@@ -110,8 +110,8 @@ func TestDisableLeavesDirectGrantsAndExcludesManagedRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Status != store.PrincipalActive {
-		t.Fatalf("disable must not rewrite stored role status: %+v", stored)
+	if !stored.Enabled {
+		t.Fatalf("disable must not rewrite stored role enabled: %+v", stored)
 	}
 
 	listed := doJSON(t, h, http.MethodGet, "/apps/iam/api/principals", admin, "")
@@ -120,7 +120,7 @@ func TestDisableLeavesDirectGrantsAndExcludesManagedRoles(t *testing.T) {
 	}
 	var rows []struct {
 		ID         string `json:"id"`
-		Status     string `json:"status"`
+		Enabled    bool   `json:"enabled"`
 		StatusNote string `json:"status_note"`
 	}
 	if err := json.Unmarshal(listed.Body.Bytes(), &rows); err != nil {
@@ -129,8 +129,8 @@ func TestDisableLeavesDirectGrantsAndExcludesManagedRoles(t *testing.T) {
 	foundRole := false
 	for _, row := range rows {
 		if row.ID == role.ID {
-			if row.Status != iam.RoleStatusInactive || row.StatusNote != iam.RoleNoteAppDisabled {
-				t.Fatalf("managed role should be inactive: %+v", row)
+			if row.Enabled || row.StatusNote != iam.RoleNoteAppDisabled {
+				t.Fatalf("managed role should be disabled: %+v", row)
 			}
 			foundRole = true
 		}
@@ -218,8 +218,8 @@ func TestDisabledAppPrincipalDeniesPATUntilReenabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Status != store.PrincipalActive {
-		t.Fatalf("disable must not rewrite stored app principal status: %+v", stored)
+	if !stored.Enabled {
+		t.Fatalf("disable must not rewrite stored app principal enabled: %+v", stored)
 	}
 	if srv.Engine.Snapshot().Allows("books", "/Routes/ledger/direct") || srv.Engine.Snapshot().Allows("books", "/Routes/ledger/inherited") {
 		t.Fatal("disabled app principal should authorize nothing")
@@ -238,7 +238,7 @@ func TestDisabledAppPrincipalDeniesPATUntilReenabled(t *testing.T) {
 	var rows []struct {
 		ID         string `json:"id"`
 		Type       string `json:"type"`
-		Status     string `json:"status"`
+		Enabled    bool   `json:"enabled"`
 		StatusNote string `json:"status_note"`
 	}
 	if err := json.Unmarshal(listed.Body.Bytes(), &rows); err != nil {
@@ -247,8 +247,8 @@ func TestDisabledAppPrincipalDeniesPATUntilReenabled(t *testing.T) {
 	found := false
 	for _, row := range rows {
 		if row.Type == store.PrincipalApp && row.ID == "books" {
-			if row.Status != iam.RoleStatusInactive || row.StatusNote != iam.RoleNoteAppDisabled {
-				t.Fatalf("disabled app principal should be inactive: %+v", row)
+			if row.Enabled || row.StatusNote != iam.RoleNoteAppDisabled {
+				t.Fatalf("disabled app principal should be disabled: %+v", row)
 			}
 			found = true
 		}
