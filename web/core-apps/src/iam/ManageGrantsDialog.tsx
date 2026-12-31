@@ -193,6 +193,7 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
             </ul>
           ) : null}
         </div>
+        <h3>Grants</h3>
         <input
           aria-label="Filter grants"
           placeholder="Filter grants"

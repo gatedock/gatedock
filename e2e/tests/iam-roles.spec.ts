@@ -60,7 +60,7 @@ test.describe("IAM app-provided and custom roles", () => {
       const inherited = customDialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
       await inherited.getByRole("combobox", { name: "Add inherited role" }).fill("fixture-mounted:viewer");
-      await inherited.getByRole("option", { name: /fixture-mounted:viewer/ }).click();
+      await page.getByRole("option", { name: /fixture-mounted:viewer/ }).click();
       await inherited.getByRole("button", { name: "Add", exact: true }).click();
       await expect(inherited.getByRole("cell", { name: "fixture-mounted:viewer" }).first()).toBeVisible();
 
@@ -171,7 +171,7 @@ test.describe("IAM app-provided and custom roles", () => {
       const inherited = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
       await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(roleName);
-      await inherited.getByRole("option", { name: new RegExp(roleName) }).click();
+      await page.getByRole("option", { name: new RegExp(roleName) }).click();
       await inherited.getByRole("button", { name: "Add", exact: true }).click();
       await expect(inherited.getByRole("cell", { name: roleName }).first()).toBeVisible();
 
@@ -227,7 +227,7 @@ test.describe("IAM app-provided and custom roles", () => {
       const inherited = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
       await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(roleName);
-      await inherited.getByRole("option", { name: new RegExp(roleName) }).click();
+      await page.getByRole("option", { name: new RegExp(roleName) }).click();
       page.once("dialog", async (prompt) => {
         expect(prompt.message()).toContain("public");
         await prompt.dismiss();
@@ -237,7 +237,7 @@ test.describe("IAM app-provided and custom roles", () => {
 
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
       await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(roleName);
-      await inherited.getByRole("option", { name: new RegExp(roleName) }).click();
+      await page.getByRole("option", { name: new RegExp(roleName) }).click();
       page.once("dialog", async (prompt) => {
         expect(prompt.message()).toContain("public");
         await prompt.accept();
@@ -293,7 +293,7 @@ test.describe("IAM app-provided and custom roles", () => {
       let inherited = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
       await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(nameB);
-      await inherited.getByRole("option", { name: new RegExp(nameB) }).click();
+      await page.getByRole("option", { name: new RegExp(nameB) }).click();
       await inherited.getByRole("button", { name: "Add", exact: true }).click();
       await expect(inherited.getByRole("cell", { name: nameB }).first()).toBeVisible();
       await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
@@ -303,7 +303,7 @@ test.describe("IAM app-provided and custom roles", () => {
       inherited = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
       await inherited.getByRole("combobox", { name: "Add inherited role" }).fill(nameA);
-      await inherited.getByRole("option", { name: new RegExp(nameA) }).click();
+      await page.getByRole("option", { name: new RegExp(nameA) }).click();
       await inherited.getByRole("button", { name: "Add", exact: true }).click();
       await expect(page.getByRole("alert")).toContainText("cycle");
     } finally {

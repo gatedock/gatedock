@@ -153,7 +153,7 @@ test.describe("IAM Principals", () => {
       const grants = page.getByRole("dialog", { name: "Manage Grants" });
       await grants.getByRole("combobox", { name: "Add New" }).click();
       await grants.getByRole("combobox", { name: "Add New" }).fill("/Routes/iam");
-      await grants.getByRole("option", { name: "/Routes/iam", exact: true }).click();
+      await page.getByRole("option", { name: "/Routes/iam", exact: true }).click();
       await grants.getByRole("button", { name: "Add", exact: true }).click();
       await expect(grants.getByRole("cell", { name: "/Routes/iam", exact: true })).toBeVisible();
 
@@ -170,7 +170,7 @@ test.describe("IAM Principals", () => {
       const memberOf = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Member of" }) });
       await memberOf.getByRole("combobox", { name: "Add membership" }).click();
       await memberOf.getByRole("combobox", { name: "Add membership" }).fill(groupName);
-      await memberOf.getByRole("option", { name: new RegExp(groupName) }).click();
+      await page.getByRole("option", { name: new RegExp(groupName) }).click();
       await memberOf.getByRole("button", { name: "Add", exact: true }).click();
       await expect(memberOf.getByRole("cell", { name: groupName, exact: true })).toBeVisible();
 
@@ -204,7 +204,7 @@ test.describe("IAM Principals", () => {
       await grants.getByLabel("Filter grants").fill("/Routes/iam");
       await grants.getByRole("combobox", { name: "Add New" }).click();
       await grants.getByRole("combobox", { name: "Add New" }).fill("/Routes/iam");
-      await grants.getByRole("option", { name: "/Routes/iam", exact: true }).click();
+      await page.getByRole("option", { name: "/Routes/iam", exact: true }).click();
       await grants.getByRole("button", { name: "Add", exact: true }).click();
       const directGrant = grants.getByRole("row").filter({ hasText: "/Routes/iam" }).filter({ hasText: "direct" });
       await expect(directGrant).toBeVisible();
@@ -224,7 +224,7 @@ test.describe("IAM Principals", () => {
       const memberOf = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Member of" }) });
       await memberOf.getByRole("combobox", { name: "Add membership" }).click();
       await memberOf.getByRole("combobox", { name: "Add membership" }).fill(groupName);
-      await memberOf.getByRole("option", { name: new RegExp(groupName) }).click();
+      await page.getByRole("option", { name: new RegExp(groupName) }).click();
       await memberOf.getByRole("button", { name: "Add", exact: true }).click();
       await expect(memberOf.getByRole("cell", { name: groupName, exact: true })).toBeVisible();
 
@@ -270,7 +270,7 @@ test.describe("IAM Principals", () => {
       await expect(grants.getByText(groupName)).toBeVisible();
       await grants.getByRole("combobox", { name: "Add New" }).click();
       await grants.getByRole("combobox", { name: "Add New" }).fill("/Routes/iam");
-      await grants.getByRole("option", { name: "/Routes/iam", exact: true }).click();
+      await page.getByRole("option", { name: "/Routes/iam", exact: true }).click();
       await grants.getByRole("button", { name: "Add", exact: true }).click();
       await expect(grants.getByRole("cell", { name: "2 of 2" })).toBeVisible();
 

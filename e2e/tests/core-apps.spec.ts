@@ -24,7 +24,7 @@ test.describe("Core Docked App UI flows", () => {
       await expect(dialog).toBeVisible();
       await dialog.getByRole("combobox", { name: "Add New" }).click();
       await dialog.getByRole("combobox", { name: "Add New" }).fill("/Routes/fixture-mounted");
-      await dialog.getByRole("option", { name: "/Routes/fixture-mounted", exact: true }).click();
+      await page.getByRole("option", { name: "/Routes/fixture-mounted", exact: true }).click();
       await dialog.getByRole("button", { name: "Add", exact: true }).click();
       await expect(dialog.getByRole("cell", { name: "/Routes/fixture-mounted", exact: true })).toBeVisible();
 

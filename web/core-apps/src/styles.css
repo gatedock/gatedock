@@ -129,6 +129,11 @@
   gap: 0.5rem;
   min-height: 0;
   flex: 1;
+  padding-bottom: 8rem;
+}
+
+.gd-manage-grants h3 {
+  margin: 1rem 0 0;
 }
 
 .gd-manage-grants-who p {
@@ -615,7 +620,18 @@
   gap: 0.375rem;
 }
 
-.gd-principal-dialog h3,
+.gd-principal-dialog {
+  padding-bottom: 8rem;
+}
+
+.gd-principal-dialog h3 {
+  margin: 1rem 0 0;
+}
+
+.gd-principal-dialog > section:first-child > h3 {
+  margin-top: 0;
+}
+
 .gd-principal-dialog p {
   margin: 0;
 }
@@ -745,18 +761,17 @@
 }
 
 .gd-combobox-list {
-  position: absolute;
-  z-index: 5;
-  left: 0;
-  right: 0;
+  position: fixed;
+  z-index: 80;
   max-height: 12rem;
   overflow: auto;
-  margin: 0.2rem 0 0;
+  margin: 0;
   padding: 0.2rem 0;
   list-style: none;
   background: #fff;
   border: 1px solid var(--gd-line);
   border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
 }
 
 .gd-combobox-list button {
