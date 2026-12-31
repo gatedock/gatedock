@@ -72,6 +72,7 @@ const ADDABLE_TYPES = [
   { value: "service_account", label: "Service Account" }
 ];
 const PRINCIPALS_VIEW_LABEL = "Directory";
+const PERMISSIONS_VIEW_LABEL = "Permissions";
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -1203,7 +1204,7 @@ function ExplorePermissionsTab({ context }) {
     window.location.assign(href);
   }
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("h3", { children: "Explore Permissions" }),
+    /* @__PURE__ */ jsx("h3", { children: PERMISSIONS_VIEW_LABEL }),
     /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Every assignable permission from GateDock and Docked Apps, grouped by category." }),
     /* @__PURE__ */ jsx("div", { className: "gd-toolbar", children: /* @__PURE__ */ jsx(
       "input",
@@ -1493,7 +1494,7 @@ function SigningKeysTab() {
     status.pinned ? /* @__PURE__ */ jsx("p", { children: "This Gateway uses a pinned assertion key from configuration. Remove that key to enable rotation." }) : /* @__PURE__ */ jsx("p", { children: "Emergency rotation drops the old key immediately. Apps fail closed until they refetch JWKS on an unknown kid." })
   ] });
 }
-const TABS = [PRINCIPALS_VIEW_LABEL, "Explore Permissions", "API Tokens", "Signing keys"];
+const TABS = [PRINCIPALS_VIEW_LABEL, PERMISSIONS_VIEW_LABEL, "API Tokens", "Signing keys"];
 function IamApp({ context }) {
   const [tab, setTab] = useState(0);
   const holdersPath = permissionPathFromContext(context.path || "/");

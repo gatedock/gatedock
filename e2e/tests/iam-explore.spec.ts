@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN, loginLocal, openNav, uniqueRunId } from "../helpers";
 
-test.describe("IAM Explore Permissions", () => {
+test.describe("IAM Permissions", () => {
   test("lists permissions, filters, opens holders overlay, and deep-links", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
 
@@ -53,8 +53,8 @@ test.describe("IAM Explore Permissions", () => {
       expect(userRole.status()).toBe(200);
 
       await openNav(page, "Users & Permissions");
-      await page.getByRole("button", { name: "Explore Permissions" }).click();
-      await expect(page.getByRole("heading", { name: "Explore Permissions" })).toBeVisible();
+      await page.getByRole("button", { name: "Permissions", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Permissions", exact: true })).toBeVisible();
       await page.getByLabel("Search permissions").fill("/Routes/iam");
       await expect(page.getByRole("cell", { name: "/Routes/iam", exact: true })).toBeVisible();
       await page.getByLabel("Search permissions").fill("");

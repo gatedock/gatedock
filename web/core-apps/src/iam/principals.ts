@@ -18,6 +18,9 @@ export const ADDABLE_TYPES: { value: Exclude<PrincipalType, "app">; label: strin
 /** Label of the first IAM view button. */
 export const PRINCIPALS_VIEW_LABEL = "Directory";
 
+/** Label of the permission catalog view button. */
+export const PERMISSIONS_VIEW_LABEL = "Permissions";
+
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },

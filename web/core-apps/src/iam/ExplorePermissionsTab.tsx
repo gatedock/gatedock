@@ -6,6 +6,7 @@ import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { DataGrid } from "@gatedock/ui";
+import { PERMISSIONS_VIEW_LABEL } from "./principals";
 
 type CatalogResponse = {
   permissions: AssignablePermission[];
@@ -71,7 +72,7 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
 
   return (
     <div className="gd-stack">
-      <h3>Explore Permissions</h3>
+      <h3>{PERMISSIONS_VIEW_LABEL}</h3>
       <p className="gd-muted">
         Every assignable permission from GateDock and Docked Apps, grouped by category.
       </p>

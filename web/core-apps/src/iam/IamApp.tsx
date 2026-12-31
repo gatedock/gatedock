@@ -3,14 +3,14 @@ import type { GateDockContext } from "../gatedock";
 import { PageHeader } from "../shared/PageHeader";
 import { Tabs } from "../shared/Tabs";
 import { Panel } from "../shared/Panel";
-import { PRINCIPALS_VIEW_LABEL } from "./principals";
+import { PERMISSIONS_VIEW_LABEL, PRINCIPALS_VIEW_LABEL } from "./principals";
 import { PrincipalsTab } from "./PrincipalsTab";
 import { ExplorePermissionsTab } from "./ExplorePermissionsTab";
 import { PermissionPrincipalsPage, permissionPathFromContext } from "./PermissionPrincipalsPage";
 import { TokensTab } from "./TokensTab";
 import { SigningKeysTab } from "./SigningKeysTab";
 
-const TABS = [PRINCIPALS_VIEW_LABEL, "Explore Permissions", "API Tokens", "Signing keys"];
+const TABS = [PRINCIPALS_VIEW_LABEL, PERMISSIONS_VIEW_LABEL, "API Tokens", "Signing keys"];
 
 type IamAppProps = {
   context: GateDockContext;
