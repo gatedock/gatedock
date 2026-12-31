@@ -6,6 +6,8 @@ cd "$ROOT"
 
 # shellcheck source=scripts/lib/apps.sh
 . "$ROOT/scripts/lib/apps.sh"
+# shellcheck source=scripts/lib/npm.sh
+. "$ROOT/scripts/lib/npm.sh"
 
 GATEWAY="http://127.0.0.1:8080"
 
@@ -43,17 +45,6 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
 done
-
-# Install npm deps only when node_modules is missing or lock/manifest is newer.
-# Compatible with macOS bash 3.2 and Linux bash.
-ensure_npm() {
-  local dir="$1"
-  if [[ ! -d "$dir/node_modules" || "$dir/package.json" -nt "$dir/node_modules" || ( -f "$dir/package-lock.json" && "$dir/package-lock.json" -nt "$dir/node_modules" ) ]]; then
-    echo "Installing npm dependencies in $dir…"
-    (cd "$dir" && npm install)
-    touch "$dir/node_modules"
-  fi
-}
 
 wait_http() {
   local url="$1"

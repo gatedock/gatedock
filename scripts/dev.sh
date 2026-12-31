@@ -11,6 +11,8 @@ cd "$ROOT"
 . "$ROOT/scripts/lib/ports.sh"
 # shellcheck source=scripts/lib/apps.sh
 . "$ROOT/scripts/lib/apps.sh"
+# shellcheck source=scripts/lib/npm.sh
+. "$ROOT/scripts/lib/npm.sh"
 
 MODE="local" # local | compose
 USE_AIR=0
@@ -104,14 +106,6 @@ trap cleanup EXIT INT TERM
 
 track() {
   PIDS+=("$1")
-}
-
-ensure_npm() {
-  local dir="$1"
-  if [[ ! -d "$dir/node_modules" ]]; then
-    log "npm install in $dir"
-    (cd "$dir" && npm install)
-  fi
 }
 
 detect_compose() {
