@@ -66,6 +66,7 @@ export type DockedApp = {
   healthy: boolean;
   stale: boolean;
   core: boolean;
+  enabled?: boolean;
   version?: string;
   default_ui_mode?: string;
   provides_json?: string;

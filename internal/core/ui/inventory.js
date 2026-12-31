@@ -170,6 +170,33 @@ function tokenizeJSON(source) {
   }
   return tokens;
 }
+function appFormErrors(form) {
+  const errors = {};
+  if (!form.id.trim()) errors.id = "App ID is required.";
+  if (!form.baseURL.trim()) errors.baseURL = "Base URL is required.";
+  const metadata = form.metadataURL.trim();
+  if (metadata) {
+    try {
+      const parsed = new URL(metadata);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        errors.metadataURL = "Metadata URL must be an absolute http or https URL.";
+      }
+    } catch {
+      errors.metadataURL = "Metadata URL must be an absolute http or https URL.";
+    }
+  }
+  return errors;
+}
+function appFormValid(form) {
+  return Object.keys(appFormErrors(form)).length === 0;
+}
+const emptyForm$1 = {
+  id: "sandbox",
+  baseURL: "http://localhost:9090",
+  metadataURL: "",
+  navPrefix: "",
+  enabled: true
+};
 function parseDiscovery(raw) {
   try {
     return JSON.parse(raw || "{}");
@@ -180,6 +207,16 @@ function parseDiscovery(raw) {
 function defaultMetadataPlaceholder(baseURL) {
   const base = baseURL.trim().replace(/\/+$/, "") || "<base URL>";
   return `${base}/.well-known/gatedock/metadata.json`;
+}
+function errorText$1(err) {
+  const raw = err instanceof Error ? err.message : "Save failed";
+  const trimmed = raw.trim();
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed.error) return parsed.error;
+  } catch {
+  }
+  return trimmed || (err instanceof ApiError ? err.message : "Save failed");
 }
 function ViewMetadataIcon() {
   return /* @__PURE__ */ jsxs(
@@ -205,6 +242,26 @@ function ViewMetadataIcon() {
     }
   );
 }
+function EditDockedAppIcon() {
+  return /* @__PURE__ */ jsxs(
+    "svg",
+    {
+      viewBox: "0 0 24 24",
+      width: "14",
+      height: "14",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      children: [
+        /* @__PURE__ */ jsx("path", { d: "M12 20h9" }),
+        /* @__PURE__ */ jsx("path", { d: "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" })
+      ]
+    }
+  );
+}
 function formatFetchedAt(value) {
   if (!value) return "Never";
   const date = new Date(value);
@@ -216,75 +273,21 @@ function HighlightedJSON({ source }) {
     (token, index) => token.kind === "space" ? token.text : /* @__PURE__ */ jsx("span", { className: `gd-json-${token.kind}`, children: token.text }, index)
   ) });
 }
-function AppForm({
-  id,
-  idLocked,
-  baseURL,
-  metadataURL,
-  navPrefix,
-  advancedOpen,
-  busy,
-  submitLabel,
-  onId,
-  onBaseURL,
-  onMetadataURL,
-  onNavPrefix,
-  onAdvancedOpen,
-  onSubmit,
-  onCancel
-}) {
-  return /* @__PURE__ */ jsxs("div", { className: "gd-inline-form", children: [
-    /* @__PURE__ */ jsx(Field, { label: "App ID", children: /* @__PURE__ */ jsx(TextInput, { value: id, disabled: idLocked, onChange: (e) => onId(e.target.value) }) }),
-    /* @__PURE__ */ jsx(Field, { label: "Base URL", children: /* @__PURE__ */ jsx(TextInput, { value: baseURL, onChange: (e) => onBaseURL(e.target.value) }) }),
-    /* @__PURE__ */ jsxs(
-      "details",
-      {
-        className: "gd-advanced",
-        open: advancedOpen,
-        onToggle: (e) => onAdvancedOpen(e.currentTarget.open),
-        children: [
-          /* @__PURE__ */ jsx("summary", { children: "Advanced" }),
-          /* @__PURE__ */ jsx(
-            Field,
-            {
-              label: "Metadata URL",
-              hint: "Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script.",
-              children: /* @__PURE__ */ jsx(
-                TextInput,
-                {
-                  value: metadataURL,
-                  onChange: (e) => onMetadataURL(e.target.value),
-                  placeholder: defaultMetadataPlaceholder(baseURL)
-                }
-              )
-            }
-          )
-        ]
-      }
-    ),
-    /* @__PURE__ */ jsx(Field, { label: "Optional nav_prefix", children: /* @__PURE__ */ jsx(TextInput, { value: navPrefix, onChange: (e) => onNavPrefix(e.target.value) }) }),
-    /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: onSubmit, children: submitLabel }),
-    onCancel ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: onCancel, children: "Cancel" }) : null
-  ] });
-}
 function InventoryApp() {
   var _a;
   const rootRef = useRef(null);
+  const addRef = useRef(null);
+  const editRefs = useRef(/* @__PURE__ */ new Map());
   const viewButtonRef = useRef(null);
   const [anchor, setAnchor] = useState(null);
   const [apps, setApps] = useState([]);
   const [error, setError] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [newId, setNewId] = useState("sandbox");
-  const [newBase, setNewBase] = useState("http://localhost:9090");
-  const [newMetadata, setNewMetadata] = useState("");
-  const [newNav, setNewNav] = useState("");
-  const [addAdvanced, setAddAdvanced] = useState(false);
-  const [editBase, setEditBase] = useState("");
-  const [editMetadata, setEditMetadata] = useState("");
-  const [editNav, setEditNav] = useState("");
-  const [editAdvanced, setEditAdvanced] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [returnFocus, setReturnFocus] = useState(null);
+  const [form, setForm] = useState(emptyForm$1);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [saveFailed, setSaveFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [viewId, setViewId] = useState(null);
   const [metadata, setMetadata] = useState(null);
@@ -302,21 +305,66 @@ function InventoryApp() {
       setError(e instanceof Error ? e.message : "Failed to load Docked Apps");
     });
   }, [load]);
+  function closeForm() {
+    setEditing(null);
+    setFieldErrors({});
+    setSaveFailed(false);
+  }
+  function patchForm(patch) {
+    setForm((prev) => ({ ...prev, ...patch }));
+    setFieldErrors({});
+    setSaveFailed(false);
+  }
   function startAdd() {
-    setEditingId(null);
-    setAdding((v) => !v);
-    setAddAdvanced(false);
-    setNewMetadata("");
+    closeMetadata();
+    setReturnFocus(addRef.current);
+    setEditing("new");
+    setForm(emptyForm$1);
+    setAdvancedOpen(false);
+    setFieldErrors({});
+    setSaveFailed(false);
+    setError(null);
   }
   function startEdit(app2) {
-    var _a2;
-    setAdding(false);
-    setEditingId(app2.id);
-    setEditBase(app2.base_url || "");
-    setEditMetadata(app2.metadata_url || "");
-    setEditNav(app2.nav_prefix || "");
-    setEditAdvanced(Boolean((_a2 = app2.metadata_url) == null ? void 0 : _a2.trim()));
+    var _a2, _b;
+    closeMetadata();
+    setReturnFocus(editRefs.current.get(app2.id) ?? null);
+    setEditing(app2.id);
+    setForm({
+      id: app2.id,
+      baseURL: app2.base_url || "",
+      metadataURL: app2.metadata_url || "",
+      navPrefix: app2.nav_prefix || "",
+      enabled: app2.enabled !== false
+    });
+    setAdvancedOpen(Boolean(((_a2 = app2.metadata_url) == null ? void 0 : _a2.trim()) || ((_b = app2.nav_prefix) == null ? void 0 : _b.trim())));
+    setFieldErrors({});
+    setSaveFailed(false);
+    setError(null);
   }
+  function dialogBody() {
+    var _a2;
+    const root = (_a2 = rootRef.current) == null ? void 0 : _a2.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      return root.querySelector(".gd-grid-dialog-body");
+    }
+    return document.querySelector(".gd-grid-dialog-body");
+  }
+  function revealSaveError(focusField) {
+    var _a2;
+    const body = dialogBody();
+    if (!body) return;
+    const problem = body.querySelector(".gd-field-error") ?? body.querySelector(".gd-error");
+    problem == null ? void 0 : problem.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!focusField || !problem) return;
+    const field = (_a2 = problem.closest("label")) == null ? void 0 : _a2.querySelector("input, select, textarea");
+    field == null ? void 0 : field.focus();
+  }
+  useEffect(() => {
+    if (!saveFailed) return;
+    const frame = requestAnimationFrame(() => revealSaveError(false));
+    return () => cancelAnimationFrame(frame);
+  }, [saveFailed, fieldErrors]);
   async function refreshOne(id) {
     setBusy(true);
     try {
@@ -342,55 +390,71 @@ function InventoryApp() {
       setBusy(false);
     }
   }
-  async function addApp() {
-    if (!newId || !newBase) return;
+  async function saveForm() {
+    const errors = appFormErrors(form);
+    if (!appFormValid(form)) {
+      setFieldErrors(errors);
+      setSaveFailed(true);
+      if (errors.metadataURL) setAdvancedOpen(true);
+      return;
+    }
     setBusy(true);
+    setFieldErrors({});
+    setSaveFailed(false);
     try {
-      await api("/apps/inventory/api/apps", {
-        method: "POST",
-        body: JSON.stringify({
-          id: newId,
-          base_url: newBase,
-          metadata_url: addAdvanced ? newMetadata.trim() : "",
-          nav_prefix: newNav || ""
-        })
-      });
-      setAdding(false);
-      setAddAdvanced(false);
-      setNewMetadata("");
+      if (editing === "new") {
+        await api("/apps/inventory/api/apps", {
+          method: "POST",
+          body: JSON.stringify({
+            id: form.id.trim(),
+            base_url: form.baseURL.trim(),
+            metadata_url: form.metadataURL.trim(),
+            nav_prefix: form.navPrefix || "",
+            enabled: form.enabled
+          })
+        });
+      } else if (editing) {
+        await api(`/apps/inventory/api/apps/${encodeURIComponent(editing)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            base_url: form.baseURL.trim(),
+            metadata_url: form.metadataURL.trim(),
+            nav_prefix: form.navPrefix || "",
+            enabled: form.enabled
+          })
+        });
+      }
+      closeForm();
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add Docked App");
+      const message = errorText$1(e);
+      const lower = message.toLowerCase();
+      if (lower.includes("metadata") || lower.includes("same origin")) {
+        setFieldErrors({ metadataURL: message });
+        setAdvancedOpen(true);
+      } else if (lower.includes("base")) {
+        setFieldErrors({ baseURL: message });
+      } else if (lower.includes("id")) {
+        setFieldErrors({ id: message });
+      } else {
+        setFieldErrors({ form: message });
+      }
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
   }
-  async function saveEdit() {
-    if (!editingId || !editBase) return;
-    setBusy(true);
-    try {
-      await api(`/apps/inventory/api/apps/${encodeURIComponent(editingId)}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          base_url: editBase,
-          metadata_url: editMetadata.trim(),
-          nav_prefix: editNav || ""
-        })
-      });
-      setEditingId(null);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update Docked App");
-    } finally {
-      setBusy(false);
-    }
+  function onFormKeyDown(event) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void saveForm();
   }
   async function removeApp(id) {
     if (!window.confirm("Remove?")) return;
     setBusy(true);
     try {
       await api(`/apps/inventory/api/apps/${id}`, { method: "DELETE" });
-      if (editingId === id) setEditingId(null);
+      if (editing === id) closeForm();
       if (viewId === id) closeMetadata();
       await load();
     } catch (e) {
@@ -407,6 +471,7 @@ function InventoryApp() {
   }
   async function openMetadata(id, button) {
     var _a2;
+    closeForm();
     viewButtonRef.current = button;
     setViewId(id);
     setCopied(false);
@@ -451,51 +516,15 @@ function InventoryApp() {
     }
   }
   const metadataJSON = (metadata == null ? void 0 : metadata.document) == null ? "" : prettyJSON(metadata.document);
+  const idLocked = editing !== null && editing !== "new";
+  const formTitle = editing === "new" ? "Add Docked App" : "Edit Docked App";
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", ref: rootRef, children: [
     /* @__PURE__ */ jsx(PageHeader, { title: "Docked Apps" }),
     /* @__PURE__ */ jsxs(Panel, { children: [
       /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
         /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void refreshAll(), children: "Refresh Discovery" }),
-        /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: startAdd, children: "Add Docked App" })
+        /* @__PURE__ */ jsx(Button, { ref: addRef, disabled: busy, onClick: startAdd, children: "Add Docked App" })
       ] }),
-      adding ? /* @__PURE__ */ jsx(
-        AppForm,
-        {
-          id: newId,
-          baseURL: newBase,
-          metadataURL: newMetadata,
-          navPrefix: newNav,
-          advancedOpen: addAdvanced,
-          busy,
-          submitLabel: "Add",
-          onId: setNewId,
-          onBaseURL: setNewBase,
-          onMetadataURL: setNewMetadata,
-          onNavPrefix: setNewNav,
-          onAdvancedOpen: setAddAdvanced,
-          onSubmit: () => void addApp()
-        }
-      ) : null,
-      editingId ? /* @__PURE__ */ jsx(
-        AppForm,
-        {
-          id: editingId,
-          idLocked: true,
-          baseURL: editBase,
-          metadataURL: editMetadata,
-          navPrefix: editNav,
-          advancedOpen: editAdvanced,
-          busy,
-          submitLabel: "Save",
-          onId: () => void 0,
-          onBaseURL: setEditBase,
-          onMetadataURL: setEditMetadata,
-          onNavPrefix: setEditNav,
-          onAdvancedOpen: setEditAdvanced,
-          onSubmit: () => void saveEdit(),
-          onCancel: () => setEditingId(null)
-        }
-      ) : null,
       error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
       apps.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No Docked Apps in the inventory." }) : /* @__PURE__ */ jsx(
         DataGrid,
@@ -556,7 +585,21 @@ function InventoryApp() {
                 /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void refreshOne(a.id), children: "Refresh" }),
                 " ",
                 a.core ? null : /* @__PURE__ */ jsxs(Fragment, { children: [
-                  /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => startEdit(a), children: "Edit" }),
+                  /* @__PURE__ */ jsx(
+                    Button,
+                    {
+                      ref: (node) => {
+                        if (node) editRefs.current.set(a.id, node);
+                        else editRefs.current.delete(a.id);
+                      },
+                      className: "gd-icon-btn",
+                      disabled: busy,
+                      title: "Edit Docked App",
+                      "aria-label": "Edit Docked App",
+                      onClick: () => startEdit(a),
+                      children: /* @__PURE__ */ jsx(EditDockedAppIcon, {})
+                    }
+                  ),
                   " ",
                   /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void removeApp(a.id), children: "Remove" })
                 ] })
@@ -568,6 +611,113 @@ function InventoryApp() {
         }
       )
     ] }),
+    /* @__PURE__ */ jsxs(
+      Dialog,
+      {
+        open: editing !== null,
+        title: formTitle,
+        anchor,
+        returnFocus,
+        wide: true,
+        onClose: closeForm,
+        footerError: saveFailed ? /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            className: "gd-grid-dialog-footer-error",
+            role: "alert",
+            "aria-live": "assertive",
+            onClick: () => revealSaveError(true),
+            children: [
+              /* @__PURE__ */ jsxs("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", children: [
+                /* @__PURE__ */ jsx("circle", { cx: "8", cy: "8", r: "7", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
+                /* @__PURE__ */ jsx("path", { d: "M8 4.2v5", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" }),
+                /* @__PURE__ */ jsx("circle", { cx: "8", cy: "11.4", r: "0.8", fill: "currentColor" })
+              ] }),
+              "Couldn't save — see error above"
+            ]
+          }
+        ) : null,
+        footer: /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: closeForm, children: "Cancel" }),
+          /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void saveForm(), children: "Save" })
+        ] }),
+        children: [
+          fieldErrors.form ? /* @__PURE__ */ jsx(ErrorState, { message: fieldErrors.form }) : null,
+          /* @__PURE__ */ jsxs("fieldset", { className: "gd-form-section", children: [
+            /* @__PURE__ */ jsx("legend", { children: "General" }),
+            /* @__PURE__ */ jsx(Field, { label: "App ID", error: fieldErrors.id, children: /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: form.id,
+                disabled: idLocked,
+                onChange: (e) => patchForm({ id: e.target.value }),
+                onKeyDown: onFormKeyDown
+              }
+            ) }),
+            /* @__PURE__ */ jsx(Field, { label: "Base URL", error: fieldErrors.baseURL, children: /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: form.baseURL,
+                onChange: (e) => patchForm({ baseURL: e.target.value }),
+                onKeyDown: onFormKeyDown
+              }
+            ) }),
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                className: "gd-switch",
+                role: "switch",
+                "aria-checked": form.enabled,
+                onClick: () => patchForm({ enabled: !form.enabled }),
+                children: [
+                  /* @__PURE__ */ jsx("span", { className: "gd-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ jsx("span", { className: "gd-switch-thumb" }) }),
+                  "Enabled"
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsx("span", { className: "gd-field-hint", children: "Disabled Docked Apps stay in the inventory and drop out of navigation." })
+          ] }),
+          /* @__PURE__ */ jsxs(
+            "details",
+            {
+              className: "gd-advanced",
+              open: advancedOpen,
+              onToggle: (e) => setAdvancedOpen(e.currentTarget.open),
+              children: [
+                /* @__PURE__ */ jsx("summary", { children: "Advanced" }),
+                /* @__PURE__ */ jsx(
+                  Field,
+                  {
+                    label: "Metadata URL",
+                    hint: "Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script.",
+                    error: fieldErrors.metadataURL,
+                    children: /* @__PURE__ */ jsx(
+                      TextInput,
+                      {
+                        value: form.metadataURL,
+                        onChange: (e) => patchForm({ metadataURL: e.target.value }),
+                        onKeyDown: onFormKeyDown,
+                        placeholder: defaultMetadataPlaceholder(form.baseURL)
+                      }
+                    )
+                  }
+                ),
+                /* @__PURE__ */ jsx(Field, { label: "Optional nav_prefix", children: /* @__PURE__ */ jsx(
+                  TextInput,
+                  {
+                    value: form.navPrefix,
+                    onChange: (e) => patchForm({ navPrefix: e.target.value }),
+                    onKeyDown: onFormKeyDown
+                  }
+                ) })
+              ]
+            }
+          )
+        ]
+      }
+    ),
     /* @__PURE__ */ jsxs(
       Dialog,
       {

@@ -1701,6 +1701,19 @@ func TestAdminMetadataURLValidationAndCustomFetch(t *testing.T) {
 	if patch.Code != http.StatusBadRequest {
 		t.Fatalf("patch cross-origin metadata_url: want 400, got %d %s", patch.Code, patch.Body.String())
 	}
+
+	disabled := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"php-off","base_url":"`+upstream.URL+`/portal","metadata_url":"`+upstream.URL+`/portal/gatedock-metadata.php","enabled":false}`)
+	if disabled.Code != 200 {
+		t.Fatalf("create disabled: %d %s", disabled.Code, disabled.Body.String())
+	}
+	var off store.DockedApp
+	if err := json.Unmarshal(disabled.Body.Bytes(), &off); err != nil {
+		t.Fatal(err)
+	}
+	if off.Enabled {
+		t.Fatal("create with enabled false should store a disabled Docked App")
+	}
 }
 
 func TestAdminAppMetadataView(t *testing.T) {

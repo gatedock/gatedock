@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { api, ApiError } from "../api";
 import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
@@ -9,6 +9,7 @@ import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
+import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 
 type MetadataView = {
   id: string;
@@ -17,6 +18,22 @@ type MetadataView = {
   etag?: string;
   document?: unknown;
   error?: string;
+};
+
+type AppFormState = {
+  id: string;
+  baseURL: string;
+  metadataURL: string;
+  navPrefix: string;
+  enabled: boolean;
+};
+
+const emptyForm: AppFormState = {
+  id: "sandbox",
+  baseURL: "http://localhost:9090",
+  metadataURL: "",
+  navPrefix: "",
+  enabled: true,
 };
 
 function parseDiscovery(raw: string): DiscoveryDoc {
@@ -30,6 +47,18 @@ function parseDiscovery(raw: string): DiscoveryDoc {
 function defaultMetadataPlaceholder(baseURL: string): string {
   const base = baseURL.trim().replace(/\/+$/, "") || "<base URL>";
   return `${base}/.well-known/gatedock/metadata.json`;
+}
+
+function errorText(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Save failed";
+  const trimmed = raw.trim();
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: string };
+    if (parsed.error) return parsed.error;
+  } catch {
+    /* plain text */
+  }
+  return trimmed || (err instanceof ApiError ? err.message : "Save failed");
 }
 
 function ViewMetadataIcon() {
@@ -51,6 +80,25 @@ function ViewMetadataIcon() {
       <path d="M3 6h.01" />
       <path d="M3 12h.01" />
       <path d="M3 18h.01" />
+    </svg>
+  );
+}
+
+function EditDockedAppIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
     </svg>
   );
 }
@@ -78,99 +126,21 @@ function HighlightedJSON({ source }: { source: string }) {
   );
 }
 
-type AppFormProps = {
-  id: string;
-  idLocked?: boolean;
-  baseURL: string;
-  metadataURL: string;
-  navPrefix: string;
-  advancedOpen: boolean;
-  busy: boolean;
-  submitLabel: string;
-  onId: (value: string) => void;
-  onBaseURL: (value: string) => void;
-  onMetadataURL: (value: string) => void;
-  onNavPrefix: (value: string) => void;
-  onAdvancedOpen: (open: boolean) => void;
-  onSubmit: () => void;
-  onCancel?: () => void;
-};
-
-function AppForm({
-  id,
-  idLocked,
-  baseURL,
-  metadataURL,
-  navPrefix,
-  advancedOpen,
-  busy,
-  submitLabel,
-  onId,
-  onBaseURL,
-  onMetadataURL,
-  onNavPrefix,
-  onAdvancedOpen,
-  onSubmit,
-  onCancel,
-}: AppFormProps) {
-  return (
-    <div className="gd-inline-form">
-      <Field label="App ID">
-        <TextInput value={id} disabled={idLocked} onChange={(e) => onId(e.target.value)} />
-      </Field>
-      <Field label="Base URL">
-        <TextInput value={baseURL} onChange={(e) => onBaseURL(e.target.value)} />
-      </Field>
-      <details
-        className="gd-advanced"
-        open={advancedOpen}
-        onToggle={(e) => onAdvancedOpen(e.currentTarget.open)}
-      >
-        <summary>Advanced</summary>
-        <Field
-          label="Metadata URL"
-          hint="Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script."
-        >
-          <TextInput
-            value={metadataURL}
-            onChange={(e) => onMetadataURL(e.target.value)}
-            placeholder={defaultMetadataPlaceholder(baseURL)}
-          />
-        </Field>
-      </details>
-      <Field label="Optional nav_prefix">
-        <TextInput value={navPrefix} onChange={(e) => onNavPrefix(e.target.value)} />
-      </Field>
-      <Button variant="primary" disabled={busy} onClick={onSubmit}>
-        {submitLabel}
-      </Button>
-      {onCancel ? (
-        <Button disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
 /** App Inventory: list, refresh, add, edit, and remove Docked Apps. */
 export function InventoryApp() {
   const rootRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const editRefs = useRef(new Map<string, HTMLButtonElement>());
   const viewButtonRef = useRef<HTMLButtonElement | null>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [apps, setApps] = useState<DockedApp[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [newId, setNewId] = useState("sandbox");
-  const [newBase, setNewBase] = useState("http://localhost:9090");
-  const [newMetadata, setNewMetadata] = useState("");
-  const [newNav, setNewNav] = useState("");
-  const [addAdvanced, setAddAdvanced] = useState(false);
-  const [editBase, setEditBase] = useState("");
-  const [editMetadata, setEditMetadata] = useState("");
-  const [editNav, setEditNav] = useState("");
-  const [editAdvanced, setEditAdvanced] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null);
+  const [form, setForm] = useState<AppFormState>(emptyForm);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<AppFormErrors & { form?: string }>({});
+  const [saveFailed, setSaveFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [viewId, setViewId] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<MetadataView | null>(null);
@@ -192,21 +162,70 @@ export function InventoryApp() {
     });
   }, [load]);
 
+  function closeForm() {
+    setEditing(null);
+    setFieldErrors({});
+    setSaveFailed(false);
+  }
+
+  function patchForm(patch: Partial<AppFormState>) {
+    setForm((prev) => ({ ...prev, ...patch }));
+    setFieldErrors({});
+    setSaveFailed(false);
+  }
+
   function startAdd() {
-    setEditingId(null);
-    setAdding((v) => !v);
-    setAddAdvanced(false);
-    setNewMetadata("");
+    closeMetadata();
+    setReturnFocus(addRef.current);
+    setEditing("new");
+    setForm(emptyForm);
+    setAdvancedOpen(false);
+    setFieldErrors({});
+    setSaveFailed(false);
+    setError(null);
   }
 
   function startEdit(app: DockedApp) {
-    setAdding(false);
-    setEditingId(app.id);
-    setEditBase(app.base_url || "");
-    setEditMetadata(app.metadata_url || "");
-    setEditNav(app.nav_prefix || "");
-    setEditAdvanced(Boolean(app.metadata_url?.trim()));
+    closeMetadata();
+    setReturnFocus(editRefs.current.get(app.id) ?? null);
+    setEditing(app.id);
+    setForm({
+      id: app.id,
+      baseURL: app.base_url || "",
+      metadataURL: app.metadata_url || "",
+      navPrefix: app.nav_prefix || "",
+      enabled: app.enabled !== false,
+    });
+    setAdvancedOpen(Boolean(app.metadata_url?.trim() || app.nav_prefix?.trim()));
+    setFieldErrors({});
+    setSaveFailed(false);
+    setError(null);
   }
+
+  function dialogBody(): HTMLElement | null {
+    const root = rootRef.current?.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      return root.querySelector(".gd-grid-dialog-body");
+    }
+    return document.querySelector(".gd-grid-dialog-body");
+  }
+
+  function revealSaveError(focusField: boolean) {
+    const body = dialogBody();
+    if (!body) return;
+    const problem =
+      body.querySelector<HTMLElement>(".gd-field-error") ?? body.querySelector<HTMLElement>(".gd-error");
+    problem?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!focusField || !problem) return;
+    const field = problem.closest("label")?.querySelector<HTMLElement>("input, select, textarea");
+    field?.focus();
+  }
+
+  useEffect(() => {
+    if (!saveFailed) return;
+    const frame = requestAnimationFrame(() => revealSaveError(false));
+    return () => cancelAnimationFrame(frame);
+  }, [saveFailed, fieldErrors]);
 
   async function refreshOne(id: string) {
     setBusy(true);
@@ -236,49 +255,65 @@ export function InventoryApp() {
     }
   }
 
-  async function addApp() {
-    if (!newId || !newBase) return;
+  async function saveForm() {
+    const errors = appFormErrors(form);
+    if (!appFormValid(form)) {
+      setFieldErrors(errors);
+      setSaveFailed(true);
+      if (errors.metadataURL) setAdvancedOpen(true);
+      return;
+    }
     setBusy(true);
+    setFieldErrors({});
+    setSaveFailed(false);
     try {
-      await api("/apps/inventory/api/apps", {
-        method: "POST",
-        body: JSON.stringify({
-          id: newId,
-          base_url: newBase,
-          metadata_url: addAdvanced ? newMetadata.trim() : "",
-          nav_prefix: newNav || "",
-        }),
-      });
-      setAdding(false);
-      setAddAdvanced(false);
-      setNewMetadata("");
+      if (editing === "new") {
+        await api("/apps/inventory/api/apps", {
+          method: "POST",
+          body: JSON.stringify({
+            id: form.id.trim(),
+            base_url: form.baseURL.trim(),
+            metadata_url: form.metadataURL.trim(),
+            nav_prefix: form.navPrefix || "",
+            enabled: form.enabled,
+          }),
+        });
+      } else if (editing) {
+        await api(`/apps/inventory/api/apps/${encodeURIComponent(editing)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            base_url: form.baseURL.trim(),
+            metadata_url: form.metadataURL.trim(),
+            nav_prefix: form.navPrefix || "",
+            enabled: form.enabled,
+          }),
+        });
+      }
+      closeForm();
       await load();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to add Docked App");
+      const message = errorText(e);
+      const lower = message.toLowerCase();
+      if (lower.includes("metadata") || lower.includes("same origin")) {
+        setFieldErrors({ metadataURL: message });
+        setAdvancedOpen(true);
+      } else if (lower.includes("base")) {
+        setFieldErrors({ baseURL: message });
+      } else if (lower.includes("id")) {
+        setFieldErrors({ id: message });
+      } else {
+        setFieldErrors({ form: message });
+      }
+      setSaveFailed(true);
     } finally {
       setBusy(false);
     }
   }
 
-  async function saveEdit() {
-    if (!editingId || !editBase) return;
-    setBusy(true);
-    try {
-      await api(`/apps/inventory/api/apps/${encodeURIComponent(editingId)}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          base_url: editBase,
-          metadata_url: editMetadata.trim(),
-          nav_prefix: editNav || "",
-        }),
-      });
-      setEditingId(null);
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to update Docked App");
-    } finally {
-      setBusy(false);
-    }
+  function onFormKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void saveForm();
   }
 
   async function removeApp(id: string) {
@@ -286,7 +321,7 @@ export function InventoryApp() {
     setBusy(true);
     try {
       await api(`/apps/inventory/api/apps/${id}`, { method: "DELETE" });
-      if (editingId === id) setEditingId(null);
+      if (editing === id) closeForm();
       if (viewId === id) closeMetadata();
       await load();
     } catch (e: unknown) {
@@ -304,6 +339,7 @@ export function InventoryApp() {
   }
 
   async function openMetadata(id: string, button: HTMLButtonElement) {
+    closeForm();
     viewButtonRef.current = button;
     setViewId(id);
     setCopied(false);
@@ -350,6 +386,8 @@ export function InventoryApp() {
   }
 
   const metadataJSON = metadata?.document == null ? "" : prettyJSON(metadata.document);
+  const idLocked = editing !== null && editing !== "new";
+  const formTitle = editing === "new" ? "Add Docked App" : "Edit Docked App";
 
   return (
     <div className="gd-app" ref={rootRef}>
@@ -359,46 +397,10 @@ export function InventoryApp() {
           <Button variant="primary" disabled={busy} onClick={() => void refreshAll()}>
             Refresh Discovery
           </Button>
-          <Button disabled={busy} onClick={startAdd}>
+          <Button ref={addRef} disabled={busy} onClick={startAdd}>
             Add Docked App
           </Button>
         </div>
-        {adding ? (
-          <AppForm
-            id={newId}
-            baseURL={newBase}
-            metadataURL={newMetadata}
-            navPrefix={newNav}
-            advancedOpen={addAdvanced}
-            busy={busy}
-            submitLabel="Add"
-            onId={setNewId}
-            onBaseURL={setNewBase}
-            onMetadataURL={setNewMetadata}
-            onNavPrefix={setNewNav}
-            onAdvancedOpen={setAddAdvanced}
-            onSubmit={() => void addApp()}
-          />
-        ) : null}
-        {editingId ? (
-          <AppForm
-            id={editingId}
-            idLocked
-            baseURL={editBase}
-            metadataURL={editMetadata}
-            navPrefix={editNav}
-            advancedOpen={editAdvanced}
-            busy={busy}
-            submitLabel="Save"
-            onId={() => undefined}
-            onBaseURL={setEditBase}
-            onMetadataURL={setEditMetadata}
-            onNavPrefix={setEditNav}
-            onAdvancedOpen={setEditAdvanced}
-            onSubmit={() => void saveEdit()}
-            onCancel={() => setEditingId(null)}
-          />
-        ) : null}
         {error ? <ErrorState message={error} /> : null}
         {apps.length === 0 && !error ? (
           <EmptyState>No Docked Apps in the inventory.</EmptyState>
@@ -470,8 +472,18 @@ export function InventoryApp() {
                     </Button>{" "}
                     {a.core ? null : (
                       <>
-                        <Button disabled={busy} onClick={() => startEdit(a)}>
-                          Edit
+                        <Button
+                          ref={(node) => {
+                            if (node) editRefs.current.set(a.id, node);
+                            else editRefs.current.delete(a.id);
+                          }}
+                          className="gd-icon-btn"
+                          disabled={busy}
+                          title="Edit Docked App"
+                          aria-label="Edit Docked App"
+                          onClick={() => startEdit(a)}
+                        >
+                          <EditDockedAppIcon />
                         </Button>{" "}
                         <Button disabled={busy} onClick={() => void removeApp(a.id)}>
                           Remove
@@ -487,6 +499,101 @@ export function InventoryApp() {
           />
         )}
       </Panel>
+      <Dialog
+        open={editing !== null}
+        title={formTitle}
+        anchor={anchor}
+        returnFocus={returnFocus}
+        wide
+        onClose={closeForm}
+        footerError={
+          saveFailed ? (
+            <button
+              type="button"
+              className="gd-grid-dialog-footer-error"
+              role="alert"
+              aria-live="assertive"
+              onClick={() => revealSaveError(true)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M8 4.2v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <circle cx="8" cy="11.4" r="0.8" fill="currentColor" />
+              </svg>
+              Couldn't save — see error above
+            </button>
+          ) : null
+        }
+        footer={
+          <>
+            <Button disabled={busy} onClick={closeForm}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={() => void saveForm()}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        {fieldErrors.form ? <ErrorState message={fieldErrors.form} /> : null}
+        <fieldset className="gd-form-section">
+          <legend>General</legend>
+          <Field label="App ID" error={fieldErrors.id}>
+            <TextInput
+              value={form.id}
+              disabled={idLocked}
+              onChange={(e) => patchForm({ id: e.target.value })}
+              onKeyDown={onFormKeyDown}
+            />
+          </Field>
+          <Field label="Base URL" error={fieldErrors.baseURL}>
+            <TextInput
+              value={form.baseURL}
+              onChange={(e) => patchForm({ baseURL: e.target.value })}
+              onKeyDown={onFormKeyDown}
+            />
+          </Field>
+          <button
+            type="button"
+            className="gd-switch"
+            role="switch"
+            aria-checked={form.enabled}
+            onClick={() => patchForm({ enabled: !form.enabled })}
+          >
+            <span className="gd-switch-track" aria-hidden="true">
+              <span className="gd-switch-thumb" />
+            </span>
+            Enabled
+          </button>
+          <span className="gd-field-hint">Disabled Docked Apps stay in the inventory and drop out of navigation.</span>
+        </fieldset>
+        <details
+          className="gd-advanced"
+          open={advancedOpen}
+          onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+        >
+          <summary>Advanced</summary>
+          <Field
+            label="Metadata URL"
+            hint="Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script."
+            error={fieldErrors.metadataURL}
+          >
+            <TextInput
+              value={form.metadataURL}
+              onChange={(e) => patchForm({ metadataURL: e.target.value })}
+              onKeyDown={onFormKeyDown}
+              placeholder={defaultMetadataPlaceholder(form.baseURL)}
+            />
+          </Field>
+          <Field label="Optional nav_prefix">
+            <TextInput
+              value={form.navPrefix}
+              onChange={(e) => patchForm({ navPrefix: e.target.value })}
+              onKeyDown={onFormKeyDown}
+            />
+          </Field>
+        </details>
+      </Dialog>
       <Dialog
         open={viewId !== null}
         title={viewId ? `Metadata for ${viewId}` : "Metadata"}

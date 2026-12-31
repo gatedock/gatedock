@@ -15,19 +15,43 @@ test.describe("UI Modes", () => {
     await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(1);
     await page.getByRole("button", { name: "Add Docked App" }).click();
-    await expect(page.getByRole("textbox", { name: "App ID" })).toBeVisible();
+    const addDialog = page.getByRole("dialog", { name: "Add Docked App" });
+    await expect(addDialog).toBeVisible();
+    await expect(addDialog.getByRole("group", { name: "General" })).toBeVisible();
+    await expect(addDialog.getByRole("textbox", { name: "App ID" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /App ID/ })).toBeVisible();
-    await expect(page.getByLabel("Base URL")).toBeVisible();
-    await expect(page.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
-    await page.getByLabel("Base URL").fill("https://app.example.com/portal");
-    await page.getByText("Advanced", { exact: true }).click();
-    const metadata = page.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
+    await expect(addDialog.getByLabel("Base URL")).toBeVisible();
+    await expect(addDialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
+    await expect(addDialog.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
+    await expect(addDialog.getByLabel("Optional nav_prefix")).toBeHidden();
+    await addDialog.getByLabel("Base URL").fill("https://app.example.com/portal");
+    await addDialog.getByText("Advanced", { exact: true }).click();
+    const metadata = addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
     await expect(metadata).toBeVisible();
+    await expect(addDialog.getByLabel("Optional nav_prefix")).toBeVisible();
     await expect(page.getByText("It can be any same-origin URL, such as a PHP script.")).toBeVisible();
-    await page.getByLabel("Base URL").fill("https://app.example.com/portal/");
+    await addDialog.getByLabel("Base URL").fill("https://app.example.com/portal/");
     await expect(
-      page.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json"),
+      addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json"),
     ).toBeVisible();
+    await addDialog.getByRole("textbox", { name: "App ID" }).fill("");
+    await addDialog.getByLabel("Base URL").press("Enter");
+    await expect(addDialog).toBeVisible();
+    await expect(addDialog.getByText("App ID is required.")).toBeVisible();
+    await expect(addDialog.getByRole("alert").filter({ hasText: "Couldn't save — see error above" })).toBeVisible();
+    const enterId = `e2e-enter-${uniqueRunId()}`;
+    await addDialog.getByRole("textbox", { name: "App ID" }).fill(enterId);
+    await addDialog.getByLabel("Base URL").fill("http://127.0.0.1:8091");
+    await addDialog.getByLabel("Base URL").press("Enter");
+    await expect(addDialog).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: enterId, exact: true })).toBeVisible();
+    await page.request.delete(`/apps/inventory/api/apps/${enterId}`);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+    await page.getByRole("button", { name: "Add Docked App" }).click();
+    await expect(addDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(addDialog).toHaveCount(0);
 
     const runId = uniqueRunId();
     const phpId = `e2e-php-${runId}`;
@@ -46,11 +70,19 @@ test.describe("UI Modes", () => {
 
       await page.reload();
       await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
-      await page.getByRole("row").filter({ hasText: phpId }).getByRole("button", { name: "Edit" }).click();
-      await expect(page.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toBeVisible();
-      await expect(page.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toHaveValue(
+      const editButton = page.getByRole("row").filter({ hasText: phpId }).getByRole("button", { name: "Edit Docked App" });
+      await expect(editButton).toHaveAttribute("title", "Edit Docked App");
+      await expect(editButton).not.toHaveText("Edit Docked App");
+      await editButton.click();
+      const editDialog = page.getByRole("dialog", { name: "Edit Docked App" });
+      await expect(editDialog).toBeVisible();
+      await expect(editDialog.getByRole("textbox", { name: "App ID" })).toBeDisabled();
+      await expect(editDialog.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toBeVisible();
+      await expect(editDialog.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toHaveValue(
         "http://127.0.0.1:8091/gatedock-metadata.php",
       );
+      await editDialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(editDialog).toHaveCount(0);
 
       const cross = await page.request.post("/apps/inventory/api/apps", {
         data: {

@@ -771,6 +771,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			MetadataURL      string `json:"metadata_url"`
 			NavPrefix        string `json:"nav_prefix"`
 			CategoryOverride string `json:"category_override"`
+			Enabled          *bool  `json:"enabled"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" || body.BaseURL == "" {
 			http.Error(w, "id and base_url required", 400)
@@ -780,10 +781,14 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
+		enabled := true
+		if body.Enabled != nil {
+			enabled = *body.Enabled
+		}
 		a := &store.DockedApp{
 			ID: body.ID, BaseURL: body.BaseURL, MetadataURL: strings.TrimSpace(body.MetadataURL),
 			NavPrefix:        body.NavPrefix,
-			CategoryOverride: body.CategoryOverride, Enabled: true,
+			CategoryOverride: body.CategoryOverride, Enabled: enabled,
 		}
 		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
 			http.Error(w, err.Error(), 500)
