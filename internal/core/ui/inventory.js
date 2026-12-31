@@ -363,8 +363,9 @@ function appFormErrors(form) {
 function appFormValid(form) {
   return Object.keys(appFormErrors(form)).length === 0;
 }
-function enabledLabel(enabled) {
-  return enabled !== false ? "yes" : "no";
+function healthLabel(app2) {
+  if (app2.enabled === false) return "disabled";
+  return app2.healthy ? "healthy" : "down";
 }
 const emptyForm$1 = {
   id: "sandbox",
@@ -666,16 +667,6 @@ function InventoryApp() {
           columns: [
             { id: "id", header: "App ID", value: "id" },
             {
-              id: "enabled",
-              header: "Enabled",
-              value: (a) => enabledLabel(a.enabled),
-              filter: { type: "select", options: ["yes", "no"] },
-              cell: (a) => {
-                const label = enabledLabel(a.enabled);
-                return /* @__PURE__ */ jsx(Badge, { tone: label === "yes" ? "success" : "danger", children: label });
-              }
-            },
-            {
               id: "name",
               header: "Name",
               value: (a) => parseDiscovery(a.discovery_json).name || a.id
@@ -694,9 +685,13 @@ function InventoryApp() {
             {
               id: "health",
               header: "Health",
-              value: (a) => a.healthy ? "healthy" : "down",
-              filter: { type: "select", options: ["healthy", "down"] },
-              cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.healthy ? "success" : "danger", children: a.healthy ? "healthy" : "down" })
+              value: (a) => healthLabel(a),
+              filter: { type: "select", options: ["healthy", "down", "disabled"] },
+              cell: (a) => {
+                const label = healthLabel(a);
+                const tone = label === "disabled" ? "neutral" : label === "healthy" ? "success" : "danger";
+                return /* @__PURE__ */ jsx(Badge, { tone, children: label });
+              }
             },
             {
               id: "stale",

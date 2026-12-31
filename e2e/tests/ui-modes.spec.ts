@@ -20,7 +20,7 @@ test.describe("UI Modes", () => {
     await expect(addDialog.getByRole("group", { name: "General" })).toBeVisible();
     await expect(addDialog.getByRole("textbox", { name: "App ID" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /App ID/ })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: /Enabled/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Health/ })).toBeVisible();
     await expect(addDialog.getByLabel("Base URL")).toBeVisible();
     await expect(addDialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
     await expect(addDialog.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
@@ -196,7 +196,7 @@ test.describe("UI Modes", () => {
     await expect(page.getByRole("heading", { name: "Other Module" })).toHaveCount(0);
   });
 
-  test("Docked Apps grid shows Enabled yes/no badges", async ({ page }) => {
+  test("Docked Apps Health column shows disabled badges", async ({ page }) => {
     const runId = uniqueRunId();
     const offId = `e2e-off-${runId}`;
     try {
@@ -219,37 +219,38 @@ test.describe("UI Modes", () => {
 
       await openNav(page, "Docked Apps");
       await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
-      const headers = (await page.locator("thead tr").first().locator("th").allTextContents()).map((text) =>
-        text.replace(/⋮⋮/g, "").replace(/[↑↓]/g, "").trim(),
-      );
-      expect(headers[0]).toMatch(/App ID/);
-      expect(headers[1]).toMatch(/Enabled/);
+      await expect(page.getByRole("columnheader", { name: /Enabled/ })).toHaveCount(0);
 
       const mountedRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "fixture-mounted", exact: true }) });
-      await expect(mountedRow.locator(".gd-badge-success").filter({ hasText: /^yes$/ })).toBeVisible();
+      await expect(mountedRow.locator(".gd-badge").filter({ hasText: /^(healthy|down)$/ })).toBeVisible();
       const offRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: offId, exact: true }) });
-      await expect(offRow.locator(".gd-badge-danger").filter({ hasText: /^no$/ })).toBeVisible();
+      await expect(offRow.locator(".gd-badge-neutral").filter({ hasText: /^disabled$/ })).toBeVisible();
+      await expect(offRow.locator(".gd-badge").filter({ hasText: /^(healthy|down)$/ })).toHaveCount(0);
 
       await showGridFilters(page);
-      await expect(page.getByLabel("Filter Enabled").locator("option", { hasText: "yes" })).toHaveCount(1);
-      await expect(page.getByLabel("Filter Enabled").locator("option", { hasText: "no" })).toHaveCount(1);
-      await page.getByLabel("Filter Enabled").selectOption("no");
+      await expect(page.getByLabel("Filter Health").locator("option", { hasText: "healthy" })).toHaveCount(1);
+      await expect(page.getByLabel("Filter Health").locator("option", { hasText: "down" })).toHaveCount(1);
+      await expect(page.getByLabel("Filter Health").locator("option", { hasText: "disabled" })).toHaveCount(1);
+      await page.getByLabel("Filter Health").selectOption("disabled");
       await expect(offRow).toBeVisible();
       await expect(mountedRow).toHaveCount(0);
-      await page.getByLabel("Filter Enabled").selectOption("yes");
+      await page.getByLabel("Filter Health").selectOption("healthy");
       await expect(mountedRow).toBeVisible();
       await expect(offRow).toHaveCount(0);
-      await page.getByLabel("Filter Enabled").selectOption("");
+      await page.getByLabel("Filter Health").selectOption("");
 
-      await page.getByRole("columnheader", { name: /Enabled/ }).click();
-      const enabledValues = await page.locator("tbody tr").evaluateAll((rows) =>
-        rows.map((row) => row.querySelectorAll("td")[1]?.textContent?.trim() ?? ""),
+      await page.getByRole("columnheader", { name: /Health/ }).click();
+      const healthValues = await page.locator("tbody tr").evaluateAll((rows) =>
+        rows.map((row) => {
+          const badges = Array.from(row.querySelectorAll(".gd-badge")).map((badge) => badge.textContent?.trim() ?? "");
+          return badges.find((text) => text === "disabled" || text === "down" || text === "healthy") ?? "";
+        }),
       );
-      const firstYes = enabledValues.indexOf("yes");
-      const lastNo = enabledValues.lastIndexOf("no");
-      expect(firstYes).toBeGreaterThanOrEqual(0);
-      expect(lastNo).toBeGreaterThanOrEqual(0);
-      expect(lastNo).toBeLessThan(firstYes);
+      const firstDisabled = healthValues.indexOf("disabled");
+      const lastHealthyOrDown = Math.max(healthValues.lastIndexOf("healthy"), healthValues.lastIndexOf("down"));
+      expect(firstDisabled).toBeGreaterThanOrEqual(0);
+      expect(lastHealthyOrDown).toBeGreaterThanOrEqual(0);
+      expect(firstDisabled).toBeLessThan(lastHealthyOrDown);
     } finally {
       await page.request.delete(`/apps/inventory/api/apps/${offId}`);
     }
