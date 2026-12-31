@@ -3,9 +3,10 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { jsxs, jsx, Fragment } from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
-import { forwardRef, useState, useEffect, useMemo, useRef } from "react";
-import { Dialog, Badge, DataGrid } from "@gatedock/ui";
-const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-toolbar-end {\n  margin-left: auto;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-audit-toolbar {\n  display: flex;\n  gap: 0.65rem;\n  flex-wrap: wrap;\n  align-items: center;\n}\n\n.gd-audit-refresh {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.35rem;\n  font-size: 0.75rem;\n  padding: 0.3rem 0.55rem;\n}\n\n.gd-audit-token {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.8em;\n}\n\n.gd-switch {\n  display: inline-flex;\n  align-items: center;\n  justify-self: start;\n  gap: 0.4rem;\n  border: 0;\n  background: transparent;\n  color: var(--gd-slate);\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  cursor: pointer;\n  padding: 0.15rem 0.1rem;\n}\n\n.gd-switch:focus-visible {\n  outline: 2px solid var(--gd-sky);\n  outline-offset: 2px;\n}\n\n.gd-switch-track {\n  position: relative;\n  width: 1.85rem;\n  height: 1.05rem;\n  border-radius: 999px;\n  background: #cbd5e1;\n  transition: background-color 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-track {\n  background: var(--gd-sky);\n}\n\n.gd-switch-thumb {\n  position: absolute;\n  top: 0.12rem;\n  left: 0.12rem;\n  width: 0.8rem;\n  height: 0.8rem;\n  border-radius: 50%;\n  background: #fff;\n  transition: transform 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-thumb {\n  transform: translateX(0.8rem);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-switch-track,\n  .gd-switch-thumb {\n    transition: none;\n  }\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea {\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-field textarea {\n  min-height: 4.5rem;\n  resize: vertical;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-field-hint {\n  color: var(--gd-muted);\n  font-weight: 400;\n  font-size: 0.75rem;\n}\n\n.gd-field-error {\n  color: #b91c1c;\n  font-weight: 600;\n  font-size: 0.75rem;\n}\n\n.gd-form-section {\n  display: grid;\n  gap: 0.65rem;\n  margin: 0;\n  padding: 0;\n  border: 0;\n}\n\n.gd-form-section + .gd-form-section {\n  /* Dialog body already gaps children by 0.65rem; this brings the break to ~1.25rem. */\n  margin-top: 0.6rem;\n  padding-top: 0.5rem;\n  border-top: 1px solid var(--gd-line);\n}\n\n.gd-form-section legend {\n  display: block;\n  width: 100%;\n  font-size: 1.08rem;\n  font-weight: 600;\n  padding: 0;\n  margin: 0 0 0.65rem;\n  color: var(--gd-slate);\n}\n\n.gd-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n}\n\n.gd-tag-columns {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 1rem;\n  align-items: start;\n}\n\n.gd-tag-add {\n  display: flex;\n  align-items: center;\n  gap: 0.35rem;\n  margin-top: 0.35rem;\n}\n\n.gd-grid-dialog .gd-tag-add .gd-tag-input {\n  width: 8.5rem;\n  max-width: calc(100% - 2.2rem);\n  flex: 0 0 8.5rem;\n  padding: 0.25rem 0.4rem;\n  font-size: 0.8rem;\n}\n\n.gd-tag-add-btn {\n  width: 1.7rem;\n  height: 1.7rem;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n}\n\n.gd-tag-confirm {\n  margin-top: 0.4rem;\n}\n\n.gd-tag-confirm p {\n  margin: 0 0 0.35rem;\n}\n\n.gd-tag-confirm-actions {\n  display: flex;\n  gap: 0.35rem;\n}\n\n.gd-consoles-grid .gd-table {\n  table-layout: fixed;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-consoles-grid .gd-table th {\n  white-space: normal;\n}\n\n.gd-consoles-grid .gd-table th,\n.gd-consoles-grid .gd-table td {\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n@media (max-width: 720px) {\n  .gd-tag-columns {\n    grid-template-columns: 1fr;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-delete-roles {\n  margin: 0.5rem 0 0.75rem;\n  padding-left: 1.2rem;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-principal-dialog.gd-stack,\n.gd-principal-dialog .gd-stack {\n  gap: 0.375rem;\n}\n\n.gd-principal-dialog h3,\n.gd-principal-dialog p {\n  margin: 0;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-advanced {\n  display: grid;\n  gap: 0.65rem;\n  flex: 1 1 100%;\n  min-width: 16rem;\n}\n\n.gd-advanced summary {\n  cursor: pointer;\n  font-weight: 600;\n}\n\n.gd-advanced .gd-field {\n  max-width: 36rem;\n}\n\n/* Help text sits inside the previous field, so the next label needs extra air. */\n.gd-advanced .gd-field + .gd-field {\n  margin-top: 1rem;\n}\n\n.gd-field-hint code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.72rem;\n  font-weight: 500;\n  color: var(--gd-slate);\n}\n\n.gd-nav-label-preview {\n  display: block;\n  margin-top: 0.35rem;\n}\n\n.gd-nav-label-preview-value {\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-meta-facts {\n  display: grid;\n  gap: 0.35rem;\n  margin: 0 0 0.75rem;\n}\n\n.gd-meta-facts div {\n  display: grid;\n  grid-template-columns: 8.5rem 1fr;\n  gap: 0.5rem;\n}\n\n.gd-meta-facts dt {\n  margin: 0;\n  color: var(--gd-muted);\n  font-weight: 600;\n}\n\n.gd-meta-facts dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n\n.gd-json {\n  margin: 0;\n  max-height: 24rem;\n  overflow: auto;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: var(--gd-slate);\n  color: #e2e8f0;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.8rem;\n  line-height: 1.45;\n  white-space: pre;\n}\n\n.gd-json-key {\n  color: #7dd3fc;\n}\n\n.gd-json-string {\n  color: #86efac;\n}\n\n.gd-json-number {\n  color: #fde68a;\n}\n\n.gd-json-literal {\n  color: #c4b5fd;\n}\n\n.gd-json-punct {\n  color: #cbd5e1;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n\n.gd-combobox {\n  position: relative;\n  min-width: 16rem;\n  flex: 1;\n}\n\n.gd-combobox-list {\n  position: absolute;\n  z-index: 5;\n  left: 0;\n  right: 0;\n  max-height: 12rem;\n  overflow: auto;\n  margin: 0.2rem 0 0;\n  padding: 0.2rem 0;\n  list-style: none;\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n}\n\n.gd-combobox-list button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.35rem 0.6rem;\n  font: inherit;\n  cursor: pointer;\n}\n\n.gd-combobox-list button:hover,\n.gd-combobox-list button[aria-selected="true"] {\n  background: #e0f2fe;\n}\n\n.gd-scroll-table {\n  max-height: 14rem;\n  overflow: auto;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n}\n\n.gd-add-row {\n  display: flex;\n  gap: 0.5rem;\n  align-items: end;\n  flex-wrap: wrap;\n}\n';
+import { forwardRef, createElement, useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
+import { Dialog, IconButton, Badge, DataGrid } from "@gatedock/ui";
+import { createPortal } from "react-dom";
+const css = '/* Shared look for Core Docked Apps. Colors match the Console content pane. */\n:host {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  display: block;\n  min-height: 100%;\n}\n\n.gd-app {\n  --gd-slate: #0f172a;\n  --gd-sky: #0ea5e9;\n  --gd-sky-dim: #0284c7;\n  --gd-muted: #64748b;\n  --gd-line: #e2e8f0;\n  --gd-bg: #f8fafc;\n  box-sizing: border-box;\n  padding: 1rem 1.25rem 2rem;\n  color: var(--gd-slate);\n  background: var(--gd-bg);\n  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 14px;\n  line-height: 1.45;\n  min-height: 100%;\n}\n\n.gd-app *,\n.gd-app *::before,\n.gd-app *::after {\n  box-sizing: border-box;\n}\n\n.gd-page-header {\n  margin: 0 0 1rem;\n}\n\n.gd-page-header h1 {\n  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;\n  font-size: 1.25rem;\n  font-weight: 650;\n  margin: 0 0 0.35rem;\n}\n\n.gd-page-header p {\n  margin: 0;\n  color: var(--gd-muted);\n}\n\n.gd-tabs {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 1rem;\n}\n\n.gd-tabs button {\n  border: 1px solid var(--gd-line);\n  background: #fff;\n  padding: 0.4rem 0.75rem;\n  border-radius: 6px;\n  cursor: pointer;\n  font: inherit;\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-tabs button.active {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-panel {\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 8px;\n  padding: 1rem;\n}\n\n.gd-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  margin-bottom: 0.75rem;\n  align-items: center;\n}\n\n.gd-toolbar-end {\n  margin-left: auto;\n}\n\n.gd-toolbar-actions {\n  display: flex;\n  gap: 0.5rem;\n  align-items: center;\n  flex-wrap: wrap;\n}\n\n.gd-toolbar-actions .gd-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.3rem;\n}\n\n.gd-selection-count {\n  display: inline-flex;\n  gap: 0.4rem;\n  align-items: center;\n  color: var(--gd-muted);\n  font-size: 0.8rem;\n}\n\n.gd-link-btn {\n  border: 0;\n  background: transparent;\n  color: var(--gd-sky-dim);\n  font: inherit;\n  font-weight: 600;\n  cursor: pointer;\n  padding: 0;\n}\n\n.gd-manage-grants {\n  display: flex;\n  flex-direction: column;\n  gap: 0.5rem;\n  min-height: 0;\n  flex: 1;\n  overflow: hidden;\n}\n\n.gd-manage-grants h3 {\n  margin: 1rem 0 0;\n}\n\n.gd-manage-grants-who p {\n  margin: 0;\n}\n\n.gd-manage-grants-who ul {\n  margin: 0.35rem 0 0;\n  padding-left: 1.1rem;\n}\n\n.gd-manage-grants-who,\n.gd-manage-grants h3,\n.gd-manage-grants > input,\n.gd-manage-grants .gd-add-row,\n.gd-manage-grants > p {\n  flex-shrink: 0;\n}\n\n.gd-scroll-table.gd-manage-grants-table {\n  flex: 1 1 auto;\n  min-height: 0;\n  max-height: none;\n}\n\n.gd-row {\n  display: flex;\n  gap: 1rem;\n  flex-wrap: wrap;\n}\n\n.gd-col {\n  flex: 1;\n  min-width: 240px;\n}\n\n.gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--gd-slate);\n  cursor: pointer;\n}\n\n.gd-btn:hover:not(:disabled) {\n  background: #f1f5f9;\n  border-color: #cbd5e1;\n}\n\n.gd-btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.gd-btn-primary {\n  background: var(--gd-sky);\n  color: #fff;\n  border-color: var(--gd-sky);\n}\n\n.gd-btn-primary:hover:not(:disabled) {\n  background: var(--gd-sky-dim);\n  border-color: var(--gd-sky-dim);\n}\n\n.gd-btn.active,\n.gd-btn.active:hover:not(:disabled) {\n  background: var(--gd-slate);\n  color: #fff;\n  border-color: var(--gd-slate);\n}\n\n.gd-audit-toolbar {\n  display: flex;\n  gap: 0.65rem;\n  flex-wrap: wrap;\n  align-items: center;\n}\n\n.gd-audit-refresh {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.35rem;\n  font-size: 0.75rem;\n  padding: 0.3rem 0.55rem;\n}\n\n.gd-audit-token {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.8em;\n}\n\n.gd-switch {\n  display: inline-flex;\n  align-items: center;\n  justify-self: start;\n  gap: 0.4rem;\n  border: 0;\n  background: transparent;\n  color: var(--gd-slate);\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  cursor: pointer;\n  padding: 0.15rem 0.1rem;\n}\n\n.gd-switch:focus-visible {\n  outline: 2px solid var(--gd-sky);\n  outline-offset: 2px;\n}\n\n.gd-switch-track {\n  position: relative;\n  width: 1.85rem;\n  height: 1.05rem;\n  border-radius: 999px;\n  background: #cbd5e1;\n  transition: background-color 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-track {\n  background: var(--gd-sky);\n}\n\n.gd-switch-thumb {\n  position: absolute;\n  top: 0.12rem;\n  left: 0.12rem;\n  width: 0.8rem;\n  height: 0.8rem;\n  border-radius: 50%;\n  background: #fff;\n  transition: transform 160ms ease;\n}\n\n.gd-switch[aria-checked="true"] .gd-switch-thumb {\n  transform: translateX(0.8rem);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-switch-track,\n  .gd-switch-thumb {\n    transition: none;\n  }\n}\n\n.gd-field {\n  display: grid;\n  gap: 0.2rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea,\n.gd-toolbar input,\n.gd-toolbar select {\n  padding: 0.45rem 0.6rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  font: inherit;\n  font-weight: 400;\n  color: var(--gd-slate);\n  background: #fff;\n}\n\n.gd-field input,\n.gd-field select,\n.gd-field textarea {\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-field textarea {\n  min-height: 4.5rem;\n  resize: vertical;\n  font-family: ui-monospace, monospace;\n  font-size: 0.8rem;\n}\n\n.gd-field-hint {\n  color: var(--gd-muted);\n  font-weight: 400;\n  font-size: 0.75rem;\n}\n\n.gd-field-error {\n  color: #b91c1c;\n  font-weight: 600;\n  font-size: 0.75rem;\n}\n\n.gd-form-section {\n  display: grid;\n  gap: 0.65rem;\n  margin: 0;\n  padding: 0;\n  border: 0;\n}\n\n.gd-form-section + .gd-form-section {\n  /* Dialog body already gaps children by 0.65rem; this brings the break to ~1.25rem. */\n  margin-top: 0.6rem;\n  padding-top: 0.5rem;\n  border-top: 1px solid var(--gd-line);\n}\n\n.gd-form-section legend {\n  display: block;\n  width: 100%;\n  font-size: 1.08rem;\n  font-weight: 600;\n  padding: 0;\n  margin: 0 0 0.65rem;\n  color: var(--gd-slate);\n}\n\n.gd-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n}\n\n.gd-tag-columns {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 1rem;\n  align-items: start;\n}\n\n.gd-tag-add {\n  display: flex;\n  align-items: center;\n  gap: 0.35rem;\n  margin-top: 0.35rem;\n}\n\n.gd-grid-dialog .gd-tag-add .gd-tag-input {\n  width: 8.5rem;\n  max-width: calc(100% - 2.2rem);\n  flex: 0 0 8.5rem;\n  padding: 0.25rem 0.4rem;\n  font-size: 0.8rem;\n}\n\n.gd-tag-add-btn {\n  width: 1.7rem;\n  height: 1.7rem;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n}\n\n.gd-tag-confirm {\n  margin-top: 0.4rem;\n}\n\n.gd-tag-confirm p {\n  margin: 0 0 0.35rem;\n}\n\n.gd-tag-confirm-actions {\n  display: flex;\n  gap: 0.35rem;\n}\n\n.gd-consoles-grid .gd-table {\n  table-layout: fixed;\n  width: 100%;\n  max-width: 100%;\n}\n\n.gd-consoles-grid .gd-table th {\n  white-space: normal;\n}\n\n.gd-consoles-grid .gd-table th,\n.gd-consoles-grid .gd-table td {\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n@media (max-width: 720px) {\n  .gd-tag-columns {\n    grid-template-columns: 1fr;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  padding: 0.5rem;\n  border-bottom: 1px solid var(--gd-line);\n  vertical-align: top;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--gd-muted);\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-muted {\n  color: var(--gd-muted);\n}\n\n.gd-inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-delete-roles {\n  margin: 0.5rem 0 0.75rem;\n  padding-left: 1.2rem;\n}\n\n.gd-tooltip {\n  border-bottom: 1px dotted var(--gd-muted);\n  cursor: help;\n}\n\n.gd-badge {\n  display: inline-block;\n  padding: 0.1rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n  font-size: 0.75rem;\n}\n\n.gd-badge.ok {\n  background: #dcfce7;\n}\n\n.gd-badge.bad {\n  background: #fee2e2;\n}\n\n.gd-badge.warn {\n  background: #fef9c3;\n}\n\n.gd-empty,\n.gd-error {\n  padding: 1rem;\n  border-radius: 8px;\n  border: 1px solid var(--gd-line);\n  background: #fff;\n}\n\n.gd-error {\n  border-color: #fecaca;\n  background: #fef2f2;\n  color: #991b1b;\n}\n\n.gd-listbox {\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  min-height: 180px;\n  max-height: 280px;\n  overflow: auto;\n  background: #fff;\n}\n\n.gd-listbox button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  padding: 0.4rem 0.6rem;\n  cursor: pointer;\n  border: 0;\n  border-bottom: 1px solid #f1f5f9;\n  background: transparent;\n  font: inherit;\n  color: inherit;\n}\n\n.gd-listbox button:hover,\n.gd-listbox button.sel {\n  background: #e0f2fe;\n}\n\n.gd-listbox button.inherited {\n  opacity: 0.55;\n  font-style: italic;\n}\n\n.gd-method {\n  font-family: ui-monospace, monospace;\n  font-size: 0.75rem;\n  font-weight: 700;\n  padding: 0.15rem 0.4rem;\n  border-radius: 4px;\n  background: #e2e8f0;\n}\n\n.gd-method.get {\n  background: #dbeafe;\n  color: #1e40af;\n}\n\n.gd-method.post {\n  background: #dcfce7;\n  color: #166534;\n}\n\n.gd-method.put,\n.gd-method.patch {\n  background: #fef9c3;\n  color: #854d0e;\n}\n\n.gd-method.delete {\n  background: #fee2e2;\n  color: #991b1b;\n}\n\n.gd-op-row {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  margin: 0.35rem 0;\n}\n\n.gd-op-path {\n  font-family: ui-monospace, monospace;\n  font-size: 0.875rem;\n}\n\n.gd-try-form {\n  flex-basis: 100%;\n  display: grid;\n  gap: 0.5rem;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: #f8fafc;\n}\n\n.gd-try-actions {\n  display: flex;\n  gap: 0.5rem;\n}\n\n.gd-try-out {\n  background: #0f172a;\n  color: #e2e8f0;\n  padding: 0.75rem;\n  border-radius: 6px;\n  overflow: auto;\n  font-size: 0.8rem;\n  max-height: 220px;\n  flex-basis: 100%;\n  white-space: pre-wrap;\n}\n\n.gd-stack {\n  display: grid;\n  gap: 0.75rem;\n}\n\n.gd-principal-dialog.gd-stack,\n.gd-principal-dialog .gd-stack {\n  gap: 0.375rem;\n}\n\n.gd-principal-dialog {\n  padding-bottom: 8rem;\n}\n\n.gd-principal-dialog h3 {\n  margin: 1rem 0 0;\n}\n\n.gd-principal-dialog > section:first-child > h3 {\n  margin-top: 0;\n}\n\n.gd-principal-dialog p {\n  margin: 0;\n}\n\n.gd-inline-form {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: end;\n  margin-bottom: 0.75rem;\n}\n\n.gd-advanced {\n  display: grid;\n  gap: 0.65rem;\n  flex: 1 1 100%;\n  min-width: 16rem;\n}\n\n.gd-advanced summary {\n  cursor: pointer;\n  font-weight: 600;\n}\n\n.gd-advanced .gd-field {\n  max-width: 36rem;\n}\n\n/* Help text sits inside the previous field, so the next label needs extra air. */\n.gd-advanced .gd-field + .gd-field {\n  margin-top: 1rem;\n}\n\n.gd-field-hint code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.72rem;\n  font-weight: 500;\n  color: var(--gd-slate);\n}\n\n.gd-nav-label-preview {\n  display: block;\n  margin-top: 0.35rem;\n}\n\n.gd-nav-label-preview-value {\n  font-weight: 600;\n  color: var(--gd-slate);\n}\n\n.gd-meta-facts {\n  display: grid;\n  gap: 0.35rem;\n  margin: 0 0 0.75rem;\n}\n\n.gd-meta-facts div {\n  display: grid;\n  grid-template-columns: 8.5rem 1fr;\n  gap: 0.5rem;\n}\n\n.gd-meta-facts dt {\n  margin: 0;\n  color: var(--gd-muted);\n  font-weight: 600;\n}\n\n.gd-meta-facts dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n\n.gd-json {\n  margin: 0;\n  max-height: 24rem;\n  overflow: auto;\n  padding: 0.75rem;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  background: var(--gd-slate);\n  color: #e2e8f0;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 0.8rem;\n  line-height: 1.45;\n  white-space: pre;\n}\n\n.gd-json-key {\n  color: #7dd3fc;\n}\n\n.gd-json-string {\n  color: #86efac;\n}\n\n.gd-json-number {\n  color: #fde68a;\n}\n\n.gd-json-literal {\n  color: #c4b5fd;\n}\n\n.gd-json-punct {\n  color: #cbd5e1;\n}\n\n.gd-perm-category {\n  margin: 0.25rem 0 0;\n  font-size: 0.95rem;\n}\n\n.gd-reason-list {\n  margin: 0;\n  padding-left: 1.1rem;\n}\n\n.gd-reason-list li {\n  margin: 0.15rem 0;\n}\n\n.gd-combobox {\n  position: relative;\n  min-width: 16rem;\n  flex: 1;\n}\n\n.gd-combobox-list {\n  position: fixed;\n  z-index: 80;\n  max-height: 12rem;\n  overflow: auto;\n  margin: 0;\n  padding: 0.2rem 0;\n  list-style: none;\n  background: #fff;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);\n}\n\n.gd-combobox-list button {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.35rem 0.6rem;\n  font: inherit;\n  cursor: pointer;\n}\n\n.gd-combobox-list button:hover,\n.gd-combobox-list button[aria-selected="true"] {\n  background: #e0f2fe;\n}\n\n.gd-scroll-table {\n  max-height: 14rem;\n  overflow: auto;\n  border: 1px solid var(--gd-line);\n  border-radius: 6px;\n}\n\n.gd-add-row {\n  display: flex;\n  gap: 0.5rem;\n  align-items: end;\n  flex-wrap: wrap;\n}\n\n.gd-cell-clip {\n  display: block;\n  max-width: 18rem;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n';
 const mounted = /* @__PURE__ */ new Map();
 function paint(instance) {
   instance.style.textContent = css;
@@ -72,6 +73,8 @@ const ADDABLE_TYPES = [
   { value: "service_account", label: "Service Account" }
 ];
 const PRINCIPALS_VIEW_LABEL = "Directory";
+const PERMISSIONS_VIEW_LABEL = "Permissions";
+const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -117,6 +120,168 @@ function isBuiltInRole(row) {
 function isManagedRole(row) {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
+function principalInfoSnapshot(row) {
+  return {
+    email: row.email ?? "",
+    displayName: row.display_name ?? "",
+    disabled: row.status === "disabled",
+    name: row.name,
+    label: row.label || row.display_name,
+    description: row.description ?? ""
+  };
+}
+function principalInfoChanged(type, current, loaded) {
+  if (type === "user") {
+    return current.email !== loaded.email || current.displayName !== loaded.displayName || current.disabled !== loaded.disabled;
+  }
+  if (type === "group") {
+    return current.name !== loaded.name || current.description !== loaded.description;
+  }
+  if (type === "role") {
+    return current.name !== loaded.name || current.label !== loaded.label || current.description !== loaded.description;
+  }
+  if (type === "service_account") {
+    return current.name !== loaded.name || current.description !== loaded.description || current.disabled !== loaded.disabled;
+  }
+  return false;
+}
+function canCreatePrincipal(type, fields) {
+  if (type === "user") return Boolean(fields.username.trim() && fields.password);
+  if (type === "group" || type === "role" || type === "service_account") return Boolean(fields.name.trim());
+  return false;
+}
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const toKebabCase = (string) => string.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+const toCamelCase = (string) => string.replace(
+  /^([A-Z])|[\s-_]+(\w)/g,
+  (match, p1, p2) => p2 ? p2.toUpperCase() : p1.toLowerCase()
+);
+const toPascalCase = (string) => {
+  const camelCase = toCamelCase(string);
+  return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
+};
+const mergeClasses = (...classes) => classes.filter((className, index, array) => {
+  return Boolean(className) && className.trim() !== "" && array.indexOf(className) === index;
+}).join(" ").trim();
+const hasA11yProp = (props) => {
+  for (const prop in props) {
+    if (prop.startsWith("aria-") || prop === "role" || prop === "title") {
+      return true;
+    }
+  }
+};
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+var defaultAttributes = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round"
+};
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Icon = forwardRef(
+  ({
+    color = "currentColor",
+    size = 24,
+    strokeWidth = 2,
+    absoluteStrokeWidth,
+    className = "",
+    children,
+    iconNode,
+    ...rest
+  }, ref) => createElement(
+    "svg",
+    {
+      ref,
+      ...defaultAttributes,
+      width: size,
+      height: size,
+      stroke: color,
+      strokeWidth: absoluteStrokeWidth ? Number(strokeWidth) * 24 / Number(size) : strokeWidth,
+      className: mergeClasses("lucide", className),
+      ...!children && !hasA11yProp(rest) && { "aria-hidden": "true" },
+      ...rest
+    },
+    [
+      ...iconNode.map(([tag, attrs]) => createElement(tag, attrs)),
+      ...Array.isArray(children) ? children : [children]
+    ]
+  )
+);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const createLucideIcon = (iconName, iconNode) => {
+  const Component = forwardRef(
+    ({ className, ...props }, ref) => createElement(Icon, {
+      ref,
+      iconNode,
+      className: mergeClasses(
+        `lucide-${toKebabCase(toPascalCase(iconName))}`,
+        `lucide-${iconName}`,
+        className
+      ),
+      ...props
+    })
+  );
+  Component.displayName = toPascalCase(iconName);
+  return Component;
+};
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$2 = [
+  ["path", { d: "M5 12h14", key: "1ays0h" }],
+  ["path", { d: "M12 5v14", key: "s699le" }]
+];
+const Plus = createLucideIcon("plus", __iconNode$2);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1 = [
+  ["path", { d: "m21 21-4.34-4.34", key: "14j7rj" }],
+  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
+];
+const Search = createLucideIcon("search", __iconNode$1);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode = [
+  ["path", { d: "M18 6 6 18", key: "1bl5f8" }],
+  ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
+];
+const X = createLucideIcon("x", __iconNode);
 class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -172,7 +337,7 @@ function TextInput(props) {
 function Select(props) {
   return /* @__PURE__ */ jsx("select", { ...props });
 }
-function errorText$1(err) {
+function errorText$2(err) {
   const raw = err instanceof Error ? err.message : "Create failed";
   try {
     const parsed = JSON.parse(raw);
@@ -212,7 +377,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
     reset();
     onClose();
   }
-  const canCreate = type === "user" ? Boolean(username.trim() && password) : type === "role" ? Boolean(name.trim()) : type === "group" || type === "service_account" ? Boolean(name.trim()) : false;
+  const canCreate = canCreatePrincipal(type, { username, password, name });
   async function create() {
     if (!type || !canCreate) return;
     setBusy(true);
@@ -288,7 +453,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
       }
       reset();
     } catch (e) {
-      setError(errorText$1(e));
+      setError(errorText$2(e));
     } finally {
       setBusy(false);
     }
@@ -338,6 +503,27 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
     }
   );
 }
+const LIST_MAX = 192;
+const GAP = 4;
+function portalHost(from) {
+  const root = from.getRootNode();
+  if (root instanceof ShadowRoot) return root;
+  return document.body;
+}
+function placeList(input) {
+  const rect = input.getBoundingClientRect();
+  const below = window.innerHeight - rect.bottom - GAP;
+  const above = rect.top - GAP;
+  const openUp = below < Math.min(LIST_MAX, 120) && above > below;
+  const room = Math.max(80, openUp ? above : below);
+  return {
+    left: rect.left,
+    width: rect.width,
+    top: openUp ? void 0 : rect.bottom + GAP,
+    bottom: openUp ? window.innerHeight - rect.top + GAP : void 0,
+    maxHeight: Math.min(LIST_MAX, room)
+  };
+}
 function FilterCombobox({
   label,
   options,
@@ -348,6 +534,8 @@ function FilterCombobox({
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [box, setBox] = useState(null);
+  const inputRef = useRef(null);
   const selected = options.find((opt) => opt.id === value);
   useEffect(() => {
     if (!value) setQuery("");
@@ -359,12 +547,63 @@ function FilterCombobox({
       (opt) => opt.label.toLowerCase().includes(q) || opt.id.toLowerCase().includes(q)
     );
   }, [options, query]);
+  useLayoutEffect(() => {
+    if (!open || disabled) {
+      setBox(null);
+      return;
+    }
+    const input = inputRef.current;
+    if (!input) return;
+    const update = () => setBox(placeList(input));
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, disabled, filtered.length]);
+  const host = inputRef.current ? portalHost(inputRef.current) : null;
+  const list = open && !disabled && box && host ? createPortal(
+    /* @__PURE__ */ jsx(
+      "ul",
+      {
+        className: "gd-combobox-list",
+        role: "listbox",
+        "aria-label": `${label} options`,
+        style: {
+          left: box.left,
+          width: box.width,
+          top: box.top,
+          bottom: box.bottom,
+          maxHeight: box.maxHeight
+        },
+        children: filtered.length === 0 ? /* @__PURE__ */ jsx("li", { className: "gd-muted", children: "No matching options" }) : filtered.map((opt) => /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            role: "option",
+            "aria-selected": opt.id === value,
+            onMouseDown: (e) => e.preventDefault(),
+            onClick: () => {
+              onChange(opt.id);
+              setQuery(opt.label);
+              setOpen(false);
+            },
+            children: opt.label
+          }
+        ) }, opt.id))
+      }
+    ),
+    host
+  ) : null;
   return /* @__PURE__ */ jsxs("div", { className: "gd-combobox", children: [
     /* @__PURE__ */ jsxs("label", { className: "gd-field", children: [
       label,
       /* @__PURE__ */ jsx(
         "input",
         {
+          ref: inputRef,
           role: "combobox",
           "aria-label": label,
           "aria-expanded": open,
@@ -387,22 +626,246 @@ function FilterCombobox({
         }
       )
     ] }),
-    open && !disabled ? /* @__PURE__ */ jsx("ul", { className: "gd-combobox-list", role: "listbox", "aria-label": `${label} options`, children: filtered.length === 0 ? /* @__PURE__ */ jsx("li", { className: "gd-muted", children: "No matching options" }) : filtered.map((opt) => /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsx(
-      "button",
-      {
-        type: "button",
-        role: "option",
-        "aria-selected": opt.id === value,
-        onMouseDown: (e) => e.preventDefault(),
-        onClick: () => {
-          onChange(opt.id);
-          setQuery(opt.label);
-          setOpen(false);
-        },
-        children: opt.label
-      }
-    ) }, opt.id)) }) : null
+    list
   ] });
+}
+function principalKey(row) {
+  return `${row.type}:${row.id}`;
+}
+function principalLabel(row) {
+  return row.display_name || row.name;
+}
+function directGrantRefs(principalId, grants) {
+  return grants.map((grant) => ({ id: grant.id, path: grant.path, principalId }));
+}
+function unionDirectGrants(byPrincipal) {
+  const map = /* @__PURE__ */ new Map();
+  for (const grants of byPrincipal) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const grant of grants) {
+      if (seen.has(grant.path)) continue;
+      seen.add(grant.path);
+      const list = map.get(grant.path) ?? [];
+      list.push(grant);
+      map.set(grant.path, list);
+    }
+  }
+  return [...map.entries()].map(([path, grants]) => ({ path, count: grants.length, grants })).sort((a, b) => a.path.localeCompare(b.path));
+}
+function inheritedSource(grant) {
+  const name = grant.source_name || grant.inherited_from || "";
+  if (grant.source_type && name && !name.startsWith(`${grant.source_type}:`)) {
+    return `${grant.source_type}:${name}`;
+  }
+  return name || "inherited";
+}
+function inheritedGrantRows(directPaths, effective) {
+  const seen = /* @__PURE__ */ new Set();
+  const rows = [];
+  for (const grant of effective) {
+    if (!grant.inherited || directPaths.has(grant.path) || seen.has(grant.path)) continue;
+    seen.add(grant.path);
+    rows.push({ path: grant.path, source: inheritedSource(grant) });
+  }
+  return rows.sort((a, b) => a.path.localeCompare(b.path));
+}
+function errorText$1(err) {
+  const raw = err instanceof Error ? err.message : "Request failed";
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed.error) return parsed.error;
+  } catch {
+  }
+  return raw;
+}
+function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
+  const open = principals.length > 0;
+  const single = principals.length === 1 ? principals[0] : null;
+  const [catalog, setCatalog] = useState([]);
+  const [direct, setDirect] = useState([]);
+  const [inherited, setInherited] = useState([]);
+  const [filter, setFilter] = useState("");
+  const [choice, setChoice] = useState("");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const editable = principals.filter((row) => !isManagedRole(row));
+  async function reload() {
+    const catalogRes = await api("/apps/iam/api/permissions");
+    setCatalog(catalogPaths((catalogRes == null ? void 0 : catalogRes.permissions) ?? []));
+    const loaded = await Promise.all(
+      principals.map(async (row) => {
+        const grants = await api(
+          `/apps/iam/api/grants?principal_type=${encodeURIComponent(row.type)}&principal_id=${encodeURIComponent(row.id)}`
+        );
+        return [row.id, directGrantRefs(row.id, grants ?? [])];
+      })
+    );
+    const byPrincipal = new Map(loaded);
+    setDirect(unionDirectGrants(byPrincipal.values()));
+    if (principals.length === 1) {
+      const only = principals[0];
+      const effective = await api(
+        `/apps/iam/api/grants?principal_id=${encodeURIComponent(only.id)}&effective=1`
+      );
+      const directPaths = new Set((byPrincipal.get(only.id) ?? []).map((grant) => grant.path));
+      setInherited(inheritedGrantRows(directPaths, effective ?? []));
+    } else {
+      setInherited([]);
+    }
+  }
+  useEffect(() => {
+    if (!open) return;
+    setFilter("");
+    setChoice("");
+    setError(null);
+    setExpanded(false);
+    reload().catch((e) => setError(errorText$1(e)));
+  }, [open, principals.map((row) => `${row.type}:${row.id}`).join("|")]);
+  const visibleDirect = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return direct;
+    return direct.filter((row) => row.path.toLowerCase().includes(q));
+  }, [direct, filter]);
+  const visibleInherited = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return inherited;
+    return inherited.filter((row) => row.path.toLowerCase().includes(q) || row.source.toLowerCase().includes(q));
+  }, [inherited, filter]);
+  const heldByAll = useMemo(() => {
+    const total = principals.length;
+    return new Set(direct.filter((row) => row.count === total).map((row) => row.path));
+  }, [direct, principals.length]);
+  const grantOptions = useMemo(
+    () => catalog.filter((path) => !heldByAll.has(path)).map((path) => ({ id: path, label: path })),
+    [catalog, heldByAll]
+  );
+  async function addGrant() {
+    var _a;
+    if (!choice || editable.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const row of editable) {
+        const held = (_a = direct.find((grant) => grant.path === choice)) == null ? void 0 : _a.grants.some((grant) => grant.principalId === row.id);
+        if (held) continue;
+        await api("/apps/iam/api/grants", {
+          method: "POST",
+          body: JSON.stringify({
+            principal_type: row.type,
+            principal_id: row.id,
+            path: choice
+          })
+        });
+      }
+      setChoice("");
+      await reload();
+      onChanged();
+    } catch (e) {
+      setError(errorText$1(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeGrant(row) {
+    const targets = row.grants.filter((grant) => editable.some((principal) => principal.id === grant.principalId));
+    if (targets.length === 0) return;
+    const message = principals.length === 1 ? `Delete grant ${row.path}?` : `Remove grant ${row.path} from ${targets.length} principal${targets.length === 1 ? "" : "s"}?`;
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const grant of targets) {
+        await api(`/apps/iam/api/grants?id=${encodeURIComponent(grant.id)}`, { method: "DELETE" });
+      }
+      await reload();
+      onChanged();
+    } catch (e) {
+      setError(errorText$1(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const names = principals.map(principalLabel);
+  const header = principals.length <= 3 ? names.join(", ") : `${principals.length} principals`;
+  return /* @__PURE__ */ jsxs(
+    Dialog,
+    {
+      open,
+      title: "Manage Grants",
+      anchor,
+      large: true,
+      onClose,
+      footer: /* @__PURE__ */ jsx(Button, { onClick: onClose, children: "Close" }),
+      children: [
+        error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
+        /* @__PURE__ */ jsxs("div", { className: "gd-manage-grants", children: [
+          /* @__PURE__ */ jsxs("div", { className: "gd-manage-grants-who", children: [
+            /* @__PURE__ */ jsxs("p", { children: [
+              header,
+              principals.length > 3 ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                " ",
+                /* @__PURE__ */ jsx("button", { type: "button", className: "gd-link-btn", onClick: () => setExpanded((on) => !on), children: expanded ? "Hide list" : "Show list" })
+              ] }) : null
+            ] }),
+            expanded ? /* @__PURE__ */ jsx("ul", { children: principals.map((row) => /* @__PURE__ */ jsx("li", { children: principalLabel(row) }, `${row.type}:${row.id}`)) }) : null
+          ] }),
+          /* @__PURE__ */ jsx("h3", { children: "Grants" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              "aria-label": "Filter grants",
+              placeholder: "Filter grants",
+              value: filter,
+              onChange: (e) => setFilter(e.target.value)
+            }
+          ),
+          /* @__PURE__ */ jsx("div", { className: "gd-scroll-table gd-manage-grants-table", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
+            /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
+              /* @__PURE__ */ jsx("th", { children: "Path" }),
+              single ? /* @__PURE__ */ jsx("th", { children: "Source" }) : /* @__PURE__ */ jsx("th", { children: "Principals" }),
+              /* @__PURE__ */ jsx("th", { children: " " })
+            ] }) }),
+            /* @__PURE__ */ jsxs("tbody", { children: [
+              visibleDirect.length === 0 && visibleInherited.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No grants match this filter." }) }) }) : null,
+              visibleDirect.map((row) => /* @__PURE__ */ jsxs("tr", { children: [
+                /* @__PURE__ */ jsx("td", { children: row.path }),
+                /* @__PURE__ */ jsx("td", { children: single ? "direct" : `${row.count} of ${principals.length}` }),
+                /* @__PURE__ */ jsx("td", { children: editable.length === 0 ? null : /* @__PURE__ */ jsx(
+                  IconButton,
+                  {
+                    label: `Remove grant ${row.path}`,
+                    disabled: busy,
+                    onClick: () => void removeGrant(row),
+                    children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" })
+                  }
+                ) })
+              ] }, row.path)),
+              visibleInherited.map((row) => /* @__PURE__ */ jsxs("tr", { className: "gd-inherited", children: [
+                /* @__PURE__ */ jsx("td", { children: row.path }),
+                /* @__PURE__ */ jsx("td", { title: `Inherited from ${row.source}`, children: row.source }),
+                /* @__PURE__ */ jsx("td", {})
+              ] }, `inh:${row.path}`))
+            ] })
+          ] }) }),
+          editable.length > 0 ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+            /* @__PURE__ */ jsx(
+              FilterCombobox,
+              {
+                label: "Add New",
+                options: grantOptions,
+                value: choice,
+                onChange: setChoice,
+                placeholder: "Search Permissions",
+                disabled: busy
+              }
+            ),
+            /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !choice, onClick: () => void addGrant(), children: "Add" })
+          ] }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Grants on the selected roles are managed by their apps." })
+        ] })
+      ]
+    }
+  );
 }
 function errorText(err) {
   const raw = err instanceof Error ? err.message : "Request failed";
@@ -422,10 +885,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
-  const [grants, setGrants] = useState([]);
-  const [grantFilter, setGrantFilter] = useState("");
-  const [grantChoice, setGrantChoice] = useState("");
-  const [catalog, setCatalog] = useState([]);
+  const [loadedInfo, setLoadedInfo] = useState(null);
   const [memberFilter, setMemberFilter] = useState("");
   const [memberChoice, setMemberChoice] = useState("");
   const [memberOfFilter, setMemberOfFilter] = useState("");
@@ -436,7 +896,6 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
-  const canEditGrants = Boolean(principal && !managed);
   const showMembers = (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   const showMemberOf = (principal == null ? void 0 : principal.type) === "user" || (principal == null ? void 0 : principal.type) === "service_account" || (principal == null ? void 0 : principal.type) === "app" || (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   useEffect(() => {
@@ -447,8 +906,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     setName(principal.name);
     setLabel(principal.label || principal.display_name);
     setDescription(principal.description ?? "");
-    setGrantFilter("");
-    setGrantChoice("");
+    setLoadedInfo(principalInfoSnapshot(principal));
     setMemberFilter("");
     setMemberChoice("");
     setMemberOfFilter("");
@@ -458,32 +916,6 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   }, [principal]);
   async function reload(row) {
     try {
-      const catalogRes = await api("/apps/iam/api/permissions");
-      setCatalog(catalogPaths((catalogRes == null ? void 0 : catalogRes.permissions) ?? []));
-      const [direct, effective] = await Promise.all([
-        api(
-          `/apps/iam/api/grants?principal_type=${encodeURIComponent(row.type)}&principal_id=${encodeURIComponent(row.id)}`
-        ),
-        api(
-          `/apps/iam/api/grants?principal_id=${encodeURIComponent(row.id)}&effective=1`
-        )
-      ]);
-      const directList = direct ?? [];
-      const inherited = (effective ?? []).filter((g) => g.inherited);
-      const nextGrants = [
-        ...directList.map((g) => ({
-          key: g.id,
-          path: g.path,
-          grantId: g.id
-        })),
-        ...inherited.filter((g) => !directList.some((d) => d.path === g.path)).map((g, i) => ({
-          key: `inh:${g.path}:${i}`,
-          path: g.path,
-          inherited: true,
-          inheritedFrom: g.inherited_from || g.source_name
-        }))
-      ];
-      setGrants(nextGrants);
       await loadMembership(row);
     } catch (e) {
       setError(errorText(e));
@@ -571,15 +1003,6 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       setMembers([]);
     }
   }
-  const visibleGrants = useMemo(() => {
-    const q = grantFilter.trim().toLowerCase();
-    if (!q) return grants;
-    return grants.filter((g) => g.path.toLowerCase().includes(q));
-  }, [grants, grantFilter]);
-  const grantOptions = useMemo(() => {
-    const held = new Set(grants.filter((g) => !g.inherited).map((g) => g.path));
-    return catalog.filter((path) => !held.has(path)).map((path) => ({ id: path, label: path }));
-  }, [catalog, grants]);
   const memberOptions = useMemo(() => {
     if (!principal) return [];
     const taken = new Set(members.map((m) => m.id));
@@ -632,6 +1055,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
           body: JSON.stringify({ name, description, disabled })
         });
       }
+      setLoadedInfo({ email, displayName, disabled, name, label, description });
       onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -652,43 +1076,6 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     }
     onChanged();
     onClose();
-  }
-  async function addGrant() {
-    if (!principal || !canEditGrants || !grantChoice) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api("/apps/iam/api/grants", {
-        method: "POST",
-        body: JSON.stringify({
-          principal_type: principal.type,
-          principal_id: principal.id,
-          path: grantChoice
-        })
-      });
-      setGrantChoice("");
-      await reload(principal);
-      onChanged();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function deleteGrant(row) {
-    if (!principal || !row.grantId || row.inherited) return;
-    if (!window.confirm(`Delete grant ${row.path}?`)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`/apps/iam/api/grants?id=${encodeURIComponent(row.grantId)}`, { method: "DELETE" });
-      await reload(principal);
-      onChanged();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
   }
   async function addMember() {
     if (!principal || !memberChoice) return;
@@ -842,6 +1229,11 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     }
   }
   const title = principal ? `${typeLabel$1(principal.type)} ${principal.display_name || principal.name}` : "Principal";
+  const infoDirty = Boolean(principal && loadedInfo) && principalInfoChanged(
+    (principal == null ? void 0 : principal.type) ?? "",
+    { email, displayName, disabled, name, label, description },
+    loadedInfo ?? principalInfoSnapshot({ name: "", display_name: "", status: "active" })
+  );
   return /* @__PURE__ */ jsxs(
     Dialog,
     {
@@ -853,7 +1245,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       footer: /* @__PURE__ */ jsxs(Fragment, { children: [
         principal && (principal.type === "group" || principal.type === "role" && !managed && !builtIn) ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void deletePrincipal(), children: "Delete" }) : null,
         /* @__PURE__ */ jsx(Button, { onClick: onClose, children: "Close" }),
-        !readOnlyInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void saveInfo(), children: "Save" }) : null
+        !readOnlyInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !infoDirty, onClick: () => void saveInfo(), children: "Save" }) : null
       ] }),
       children: [
         error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
@@ -936,48 +1328,6 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               )
             ] }) : null
           ] }),
-          /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
-            /* @__PURE__ */ jsx("h3", { children: "Grants" }),
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                "aria-label": "Filter grants",
-                placeholder: "Filter grants",
-                value: grantFilter,
-                onChange: (e) => setGrantFilter(e.target.value)
-              }
-            ),
-            /* @__PURE__ */ jsx("div", { className: "gd-scroll-table", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
-              /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
-                /* @__PURE__ */ jsx("th", { children: "Path" }),
-                /* @__PURE__ */ jsx("th", { children: "Source" }),
-                /* @__PURE__ */ jsx("th", { children: " " })
-              ] }) }),
-              /* @__PURE__ */ jsx("tbody", { children: visibleGrants.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No grants match this filter." }) }) }) : visibleGrants.map((g) => /* @__PURE__ */ jsxs("tr", { className: g.inherited ? "gd-inherited" : void 0, children: [
-                /* @__PURE__ */ jsx("td", { children: g.path }),
-                /* @__PURE__ */ jsx("td", { title: g.inherited ? `Inherited from ${g.inheritedFrom}` : void 0, children: g.inherited ? g.inheritedFrom || "inherited" : "direct" }),
-                /* @__PURE__ */ jsx("td", { children: g.inherited || !canEditGrants ? null : /* @__PURE__ */ jsx(Button, { onClick: () => void deleteGrant(g), children: "Delete" }) })
-              ] }, g.key)) })
-            ] }) }),
-            canEditGrants ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
-              /* @__PURE__ */ jsx(
-                FilterCombobox,
-                {
-                  label: "Add New",
-                  options: grantOptions,
-                  value: grantChoice,
-                  onChange: setGrantChoice,
-                  placeholder: "Filter permissions",
-                  disabled: busy
-                }
-              ),
-              /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !grantChoice, onClick: () => void addGrant(), children: "Add" })
-            ] }) : /* @__PURE__ */ jsxs("p", { className: "gd-muted", children: [
-              "Grants on this role are managed by ",
-              principal.managed_by,
-              "."
-            ] })
-          ] }),
           showMembers ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
             /* @__PURE__ */ jsx("h3", { children: "Members" }),
             builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Membership is computed. Anonymous covers signed-out requests; Authenticated covers every signed-in user and service account." }) : /* @__PURE__ */ jsxs(Fragment, { children: [
@@ -999,7 +1349,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 /* @__PURE__ */ jsx("tbody", { children: visibleMembers.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No members match this filter." }) }) }) : visibleMembers.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
                   /* @__PURE__ */ jsx("td", { children: m.label }),
                   /* @__PURE__ */ jsx("td", { children: typeLabel$1(m.kind) }),
-                  /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(Button, { onClick: () => void deleteMember(m), children: "Delete" }) })
+                  /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(IconButton, { label: `Remove ${m.label}`, disabled: busy, onClick: () => void deleteMember(m), children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" }) }) })
                 ] }, m.key)) })
               ] }) }),
               !managed && !builtIn ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
@@ -1038,7 +1388,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               /* @__PURE__ */ jsx("tbody", { children: visibleMemberOf.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No memberships match this filter." }) }) }) : visibleMemberOf.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
                 /* @__PURE__ */ jsx("td", { children: m.label }),
                 /* @__PURE__ */ jsx("td", { children: typeLabel$1(m.kind) }),
-                /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(Button, { onClick: () => void deleteMemberOf(m), children: "Delete" }) })
+                /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(IconButton, { label: `Remove from ${m.label}`, disabled: busy, onClick: () => void deleteMemberOf(m), children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" }) }) })
               ] }, m.key)) })
             ] }) }),
             !managed ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
@@ -1070,6 +1420,8 @@ function PrincipalsTab() {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [managing, setManaging] = useState(false);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     setAnchor(rootRef.current);
@@ -1082,6 +1434,8 @@ function PrincipalsTab() {
       setRows(next);
       setError(null);
       setSelected((cur) => cur ? next.find((p) => p.id === cur.id && p.type === cur.type) ?? cur : null);
+      const live = new Set(next.map(principalKey));
+      setSelectedIds((cur) => cur.filter((id) => live.has(id)));
     }).catch((e) => {
       if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load Directory");
     });
@@ -1090,6 +1444,10 @@ function PrincipalsTab() {
     };
   }, [reload]);
   const filtered = useMemo(() => filterPrincipals(rows, type, query), [rows, type, query]);
+  const selectedPrincipals = useMemo(
+    () => rows.filter((row) => selectedIds.includes(principalKey(row))),
+    [rows, selectedIds]
+  );
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", ref: rootRef, children: [
     /* @__PURE__ */ jsxs("div", { className: "gd-toolbar", children: [
       /* @__PURE__ */ jsxs("label", { children: [
@@ -1106,7 +1464,18 @@ function PrincipalsTab() {
           onChange: (e) => setQuery(e.target.value)
         }
       ),
-      /* @__PURE__ */ jsx(Button, { className: "gd-toolbar-end", variant: "primary", onClick: () => setAdding(true), children: "Add" })
+      /* @__PURE__ */ jsxs("div", { className: "gd-toolbar-end gd-toolbar-actions", children: [
+        selectedIds.length > 0 ? /* @__PURE__ */ jsxs("span", { className: "gd-selection-count", children: [
+          selectedIds.length,
+          " selected",
+          /* @__PURE__ */ jsx("button", { type: "button", className: "gd-link-btn", onClick: () => setSelectedIds([]), children: "Clear" })
+        ] }) : null,
+        /* @__PURE__ */ jsx(Button, { disabled: selectedIds.length === 0, onClick: () => setManaging(true), children: "Manage Grants" }),
+        /* @__PURE__ */ jsxs(Button, { variant: "primary", onClick: () => setAdding(true), children: [
+          /* @__PURE__ */ jsx(Plus, { size: 16, "aria-hidden": "true" }),
+          "Add"
+        ] })
+      ] })
     ] }),
     error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
     filtered.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No Directory entries match this filter." }) : /* @__PURE__ */ jsx(
@@ -1123,6 +1492,16 @@ function PrincipalsTab() {
             cell: (r) => /* @__PURE__ */ jsx(Badge, { children: typeLabel$1(r.type) })
           },
           { id: "name", header: "Name", value: (r) => r.display_name || r.name },
+          {
+            id: "description",
+            header: "Description",
+            value: (r) => r.description ?? "",
+            width: 220,
+            cell: (r) => {
+              const text = r.description ?? "";
+              return /* @__PURE__ */ jsx("span", { className: "gd-cell-clip", title: text || void 0, children: text });
+            }
+          },
           { id: "id", header: "ID", value: "name" },
           {
             id: "status",
@@ -1133,7 +1512,10 @@ function PrincipalsTab() {
           }
         ],
         rows: filtered,
-        rowKey: (r) => `${r.type}:${r.id}`,
+        rowKey: principalKey,
+        selectable: true,
+        selectedIds,
+        onSelectedIdsChange: setSelectedIds,
         onRowClick: (r) => setSelected(r)
       }
     ),
@@ -1149,6 +1531,15 @@ function PrincipalsTab() {
           setReload((n) => n + 1);
           setSelected(created);
         }
+      }
+    ),
+    /* @__PURE__ */ jsx(
+      ManageGrantsDialog,
+      {
+        principals: managing ? selectedPrincipals : [],
+        anchor,
+        onClose: () => setManaging(false),
+        onChanged: () => setReload((n) => n + 1)
       }
     ),
     /* @__PURE__ */ jsx(
@@ -1209,7 +1600,7 @@ function ExplorePermissionsTab({ context }) {
     window.location.assign(href);
   }
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("h3", { children: "Explore Permissions" }),
+    /* @__PURE__ */ jsx("h3", { children: PERMISSIONS_VIEW_LABEL }),
     /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Every assignable permission from GateDock and Docked Apps, grouped by category." }),
     /* @__PURE__ */ jsx("div", { className: "gd-toolbar", children: /* @__PURE__ */ jsx(
       "input",
@@ -1242,15 +1633,7 @@ function ExplorePermissionsTab({ context }) {
               value: () => null,
               sortable: false,
               filterable: false,
-              cell: (r) => /* @__PURE__ */ jsx(
-                Button,
-                {
-                  variant: "primary",
-                  "aria-label": `Who has ${r.path}`,
-                  onClick: () => openHolders(r.path),
-                  children: "Who has this"
-                }
-              )
+              cell: (r) => /* @__PURE__ */ jsx(IconButton, { label: "Who has this permission", onClick: () => openHolders(r.path), children: /* @__PURE__ */ jsx(Search, { size: 16, "aria-hidden": "true" }) })
             }
           ],
           rows,
@@ -1471,6 +1854,7 @@ function SigningKeysTab() {
   if (error && !status) return /* @__PURE__ */ jsx(ErrorState, { message: error });
   if (!status) return /* @__PURE__ */ jsx("p", { children: "Loading signing keys…" });
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
+    /* @__PURE__ */ jsx("h3", { children: SIGNING_KEYS_VIEW_LABEL }),
     error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
     /* @__PURE__ */ jsx("p", { children: "The Gateway signs every Docked App assertion with the current Ed25519 key. The JWKS publishes the current key and, during rotation, the next and previous keys." }),
     /* @__PURE__ */ jsxs("dl", { children: [
@@ -1499,7 +1883,7 @@ function SigningKeysTab() {
     status.pinned ? /* @__PURE__ */ jsx("p", { children: "This Gateway uses a pinned assertion key from configuration. Remove that key to enable rotation." }) : /* @__PURE__ */ jsx("p", { children: "Emergency rotation drops the old key immediately. Apps fail closed until they refetch JWKS on an unknown kid." })
   ] });
 }
-const TABS = [PRINCIPALS_VIEW_LABEL, "Explore Permissions", "API Tokens", "Signing keys"];
+const TABS = [PRINCIPALS_VIEW_LABEL, PERMISSIONS_VIEW_LABEL, "API Tokens", SIGNING_KEYS_VIEW_LABEL];
 function IamApp({ context }) {
   const [tab, setTab] = useState(0);
   const holdersPath = permissionPathFromContext(context.path || "/");

@@ -1,30 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Dialog } from "@gatedock/ui";
+import { Badge, Dialog, IconButton } from "@gatedock/ui";
+import { X } from "lucide-react";
 import { api } from "../api";
-import type {
-  AssignablePermission,
-  EffectiveGrant,
-  Grant,
-  Group,
-  Principal,
-  Role,
-  RoleMember,
-  User,
-} from "../types";
+import type { Group, Principal, Role, RoleMember, User } from "../types";
 import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
 import { FilterCombobox } from "./FilterCombobox";
-import { catalogPaths, isBuiltInRole, isManagedRole, typeLabel } from "./principals";
-
-type GrantRow = {
-  key: string;
-  path: string;
-  grantId?: string;
-  inherited?: boolean;
-  inheritedFrom?: string;
-};
+import {
+  isBuiltInRole,
+  isManagedRole,
+  principalInfoChanged,
+  principalInfoSnapshot,
+  typeLabel,
+  type PrincipalInfoFields,
+} from "./principals";
 
 type MembershipRow = {
   key: string;
@@ -61,10 +52,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
-  const [grants, setGrants] = useState<GrantRow[]>([]);
-  const [grantFilter, setGrantFilter] = useState("");
-  const [grantChoice, setGrantChoice] = useState("");
-  const [catalog, setCatalog] = useState<string[]>([]);
+  const [loadedInfo, setLoadedInfo] = useState<PrincipalInfoFields | null>(null);
   const [memberFilter, setMemberFilter] = useState("");
   const [memberChoice, setMemberChoice] = useState("");
   const [memberOfFilter, setMemberOfFilter] = useState("");
@@ -76,7 +64,6 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
-  const canEditGrants = Boolean(principal && !managed);
   const showMembers = principal?.type === "group" || principal?.type === "role";
   const showMemberOf =
     principal?.type === "user" ||
@@ -93,8 +80,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     setName(principal.name);
     setLabel(principal.label || principal.display_name);
     setDescription(principal.description ?? "");
-    setGrantFilter("");
-    setGrantChoice("");
+    setLoadedInfo(principalInfoSnapshot(principal));
     setMemberFilter("");
     setMemberChoice("");
     setMemberOfFilter("");
@@ -105,34 +91,6 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
 
   async function reload(row: Principal) {
     try {
-      const catalogRes = await api<{ permissions: AssignablePermission[] }>("/apps/iam/api/permissions");
-      setCatalog(catalogPaths(catalogRes?.permissions ?? []));
-      const [direct, effective] = await Promise.all([
-        api<Grant[]>(
-          `/apps/iam/api/grants?principal_type=${encodeURIComponent(row.type)}&principal_id=${encodeURIComponent(row.id)}`,
-        ),
-        api<EffectiveGrant[]>(
-          `/apps/iam/api/grants?principal_id=${encodeURIComponent(row.id)}&effective=1`,
-        ),
-      ]);
-      const directList = direct ?? [];
-      const inherited = (effective ?? []).filter((g) => g.inherited);
-      const nextGrants: GrantRow[] = [
-        ...directList.map((g) => ({
-          key: g.id,
-          path: g.path,
-          grantId: g.id,
-        })),
-        ...inherited
-          .filter((g) => !directList.some((d) => d.path === g.path))
-          .map((g, i) => ({
-            key: `inh:${g.path}:${i}`,
-            path: g.path,
-            inherited: true,
-            inheritedFrom: g.inherited_from || g.source_name,
-          })),
-      ];
-      setGrants(nextGrants);
       await loadMembership(row);
     } catch (e: unknown) {
       setError(errorText(e));
@@ -225,17 +183,6 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     }
   }
 
-  const visibleGrants = useMemo(() => {
-    const q = grantFilter.trim().toLowerCase();
-    if (!q) return grants;
-    return grants.filter((g) => g.path.toLowerCase().includes(q));
-  }, [grants, grantFilter]);
-
-  const grantOptions = useMemo(() => {
-    const held = new Set(grants.filter((g) => !g.inherited).map((g) => g.path));
-    return catalog.filter((path) => !held.has(path)).map((path) => ({ id: path, label: path }));
-  }, [catalog, grants]);
-
   const memberOptions = useMemo(() => {
     if (!principal) return [];
     const taken = new Set(members.map((m) => m.id));
@@ -299,6 +246,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
           body: JSON.stringify({ name, description, disabled }),
         });
       }
+      setLoadedInfo({ email, displayName, disabled, name, label, description });
       onChanged();
     } catch (e: unknown) {
       setError(errorText(e));
@@ -320,45 +268,6 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     }
     onChanged();
     onClose();
-  }
-
-  async function addGrant() {
-    if (!principal || !canEditGrants || !grantChoice) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api("/apps/iam/api/grants", {
-        method: "POST",
-        body: JSON.stringify({
-          principal_type: principal.type,
-          principal_id: principal.id,
-          path: grantChoice,
-        }),
-      });
-      setGrantChoice("");
-      await reload(principal);
-      onChanged();
-    } catch (e: unknown) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deleteGrant(row: GrantRow) {
-    if (!principal || !row.grantId || row.inherited) return;
-    if (!window.confirm(`Delete grant ${row.path}?`)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`/apps/iam/api/grants?id=${encodeURIComponent(row.grantId)}`, { method: "DELETE" });
-      await reload(principal);
-      onChanged();
-    } catch (e: unknown) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function addMember() {
@@ -523,6 +432,13 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   }
 
   const title = principal ? `${typeLabel(principal.type)} ${principal.display_name || principal.name}` : "Principal";
+  const infoDirty =
+    Boolean(principal && loadedInfo) &&
+    principalInfoChanged(
+      principal?.type ?? "",
+      { email, displayName, disabled, name, label, description },
+      loadedInfo ?? principalInfoSnapshot({ type: "", name: "", display_name: "", status: "active" }),
+    );
 
   return (
     <Dialog
@@ -540,7 +456,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
           ) : null}
           <Button onClick={onClose}>Close</Button>
           {!readOnlyInfo ? (
-            <Button variant="primary" disabled={busy} onClick={() => void saveInfo()}>
+            <Button variant="primary" disabled={busy || !infoDirty} onClick={() => void saveInfo()}>
               Save
             </Button>
           ) : null}
@@ -658,67 +574,6 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             ) : null}
           </section>
 
-          <section className="gd-stack">
-            <h3>Grants</h3>
-            <input
-              aria-label="Filter grants"
-              placeholder="Filter grants"
-              value={grantFilter}
-              onChange={(e) => setGrantFilter(e.target.value)}
-            />
-            <div className="gd-scroll-table">
-              <table className="gd-table">
-                <thead>
-                  <tr>
-                    <th>Path</th>
-                    <th>Source</th>
-                    <th> </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleGrants.length === 0 ? (
-                    <tr>
-                      <td colSpan={3}>
-                        <EmptyState>No grants match this filter.</EmptyState>
-                      </td>
-                    </tr>
-                  ) : (
-                    visibleGrants.map((g) => (
-                      <tr key={g.key} className={g.inherited ? "gd-inherited" : undefined}>
-                        <td>{g.path}</td>
-                        <td title={g.inherited ? `Inherited from ${g.inheritedFrom}` : undefined}>
-                          {g.inherited ? g.inheritedFrom || "inherited" : "direct"}
-                        </td>
-                        <td>
-                          {g.inherited || !canEditGrants ? null : (
-                            <Button onClick={() => void deleteGrant(g)}>Delete</Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            {canEditGrants ? (
-              <div className="gd-add-row">
-                <FilterCombobox
-                  label="Add New"
-                  options={grantOptions}
-                  value={grantChoice}
-                  onChange={setGrantChoice}
-                  placeholder="Filter permissions"
-                  disabled={busy}
-                />
-                <Button variant="primary" disabled={busy || !grantChoice} onClick={() => void addGrant()}>
-                  Add
-                </Button>
-              </div>
-            ) : (
-              <p className="gd-muted">Grants on this role are managed by {principal.managed_by}.</p>
-            )}
-          </section>
-
           {showMembers ? (
             <section className="gd-stack">
               <h3>Members</h3>
@@ -755,7 +610,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                               <td>{typeLabel(m.kind)}</td>
                               <td>
                                 {managed ? null : (
-                                  <Button onClick={() => void deleteMember(m)}>Delete</Button>
+                                  <IconButton label={`Remove ${m.label}`} disabled={busy} onClick={() => void deleteMember(m)}>
+                                    <X size={16} aria-hidden="true" />
+                                  </IconButton>
                                 )}
                               </td>
                             </tr>
@@ -816,7 +673,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                           <td>{typeLabel(m.kind)}</td>
                           <td>
                             {managed ? null : (
-                              <Button onClick={() => void deleteMemberOf(m)}>Delete</Button>
+                              <IconButton label={`Remove from ${m.label}`} disabled={busy} onClick={() => void deleteMemberOf(m)}>
+                                <X size={16} aria-hidden="true" />
+                              </IconButton>
                             )}
                           </td>
                         </tr>

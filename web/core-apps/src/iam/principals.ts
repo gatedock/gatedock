@@ -18,6 +18,12 @@ export const ADDABLE_TYPES: { value: Exclude<PrincipalType, "app">; label: strin
 /** Label of the first IAM view button. */
 export const PRINCIPALS_VIEW_LABEL = "Directory";
 
+/** Label of the permission catalog view button. */
+export const PERMISSIONS_VIEW_LABEL = "Permissions";
+
+/** Label of the assertion signing keys view button. */
+export const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
+
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -93,4 +99,76 @@ export function principalStatusNote(row: { status?: string; status_note?: string
   if (row.status_note) return row.status_note;
   if (row.status === "inactive") return "app disabled";
   return "";
+}
+
+export type PrincipalInfoFields = {
+  email: string;
+  displayName: string;
+  disabled: boolean;
+  name: string;
+  label: string;
+  description: string;
+};
+
+/** Editable info as loaded into the principal dialog. */
+export function principalInfoSnapshot(row: {
+  type: string;
+  name: string;
+  display_name: string;
+  email?: string;
+  description?: string;
+  status: string;
+  label?: string;
+}): PrincipalInfoFields {
+  return {
+    email: row.email ?? "",
+    displayName: row.display_name ?? "",
+    disabled: row.status === "disabled",
+    name: row.name,
+    label: row.label || row.display_name,
+    description: row.description ?? "",
+  };
+}
+
+/** True when an editable info field differs from the loaded principal. */
+export function principalInfoChanged(
+  type: string,
+  current: PrincipalInfoFields,
+  loaded: PrincipalInfoFields,
+): boolean {
+  if (type === "user") {
+    return (
+      current.email !== loaded.email ||
+      current.displayName !== loaded.displayName ||
+      current.disabled !== loaded.disabled
+    );
+  }
+  if (type === "group") {
+    return current.name !== loaded.name || current.description !== loaded.description;
+  }
+  if (type === "role") {
+    return (
+      current.name !== loaded.name ||
+      current.label !== loaded.label ||
+      current.description !== loaded.description
+    );
+  }
+  if (type === "service_account") {
+    return (
+      current.name !== loaded.name ||
+      current.description !== loaded.description ||
+      current.disabled !== loaded.disabled
+    );
+  }
+  return false;
+}
+
+/** Create stays disabled until the Add dialog has the fields that type requires. */
+export function canCreatePrincipal(
+  type: string,
+  fields: { username: string; password: string; name: string },
+): boolean {
+  if (type === "user") return Boolean(fields.username.trim() && fields.password);
+  if (type === "group" || type === "role" || type === "service_account") return Boolean(fields.name.trim());
+  return false;
 }

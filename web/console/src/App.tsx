@@ -42,6 +42,25 @@ const LS_SIDEBAR_COLLAPSED = "gatedock.console.sidebar_collapsed";
 const LS_SIDEBAR_WIDTH = "gatedock.console.sidebar_width";
 const LS_SIDEBAR_MENUS = "gatedock.console.sidebar_menus";
 
+function isBareAppRoot(canonicalPath: string): boolean {
+  const route = canonicalPath.replace(/\/+$/, "") || "/";
+  return /^\/apps\/[^/]+$/.test(route);
+}
+
+function matchNavPage(nav: NavItem[], canonicalPath: string): NavItem | undefined {
+  const route = canonicalPath.replace(/\/+$/, "") || "/";
+  const match = nav.find((item) => {
+    if (item.kind === "menu" || !item.path) return false;
+    const href = item.href || `/apps/${item.app_id}${item.path}`;
+    const base = href.split("?")[0].replace(/\/+$/, "") || "/";
+    return route === base || route.startsWith(`${base}/`);
+  });
+  if (match) return match;
+  if (!isBareAppRoot(canonicalPath)) return undefined;
+  const appId = route.slice("/apps/".length);
+  return nav.find((item) => item.app_id === appId && item.kind !== "menu" && !!item.path);
+}
+
 function readCollapsedMirror(): boolean {
   try {
     return localStorage.getItem(LS_SIDEBAR_COLLAPSED) === "1";
@@ -221,19 +240,26 @@ export function App() {
         const canonicalPath = canonicalConsolePath(window.location.pathname);
         const canonicalLoc = `${canonicalPath}${window.location.search}`;
         if (canonicalPath.startsWith("/apps/")) {
-          setPageHref(canonicalLoc);
-          const match = navRes.find((item) => {
-            if (item.kind === "menu" || !item.path) return false;
-            const href = item.href || `/apps/${item.app_id}${item.path}`;
-            const base = href.split("?")[0].replace(/\/+$/, "") || "/";
-            const route = canonicalPath.replace(/\/+$/, "") || "/";
-            return route === base || route.startsWith(`${base}/`);
-          });
+          const match = matchNavPage(navRes, canonicalPath);
           if (match) {
             setSelected(match);
-          } else if (!isAuthenticated(meRes)) {
-            window.location.replace(signInHref(loc));
-            return;
+            const href = match.href || `/apps/${match.app_id}${match.path}`;
+            if (isBareAppRoot(canonicalPath)) {
+              setPageHref(href);
+              try {
+                window.history.replaceState({}, "", consolePageURL(href));
+              } catch {
+                /* ignore history errors */
+              }
+            } else {
+              setPageHref(canonicalLoc);
+            }
+          } else {
+            setPageHref(canonicalLoc);
+            if (!isAuthenticated(meRes)) {
+              window.location.replace(signInHref(loc));
+              return;
+            }
           }
         } else if (isDefaultAppPagePath(window.location.pathname)) {
           setPageHref(loc);
@@ -307,14 +333,14 @@ export function App() {
         setSelected(null);
         return;
       }
+      const match = matchNavPage(nav, canonicalPath);
+      if (match && isBareAppRoot(canonicalPath)) {
+        const href = match.href || `/apps/${match.app_id}${match.path}`;
+        setPageHref(href);
+        setSelected(match);
+        return;
+      }
       setPageHref(canonicalLoc);
-      const match = nav.find((item) => {
-        if (item.kind === "menu" || !item.path) return false;
-        const href = item.href || `/apps/${item.app_id}${item.path}`;
-        const base = href.split("?")[0].replace(/\/+$/, "") || "/";
-        const route = canonicalPath.replace(/\/+$/, "") || "/";
-        return route === base || route.startsWith(`${base}/`);
-      });
       setSelected(match ?? null);
     };
     window.addEventListener("popstate", onPop);

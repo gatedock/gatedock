@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
+import { SIGNING_KEYS_VIEW_LABEL } from "./principals";
 
 type KeyStatus = {
   pinned: boolean;
@@ -55,6 +56,7 @@ export function SigningKeysTab() {
 
   return (
     <div className="gd-stack">
+      <h3>{SIGNING_KEYS_VIEW_LABEL}</h3>
       {error ? <ErrorState message={error} /> : null}
       <p>
         The Gateway signs every Docked App assertion with the current Ed25519 key. The JWKS publishes

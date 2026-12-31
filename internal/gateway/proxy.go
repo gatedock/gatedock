@@ -14,6 +14,7 @@ import (
 	"github.com/gatedock/gatedock/internal/assertion"
 	"github.com/gatedock/gatedock/internal/audit"
 	"github.com/gatedock/gatedock/internal/auth"
+	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
@@ -216,6 +217,19 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Top-level navigations to a mounted Page (or the app root when the app
+	// has any mounted Page) boot the Console so the Page stays URL-addressable.
+	if s.shouldBootMountedConsole(r, id, snap.Doc, rest) {
+		cap := &statusCapture{ResponseWriter: w, status: 200}
+		s.serveConsoleIndex(cap, r)
+		status := cap.status
+		if status == 0 {
+			status = 200
+		}
+		s.auditRequest(r, requestID, parentID, id, appID, status, forwardedOutcome(status), cap.auditNote(), start)
+		return
+	}
+
 	app, err := s.lookupDockedApp(r, appID)
 	if err != nil {
 		s.auditRequest(r, requestID, parentID, id, appID, http.StatusBadGateway, store.OutcomeError, store.ErrorUpstreamUnreachable, start)
@@ -277,6 +291,77 @@ func isEmbedded(r *http.Request) bool {
 	default:
 		return false
 	}
+}
+
+// isTopLevelDocumentNav reports a browser address-bar navigation.
+// Iframe/frame loads are excluded so the Console can still proxy Page content.
+func isTopLevelDocumentNav(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if hasSecFetchHeaders(r) {
+		return r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
+	}
+	return acceptPrefersHTML(r.Header.Get("Accept"))
+}
+
+func (s *Server) shouldBootMountedConsole(r *http.Request, id *auth.Identity, doc *discovery.Document, rest string) bool {
+	if s.requestHasBearer(r) || isEmbedded(r) || !isTopLevelDocumentNav(r) {
+		return false
+	}
+	if id != nil && iam.IsAnonymousCaller(id.CallerType) && !s.rootConsoleAllowAnonymous(r) {
+		return false
+	}
+	return mountedConsoleDocument(doc, rest)
+}
+
+func mountedConsoleDocument(doc *discovery.Document, rest string) bool {
+	if doc == nil || doc.EffectiveUIMode() == discovery.UIModeAPIOnly {
+		return false
+	}
+	rest = normalizeNavPath(rest)
+	if rest == "/" {
+		return appHasMountedPage(doc)
+	}
+	for _, page := range doc.Pages() {
+		if page.IsMenu() {
+			continue
+		}
+		if normalizeNavPath(page.Path) == rest && pageUIMode(doc, page) == discovery.UIModeMounted {
+			return true
+		}
+	}
+	return false
+}
+
+func appHasMountedPage(doc *discovery.Document) bool {
+	for _, page := range doc.Pages() {
+		if page.IsMenu() {
+			continue
+		}
+		if pageUIMode(doc, page) == discovery.UIModeMounted {
+			return true
+		}
+	}
+	return false
+}
+
+func pageUIMode(doc *discovery.Document, page discovery.NavItem) string {
+	if strings.TrimSpace(page.UIMode) != "" {
+		return page.UIMode
+	}
+	return doc.EffectiveUIMode()
+}
+
+func normalizeNavPath(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" || path == "/" {
+		return "/"
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return strings.TrimRight(path, "/")
 }
 
 func isBrowserDocument(r *http.Request) bool {

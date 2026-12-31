@@ -62,12 +62,13 @@ test.describe("App-managed roles follow their Docked App", () => {
       await principal.getByRole("button", { name: "Close" }).last().click();
 
       await page.getByLabel("Filter Directory").fill(userName);
-      await page.getByRole("row", { name: new RegExp(userName) }).first().click();
-      const userDialog = page.getByRole("dialog");
-      await expect(userDialog.getByRole("cell", { name: grantPath, exact: true })).toBeVisible();
-      await expect(userDialog.getByText("provider app disabled")).toHaveCount(0);
-      await expect(userDialog.getByText("no provider")).toHaveCount(0);
-      await userDialog.getByRole("button", { name: "Close" }).last().click();
+      await page.getByRole("row", { name: new RegExp(userName) }).first().getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Manage Grants" }).click();
+      const grants = page.getByRole("dialog", { name: "Manage Grants" });
+      await expect(grants.getByRole("cell", { name: grantPath, exact: true })).toBeVisible();
+      await expect(grants.getByText("provider app disabled")).toHaveCount(0);
+      await expect(grants.getByText("no provider")).toHaveCount(0);
+      await grants.getByRole("button", { name: "Close" }).last().click();
 
       await openNav(page, "Docked Apps");
       const row = page.getByRole("row").filter({ hasText: appId });

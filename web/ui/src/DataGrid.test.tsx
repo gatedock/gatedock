@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DataGrid } from "./DataGrid";
@@ -685,5 +686,62 @@ describe("DataGrid", () => {
     const last = onChange.mock.calls.at(-1)?.[0] as { filters: Record<string, string>; since?: string };
     expect(last.filters.when).toBe("all");
     expect(last.since).toBeUndefined();
+  });
+
+  it("selects visible rows and keeps selection across a filter", async () => {
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    function Harness() {
+      const [selected, setSelected] = useState<string[]>([]);
+      const [queryRows, setQueryRows] = useState(rows);
+      return (
+        <div>
+          <button type="button" onClick={() => setQueryRows(rows.filter((row) => row.name === "admin"))}>
+            Only admin
+          </button>
+          <button type="button" onClick={() => setQueryRows(rows)}>
+            All rows
+          </button>
+          <p>{selected.join(",")}</p>
+          <DataGrid
+            gridId="iam.select"
+            columns={columns}
+            rows={queryRows}
+            rowKey={(r) => r.id}
+            selectable
+            selectedIds={selected}
+            onSelectedIdsChange={setSelected}
+            onRowClick={onRowClick}
+            features={{ virtualize: false }}
+          />
+        </div>
+      );
+    }
+    render(<Harness />);
+    expect(await screen.findByRole("checkbox", { name: "Select all visible rows" })).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: "Select row 2" }));
+    expect(screen.getByText("2")).toBeVisible();
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Only admin" }));
+    expect(screen.queryByRole("checkbox", { name: "Select row 2" })).toBeNull();
+    expect(screen.getByText("2")).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select all visible rows" }));
+    expect(screen.getByText("2,1")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "All rows" }));
+    expect(screen.getByRole("checkbox", { name: "Select row 2" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select row 1" })).toBeChecked();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select all visible rows" }));
+    expect(screen.getByText("", { selector: "p" })).toBeVisible();
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it("does not render checkboxes unless selectable is set", async () => {
+    render(<DataGrid gridId="iam.users" columns={columns} rows={rows} rowKey={(r) => r.id} />);
+    expect(await screen.findByRole("columnheader", { name: /Name/ })).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

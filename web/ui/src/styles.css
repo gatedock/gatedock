@@ -4,6 +4,13 @@
   position: relative;
 }
 
+.gd-grid td:has(> input[type="checkbox"]),
+.gd-grid th:has(input[type="checkbox"]) {
+  width: 2.25rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
 .gd-grid-header {
   display: flex;
   gap: 0.5rem;
@@ -417,6 +424,15 @@
   flex-direction: column;
 }
 
+.gd-grid-dialog.large {
+  width: min(72rem, calc(100vw - 2rem));
+  height: min(90vh, calc(100vh - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 .gd-grid-dialog-body {
   display: grid;
   gap: 0.65rem;
@@ -424,6 +440,12 @@
   min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.gd-grid-dialog.large .gd-grid-dialog-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .gd-grid-dialog-header {
