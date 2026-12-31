@@ -6,7 +6,7 @@ A Web Console Default Docked App (`default_app`) covers the main custom-mount-pa
 
 ## Configuration
 
-Manage Web Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with Basics, Custom Implementation, Navigation Tags, and Navigation & legacy. The same records are available on the inventory admin API:
+Manage Web Consoles from **Admin → Web Consoles** (`/apps/inventory/consoles`). Add and Edit open a dialog with General, Custom Implementation, Navigation Tags, and Backend. The same records are available on the inventory admin API:
 
 - `GET/POST /apps/inventory/api/consoles`
 - `GET/PATCH/DELETE /apps/inventory/api/consoles/{id}`
@@ -18,7 +18,7 @@ Each Web Console stores:
 
 | Field | Meaning |
 |---|---|
-| `id` | Lowercase slug with the same rules as a Docked App id. `default` is reserved for the built-in Web Console |
+| `id` | Console ID in the admin dialog. Lowercase slug with the same rules as a Docked App id. `default` is reserved for the built-in Web Console |
 | `display_name` | Document title |
 | `prefix` | Mount path. `/` or a path such as `/ops` |
 | `script_module` | Script Module in the admin dialog. JS module served through GateDock. Empty uses the built-in Web Console. Placeholder `/apps/my-console/console.js` |
@@ -27,7 +27,7 @@ Each Web Console stores:
 | `nav_tags_include` | Optional include list. Empty shows every permitted Page. Non-empty shows only entries that carry at least one listed tag |
 | `nav_tags_exclude` | Optional exclude list. Hides entries that carry any listed tag. Exclude wins over include. A tag cannot be in both lists |
 | `allow_anonymous` | Default `false`. See below |
-| `default_app` | Default Docked App in the admin dialog. Optional Docked App id that serves any path under this Web Console's prefix that isn't a Web Console page |
+| `default_app` | Default Docked App in the admin dialog. Optional Docked App id that serves any path under this Web Console's prefix that isn't an `/apps/` URL |
 | `direct_paths` | Direct Paths in the admin dialog. Optional comma-separated path patterns served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply |
 
 The built-in Web Console cannot be deleted. If no enabled Web Console claims `/`, GateDock still serves the built-in Web Console at the site root.
@@ -84,7 +84,7 @@ A copied `/ops/apps/<id>/...` link opens in the `/ops` Web Console. Login redire
 
 ## Legacy apps: Default Docked App
 
-A Web Console can name a Default Docked App with `default_app`. That setting is for apps that still emit their own absolute paths, such as `/self-serv/other.php` and `/self-serv/images/logo.png`. The admin dialog labels this field **Default Docked App**: the Docked App that serves any path under this Web Console's prefix that isn't a Web Console page.
+A Web Console can name a Default Docked App with `default_app`. That setting is for apps that still emit their own absolute paths, such as `/self-serv/other.php` and `/self-serv/images/logo.png`. The admin dialog labels this field **Default Docked App**: the Docked App that serves any path under this Web Console's prefix that isn't an `/apps/` URL.
 
 Under a Web Console prefix, a request is handled for the Default Docked App when all of these are true:
 

@@ -189,7 +189,8 @@ test.describe("admin-configured Web Consoles", () => {
       }),
     );
     expect(sectionStyle).toHaveLength(4);
-    await expect(dialog.getByRole("group", { name: "Basics" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "General" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: /^Console ID/ })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
     await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "false");
     await expect(dialog.getByText("Disabled Web Consoles are not served.")).toBeVisible();
@@ -200,7 +201,7 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog.getByRole("switch", { name: "Allow anonymous" })).toHaveAttribute("aria-checked", "false");
     await expect(dialog.getByRole("group", { name: "Custom Implementation" })).toBeVisible();
     await expect(dialog.getByRole("group", { name: "Navigation Tags" })).toBeVisible();
-    await expect(dialog.getByRole("group", { name: "Navigation & legacy" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Backend" })).toBeVisible();
     await expect(dialog.getByText("Only show nav items with these tags. Leave empty to show all.")).toBeVisible();
     await expect(dialog.getByText("Hide nav items with these tags.")).toBeVisible();
     const columns = dialog.locator(".gd-tag-columns");
@@ -277,7 +278,7 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(prefix).toBeFocused();
 
     await expect(dialog.getByRole("combobox", { name: /^Default Docked App/ })).toBeVisible();
-    await expect(dialog.getByText("Docked App that serves any path under this Web Console's prefix that isn't a Web Console page.")).toBeVisible();
+    await expect(dialog.getByText("Docked App that serves any path under this Web Console's prefix that isn't an /apps/ URL.")).toBeVisible();
     await expect(dialog.getByText("Comma-separated paths served directly by the Default Docked App, without the Web Console frame. Sign-in, permissions, and audit still apply.")).toBeVisible();
     const raw = dialog.getByRole("textbox", { name: /^Direct Paths/ });
     await raw.click();
@@ -301,7 +302,7 @@ test.describe("admin-configured Web Consoles", () => {
     const defaultRow = page.getByRole("row").filter({ hasText: "default" });
     await defaultRow.getByRole("button", { name: "Edit" }).click();
     const builtin = page.getByRole("dialog", { name: /Edit / });
-    await expect(builtin.getByRole("textbox", { name: /^Id/ })).toBeDisabled();
+    await expect(builtin.getByRole("textbox", { name: /^Console ID/ })).toBeDisabled();
     await expect(builtin.getByRole("button", { name: "Delete" })).toHaveCount(0);
     await builtin.getByRole("button", { name: "Cancel" }).click();
     await expect(builtin).toHaveCount(0);
@@ -314,7 +315,7 @@ test.describe("admin-configured Web Consoles", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Save" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
-    await dialog.getByRole("textbox", { name: /^Id/ }).fill(id);
+    await dialog.getByRole("textbox", { name: /^Console ID/ }).fill(id);
     await dialog.getByRole("textbox", { name: /^Display name/ }).fill("Dialog Console");
     await dialog.getByRole("textbox", { name: /^Prefix/ }).fill("/api");
     await dialog.locator(".gd-grid-dialog-body").evaluate((body) => {
