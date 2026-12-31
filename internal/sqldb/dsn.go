@@ -58,7 +58,9 @@ func ParseURL(raw string) (Target, error) {
 
 func sqliteTarget(path string) Target {
 	dsn := path
-	if path != ":memory:" && !strings.Contains(path, "?") {
+	if !strings.Contains(path, "?") {
+		// Apply on every connection. SQLite foreign keys default off, and
+		// database/sql may open more than one connection over the pool lifetime.
 		dsn = path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 	}
 	sqlitePath := path

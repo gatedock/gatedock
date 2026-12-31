@@ -252,6 +252,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 ## Specs
 
 - [Shared UI and DataGrid](docs/ui.md)
+- [User preferences](docs/preferences.md)
 - [Dev mode (Vite HMR)](docs/dev-mode.md)
 - [Playwright end-to-end tests](docs/e2e.md)
 - [Web Consoles](docs/web-consoles.md)

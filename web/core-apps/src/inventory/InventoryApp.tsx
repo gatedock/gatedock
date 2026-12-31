@@ -10,6 +10,7 @@ import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
+import { displayMetadataDocument } from "./rewriteCoreMetadata";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
@@ -378,17 +379,21 @@ export function InventoryApp() {
     }
   }
 
+  const viewingCore = apps.find((app) => app.id === viewId)?.core ?? false;
+  const displayDocument =
+    metadata?.document == null ? null : displayMetadataDocument(metadata.document, viewingCore);
+
   async function copyMetadata() {
-    if (metadata?.document == null) return;
+    if (displayDocument == null) return;
     try {
-      await navigator.clipboard.writeText(prettyJSON(metadata.document));
+      await navigator.clipboard.writeText(prettyJSON(displayDocument));
       setCopied(true);
     } catch (e: unknown) {
       setMetadataError(e instanceof Error ? e.message : "Copy failed");
     }
   }
 
-  const metadataJSON = metadata?.document == null ? "" : prettyJSON(metadata.document);
+  const metadataJSON = displayDocument == null ? "" : prettyJSON(displayDocument);
   const idLocked = editing !== null && editing !== "new";
   const formTitle = editing === "new" ? "Add Docked App" : "Edit Docked App";
   const viewDisabled = viewId !== null && !appIsEnabled(apps.find((app) => app.id === viewId));
@@ -663,7 +668,7 @@ export function InventoryApp() {
         onClose={closeMetadata}
         footer={
           <>
-            <Button disabled={busy || metadata?.document == null} onClick={() => void copyMetadata()}>
+            <Button disabled={busy || displayDocument == null} onClick={() => void copyMetadata()}>
               {copied ? "Copied" : "Copy"}
             </Button>
             <Button

@@ -38,6 +38,9 @@ ctx.openWindow(path, { size, modal }): Promise<{ changed: boolean }>
 ctx.closeWindow({ changed })
 ctx.setDirty(dirty?)
 ctx.setTitle(title)
+ctx.preferences.get(key)
+ctx.preferences.set(key, value)
+ctx.preferences.delete(key)
 ```
 
 - `path` is a same-origin GateDock route, usually `/apps/<id>/...`.
@@ -54,6 +57,10 @@ ctx.setTitle(title)
   prompts before the user closes a dirty window.
 - The window chrome includes a pop-out button that opens the route as a real
   browser tab.
+- `ctx.preferences` stores per-user JSON through `/api/me/preferences/<app-id>/<key>`.
+  The helper fills in the calling App ID as the namespace. `console` and `grid`
+  are reserved for GateDock. Namespace choice is a convention; the server does
+  not enforce it. See [preferences.md](preferences.md).
 
 On viewports at most 768px wide, windows and overlays render as full-screen
 sheets.
@@ -79,6 +86,7 @@ gatedock.openWindow("/apps/reports/records/123", { size: "large", modal: false }
 gatedock.closeWindow({ changed: true });
 gatedock.setDirty();
 gatedock.setTitle("Record 123");
+await gatedock.preferences.set("note", "hello");
 ```
 
 When the Page is not inside the Console (for example a popped-out tab),

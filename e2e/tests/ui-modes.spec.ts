@@ -150,6 +150,8 @@ test.describe("UI Modes", () => {
     const coreDialog = page.getByRole("dialog", { name: "Metadata for iam" });
     await expect(coreDialog).toBeVisible();
     await expect(coreDialog.getByText("Built-In", { exact: true })).toBeVisible();
+    await expect(coreDialog.locator(".gd-json")).toContainText("core://iam/entry.tsx");
+    await expect(coreDialog.locator(".gd-json")).not.toContainText("/ui/iam.js");
     await expect(coreDialog.getByText("In-process")).toHaveCount(0);
     await coreDialog.getByRole("button", { name: "Close" }).click();
     await expect(coreDialog).toHaveCount(0);

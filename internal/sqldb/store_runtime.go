@@ -484,42 +484,16 @@ WHERE user_id=? AND namespace=? ORDER BY `+key, userID, namespace)
 	return out, rows.Err()
 }
 
-func (s *DB) UpsertUserPreferences(ctx context.Context, userID, namespace string, values map[string]json.RawMessage) error {
-	if namespace == "" {
-		return fmt.Errorf("namespace required")
-	}
-	if len(values) == 0 {
-		return nil
-	}
-	return s.withTx(ctx, func(tx *sqlx.Tx) error {
-		ts := fmtTime(now())
-		q := s.dialect.PreferencesUpsertSQL(s.keyCol())
-		for key, raw := range values {
-			if key == "" {
-				return fmt.Errorf("preference key required")
-			}
-			if len(raw) == 0 {
-				raw = json.RawMessage("null")
-			}
-			if !json.Valid(raw) {
-				return fmt.Errorf("invalid JSON for key %q", key)
-			}
-			if _, err := s.txExec(ctx, tx, q, userID, namespace, key, string(raw), ts); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-func (s *DB) GetUserPref(ctx context.Context, userID, key string) (*store.UserPref, error) {
+func (s *DB) GetUserPreference(ctx context.Context, userID, namespace, key string) (*store.UserPreference, error) {
 	var (
-		p   store.UserPref
+		p   store.UserPreference
 		raw string
 		ts  string
 	)
-	err := s.queryRow(ctx, `SELECT `+s.keyCol()+`, value_json, updated_at FROM user_prefs WHERE user_id=? AND `+s.keyCol()+`=?`, userID, key).
-		Scan(&p.Key, &raw, &ts)
+	err := s.queryRow(ctx, `
+SELECT namespace, `+s.keyCol()+`, value_json, updated_at FROM user_preferences
+WHERE user_id=? AND namespace=? AND `+s.keyCol()+`=?`, userID, namespace, key).
+		Scan(&p.Namespace, &p.Key, &raw, &ts)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
@@ -531,7 +505,10 @@ func (s *DB) GetUserPref(ctx context.Context, userID, key string) (*store.UserPr
 	return &p, nil
 }
 
-func (s *DB) PutUserPref(ctx context.Context, userID, key string, value json.RawMessage) error {
+func (s *DB) PutUserPreference(ctx context.Context, userID, namespace, key string, value json.RawMessage) error {
+	if namespace == "" {
+		return fmt.Errorf("namespace required")
+	}
 	if key == "" {
 		return fmt.Errorf("preference key required")
 	}
@@ -541,8 +518,23 @@ func (s *DB) PutUserPref(ctx context.Context, userID, key string, value json.Raw
 	if !json.Valid(value) {
 		return fmt.Errorf("invalid JSON for key %q", key)
 	}
-	_, err := s.exec(ctx, s.dialect.PrefsUpsertSQL(s.keyCol()), userID, key, string(value), fmtTime(now()))
+	_, err := s.exec(ctx, s.dialect.PreferencesUpsertSQL(s.keyCol()), userID, namespace, key, string(value), fmtTime(now()))
 	return err
+}
+
+func (s *DB) DeleteUserPreference(ctx context.Context, userID, namespace, key string) error {
+	res, err := s.exec(ctx, `DELETE FROM user_preferences WHERE user_id=? AND namespace=? AND `+s.keyCol()+`=?`, userID, namespace, key)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 // --- Pins ---

@@ -92,6 +92,9 @@ runs with `E2E_KEEP_IDPS=1`.
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant
 - Console Page windows: modal overlay, two floating windows, drag, close with
   `{ changed }`, 403 inside a window, server-rendered `gatedock.js`
+- User preferences: DataGrid column order and Console sidebar collapsed state
+  persist across reload; the mounted fixture `ctx.preferences` helper stores a
+  value in the app-id namespace
 
 ## CI
 

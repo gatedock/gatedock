@@ -9829,11 +9829,14 @@ function writeCachedLayout(gridId, layout) {
   } catch {
   }
 }
-const PREFS_PREFIX = "/api/me/prefs/";
+const GRID_NAMESPACE = "grid";
+function gridPrefURL(gridId) {
+  return `/api/me/preferences/${GRID_NAMESPACE}/${encodeURIComponent(gridId)}`;
+}
 async function loadGridLayout(gridId, fallback) {
   const cached = parseLayout(readCachedLayout(gridId), fallback);
   try {
-    const res = await fetch(`${PREFS_PREFIX}${encodeURIComponent(gridId)}`, {
+    const res = await fetch(gridPrefURL(gridId), {
       credentials: "same-origin",
       headers: { Accept: "application/json" }
     });
@@ -9850,14 +9853,14 @@ async function loadGridLayout(gridId, fallback) {
 async function saveGridLayout(gridId, layout) {
   writeCachedLayout(gridId, layout);
   try {
-    await fetch(`${PREFS_PREFIX}${encodeURIComponent(gridId)}`, {
+    await fetch(gridPrefURL(gridId), {
       method: "PUT",
       credentials: "same-origin",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ value: layout })
+      body: JSON.stringify(layout)
     });
   } catch {
   }

@@ -345,6 +345,58 @@ function tokenizeJSON(source) {
   }
   return tokens;
 }
+const HTTP_URL = /^https?:\/\//i;
+const CORE_MODULE_PATH = /^\/(?:src|ui)\//;
+function isMetadataURLValue(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (HTTP_URL.test(trimmed) || trimmed.startsWith("core://")) return true;
+  return CORE_MODULE_PATH.test(trimmed);
+}
+function rewriteCoreOriginURL(value) {
+  const trimmed = value.trim();
+  if (!isMetadataURLValue(trimmed)) return value;
+  if (trimmed.startsWith("core://")) return trimmed;
+  let path = trimmed;
+  let search = "";
+  let hash = "";
+  if (HTTP_URL.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      path = parsed.pathname;
+      search = parsed.search;
+      hash = parsed.hash;
+    } catch {
+      return value;
+    }
+  }
+  const mapped = mapCoreModulePath(path);
+  return mapped + search + hash;
+}
+function mapCoreModulePath(path) {
+  const src = path.match(/^\/src\/(.+)$/);
+  if (src) return "core://" + src[1];
+  const bundle = path.match(/^\/ui\/([^/]+)\.js$/);
+  if (bundle) return `core://${bundle[1]}/entry.tsx`;
+  const rest = path.replace(/^\/+/, "");
+  return rest ? `core://${rest}` : "core://";
+}
+function displayMetadataDocument(document2, core) {
+  if (!core || document2 == null) return document2;
+  return rewriteValue(document2);
+}
+function rewriteValue(value) {
+  if (typeof value === "string") return rewriteCoreOriginURL(value);
+  if (Array.isArray(value)) return value.map(rewriteValue);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, nested] of Object.entries(value)) {
+      out[key] = rewriteValue(nested);
+    }
+    return out;
+  }
+  return value;
+}
 function appFormErrors(form) {
   const errors = {};
   if (!form.id.trim()) errors.id = "App ID is required.";
@@ -2732,7 +2784,7 @@ function HighlightedJSON({ source }) {
   ) });
 }
 function InventoryApp() {
-  var _a;
+  var _a, _b;
   const rootRef = useRef(null);
   const addRef = useRef(null);
   const editRefs = useRef(/* @__PURE__ */ new Map());
@@ -2790,7 +2842,7 @@ function InventoryApp() {
     setError(null);
   }
   function startEdit(app2) {
-    var _a2, _b;
+    var _a2, _b2;
     closeMetadata();
     setReturnFocus(editRefs.current.get(app2.id) ?? null);
     setEditing(app2.id);
@@ -2801,7 +2853,7 @@ function InventoryApp() {
       navLabelOverride: app2.nav_label_override || "",
       enabled: app2.enabled !== false
     });
-    setAdvancedOpen(Boolean(((_a2 = app2.metadata_url) == null ? void 0 : _a2.trim()) || ((_b = app2.nav_label_override) == null ? void 0 : _b.trim())));
+    setAdvancedOpen(Boolean(((_a2 = app2.metadata_url) == null ? void 0 : _a2.trim()) || ((_b2 = app2.nav_label_override) == null ? void 0 : _b2.trim())));
     setFieldErrors({});
     setSaveFailed(false);
     setError(null);
@@ -3002,16 +3054,18 @@ function InventoryApp() {
       setBusy(false);
     }
   }
+  const viewingCore = ((_a = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _a.core) ?? false;
+  const displayDocument = (metadata == null ? void 0 : metadata.document) == null ? null : displayMetadataDocument(metadata.document, viewingCore);
   async function copyMetadata() {
-    if ((metadata == null ? void 0 : metadata.document) == null) return;
+    if (displayDocument == null) return;
     try {
-      await navigator.clipboard.writeText(prettyJSON(metadata.document));
+      await navigator.clipboard.writeText(prettyJSON(displayDocument));
       setCopied(true);
     } catch (e) {
       setMetadataError(e instanceof Error ? e.message : "Copy failed");
     }
   }
-  const metadataJSON = (metadata == null ? void 0 : metadata.document) == null ? "" : prettyJSON(metadata.document);
+  const metadataJSON = displayDocument == null ? "" : prettyJSON(displayDocument);
   const idLocked = editing !== null && editing !== "new";
   const formTitle = editing === "new" ? "Add Docked App" : "Edit Docked App";
   const viewDisabled = viewId !== null && !appIsEnabled(apps.find((app2) => app2.id === viewId));
@@ -3300,7 +3354,7 @@ function InventoryApp() {
         wide: true,
         onClose: closeMetadata,
         footer: /* @__PURE__ */ jsxs(Fragment, { children: [
-          /* @__PURE__ */ jsx(Button, { disabled: busy || (metadata == null ? void 0 : metadata.document) == null, onClick: () => void copyMetadata(), children: copied ? "Copied" : "Copy" }),
+          /* @__PURE__ */ jsx(Button, { disabled: busy || displayDocument == null, onClick: () => void copyMetadata(), children: copied ? "Copied" : "Copy" }),
           /* @__PURE__ */ jsx(
             Button,
             {
@@ -3317,7 +3371,7 @@ function InventoryApp() {
           /* @__PURE__ */ jsxs("dl", { className: "gd-meta-facts", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("dt", { children: "Metadata URL" }),
-              /* @__PURE__ */ jsx("dd", { children: (metadata == null ? void 0 : metadata.metadata_url) || (((_a = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _a.core) ? "Built-In" : "—") })
+              /* @__PURE__ */ jsx("dd", { children: (metadata == null ? void 0 : metadata.metadata_url) || (((_b = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _b.core) ? "Built-In" : "—") })
             ] }),
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("dt", { children: "Last fetched" }),

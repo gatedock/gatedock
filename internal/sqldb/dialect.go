@@ -13,7 +13,6 @@ type Dialect interface {
 	QuoteIdent(name string) string
 	InsertIgnore(table, columns, placeholders, conflictCols string) string
 	PreferencesUpsertSQL(quotedKey string) string
-	PrefsUpsertSQL(quotedKey string) string
 	AcquireMigrationLock(ctx context.Context, conn *sql.Conn) error
 	ReleaseMigrationLock(ctx context.Context, conn *sql.Conn) error
 	AfterOpen(ctx context.Context, db *sql.DB) error
@@ -38,14 +37,6 @@ func (sqliteDialect) PreferencesUpsertSQL(quotedKey string) string {
 INSERT INTO user_preferences (user_id, namespace, %s, value_json, updated_at)
 VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(user_id, namespace, %s) DO UPDATE SET
-  value_json=excluded.value_json,
-  updated_at=excluded.updated_at`, quotedKey, quotedKey)
-}
-func (sqliteDialect) PrefsUpsertSQL(quotedKey string) string {
-	return fmt.Sprintf(`
-INSERT INTO user_prefs (user_id, %s, value_json, updated_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(user_id, %s) DO UPDATE SET
   value_json=excluded.value_json,
   updated_at=excluded.updated_at`, quotedKey, quotedKey)
 }
@@ -83,14 +74,6 @@ ON CONFLICT(user_id, namespace, %s) DO UPDATE SET
   value_json=excluded.value_json,
   updated_at=excluded.updated_at`, quotedKey, quotedKey)
 }
-func (postgresDialect) PrefsUpsertSQL(quotedKey string) string {
-	return fmt.Sprintf(`
-INSERT INTO user_prefs (user_id, %s, value_json, updated_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(user_id, %s) DO UPDATE SET
-  value_json=excluded.value_json,
-  updated_at=excluded.updated_at`, quotedKey, quotedKey)
-}
 func (postgresDialect) AcquireMigrationLock(ctx context.Context, conn *sql.Conn) error {
 	_, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, migrationLockID)
 	return err
@@ -116,14 +99,6 @@ func (mysqlDialect) PreferencesUpsertSQL(quotedKey string) string {
 	return fmt.Sprintf(`
 INSERT INTO user_preferences (user_id, namespace, %s, value_json, updated_at)
 VALUES (?, ?, ?, ?, ?)
-ON DUPLICATE KEY UPDATE
-  value_json=VALUES(value_json),
-  updated_at=VALUES(updated_at)`, quotedKey)
-}
-func (mysqlDialect) PrefsUpsertSQL(quotedKey string) string {
-	return fmt.Sprintf(`
-INSERT INTO user_prefs (user_id, %s, value_json, updated_at)
-VALUES (?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE
   value_json=VALUES(value_json),
   updated_at=VALUES(updated_at)`, quotedKey)

@@ -154,8 +154,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "console.update", Method: http.MethodPatch, Path: "/apps/inventory/api/consoles/audit-ops", Body: `{"display_name":"Audit Ops 2"}`, AppID: "inventory", Action: "console.update"},
 		{Name: "console.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/consoles/audit-ops", AppID: "inventory", Action: "console.delete"},
 		{Name: "pins.update", Method: http.MethodPut, Path: "/api/console/pins", Body: `[{"app_id":"iam","path":"/","label":"IAM"}]`, AppID: "console", Action: "pins.update"},
-		{Name: "preferences.update", Method: http.MethodPatch, Path: "/api/me/preferences", Body: `{"namespace":"console","preferences":{"sidebar_collapsed":true}}`, AppID: "console", Action: "preferences.update"},
-		{Name: "prefs.update", Method: http.MethodPut, Path: "/api/me/prefs/iam.users", Body: `{"value":{"columnOrder":["username"]}}`, AppID: "console", Action: "prefs.update"},
+		{Name: "preferences.update", Method: http.MethodPut, Path: "/api/me/preferences/console/sidebar_collapsed", Body: `true`, AppID: "console", Action: "preferences.update"},
 		{Name: "assertion.rotate", Method: http.MethodPost, Path: "/apps/iam/api/assertion-keys/rotate", AppID: "iam", Action: "assertion.rotate"},
 	}
 

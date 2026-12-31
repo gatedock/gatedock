@@ -42,8 +42,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `app.update` | `inventory` | updated metadata |
 | `console.create` / `console.update` / `console.delete` | `inventory` | created / updated / deleted Web Console |
 | `pins.update` | `console` | updated Console pins |
-| `preferences.update` | `console` | updated preferences in a namespace (keys only) |
-| `prefs.update` | `console` | updated a per-user pref key (key only) |
+| `preferences.update` | `console` | updated or deleted a preference (namespace and key only) |
 | `audit.export` | `audit` | exported matching audit events as CSV |
 | `assertion.prepublish` / `assertion.rotate` / `assertion.retire` | `iam` | pre-published, rotated, or retired a Gateway assertion signing key |
 

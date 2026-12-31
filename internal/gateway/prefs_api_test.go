@@ -9,62 +9,113 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-func TestMePrefsAuthIsolationAndLimits(t *testing.T) {
+func TestMePreferencesAuthIsolationAndLimits(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
 
-	rr := doJSON(t, h, http.MethodGet, "/api/me/prefs/iam.users", nil, "")
+	rr := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid/iam.users", nil, "")
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated GET: %d %s", rr.Code, rr.Body.String())
 	}
 
 	admin := login(t, h)
-	missing := doJSON(t, h, http.MethodGet, "/api/me/prefs/iam.users", admin, "")
+	missing := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid/iam.users", admin, "")
 	if missing.Code != http.StatusNotFound {
 		t.Fatalf("missing pref: %d %s", missing.Code, missing.Body.String())
 	}
 
-	badKey := doJSON(t, h, http.MethodPut, "/api/me/prefs/bad$key", admin, `{"value":{"ok":true}}`)
+	badNS := doJSON(t, h, http.MethodGet, "/api/me/preferences/bad$key", admin, "")
+	if badNS.Code != http.StatusBadRequest {
+		t.Fatalf("invalid namespace: %d %s", badNS.Code, badNS.Body.String())
+	}
+	badKey := doJSON(t, h, http.MethodPut, "/api/me/preferences/grid/bad$key", admin, `{"ok":true}`)
 	if badKey.Code != http.StatusBadRequest {
 		t.Fatalf("invalid key: %d %s", badKey.Code, badKey.Body.String())
 	}
 
-	put := doJSON(t, h, http.MethodPut, "/api/me/prefs/iam.users", admin, `{"value":{"columnOrder":["username"]}}`)
+	put := doJSON(t, h, http.MethodPut, "/api/me/preferences/grid/iam.users", admin, `{"columnOrder":["username"]}`)
 	if put.Code != 200 {
 		t.Fatalf("put: %d %s", put.Code, put.Body.String())
 	}
-	got := doJSON(t, h, http.MethodGet, "/api/me/prefs/iam.users", admin, "")
+	got := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid/iam.users", admin, "")
 	if got.Code != 200 {
 		t.Fatalf("get: %d %s", got.Code, got.Body.String())
 	}
-	var pref store.UserPref
+	var pref store.UserPreference
 	if err := json.Unmarshal(got.Body.Bytes(), &pref); err != nil {
 		t.Fatal(err)
 	}
-	if pref.Key != "iam.users" || !strings.Contains(string(pref.Value), "username") {
+	if pref.Namespace != "grid" || pref.Key != "iam.users" || !strings.Contains(string(pref.Value), "username") {
 		t.Fatalf("pref=%+v", pref)
+	}
+
+	listed := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid", admin, "")
+	if listed.Code != 200 {
+		t.Fatalf("list: %d %s", listed.Code, listed.Body.String())
+	}
+	var list struct {
+		Preferences []store.UserPreference `json:"preferences"`
+	}
+	if err := json.Unmarshal(listed.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Preferences) != 1 || list.Preferences[0].Key != "iam.users" {
+		t.Fatalf("list=%+v", list.Preferences)
 	}
 
 	other := seedLocalUser(t, st, "prefs-other", "prefs-other-pw")
 	_ = other
 	otherCookie := loginAs(t, h, "prefs-other", "prefs-other-pw")
-	isolated := doJSON(t, h, http.MethodGet, "/api/me/prefs/iam.users", otherCookie, "")
+	isolated := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid/iam.users", otherCookie, "")
 	if isolated.Code != http.StatusNotFound {
 		t.Fatalf("other user should not see admin pref: %d %s", isolated.Code, isolated.Body.String())
 	}
-	otherPut := doJSON(t, h, http.MethodPut, "/api/me/prefs/iam.users", otherCookie, `{"value":{"columnOrder":["email"]}}`)
+	otherPut := doJSON(t, h, http.MethodPut, "/api/me/preferences/grid/iam.users", otherCookie, `{"columnOrder":["email"]}`)
 	if otherPut.Code != 200 {
 		t.Fatalf("other put: %d %s", otherPut.Code, otherPut.Body.String())
 	}
-	adminAgain := doJSON(t, h, http.MethodGet, "/api/me/prefs/iam.users", admin, "")
+	adminAgain := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid/iam.users", admin, "")
 	if !strings.Contains(adminAgain.Body.String(), "username") {
 		t.Fatalf("admin pref overwritten: %s", adminAgain.Body.String())
 	}
 
-	tooBig := `{"value":"` + strings.Repeat("a", 33<<10) + `"}`
-	large := doJSON(t, h, http.MethodPut, "/api/me/prefs/iam.users", admin, tooBig)
+	tooBig := `"` + strings.Repeat("a", 33<<10) + `"`
+	large := doJSON(t, h, http.MethodPut, "/api/me/preferences/grid/iam.users", admin, tooBig)
 	if large.Code != http.StatusRequestEntityTooLarge && large.Code != http.StatusBadRequest {
 		t.Fatalf("oversize: %d %s", large.Code, large.Body.String())
+	}
+
+	del := doJSON(t, h, http.MethodDelete, "/api/me/preferences/grid/iam.users", admin, "")
+	if del.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", del.Code, del.Body.String())
+	}
+	gone := doJSON(t, h, http.MethodGet, "/api/me/preferences/grid/iam.users", admin, "")
+	if gone.Code != http.StatusNotFound {
+		t.Fatalf("deleted pref still present: %d %s", gone.Code, gone.Body.String())
+	}
+
+	oldPrefs := doJSON(t, h, http.MethodGet, "/api/me/prefs/iam.users", admin, "")
+	if oldPrefs.Code != http.StatusNotFound {
+		t.Fatalf("old prefs API should be gone: %d %s", oldPrefs.Code, oldPrefs.Body.String())
+	}
+	oldPatch := doJSON(t, h, http.MethodPatch, "/api/me/preferences", admin, `{"namespace":"console","preferences":{"sidebar_collapsed":true}}`)
+	if oldPatch.Code != http.StatusNotFound {
+		t.Fatalf("old PATCH should be gone: %d %s", oldPatch.Code, oldPatch.Body.String())
+	}
+
+	events, err := st.ListAudit(t.Context(), store.AuditFilter{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Path == "preferences.update" && strings.Contains(e.AuditNote, "grid") && strings.Contains(e.AuditNote, "iam.users") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("expected preferences.update audit note with namespace and key")
 	}
 }
 
