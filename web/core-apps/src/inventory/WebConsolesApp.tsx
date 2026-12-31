@@ -551,7 +551,7 @@ export function WebConsolesApp() {
           <>
             {fieldErrors.form ? <ErrorState message={fieldErrors.form} /> : null}
             <fieldset className="gd-form-section">
-              <legend>Basics</legend>
+              <legend>General</legend>
               <Field label="Console ID" hint="Lowercase slug. The built-in Console ID cannot change." error={fieldErrors.id}>
                 <TextInput
                   value={form.id}
@@ -674,10 +674,10 @@ export function WebConsolesApp() {
               ) : null}
             </fieldset>
             <fieldset className="gd-form-section">
-              <legend>Navigation & legacy</legend>
+              <legend>Backend</legend>
               <Field
                 label="Default Docked App"
-                hint="Docked App that serves any path under this Web Console's prefix that isn't a Web Console page."
+                hint="Docked App that serves any path under this Web Console's prefix that isn't an /apps/ URL."
                 error={fieldErrors.default_app}
               >
                 <select
