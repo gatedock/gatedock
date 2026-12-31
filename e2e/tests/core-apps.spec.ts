@@ -24,7 +24,7 @@ test.describe("Core Docked App UI flows", () => {
       await appSelect.selectOption("fixture-mounted");
 
       const available = page.locator(".gd-col").filter({ has: page.getByRole("heading", { name: "Available" }) });
-      const fixtureGrant = available.getByRole("button", { name: /Mounted Fixture page \(\/Routes\/fixture-mounted\)/ });
+      const fixtureGrant = available.getByRole("button", { name: "/Routes/fixture-mounted", exact: true });
       await expect(fixtureGrant).toBeVisible();
       await fixtureGrant.click();
       await page.getByRole("button", { name: "Grant →" }).click();

@@ -93,29 +93,29 @@ func (s *Server) leavesFromSnapshot(r *http.Request, snap discovery.AppSnapshot)
 func pathDerivedRouteLeaves(snap discovery.AppSnapshot) []iam.PermissionLeafInput {
 	seen := map[string]bool{}
 	var leaves []iam.PermissionLeafInput
-	add := func(path, label string) {
+	add := func(path string) {
 		path = strings.TrimSpace(path)
 		if path == "" || seen[path] {
 			return
 		}
 		seen[path] = true
-		leaves = append(leaves, iam.PermissionLeafInput{Path: path, Label: label, AppID: snap.ID})
+		leaves = append(leaves, iam.PermissionLeafInput{Path: path, AppID: snap.ID})
 	}
 	if snap.Doc != nil {
 		for _, page := range snap.Doc.Pages() {
-			add(discovery.RouteGrantPath(snap.ID, page.Path), page.Label)
+			add(discovery.RouteGrantPath(snap.ID, page.Path))
 		}
 	}
 	for _, p := range discovery.OpenAPIPaths(snap.OpenAPI) {
-		add(discovery.RouteGrantPath(snap.ID, p), p)
+		add(discovery.RouteGrantPath(snap.ID, p))
 	}
-	add("/Routes/"+snap.ID+"/*", snap.ID+" routes")
+	add("/Routes/" + snap.ID + "/*")
 	return leaves
 }
 
 func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog) []iam.PermissionLeafInput {
 	var leaves []iam.PermissionLeafInput
-	add := func(path, label string) {
+	add := func(path string) {
 		path = strings.TrimSpace(path)
 		if path == "" {
 			return
@@ -123,7 +123,7 @@ func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog) []iam.Pe
 		if exp, err := discovery.ExpandAppID(path, appID); err == nil {
 			path = exp
 		}
-		leaves = append(leaves, iam.PermissionLeafInput{Path: path, Label: label, AppID: appID})
+		leaves = append(leaves, iam.PermissionLeafInput{Path: path, AppID: appID})
 	}
 	if cat == nil {
 		return nil
@@ -131,7 +131,7 @@ func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog) []iam.Pe
 	if len(cat.Permissions) > 0 {
 		for _, leaf := range cat.Permissions {
 			if leaf.Path != "" {
-				add(leaf.Path, leaf.Label)
+				add(leaf.Path)
 			}
 		}
 		return leaves
@@ -139,7 +139,7 @@ func leavesFromCatalog(appID string, cat *discovery.PermissionsCatalog) []iam.Pe
 	for _, c := range cat.Categories {
 		for _, n := range c.Children {
 			if n.Path != "" {
-				add(n.Path, n.Label)
+				add(n.Path)
 			}
 		}
 	}

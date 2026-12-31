@@ -81,7 +81,6 @@ Example App Discovery fragment:
 
 ```json
 {
-  "discoveryVersion": "0.7",
   "name": "IP Address Management",
   "defaultUIMode": "api-only",
   "mcp_url": "/mcp",

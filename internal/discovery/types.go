@@ -23,7 +23,6 @@ const (
 // Document is the resolved App Discovery document (RFC 02).
 // navigation, permissions, roles, and openapi are inline. Only Name is required on the wire.
 type Document struct {
-	DiscoveryVersion    string           `json:"discoveryVersion,omitempty"`
 	ID                  string           `json:"id,omitempty"`
 	Name                string           `json:"name"`
 	Version             string           `json:"version,omitempty"`
@@ -83,10 +82,35 @@ func (n NavItem) IsMenu() bool {
 
 // AppRole is an app-provided (bundled) role advertised by a Docked App.
 type AppRole struct {
-	Slug        string   `json:"slug"`
+	RoleID      string   `json:"roleId"`
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
 	Permissions []string `json:"permissions"`
+}
+
+// UnmarshalJSON accepts roleId and falls back to the old slug key.
+func (r *AppRole) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		RoleID      string   `json:"roleId"`
+		Slug        string   `json:"slug"`
+		Name        string   `json:"name"`
+		Description string   `json:"description,omitempty"`
+		Permissions []string `json:"permissions"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	r.RoleID = strings.TrimSpace(raw.RoleID)
+	if r.RoleID == "" && strings.TrimSpace(raw.Slug) != "" {
+		log.Printf("discovery: roles[].slug is deprecated; use roleId")
+		r.RoleID = strings.TrimSpace(raw.Slug)
+	} else if strings.TrimSpace(raw.Slug) != "" && strings.TrimSpace(raw.Slug) != r.RoleID {
+		log.Printf("discovery: roles[].slug is ignored; using roleId %q", r.RoleID)
+	}
+	r.Name = raw.Name
+	r.Description = raw.Description
+	r.Permissions = raw.Permissions
+	return nil
 }
 
 // Requirement is one app-to-app dependency.
@@ -106,8 +130,44 @@ type Package struct {
 // PermissionLeaf is one assignable catalog entry (RFC 02 §2.3).
 type PermissionLeaf struct {
 	Path             string `json:"path"`
-	Label            string `json:"label"`
 	ChildrenEndpoint string `json:"childrenEndpoint,omitempty"`
+}
+
+// MarshalJSON writes the permission as a path string.
+func (p PermissionLeaf) MarshalJSON() ([]byte, error) {
+	return json.Marshal(p.Path)
+}
+
+// UnmarshalJSON accepts a path string or the old {path, label} object.
+func (p *PermissionLeaf) UnmarshalJSON(data []byte) error {
+	data = bytesTrim(data)
+	if len(data) == 0 || string(data) == "null" {
+		return errInvalid("permission entry is empty")
+	}
+	if data[0] == '"' {
+		var path string
+		if err := json.Unmarshal(data, &path); err != nil {
+			return err
+		}
+		p.Path = path
+		p.ChildrenEndpoint = ""
+		return nil
+	}
+	if data[0] != '{' {
+		return errInvalid("permission entry must be a path string")
+	}
+	var obj struct {
+		Path             string `json:"path"`
+		Label            string `json:"label"`
+		ChildrenEndpoint string `json:"childrenEndpoint"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return err
+	}
+	log.Printf("discovery: permission object form is deprecated; use a path string")
+	p.Path = obj.Path
+	p.ChildrenEndpoint = obj.ChildrenEndpoint
+	return nil
 }
 
 // PermissionsCatalog is the IAM Admin view of a Docked App catalog.
@@ -130,7 +190,6 @@ type PermissionCategory struct {
 // PermissionNode is one grantable path.
 type PermissionNode struct {
 	Path             string `json:"path"`
-	Label            string `json:"label"`
 	ChildrenEndpoint string `json:"childrenEndpoint,omitempty"`
 }
 
@@ -244,7 +303,7 @@ func CatalogFromLeaves(leaves []PermissionLeaf) *PermissionsCatalog {
 			index[seg] = i
 		}
 		cat.Categories[i].Children = append(cat.Categories[i].Children, PermissionNode{
-			Path: leaf.Path, Label: leaf.Label, ChildrenEndpoint: leaf.ChildrenEndpoint,
+			Path: leaf.Path, ChildrenEndpoint: leaf.ChildrenEndpoint,
 		})
 		if leaf.ChildrenEndpoint != "" {
 			cat.Categories[i].ChildrenEndpoint = leaf.ChildrenEndpoint
@@ -263,7 +322,7 @@ func ParsePermissionsJSON(data []byte) (*PermissionsCatalog, error) {
 	if data[0] == '[' {
 		var leaves []PermissionLeaf
 		if err := json.Unmarshal(data, &leaves); err != nil {
-			return nil, errInvalid("permissions must be an array of {path, label} leaves")
+			return nil, errInvalid("permissions must be an array of path strings")
 		}
 		return CatalogFromLeaves(leaves), nil
 	}
@@ -292,10 +351,10 @@ func leavesFromLegacyCatalog(cats []PermissionCategory) []PermissionLeaf {
 	var leaves []PermissionLeaf
 	for _, c := range cats {
 		if c.ChildrenEndpoint != "" && len(c.Children) == 0 {
-			leaves = append(leaves, PermissionLeaf{Path: c.Path, Label: c.Label, ChildrenEndpoint: c.ChildrenEndpoint})
+			leaves = append(leaves, PermissionLeaf{Path: c.Path, ChildrenEndpoint: c.ChildrenEndpoint})
 		}
 		for _, n := range c.Children {
-			leaves = append(leaves, PermissionLeaf{Path: n.Path, Label: n.Label, ChildrenEndpoint: n.ChildrenEndpoint})
+			leaves = append(leaves, PermissionLeaf{Path: n.Path, ChildrenEndpoint: n.ChildrenEndpoint})
 		}
 	}
 	return leaves

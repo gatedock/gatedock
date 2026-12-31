@@ -15,9 +15,8 @@ func TestNavVisibilityRequiresPathGrantAndOptionalPermission(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5",
-				"name":             "Nav App",
-				"defaultUIMode":    "server-rendered",
+				"name":          "Nav App",
+				"defaultUIMode": "server-rendered",
 				"navigation": []map[string]any{
 					{"category": "Demo", "label": "Home", "path": "/"},
 					{"category": "Demo", "label": "Reports", "path": "/reports", "requiredPermission": "/Accounting"},

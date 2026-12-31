@@ -339,7 +339,7 @@ func rolesFromDoc(doc *Document) []store.AppProvidedRole {
 	out := make([]store.AppProvidedRole, 0, len(doc.Roles))
 	for _, r := range doc.Roles {
 		out = append(out, store.AppProvidedRole{
-			Slug: r.Slug, Name: r.Name, Description: r.Description,
+			Slug: r.RoleID, Name: r.Name, Description: r.Description,
 			Permissions: append([]string(nil), r.Permissions...),
 		})
 	}

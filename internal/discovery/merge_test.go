@@ -309,11 +309,12 @@ func TestMergeNavAttachesSharedSubMenuAndFallsBackUnmatched(t *testing.T) {
 }
 
 func TestExpandRequiredPermissionAllowsDomainPaths(t *testing.T) {
-	doc, err := ParseDocument([]byte(`{"name":"Nav","navigation":[{"category":"Demo","label":"Books","path":"/books","requiredPermission":"/Accounting/*"},{"category":"Demo","label":"Ext","path":"/ext","requiredPermission":"/Extensions/{app-id}/*"}]}`))
+	raw := ExpandAppIDRaw([]byte(`{"name":"Nav","permissions":["/Accounting"],"navigation":[{"category":"Demo","label":"Books","path":"/books","requiredPermission":"/Accounting/*"},{"category":"Demo","label":"Ext","path":"/ext","requiredPermission":"/Extensions/{app-id}/*"}]}`), "billing")
+	doc, err := ParseDocument(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := expandDocument(doc, "billing"); err != nil {
+	if err := ValidateResolvedPaths(doc); err != nil {
 		t.Fatal(err)
 	}
 	if doc.Navigation[0].RequiredPermission != "/Accounting/*" {
@@ -325,16 +326,17 @@ func TestExpandRequiredPermissionAllowsDomainPaths(t *testing.T) {
 }
 
 func TestExpandAcceptsSuggestedForeignRoutesPermission(t *testing.T) {
-	doc, err := ParseDocument([]byte(`{
+	raw := ExpandAppIDRaw([]byte(`{
 		"name":"Suggest",
 		"navigation":[{"category":"Demo","label":"Home","path":"/","requiredPermission":"/Routes/other-app/Foo"}],
-		"permissions":[{"path":"/Routes/other-app/Foo","label":"Other app"}],
-		"roles":[{"slug":"viewer","name":"Viewer","permissions":["/Routes/other-app/Foo"]}]
-	}`))
+		"permissions":["/Routes/other-app/Foo"],
+		"roles":[{"roleId":"viewer","name":"Viewer","permissions":["/Routes/other-app/Foo"]}]
+	}`), "billing")
+	doc, err := ParseDocument(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := expandDocument(doc, "billing"); err != nil {
+	if err := ValidateResolvedPaths(doc); err != nil {
 		t.Fatal(err)
 	}
 	if doc.Navigation[0].RequiredPermission != "/Routes/other-app/Foo" {

@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -14,7 +15,6 @@ type Metadata struct {
 }
 
 type rawMetadata struct {
-	DiscoveryVersion    string          `json:"discoveryVersion"`
 	ID                  string          `json:"id"`
 	Name                string          `json:"name"`
 	Version             string          `json:"version"`
@@ -75,7 +75,6 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 
 	meta := &Metadata{
 		Document: Document{
-			DiscoveryVersion:    raw.DiscoveryVersion,
 			ID:                  raw.ID,
 			Name:                strings.TrimSpace(raw.Name),
 			Version:             raw.Version,
@@ -402,16 +401,16 @@ func validateScriptModule(raw string) error {
 func validateRoles(roles []AppRole) error {
 	seen := map[string]bool{}
 	for i, r := range roles {
-		if strings.TrimSpace(r.Slug) == "" || strings.TrimSpace(r.Name) == "" {
-			return errInvalidf("roles[%d] requires slug and name", i)
+		if strings.TrimSpace(r.RoleID) == "" || strings.TrimSpace(r.Name) == "" {
+			return errInvalidf("roles[%d] requires roleId and name", i)
 		}
 		if r.Permissions == nil {
 			return errInvalidf("roles[%d] requires permissions", i)
 		}
-		if seen[r.Slug] {
-			return errInvalidf("roles[%d] duplicate slug %q", i, r.Slug)
+		if seen[r.RoleID] {
+			return errInvalidf("roles[%d] duplicate roleId %q", i, r.RoleID)
 		}
-		seen[r.Slug] = true
+		seen[r.RoleID] = true
 	}
 	return nil
 }
@@ -430,8 +429,7 @@ func applyInlineDefaults(doc *Document, appID string) error {
 		doc.Roles = []AppRole{}
 	}
 	if doc.Permissions == nil {
-		label := "All routes"
-		doc.Permissions = []PermissionLeaf{{Path: defaultRouteGrant(appID), Label: label}}
+		doc.Permissions = []PermissionLeaf{{Path: defaultRouteGrant(appID)}}
 	}
 	if err := validateNavigation(doc.Navigation); err != nil {
 		return err
@@ -490,7 +488,10 @@ func defaultRouteGrant(appID string) string {
 	return "/Routes/" + appID + "/*"
 }
 
+const appIDSentinel = "{app-id}"
+
 // ExpandAppID replaces the exact {app-id} sentinel and rejects any other brace token.
+// Used for IAM API queries and MCP tool paths, which are not metadata documents.
 func ExpandAppID(s, appID string) (string, error) {
 	if s == "" || !strings.ContainsAny(s, "{}") {
 		return s, nil
@@ -498,47 +499,63 @@ func ExpandAppID(s, appID string) (string, error) {
 	if appID == "" {
 		return "", errInvalid("cannot expand {app-id} without an App ID")
 	}
-	out := strings.ReplaceAll(s, "{app-id}", appID)
+	out := strings.ReplaceAll(s, appIDSentinel, appID)
 	if strings.ContainsAny(out, "{}") {
 		return "", errInvalidf("path %q contains a brace token other than {app-id}", s)
 	}
 	return out, nil
 }
 
-func expandDocument(doc *Document, appID string) error {
-	if appID == "" {
+// ExpandAppIDRaw replaces every {app-id} in the raw metadata JSON with the
+// JSON-escaped App ID. Call this before parsing when the App ID is known.
+func ExpandAppIDRaw(raw []byte, appID string) []byte {
+	if appID == "" || !bytes.Contains(raw, []byte(appIDSentinel)) {
+		return raw
+	}
+	quoted, err := json.Marshal(appID)
+	if err != nil || len(quoted) < 2 {
+		return raw
+	}
+	return bytes.ReplaceAll(raw, []byte(appIDSentinel), quoted[1:len(quoted)-1])
+}
+
+// ValidateResolvedPaths rejects leftover braces on path fields and wildcards on role permissions.
+func ValidateResolvedPaths(doc *Document) error {
+	return validateResolvedPaths(doc)
+}
+
+func validateResolvedPaths(doc *Document) error {
+	if doc == nil {
 		return nil
 	}
 	for i := range doc.Navigation {
-		if strings.TrimSpace(doc.Navigation[i].RequiredPermission) == "" {
-			continue
-		}
-		exp, err := ExpandAppID(doc.Navigation[i].RequiredPermission, appID)
-		if err != nil {
+		if err := rejectLeftoverBraces(doc.Navigation[i].RequiredPermission); err != nil {
 			return err
 		}
-		doc.Navigation[i].RequiredPermission = exp
 	}
-	for i := range doc.Permissions {
-		exp, err := ExpandAppID(doc.Permissions[i].Path, appID)
-		if err != nil {
-			return err
+	for i, leaf := range doc.Permissions {
+		if err := rejectLeftoverBraces(leaf.Path); err != nil {
+			return errInvalidf("permissions[%d]: %s", i, err.Error())
 		}
-		doc.Permissions[i].Path = exp
 	}
 	for i := range doc.Roles {
-		for j, p := range doc.Roles[i].Permissions {
-			exp, err := ExpandAppID(p, appID)
-			if err != nil {
+		for _, p := range doc.Roles[i].Permissions {
+			if err := rejectLeftoverBraces(p); err != nil {
 				return err
 			}
-			if strings.Contains(exp, "*") {
-				return errInvalidf("role %q permission %q must be a concrete leaf", doc.Roles[i].Slug, p)
+			if strings.Contains(p, "*") {
+				return errInvalidf("role %q permission %q must be a concrete leaf", doc.Roles[i].RoleID, p)
 			}
-			doc.Roles[i].Permissions[j] = exp
 		}
 	}
 	return nil
+}
+
+func rejectLeftoverBraces(path string) error {
+	if path == "" || !strings.ContainsAny(path, "{}") {
+		return nil
+	}
+	return errInvalidf("path %q contains a brace token other than {app-id}", path)
 }
 
 func validateAdvertisedLeaves(leaves []PermissionLeaf, synthesized bool) error {

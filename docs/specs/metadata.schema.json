@@ -6,7 +6,6 @@
   "required": ["name"],
   "additionalProperties": true,
   "properties": {
-    "discoveryVersion": { "type": "string" },
     "id": { "type": "string" },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string" },
@@ -133,21 +132,13 @@
       }
     },
     "permissionLeaf": {
-      "type": "object",
-      "required": ["path"],
-      "properties": {
-        "path": { "type": "string" },
-        "label": { "type": "string" }
-      },
-      "not": {
-        "required": ["childrenEndpoint"]
-      }
+      "type": "string"
     },
     "role": {
       "type": "object",
-      "required": ["slug", "name", "permissions"],
+      "required": ["roleId", "name", "permissions"],
       "properties": {
-        "slug": { "type": "string" },
+        "roleId": { "type": "string" },
         "name": { "type": "string" },
         "description": { "type": "string" },
         "permissions": {

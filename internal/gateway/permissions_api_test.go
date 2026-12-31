@@ -21,12 +21,11 @@ func TestPermissionCatalogAndHolders(t *testing.T) {
 		switch r.URL.Path {
 		case "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5",
-				"name":             "Books",
-				"defaultUIMode":    "api-only",
-				"permissions": []map[string]string{
-					{"path": "/Accounting/800101", "label": "Account 800101"},
-					{"path": "/Routes/{app-id}", "label": "Use books"},
+				"name":          "Books",
+				"defaultUIMode": "api-only",
+				"permissions": []string{
+					"/Accounting/800101",
+					"/Routes/{app-id}",
 				},
 			})
 		default:
