@@ -129,7 +129,7 @@
   gap: 0.5rem;
   min-height: 0;
   flex: 1;
-  padding-bottom: 8rem;
+  overflow: hidden;
 }
 
 .gd-manage-grants h3 {
@@ -145,10 +145,18 @@
   padding-left: 1.1rem;
 }
 
-.gd-manage-grants-table {
-  min-height: 12rem;
+.gd-manage-grants-who,
+.gd-manage-grants h3,
+.gd-manage-grants > input,
+.gd-manage-grants .gd-add-row,
+.gd-manage-grants > p {
+  flex-shrink: 0;
+}
+
+.gd-scroll-table.gd-manage-grants-table {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: none;
-  flex: 1;
 }
 
 .gd-row {

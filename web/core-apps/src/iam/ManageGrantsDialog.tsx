@@ -251,7 +251,7 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
               options={grantOptions}
               value={choice}
               onChange={setChoice}
-              placeholder="Filter permissions"
+              placeholder="Search Permissions"
               disabled={busy}
             />
             <Button variant="primary" disabled={busy || !choice} onClick={() => void addGrant()}>
