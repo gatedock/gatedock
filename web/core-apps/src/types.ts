@@ -115,6 +115,29 @@ export type PermissionHolder = {
   reasons: PermissionReason[];
 };
 
+export type PrincipalType = "user" | "group" | "role" | "service_account" | "app";
+
+export type Principal = {
+  type: PrincipalType | string;
+  id: string;
+  name: string;
+  display_name: string;
+  email?: string;
+  description?: string;
+  status: string;
+  managed_by?: string;
+  built_in?: boolean;
+  slug?: string;
+  label?: string;
+};
+
+export type RoleMember = {
+  principal_type: string;
+  principal_id: string;
+  name: string;
+  display_name: string;
+};
+
 export type Token = {
   id: string;
   name: string;

@@ -113,7 +113,7 @@ func (s *PolicySnapshot) attachComputedMembership() {
 			continue
 		}
 		switch p.Type {
-		case store.PrincipalUser, store.PrincipalService:
+		case store.PrincipalUser, store.PrincipalService, store.PrincipalApp:
 			if authID != "" {
 				s.Edges[p.ID] = append(s.Edges[p.ID], store.PrincipalEdge{
 					SubjectID: p.ID, InheritsFromID: authID, Source: EdgeSourceComputed,

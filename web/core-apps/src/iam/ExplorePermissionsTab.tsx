@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import type { GateDockContext } from "../gatedock";
 import type { AssignablePermission } from "../types";
-import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
-import { DataGrid } from "@gatedock/ui";
+import { DataGrid, IconButton } from "@gatedock/ui";
+import { Search } from "lucide-react";
+import { PERMISSIONS_VIEW_LABEL } from "./principals";
 
 type CatalogResponse = {
   permissions: AssignablePermission[];
@@ -71,7 +72,7 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
 
   return (
     <div className="gd-stack">
-      <h3>Explore Permissions</h3>
+      <h3>{PERMISSIONS_VIEW_LABEL}</h3>
       <p className="gd-muted">
         Every assignable permission from GateDock and Docked Apps, grouped by category.
       </p>
@@ -107,13 +108,9 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
                 sortable: false,
                 filterable: false,
                 cell: (r) => (
-                  <Button
-                    variant="primary"
-                    aria-label={`Who has ${r.path}`}
-                    onClick={() => openHolders(r.path)}
-                  >
-                    Who has this
-                  </Button>
+                  <IconButton label="Who has this permission" onClick={() => openHolders(r.path)}>
+                    <Search size={16} aria-hidden="true" />
+                  </IconButton>
                 ),
               },
             ]}

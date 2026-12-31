@@ -91,6 +91,8 @@ func principalKind(t string) string {
 		return "role"
 	case store.PrincipalService, "service":
 		return "service account"
+	case store.PrincipalApp:
+		return "app"
 	default:
 		if t == "" {
 			return "principal"

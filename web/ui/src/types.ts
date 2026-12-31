@@ -147,6 +147,16 @@ export type DataGridProps<T> = {
   rowKey: (row: T, index: number) => string;
   onRowClick?: (row: T) => void;
   rowClassName?: (row: T) => string | undefined;
+  /**
+   * Show a checkbox column. Off by default. Selection is controlled by
+   * `selectedIds` and `onSelectedIdsChange`, and it survives filter changes.
+   * The header checkbox selects or clears only the rows currently visible.
+   */
+  selectable?: boolean;
+  /** Selected `rowKey` values. Used only when `selectable` is true. */
+  selectedIds?: readonly string[];
+  /** Called with the next selected ids. Used only when `selectable` is true. */
+  onSelectedIdsChange?: (ids: string[]) => void;
   /** Row padding set by the grid declaration. Default `comfortable`. */
   density?: DataGridDensity;
   /**

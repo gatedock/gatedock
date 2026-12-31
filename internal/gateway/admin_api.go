@@ -313,33 +313,127 @@ func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/groups/")
 	parts := strings.Split(path, "/")
 	gid := parts[0]
-	if len(parts) > 1 && parts[1] == "members" && r.Method == http.MethodGet {
-		members, err := s.Store.ListGroupMembers(r.Context(), gid)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
+	if len(parts) > 1 {
+		switch parts[1] {
+		case "members":
+			s.handleGroupMembers(w, r, gid)
+			return
+		case "roles":
+			s.handlePrincipalRoles(w, r, store.PrincipalGroup, gid)
+			return
+		default:
+			http.Error(w, "not found", 404)
 			return
 		}
-		writeJSON(w, members)
-		return
-	}
-	if r.Method == http.MethodDelete {
-		g, _ := s.Store.GetGroup(r.Context(), gid)
-		_ = s.Store.DeleteGroup(r.Context(), gid)
-		s.reloadPolicy(r.Context())
-		note := "deleted group " + gid
-		if g != nil {
-			note = "deleted " + groupAuditRef(g)
-		}
-		s.auditIAM(r, "group.delete", note, map[string]string{"group_id": gid})
-		writeJSON(w, map[string]string{"status": "ok"})
-		return
 	}
 	g, err := s.Store.GetGroup(r.Context(), gid)
 	if err != nil {
 		http.Error(w, "not found", 404)
 		return
 	}
-	writeJSON(w, g)
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, g)
+	case http.MethodPatch:
+		var body struct {
+			Name        *string `json:"name"`
+			Description *string `json:"description"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Name != nil {
+			g.Name = strings.TrimSpace(*body.Name)
+		}
+		if body.Description != nil {
+			g.Description = *body.Description
+		}
+		if err := s.Store.UpdateGroup(r.Context(), g); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "group.update", "updated "+groupAuditRef(g), map[string]string{"group": g.Name, "group_id": g.ID})
+		writeJSON(w, g)
+	case http.MethodDelete:
+		if err := s.Store.DeleteGroup(r.Context(), gid); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "group.delete", "deleted "+groupAuditRef(g), map[string]string{"group_id": gid})
+		writeJSON(w, map[string]string{"status": "ok"})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request, gid string) {
+	switch r.Method {
+	case http.MethodGet:
+		members, err := s.Store.ListGroupMembers(r.Context(), gid)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		if members == nil {
+			members = []store.User{}
+		}
+		writeJSON(w, members)
+	case http.MethodPost:
+		var body struct {
+			UserID string `json:"user_id"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.UserID == "" {
+			http.Error(w, `{"error":"user_id required"}`, 400)
+			return
+		}
+		if err := s.Store.AddUserToGroup(r.Context(), body.UserID, gid); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		user, _ := s.Store.GetUser(r.Context(), body.UserID)
+		group, _ := s.Store.GetGroup(r.Context(), gid)
+		userRef := userAuditRef(user)
+		if user == nil {
+			userRef = s.principalAuditRef(r.Context(), store.PrincipalUser, body.UserID)
+		}
+		groupRef := groupAuditRef(group)
+		if group == nil {
+			groupRef = s.principalAuditRef(r.Context(), store.PrincipalGroup, gid)
+		}
+		s.auditIAM(r, "member.add", "added "+userRef+" to "+groupRef, map[string]string{
+			"user_id": body.UserID, "group_id": gid,
+		})
+		writeJSON(w, map[string]string{"status": "ok"})
+	case http.MethodDelete:
+		userID := strings.TrimSpace(r.URL.Query().Get("user_id"))
+		if userID == "" {
+			http.Error(w, `{"error":"user_id required"}`, 400)
+			return
+		}
+		if err := s.Store.RemoveUserFromGroup(r.Context(), userID, gid); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		user, _ := s.Store.GetUser(r.Context(), userID)
+		group, _ := s.Store.GetGroup(r.Context(), gid)
+		userRef := userAuditRef(user)
+		if user == nil {
+			userRef = s.principalAuditRef(r.Context(), store.PrincipalUser, userID)
+		}
+		groupRef := groupAuditRef(group)
+		if group == nil {
+			groupRef = s.principalAuditRef(r.Context(), store.PrincipalGroup, gid)
+		}
+		s.auditIAM(r, "member.remove", "removed "+userRef+" from "+groupRef, map[string]string{
+			"user_id": userID, "group_id": gid,
+		})
+		writeJSON(w, map[string]string{"status": "ok"})
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
 }
 
 func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
@@ -394,6 +488,10 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts) > 1 && parts[1] == "inherits" {
 		s.handleRoleInherits(w, r, rid, parts[2:])
+		return
+	}
+	if len(parts) > 1 && parts[1] == "members" {
+		s.handleRoleMembers(w, r, rid)
 		return
 	}
 	switch r.Method {

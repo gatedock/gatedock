@@ -29,6 +29,9 @@ React and react-dom stay external, using the same Console import map that mounte
 | `rows` | required | Loaded rows. Server mode appends batches; client mode passes the full list. |
 | `rowKey` | required | Stable row id. |
 | `onRowClick` | | Row click handler. Clicks on buttons and inputs are ignored. |
+| `selectable` | `false` | Checkbox column. Header checkbox selects or clears the currently visible rows. |
+| `selectedIds` | | Controlled selected `rowKey` values. Selection survives filter changes. |
+| `onSelectedIdsChange` | | Receives the next selected ids. |
 | `rowClassName` | | Extra `<tr>` class, e.g. `gd-selected`. |
 | `density` | `comfortable` | `compact` or `comfortable`. Set by the grid declaration; users cannot toggle it. |
 | `exportCsv` | off | `true` or `{ filename?, url? }`. Adds **Export CSV** to the grid actions menu only when set. Client grids export visible columns in the current order, sort, and filter. Server grids with `url` download from that streaming endpoint and include every declared column, including hidden ones. |

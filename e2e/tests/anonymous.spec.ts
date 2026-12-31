@@ -25,15 +25,14 @@ test.describe("default Console allow_anonymous false", () => {
   test("built-in roles are labelled and cannot be deleted", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.goto("/apps/iam/");
-    await page.getByRole("button", { name: "Roles" }).click();
+    await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
+    await page.getByLabel("Filter by type").selectOption("role");
     await expect(page.getByRole("cell", { name: "system:anonymous" }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "system:authenticated" }).first()).toBeVisible();
-    await expect(page.getByText("built-in").first()).toBeVisible();
     await page.getByRole("row", { name: /system:anonymous/ }).click();
     await expect(page.getByText("cannot be renamed, deleted, assigned, or inherited by another role")).toBeVisible();
     await expect(page.getByText("grants or inherited roles on Anonymous are public")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add inheritance" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Delete custom role" })).toHaveCount(0);
+    await expect(page.locator(".gd-grid-dialog-action-buttons").getByRole("button", { name: "Delete" })).toHaveCount(0);
   });
 
   test("Anonymous Docked App routes work without a session", async ({ page, request }) => {
@@ -143,6 +142,6 @@ test.describe("default Console allow_anonymous true", () => {
     await page.getByLabel("Password").fill(ADMIN.password);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/apps\/iam\/?/);
-    await expect(page.getByRole("button", { name: "Roles" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
   });
 });

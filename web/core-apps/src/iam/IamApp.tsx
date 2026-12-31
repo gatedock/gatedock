@@ -3,30 +3,20 @@ import type { GateDockContext } from "../gatedock";
 import { PageHeader } from "../shared/PageHeader";
 import { Tabs } from "../shared/Tabs";
 import { Panel } from "../shared/Panel";
-import { UsersTab } from "./UsersTab";
-import { GroupsTab } from "./GroupsTab";
-import { RolesTab } from "./RolesTab";
-import { GrantsTab } from "./GrantsTab";
+import { PERMISSIONS_VIEW_LABEL, PRINCIPALS_VIEW_LABEL, SIGNING_KEYS_VIEW_LABEL } from "./principals";
+import { PrincipalsTab } from "./PrincipalsTab";
 import { ExplorePermissionsTab } from "./ExplorePermissionsTab";
 import { PermissionPrincipalsPage, permissionPathFromContext } from "./PermissionPrincipalsPage";
 import { TokensTab } from "./TokensTab";
 import { SigningKeysTab } from "./SigningKeysTab";
 
-const TABS = [
-  "Users",
-  "Groups",
-  "Roles",
-  "Grants",
-  "Explore Permissions",
-  "API Tokens",
-  "Signing keys",
-];
+const TABS = [PRINCIPALS_VIEW_LABEL, PERMISSIONS_VIEW_LABEL, "API Tokens", SIGNING_KEYS_VIEW_LABEL];
 
 type IamAppProps = {
   context: GateDockContext;
 };
 
-/** IAM Admin: users, groups, roles, grants, permission explorer, PATs, and assertion signing keys. */
+/** IAM Admin: principals, permission explorer, PATs, and assertion signing keys. */
 export function IamApp({ context }: IamAppProps) {
   const [tab, setTab] = useState(0);
   const holdersPath = permissionPathFromContext(context.path || "/");
@@ -48,13 +38,10 @@ export function IamApp({ context }: IamAppProps) {
       <PageHeader title="Users & Permissions" />
       <Tabs labels={TABS} active={tab} onChange={setTab} />
       <Panel>
-        {tab === 0 ? <UsersTab /> : null}
-        {tab === 1 ? <GroupsTab /> : null}
-        {tab === 2 ? <RolesTab /> : null}
-        {tab === 3 ? <GrantsTab /> : null}
-        {tab === 4 ? <ExplorePermissionsTab context={context} /> : null}
-        {tab === 5 ? <TokensTab /> : null}
-        {tab === 6 ? <SigningKeysTab /> : null}
+        {tab === 0 ? <PrincipalsTab /> : null}
+        {tab === 1 ? <ExplorePermissionsTab context={context} /> : null}
+        {tab === 2 ? <TokensTab /> : null}
+        {tab === 3 ? <SigningKeysTab /> : null}
       </Panel>
     </div>
   );

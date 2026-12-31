@@ -76,6 +76,8 @@ func principalTypeOrder(t string) int {
 		return 2
 	case store.PrincipalService:
 		return 3
+	case store.PrincipalApp:
+		return 4
 	default:
 		return 9
 	}
