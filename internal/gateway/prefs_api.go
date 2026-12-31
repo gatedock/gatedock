@@ -20,7 +20,12 @@ var prefKeyRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 func (s *Server) handleMePreferences(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
-	if id == nil || id.UserID == "" || id.CallerType == store.CallerService || iam.IsAnonymousCaller(id.CallerType) {
+	if id == nil || id.CallerType == store.CallerService {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	anonymous := id.UserID == "" || iam.IsAnonymousCaller(id.CallerType)
+	if anonymous && r.Method != http.MethodGet {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 		return
 	}
@@ -45,6 +50,10 @@ func (s *Server) handleMePreferences(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if anonymous {
+			writeJSON(w, map[string]any{"preferences": []store.UserPreference{}})
+			return
+		}
 		prefs, err := s.Store.ListUserPreferences(r.Context(), id.UserID, namespace)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -60,6 +69,10 @@ func (s *Server) handleMePreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if anonymous {
+			http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+			return
+		}
 		pref, err := s.Store.GetUserPreference(r.Context(), id.UserID, namespace, key)
 		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, `{"error":"not found"}`, http.StatusNotFound)

@@ -172,7 +172,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
 	s.Mux.HandleFunc("/api/console/branding/logo", s.handleBrandingLogo)
 	s.Mux.HandleFunc("/api/me/preferences", http.NotFound)
-	s.Mux.HandleFunc("/api/me/preferences/", s.requireAuth(s.handleMePreferences))
+	s.Mux.HandleFunc("/api/me/preferences/", s.handlePreferencesRoute)
 	s.Mux.HandleFunc("/api/me/prefs/", http.NotFound)
 	s.Mux.HandleFunc("/api/me/tokens", s.requireAuth(s.handleMeTokens))
 	s.Mux.HandleFunc("/api/me/tokens/", s.requireAuth(s.handleMeToken))
@@ -275,6 +275,14 @@ func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
 		}
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 	}
+}
+
+func (s *Server) handlePreferencesRoute(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		s.requireConsole(s.handleMePreferences)(w, r)
+		return
+	}
+	s.requireAuth(s.handleMePreferences)(w, r)
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {

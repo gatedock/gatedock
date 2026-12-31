@@ -11,6 +11,7 @@ test.describe("User preferences", () => {
     expect([204, 404]).toContain(resetGrid.status());
     await openIamPrincipals(page);
     await expect(page.getByRole("columnheader", { name: /Type/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reorder Name" })).toBeVisible();
 
     const headers = page.locator(".gd-table thead th");
     const before = await headers.allTextContents();
@@ -19,11 +20,25 @@ test.describe("User preferences", () => {
     expect(nameIndex).toBeGreaterThanOrEqual(0);
     expect(descriptionIndex).toBeGreaterThan(nameIndex);
 
-    const save = page.waitForRequest(
-      (req) =>
-        req.method() === "PUT" && req.url().includes("/api/me/preferences/grid/iam.principals"),
-    );
-    await page.getByRole("button", { name: "Reorder Name" }).dragTo(page.getByRole("button", { name: "Reorder Description" }));
+    const save = page.waitForRequest((req) => {
+      if (req.method() !== "PUT" || !req.url().includes("/api/me/preferences/grid/iam.principals")) {
+        return false;
+      }
+      const body = req.postData() || "";
+      const descriptionAt = body.indexOf('"description"');
+      const nameAt = body.indexOf('"name"');
+      return descriptionAt >= 0 && nameAt >= 0 && descriptionAt < nameAt;
+    });
+    const from = page.getByRole("button", { name: "Reorder Name" });
+    const to = page.getByRole("button", { name: "Reorder Description" });
+    const fromBox = await from.boundingBox();
+    const toBox = await to.boundingBox();
+    expect(fromBox).toBeTruthy();
+    expect(toBox).toBeTruthy();
+    await page.mouse.move(fromBox!.x + fromBox!.width / 2, fromBox!.y + fromBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(toBox!.x + toBox!.width / 2, toBox!.y + toBox!.height / 2, { steps: 16 });
+    await page.mouse.up();
     await save;
 
     const moved = await headers.allTextContents();
