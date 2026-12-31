@@ -64,7 +64,11 @@ test.describe("IAM Permissions", () => {
       await expect(page.getByRole("cell", { name: "/Accounting/800101", exact: true })).toBeVisible();
       await expect(page.getByRole("cell", { name: "/Routes/iam", exact: true })).toHaveCount(0);
 
-      await page.getByRole("button", { name: "Who has /Accounting/800101" }).click();
+      const holdersButton = page
+        .getByRole("row", { name: /\/Accounting\/800101/ })
+        .getByRole("button", { name: "Who has this permission" });
+      await expect(holdersButton).toHaveAttribute("title", "Who has this permission");
+      await holdersButton.click();
       const dialog = page.getByTestId("gd-window");
       await expect(dialog).toBeVisible();
       await expect(page.getByTestId("gd-window-backdrop")).toBeVisible();
@@ -79,6 +83,25 @@ test.describe("IAM Permissions", () => {
       await expect(dialog.getByText(/wildcard grant \/\*/).first()).toBeVisible();
       await expect(dialog.getByText(/group /).first()).toBeVisible();
       await expect(dialog.getByText(/role /).first()).toBeVisible();
+
+      const principalHeader = dialog.getByRole("columnheader", { name: /Principal/ }).first();
+      const headerBox = await principalHeader.boundingBox();
+      expect(headerBox).toBeTruthy();
+      const clickX = headerBox!.x + 16;
+      const clickY = headerBox!.y + headerBox!.height / 2;
+      await page.mouse.click(clickX, clickY, { button: "right" });
+      const menu = page.getByRole("menu", { name: "Grid actions" });
+      await expect(menu).toBeVisible();
+      const menuBox = await menu.boundingBox();
+      expect(menuBox).toBeTruthy();
+      expect(Math.abs(menuBox!.x - clickX)).toBeLessThan(24);
+      expect(Math.abs(menuBox!.y - clickY)).toBeLessThan(24);
+      expect(menuBox!.x).toBeGreaterThanOrEqual(0);
+      expect(menuBox!.y).toBeGreaterThanOrEqual(0);
+      expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
 
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);

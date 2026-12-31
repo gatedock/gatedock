@@ -9492,6 +9492,45 @@ function activeDateColumn(columns) {
   return columns.find((column) => isDateFilter(column));
 }
 const OVERLAY_ATTR = "data-gatedock-overlay";
+function parentElementOrHost(node) {
+  if (node instanceof Element && node.parentElement) return node.parentElement;
+  const root = node.getRootNode();
+  if (root instanceof ShadowRoot && root.host instanceof HTMLElement) return root.host;
+  return null;
+}
+function createsFixedContainingBlock(style) {
+  if (style.transform && style.transform !== "none") return true;
+  if (style.perspective && style.perspective !== "none") return true;
+  if (style.filter && style.filter !== "none") return true;
+  if (style.backdropFilter && style.backdropFilter !== "none") return true;
+  if (style.translate && style.translate !== "none") return true;
+  if (style.rotate && style.rotate !== "none") return true;
+  if (style.scale && style.scale !== "none") return true;
+  const contain = style.contain || "";
+  if (/\b(paint|layout|strict|content)\b/.test(contain)) return true;
+  const willChange = style.willChange || "";
+  return /\b(transform|perspective|filter|contain)\b/.test(willChange);
+}
+function fixedContainingBlock(from) {
+  let node = parentElementOrHost(from);
+  while (node) {
+    if (createsFixedContainingBlock(getComputedStyle(node))) return node;
+    node = parentElementOrHost(node);
+  }
+  return null;
+}
+function fixedPositionForViewportPoint(from, viewportX, viewportY) {
+  const block = fixedContainingBlock(from);
+  if (!block) return { top: viewportY, left: viewportX };
+  const rect = block.getBoundingClientRect();
+  const style = getComputedStyle(block);
+  const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0;
+  const borderTop = Number.parseFloat(style.borderTopWidth) || 0;
+  return {
+    left: viewportX - rect.left - borderLeft,
+    top: viewportY - rect.top - borderTop
+  };
+}
 function gridOverlayRoot(from) {
   const root = from.getRootNode();
   if (root instanceof ShadowRoot) {
@@ -10069,6 +10108,7 @@ function DataGrid({
   const [chooserOpen, setChooserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+  const [menuCss, setMenuCss] = useState({ top: 0, left: 0 });
   const [clientFilters, setClientFilters] = useState(
     () => Object.entries(defaultFilterMap(columns)).map(([id, value]) => ({ id, value }))
   );
@@ -10432,6 +10472,8 @@ function DataGrid({
   function openMenuAt(x, y, origin) {
     if (origin) menuReturnRef.current = origin;
     setMenuPos({ top: y, left: x });
+    const anchor = rootRef.current;
+    setMenuCss(anchor ? fixedPositionForViewportPoint(anchor, x, y) : { top: y, left: x });
     setMenuOpen(true);
   }
   function menuItems() {
@@ -10459,8 +10501,13 @@ function DataGrid({
     if (top < pad) top = pad;
     if (left !== menuPos.left || top !== menuPos.top) {
       setMenuPos({ top, left });
+      return;
     }
-  }, [menuOpen, chooserOpen, menuPos.left, menuPos.top]);
+    const css2 = fixedPositionForViewportPoint(menu, left, top);
+    if (css2.left !== menuCss.left || css2.top !== menuCss.top) {
+      setMenuCss(css2);
+    }
+  }, [menuOpen, chooserOpen, menuPos.left, menuPos.top, menuCss.left, menuCss.top]);
   useEffect(() => {
     var _a2, _b;
     if (!menuOpen) return;
@@ -10603,7 +10650,7 @@ function DataGrid({
               className: "gd-grid-menu",
               role: "menu",
               "aria-label": "Grid actions",
-              style: { top: menuPos.top, left: menuPos.left },
+              style: { top: menuCss.top, left: menuCss.left },
               children: [
                 features.columnChooser ? /* @__PURE__ */ jsx(
                   "button",

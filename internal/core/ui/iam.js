@@ -255,11 +255,22 @@ const createLucideIcon = (iconName, iconNode) => {
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1 = [
+const __iconNode$2 = [
   ["path", { d: "M5 12h14", key: "1ays0h" }],
   ["path", { d: "M12 5v14", key: "s699le" }]
 ];
-const Plus = createLucideIcon("plus", __iconNode$1);
+const Plus = createLucideIcon("plus", __iconNode$2);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1 = [
+  ["path", { d: "m21 21-4.34-4.34", key: "14j7rj" }],
+  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
+];
+const Search = createLucideIcon("search", __iconNode$1);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -1620,15 +1631,7 @@ function ExplorePermissionsTab({ context }) {
               value: () => null,
               sortable: false,
               filterable: false,
-              cell: (r) => /* @__PURE__ */ jsx(
-                Button,
-                {
-                  variant: "primary",
-                  "aria-label": `Who has ${r.path}`,
-                  onClick: () => openHolders(r.path),
-                  children: "Who has this"
-                }
-              )
+              cell: (r) => /* @__PURE__ */ jsx(IconButton, { label: "Who has this permission", onClick: () => openHolders(r.path), children: /* @__PURE__ */ jsx(Search, { size: 16, "aria-hidden": "true" }) })
             }
           ],
           rows,

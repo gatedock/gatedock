@@ -66,7 +66,7 @@ import {
   readCachedLayout,
 } from "./layout";
 import { loadGridLayout, saveGridLayout } from "./prefs";
-import { gridOverlayRoot } from "./overlay";
+import { fixedPositionForViewportPoint, gridOverlayRoot } from "./overlay";
 import { ensureGridStyles } from "./styles";
 import {
   compareColumnValues,
@@ -359,6 +359,7 @@ export function DataGrid<T>({
   const [chooserOpen, setChooserOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+  const [menuCss, setMenuCss] = useState({ top: 0, left: 0 });
   const [clientFilters, setClientFilters] = useState<ColumnFiltersState>(() =>
     Object.entries(defaultFilterMap(columns)).map(([id, value]) => ({ id, value })),
   );
@@ -787,6 +788,8 @@ export function DataGrid<T>({
   function openMenuAt(x: number, y: number, origin?: HTMLElement | null) {
     if (origin) menuReturnRef.current = origin;
     setMenuPos({ top: y, left: x });
+    const anchor = rootRef.current;
+    setMenuCss(anchor ? fixedPositionForViewportPoint(anchor, x, y) : { top: y, left: x });
     setMenuOpen(true);
   }
 
@@ -816,8 +819,13 @@ export function DataGrid<T>({
     if (top < pad) top = pad;
     if (left !== menuPos.left || top !== menuPos.top) {
       setMenuPos({ top, left });
+      return;
     }
-  }, [menuOpen, chooserOpen, menuPos.left, menuPos.top]);
+    const css = fixedPositionForViewportPoint(menu, left, top);
+    if (css.left !== menuCss.left || css.top !== menuCss.top) {
+      setMenuCss(css);
+    }
+  }, [menuOpen, chooserOpen, menuPos.left, menuPos.top, menuCss.left, menuCss.top]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -990,7 +998,7 @@ export function DataGrid<T>({
           className="gd-grid-menu"
           role="menu"
           aria-label="Grid actions"
-          style={{ top: menuPos.top, left: menuPos.left }}
+          style={{ top: menuCss.top, left: menuCss.left }}
         >
           {features.columnChooser ? (
             <button
