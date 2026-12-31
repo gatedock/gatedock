@@ -242,25 +242,25 @@ func TestListAuditChannelAndCallerType(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := "channel-store-" + time.Now().UTC().Format("150405.000000000")
-	insert := func(caller, channel, suffix string) {
+	insert := func(caller, channel, console, suffix string) {
 		t.Helper()
 		if err := st.InsertAudit(ctx, &store.AuditEvent{
-			Timestamp: time.Now().UTC(), CallerType: caller, Channel: channel,
+			Timestamp: time.Now().UTC(), CallerType: caller, Channel: channel, Console: console,
 			AuditNote: note + suffix, EventType: "request", Outcome: "allow",
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	insert(store.CallerUser, store.ChannelWeb, "-web")
-	insert(store.CallerPAT, store.ConsoleChannel("ops"), "-ops")
-	insert(store.CallerService, store.ChannelAPI, "-api")
+	insert(store.CallerUser, store.ChannelWeb, "ops", "-ops")
+	insert(store.CallerPAT, store.ChannelAPI, "", "-api")
+	insert(store.CallerService, store.ChannelWeb, store.ConsoleDirect, "-direct")
 
-	got, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Channel: store.ChannelAllConsoles, Limit: 10})
+	got, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, Console: "ops", Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Channel != store.ConsoleChannel("ops") {
-		t.Fatalf("console prefix filter=%+v", got)
+	if len(got) != 1 || got[0].Console != "ops" {
+		t.Fatalf("console filter=%+v", got)
 	}
 	users, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: note, CallerType: "user,pat", Limit: 10})
 	if err != nil {
@@ -273,7 +273,14 @@ func TestListAuditChannelAndCallerType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(channels) != 3 {
+	if len(channels) != 2 {
 		t.Fatalf("channel facets=%v", channels)
+	}
+	consoles, err := st.DistinctAuditValues(ctx, "console", store.AuditFilter{AuditNote: note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(consoles) != 2 {
+		t.Fatalf("console facets=%v", consoles)
 	}
 }

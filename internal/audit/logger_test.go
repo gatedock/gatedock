@@ -100,6 +100,9 @@ func TestFileSinkJSONLFields(t *testing.T) {
 	if m["channel"] != store.ChannelAPI {
 		t.Fatalf("channel=%v", m["channel"])
 	}
+	if _, ok := m["console"]; !ok {
+		t.Fatalf("missing console field: %v", m)
+	}
 }
 
 func TestFileSinkReopen(t *testing.T) {

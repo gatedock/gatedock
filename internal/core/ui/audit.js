@@ -144,28 +144,34 @@ const CHANNEL_LABELS = {
 };
 function formatChannel(channel) {
   if (!channel) return "";
-  if (channel.startsWith("console:")) {
-    return `Web Console: ${channel.slice("console:".length) || "default"}`;
-  }
   return CHANNEL_LABELS[channel] ?? channel;
 }
 function channelFilterOptions(values) {
-  const consoles = values.filter((value) => value.startsWith("console:")).sort();
   const options = [];
-  if (consoles.length) {
-    options.push({ value: "console:", label: "All Web Consoles", group: "Web Consoles" });
-    for (const value of consoles) {
-      options.push({ value, label: formatChannel(value), group: "Web Consoles" });
-    }
-  }
   for (const value of ["web", "api", "app", "mcp", "system"]) {
     if (values.includes(value)) {
-      options.push({ value, label: CHANNEL_LABELS[value], group: "Other" });
+      options.push({ value, label: CHANNEL_LABELS[value] });
     }
   }
   for (const value of values) {
-    if (value.startsWith("console:") || CHANNEL_LABELS[value]) continue;
+    if (CHANNEL_LABELS[value]) continue;
     options.push({ value, label: formatChannel(value) });
+  }
+  return options;
+}
+function formatConsole(consoleId, names) {
+  if (!consoleId) return "";
+  if (consoleId === "direct") return "direct";
+  return names[consoleId] || consoleId;
+}
+function consoleFilterOptions(values, names) {
+  const options = [];
+  if (values.includes("direct")) {
+    options.push({ value: "direct", label: "direct" });
+  }
+  for (const value of values) {
+    if (value === "direct") continue;
+    options.push({ value, label: formatConsole(value, names) });
   }
   return options;
 }
@@ -250,6 +256,7 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
   const [grid, setGrid] = useState(DEFAULT_GRID);
   const [error, setError] = useState(null);
   const [appOptions, setAppOptions] = useState(KNOWN_APP_IDS);
+  const [consoleNames, setConsoleNames] = useState({});
   const gridRef = useRef(DEFAULT_GRID);
   const eventsRef = useRef([]);
   const cursorRef = useRef("");
@@ -326,6 +333,10 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
   const loadChannelOptions = useCallback(
     async () => channelFilterOptions(await loadFacetValues("channel")),
     [loadFacetValues]
+  );
+  const loadConsoleOptions = useCallback(
+    async () => consoleFilterOptions(await loadFacetValues("console"), consoleNames),
+    [loadFacetValues, consoleNames]
   );
   const loadPrincipalTypeOptions = useCallback(
     async () => principalTypeFilterOptions(await loadFacetValues("caller_type")),
@@ -412,6 +423,17 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
     }).catch(() => {
       if (!cancelled) setAppOptions([...KNOWN_APP_IDS].sort((a, b) => a.localeCompare(b)));
     });
+    api("/apps/inventory/api/consoles").then((consoles) => {
+      var _a;
+      if (cancelled) return;
+      const names = {};
+      for (const item of consoles ?? []) {
+        if (item.id) names[item.id] = ((_a = item.display_name) == null ? void 0 : _a.trim()) || item.id;
+      }
+      setConsoleNames(names);
+    }).catch(() => {
+      if (!cancelled) setConsoleNames({});
+    });
     return () => {
       cancelled = true;
     };
@@ -495,6 +517,18 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
                 optionsKey: facetKey(grid, "channel")
               },
               cell: (e) => formatChannel(e.channel) || null
+            },
+            {
+              id: "console",
+              header: "Console",
+              width: 180,
+              value: (e) => formatConsole(e.console, consoleNames),
+              filter: {
+                type: "select",
+                loadOptions: loadConsoleOptions,
+                optionsKey: `${facetKey(grid, "console")}|${Object.keys(consoleNames).sort().join(",")}`
+              },
+              cell: (e) => formatConsole(e.console, consoleNames) || null
             },
             {
               id: "caller_type",

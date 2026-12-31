@@ -180,8 +180,16 @@ func (s *Server) auditControl(r *http.Request, appID, action, note string, detai
 		ev.RequestID = flag.requestID
 		flag.emitted = true
 	}
-	ev.Channel = s.auditChannel(r, auth.FromContext(r.Context()))
+	channel := s.auditChannel(r, auth.FromContext(r.Context()))
+	ev.Channel = channel
+	ev.Console = s.auditConsoleID(r, channel)
 	s.Audit.Control(r.Context(), ev)
+}
+
+func (s *Server) auditAuthContext(r *http.Request) context.Context {
+	channel := s.auditChannel(r, auth.FromContext(r.Context()))
+	ctx := audit.WithChannel(r.Context(), channel)
+	return audit.WithConsole(ctx, s.auditConsoleID(r, channel))
 }
 
 func (s *Server) auditAuthDenied(r *http.Request, denyReason string) {
@@ -196,8 +204,7 @@ func (s *Server) auditAuthDenied(r *http.Request, denyReason string) {
 		"path":        r.URL.Path,
 		"method":      r.Method,
 	}
-	ctx := audit.WithChannel(r.Context(), s.auditChannel(r, auth.FromContext(r.Context())))
-	s.Audit.Auth(ctx, "", "", "auth.denied", r.Method, auth.ClientIP(r), detail)
+	s.Audit.Auth(s.auditAuthContext(r), "", "", "auth.denied", r.Method, auth.ClientIP(r), detail)
 }
 
 func inventoryPatchAudit(appID string, enabled *bool, changed []string) (action, note string) {

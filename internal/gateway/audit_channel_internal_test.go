@@ -22,8 +22,8 @@ func TestAuditChannelDerivation(t *testing.T) {
 		{name: "service", path: "/apps/demo/api/x", caller: store.CallerService, want: store.ChannelAPI},
 		{name: "app", path: "/apps/demo/api/x", caller: store.CallerApp, want: store.ChannelApp},
 		{name: "web", path: "/apps/demo/api/x", caller: store.CallerUser, want: store.ChannelWeb},
-		{name: "console root", path: "/", caller: store.CallerUser, want: store.ConsoleChannel("default")},
-		{name: "console query default", path: "/api/console/me", caller: store.CallerUser, want: store.ConsoleChannel("default")},
+		{name: "console root", path: "/", caller: store.CallerUser, want: store.ChannelWeb},
+		{name: "console api", path: "/api/console/me", caller: store.CallerUser, want: store.ChannelWeb},
 		{name: "bearer without identity", path: "/apps/demo/api/x", want: store.ChannelAPI},
 	}
 	for _, tc := range cases {
@@ -43,5 +43,26 @@ func TestAuditChannelDerivation(t *testing.T) {
 	}
 	if got := s.auditChannel(nil, nil); got != store.ChannelSystem {
 		t.Fatalf("system channel=%q", got)
+	}
+}
+
+func TestAuditConsoleDerivation(t *testing.T) {
+	s := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	if got := s.auditConsoleID(req, store.ChannelWeb); got != store.DefaultWebConsoleID {
+		t.Fatalf("root console=%q", got)
+	}
+	api := httptest.NewRequest(http.MethodGet, "/apps/demo/api/x", nil)
+	if got := s.auditConsoleID(api, store.ChannelWeb); got != store.ConsoleDirect {
+		t.Fatalf("unprefixed web console=%q", got)
+	}
+	if got := s.auditConsoleID(api, store.ChannelAPI); got != "" {
+		t.Fatalf("api console=%q", got)
+	}
+	if got := s.consoleForLoginReturn("/"); got != store.DefaultWebConsoleID {
+		t.Fatalf("login return console=%q", got)
+	}
+	if got := s.consoleForLoginReturn("/apps/audit/"); got != store.ConsoleDirect {
+		t.Fatalf("login return apps console=%q", got)
 	}
 }

@@ -35,10 +35,11 @@ type Logger struct {
 	closed atomic.Bool
 	drops  atomic.Uint64
 
-	loginChannel func(returnPath string) string
+	loginConsole func(returnPath string) string
 }
 
 type auditChannelKey struct{}
+type auditConsoleKey struct{}
 
 // WithChannel stores the Gateway-derived audit channel on ctx.
 func WithChannel(ctx context.Context, channel string) context.Context {
@@ -60,12 +61,32 @@ func ChannelFromContext(ctx context.Context) string {
 	return channel
 }
 
-// SetLoginChannel maps a validated login return path to an audit channel.
-func (l *Logger) SetLoginChannel(fn func(returnPath string) string) {
+// WithConsole stores the Gateway-derived audit console on ctx.
+func WithConsole(ctx context.Context, console string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if console == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, auditConsoleKey{}, console)
+}
+
+// ConsoleFromContext returns the audit console stored by WithConsole.
+func ConsoleFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	console, _ := ctx.Value(auditConsoleKey{}).(string)
+	return console
+}
+
+// SetLoginConsole maps a validated login return path to an audit console id or direct.
+func (l *Logger) SetLoginConsole(fn func(returnPath string) string) {
 	if l == nil {
 		return
 	}
-	l.loginChannel = fn
+	l.loginConsole = fn
 }
 
 // New creates a Logger. Call Start to run the sink worker (and optional SIGHUP reopen).
@@ -243,6 +264,7 @@ func marshalEvent(e *store.AuditEvent) ([]byte, error) {
 		"audit_note":   e.AuditNote,
 		"event_type":   e.EventType,
 		"channel":      e.Channel,
+		"console":      e.Console,
 	}
 	if reason := store.AuditReason(e.AuditNote); reason != "" {
 		payload["reason"] = reason
@@ -284,6 +306,7 @@ type ControlEvent struct {
 	EventType     string
 	Detail        any
 	Channel       string
+	Console       string
 }
 
 // IAM records an IAM mutation (event_type=iam) with app_id=iam.
@@ -319,6 +342,9 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 	if ev.Channel == "" {
 		ev.Channel = ChannelFromContext(ctx)
 	}
+	if ev.Console == "" {
+		ev.Console = ConsoleFromContext(ctx)
+	}
 	dj, _ := json.Marshal(ev.Detail)
 	l.Record(ctx, &store.AuditEvent{
 		RequestID:     ev.RequestID,
@@ -336,6 +362,7 @@ func (l *Logger) Control(ctx context.Context, ev ControlEvent) {
 		DetailJSON:    string(dj),
 		AuditNote:     ev.Note,
 		Channel:       ev.Channel,
+		Console:       ev.Console,
 	})
 }
 
@@ -356,26 +383,33 @@ func (l *Logger) Auth(ctx context.Context, actorUserID, actorUsername, action, m
 		note = store.ReasonNote(reason, note)
 	}
 	channel := ChannelFromContext(ctx)
-	if channel == "" && action == "login" {
-		channel = l.resolveLoginChannel(detail)
-	}
 	if channel == "" {
 		channel = store.ChannelWeb
+	}
+	console := ConsoleFromContext(ctx)
+	if console == "" && channel == store.ChannelWeb && action == "login" {
+		console = l.resolveLoginConsole(detail)
+	}
+	if console == "" && channel == store.ChannelWeb {
+		console = store.ConsoleDirect
+	}
+	if channel != store.ChannelWeb {
+		console = ""
 	}
 	l.Control(ctx, ControlEvent{
 		ActorUserID: actorUserID, ActorUsername: actorUsername,
 		AppID: AppAuth, Method: method, Action: action,
 		Note: note, ClientIP: clientIP,
 		Status: status, Outcome: outcome,
-		EventType: "auth", Detail: detail, Channel: channel,
+		EventType: "auth", Detail: detail, Channel: channel, Console: console,
 	})
 }
 
-func (l *Logger) resolveLoginChannel(detail any) string {
-	if l == nil || l.loginChannel == nil {
+func (l *Logger) resolveLoginConsole(detail any) string {
+	if l == nil || l.loginConsole == nil {
 		return ""
 	}
-	return l.loginChannel(returnPathFromDetail(detail))
+	return l.loginConsole(returnPathFromDetail(detail))
 }
 
 func returnPathFromDetail(detail any) string {

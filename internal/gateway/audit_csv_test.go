@@ -58,7 +58,7 @@ func TestAuditCSVExportPermissionAndStreaming(t *testing.T) {
 	if all.Code != 200 {
 		t.Fatalf("default export: %d %s", all.Code, all.Body.String())
 	}
-	if !strings.HasPrefix(all.Body.String(), "Time,Principal,Principal type,Channel,IP,App,Method,Path,Status,Outcome,Note,Type,Token,On behalf of\n") {
+	if !strings.HasPrefix(all.Body.String(), "Time,Principal,Principal type,Channel,Console,IP,App,Method,Path,Status,Outcome,Note,Type,Token,On behalf of\n") {
 		t.Fatalf("default header=%q", all.Body.String())
 	}
 

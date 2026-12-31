@@ -338,7 +338,8 @@ Every web and API call through the Gateway writes one structured JSON audit even
 | `latency_ms` | Duration |
 | `audit_note` | App note from `X-GateDock-Audit-Note`, a filled status reason for app responses of 400 or higher, or a Gateway note that starts with a reason code. |
 | `client_ip` | Client address (also `source_ip`); `auth_type` mirrors `caller_type` |
-| `channel` | How the request reached the Gateway: `console:<id>`, `web`, `api`, `app`, `mcp`, or `system` |
+| `channel` | How the request reached the Gateway: `web`, `api`, `app`, `mcp`, or `system` |
+| `console` | Best-effort Web Console id for web-channel events, `direct` when unmatched, or empty for other channels |
 
 - **Metadata only — no raw request/response bodies**, which can hold passwords or PII. The optional `X-GateDock-Audit-Note` gives rich context without that risk.
 - **IAM and auth control-plane events** share the same stream (`event_type=iam` / `event_type=auth` for login, failed login, logout, grants, tokens, Docked App registration).

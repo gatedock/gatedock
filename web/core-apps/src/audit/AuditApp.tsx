@@ -114,29 +114,40 @@ const CHANNEL_LABELS: Record<string, string> = {
 
 function formatChannel(channel: string | undefined): string {
   if (!channel) return "";
-  if (channel.startsWith("console:")) {
-    return `Web Console: ${channel.slice("console:".length) || "default"}`;
-  }
   return CHANNEL_LABELS[channel] ?? channel;
 }
 
 function channelFilterOptions(values: string[]): DataGridSelectOption[] {
-  const consoles = values.filter((value) => value.startsWith("console:")).sort();
   const options: DataGridSelectOption[] = [];
-  if (consoles.length) {
-    options.push({ value: "console:", label: "All Web Consoles", group: "Web Consoles" });
-    for (const value of consoles) {
-      options.push({ value, label: formatChannel(value), group: "Web Consoles" });
-    }
-  }
   for (const value of ["web", "api", "app", "mcp", "system"]) {
     if (values.includes(value)) {
-      options.push({ value, label: CHANNEL_LABELS[value], group: "Other" });
+      options.push({ value, label: CHANNEL_LABELS[value] });
     }
   }
   for (const value of values) {
-    if (value.startsWith("console:") || CHANNEL_LABELS[value]) continue;
+    if (CHANNEL_LABELS[value]) continue;
     options.push({ value, label: formatChannel(value) });
+  }
+  return options;
+}
+
+function formatConsole(consoleId: string | undefined, names: Record<string, string>): string {
+  if (!consoleId) return "";
+  if (consoleId === "direct") return "direct";
+  return names[consoleId] || consoleId;
+}
+
+function consoleFilterOptions(
+  values: string[],
+  names: Record<string, string>,
+): DataGridSelectOption[] {
+  const options: DataGridSelectOption[] = [];
+  if (values.includes("direct")) {
+    options.push({ value: "direct", label: "direct" });
+  }
+  for (const value of values) {
+    if (value === "direct") continue;
+    options.push({ value, label: formatConsole(value, names) });
   }
   return options;
 }
@@ -230,6 +241,7 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   const [grid, setGrid] = useState<GridQuery>(DEFAULT_GRID);
   const [error, setError] = useState<string | null>(null);
   const [appOptions, setAppOptions] = useState<string[]>(KNOWN_APP_IDS);
+  const [consoleNames, setConsoleNames] = useState<Record<string, string>>({});
 
   const gridRef = useRef<GridQuery>(DEFAULT_GRID);
   const eventsRef = useRef<AuditEvent[]>([]);
@@ -310,6 +322,10 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   const loadChannelOptions = useCallback(
     async () => channelFilterOptions(await loadFacetValues("channel")),
     [loadFacetValues],
+  );
+  const loadConsoleOptions = useCallback(
+    async () => consoleFilterOptions(await loadFacetValues("console"), consoleNames),
+    [loadFacetValues, consoleNames],
   );
   const loadPrincipalTypeOptions = useCallback(
     async () => principalTypeFilterOptions(await loadFacetValues("caller_type")),
@@ -401,6 +417,18 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
       .catch(() => {
         if (!cancelled) setAppOptions([...KNOWN_APP_IDS].sort((a, b) => a.localeCompare(b)));
       });
+    api<{ id: string; display_name?: string }[]>("/apps/inventory/api/consoles")
+      .then((consoles) => {
+        if (cancelled) return;
+        const names: Record<string, string> = {};
+        for (const item of consoles ?? []) {
+          if (item.id) names[item.id] = item.display_name?.trim() || item.id;
+        }
+        setConsoleNames(names);
+      })
+      .catch(() => {
+        if (!cancelled) setConsoleNames({});
+      });
     return () => {
       cancelled = true;
     };
@@ -482,6 +510,18 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
                 optionsKey: facetKey(grid, "channel"),
               },
               cell: (e) => formatChannel(e.channel) || null,
+            },
+            {
+              id: "console",
+              header: "Console",
+              width: 180,
+              value: (e) => formatConsole(e.console, consoleNames),
+              filter: {
+                type: "select",
+                loadOptions: loadConsoleOptions,
+                optionsKey: `${facetKey(grid, "console")}|${Object.keys(consoleNames).sort().join(",")}`,
+              },
+              cell: (e) => formatConsole(e.console, consoleNames) || null,
             },
             {
               id: "caller_type",
