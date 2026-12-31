@@ -499,10 +499,20 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	id := auth.FromContext(r.Context())
+	effective := []string{}
+	if snap := s.snapshot(); snap != nil && id != nil && !iam.IsAnonymousCaller(id.CallerType) {
+		for _, g := range snap.EffectiveGrants(s.authzPrincipalID(id)) {
+			if g.Path != "" {
+				effective = append(effective, g.Path)
+			}
+		}
+	}
 	writeJSON(w, map[string]any{
 		"id": id.UserID, "username": id.Username, "email": id.Email,
 		"display_name": id.Name, "caller_type": id.CallerType,
-		"authenticated": !iam.IsAnonymousCaller(id.CallerType),
+		"authenticated":      !iam.IsAnonymousCaller(id.CallerType),
+		"tokens_create_self": s.identityAllows(id, iam.PermTokensCreateSelf),
+		"effective":          effective,
 	})
 }
 

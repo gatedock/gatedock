@@ -237,7 +237,7 @@ func TestTokenAuthAndRevocation(t *testing.T) {
 		t.Fatalf("bearer me: %d %s", rr.Code, rr.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodDelete, "/api/me/tokens/"+created.ID, nil)
+	req = httptest.NewRequest(http.MethodPost, "/api/me/tokens/"+created.ID+"/revoke", nil)
 	req.AddCookie(c)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -259,6 +259,20 @@ func TestTokenAuthAndRevocation(t *testing.T) {
 	}
 	if tok.TokenHash == created.Token {
 		t.Fatal("raw token should not be stored")
+	}
+	if tok.RevokedAt == nil {
+		t.Fatal("revoked token should keep its row")
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/me/tokens/"+created.ID, nil)
+	req.AddCookie(c)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("delete: %d", rr.Code)
+	}
+	if _, err := st.GetToken(context.Background(), created.ID); err == nil {
+		t.Fatal("deleted token should be gone")
 	}
 }
 
@@ -1435,6 +1449,7 @@ func TestMeTokensSelfService(t *testing.T) {
 	h := srv.Handler()
 	alice := seedLocalUser(t, st, "alice", "alice-pw")
 	bob := seedLocalUser(t, st, "bob", "bob-pw")
+	grantPaths(t, st, alice.ID, iam.PermTokensCreateSelf, "/Routes/calc-api/*")
 	reloadPolicy(t, srv)
 	aliceCookie := loginAs(t, h, "alice", "alice-pw")
 	bobCookie := loginAs(t, h, "bob", "bob-pw")
@@ -1444,8 +1459,13 @@ func TestMeTokensSelfService(t *testing.T) {
 		t.Fatalf("list empty: %d %s", rr.Code, rr.Body.String())
 	}
 
+	rr = doJSON(t, h, http.MethodPost, "/api/me/tokens", bobCookie, `{"name":"bob-denied"}`)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("bob mint without CreateSelf: want 403, got %d %s", rr.Code, rr.Body.String())
+	}
+
 	rr = doJSON(t, h, http.MethodPost, "/api/me/tokens", aliceCookie,
-		`{"name":"alice-pat","owner_type":"user","owner_id":"`+bob.ID+`","scopes":[{"path":"/Routes/calc-api/*"}]}`)
+		`{"name":"alice-pat","description":"alice token","owner_type":"user","owner_id":"`+bob.ID+`","scopes":[{"path":"/Routes/calc-api/*"}]}`)
 	if rr.Code != 200 {
 		t.Fatalf("mint: %d %s", rr.Code, rr.Body.String())
 	}
@@ -1481,12 +1501,12 @@ func TestMeTokensSelfService(t *testing.T) {
 		t.Fatalf("bob must not see alice tokens: %d %+v", rr.Code, listed)
 	}
 
-	rr = doJSON(t, h, http.MethodDelete, "/api/me/tokens/"+created.ID, bobCookie, "")
+	rr = doJSON(t, h, http.MethodPost, "/api/me/tokens/"+created.ID+"/revoke", bobCookie, "")
 	if rr.Code != http.StatusForbidden && rr.Code != http.StatusNotFound {
 		t.Fatalf("bob revoke alice token: want 403/404, got %d %s", rr.Code, rr.Body.String())
 	}
 
-	rr = doJSON(t, h, http.MethodDelete, "/api/me/tokens/"+created.ID, aliceCookie, "")
+	rr = doJSON(t, h, http.MethodPost, "/api/me/tokens/"+created.ID+"/revoke", aliceCookie, "")
 	if rr.Code != 200 {
 		t.Fatalf("alice revoke: %d %s", rr.Code, rr.Body.String())
 	}

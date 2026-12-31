@@ -35,7 +35,7 @@ test.describe("IAM fine-grained access levels", () => {
       await expect(limitedPage.getByRole("button", { name: "Directory", exact: true })).toBeVisible();
       await expect(limitedPage.getByRole("button", { name: "Add", exact: true })).toBeVisible();
       await expect(limitedPage.getByRole("button", { name: "Manage Grants" })).toBeVisible();
-      await expect(limitedPage.getByRole("button", { name: "API Tokens", exact: true })).toHaveCount(0);
+      await expect(limitedPage.getByRole("button", { name: "All tokens", exact: true })).toHaveCount(0);
       await expect(limitedPage.getByRole("button", { name: "JWT Signing Keys", exact: true })).toHaveCount(0);
 
       await limitedPage.getByRole("button", { name: "Add", exact: true }).click();

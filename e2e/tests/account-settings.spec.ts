@@ -1,0 +1,77 @@
+import { expect, test } from "@playwright/test";
+import { ADMIN, RESTRICTED, createLocalUser, grantPath, loginLocal, uniqueRunId } from "../helpers";
+
+test.describe("Account Settings personal access tokens", () => {
+  test("create, revoke, and delete a personal access token", async ({ page }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    const runId = uniqueRunId();
+    const name = `acct-pat-${runId}`;
+
+    await page.locator(".user-menu-trigger").click();
+    await page.getByRole("menuitem", { name: "Account Settings" }).click();
+    const dialog = page.getByRole("dialog", { name: "Account Settings" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Administrator", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("admin", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Personal access tokens" })).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Create token" }).click();
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Description").fill("e2e account settings token");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(dialog.getByText("Token (shown once):")).toBeVisible();
+    await expect(dialog.getByRole("cell", { name, exact: true })).toBeVisible();
+    await expect(dialog.getByText("e2e account settings token")).toBeVisible();
+
+    const row = dialog.getByRole("row", { name: new RegExp(name) });
+    await row.getByRole("button", { name: "Revoke" }).click();
+    await expect(row.getByText("Revoked")).toBeVisible();
+    await expect(row.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+
+    page.once("dialog", (d) => d.accept());
+    await row.getByRole("button", { name: `Delete ${name}` }).click();
+    await expect(dialog.getByRole("cell", { name, exact: true })).toHaveCount(0);
+  });
+
+  test("restricted user can open Account Settings without a create button", async ({ page, browser }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    const limited = await browser.newContext();
+    const limitedPage = await limited.newPage();
+    try {
+      await loginLocal(limitedPage, RESTRICTED.username, RESTRICTED.password);
+      await limitedPage.locator(".user-menu-trigger").click();
+      await limitedPage.getByRole("menuitem", { name: "Account Settings" }).click();
+      const dialog = limitedPage.getByRole("dialog", { name: "Account Settings" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Create token" })).toHaveCount(0);
+
+      const denied = await limitedPage.request.post("/api/me/tokens", {
+        data: { name: `restricted-denied-${uniqueRunId()}` },
+      });
+      expect(denied.status()).toBe(403);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  test("CreateSelf grant shows the Account Settings create button", async ({ page, browser }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    const runId = uniqueRunId();
+    const username = `pat-self-${runId}`;
+    const password = `pw-${runId}`;
+    const user = await createLocalUser(page.request, username, password);
+    await grantPath(page.request, user.id, "/IAM/Tokens/CreateSelf");
+
+    const limited = await browser.newContext();
+    const limitedPage = await limited.newPage();
+    try {
+      await loginLocal(limitedPage, username, password);
+      await limitedPage.locator(".user-menu-trigger").click();
+      await limitedPage.getByRole("menuitem", { name: "Account Settings" }).click();
+      await expect(limitedPage.getByRole("dialog", { name: "Account Settings" }).getByRole("button", { name: "Create token" })).toBeVisible();
+    } finally {
+      await limited.close();
+      await page.request.delete(`/apps/iam/api/users/${encodeURIComponent(user.id)}`);
+    }
+  });
+});

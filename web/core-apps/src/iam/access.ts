@@ -36,6 +36,8 @@ const EMPTY_PERMISSIONS: IAMAccessPermissions = {
   service_accounts_manage_tokens: false,
   tokens_read: false,
   tokens_revoke: false,
+  tokens_create: false,
+  tokens_create_self: false,
   signing_keys_manage: false,
   audit_read: false,
 };

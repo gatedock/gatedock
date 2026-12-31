@@ -132,6 +132,16 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 	if err := json.Unmarshal(meTokRR.Body.Bytes(), &meTok); err != nil {
 		t.Fatal(err)
 	}
+	meDelRR := doJSON(t, h, http.MethodPost, "/api/me/tokens", cookie, `{"name":"audit-cover-me-del"}`)
+	if meDelRR.Code != 200 {
+		t.Fatalf("seed me delete token: %d %s", meDelRR.Code, meDelRR.Body.String())
+	}
+	var meDelTok struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(meDelRR.Body.Bytes(), &meDelTok); err != nil {
+		t.Fatal(err)
+	}
 
 	appRR := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", cookie,
 		`{"id":"audit-cover-app","base_url":"`+upstream.URL+`"}`)
@@ -159,7 +169,8 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "grant.delete", Method: http.MethodDelete, Path: "/apps/iam/api/grants?id=" + grant.ID, AppID: "iam", Action: "grant.delete"},
 		{Name: "grant.create", Method: http.MethodPost, Path: "/apps/iam/api/grants", Body: `{"principal_type":"user","principal_id":"` + user.ID + `","path":"/Routes/iam/*"}`, AppID: "iam", Action: "grant.create"},
 		{Name: "token.revoke.admin", Method: http.MethodDelete, Path: "/apps/iam/api/tokens/" + adminTok.ID, AppID: "iam", Action: "token.revoke"},
-		{Name: "token.revoke.me", Method: http.MethodDelete, Path: "/api/me/tokens/" + meTok.ID, AppID: "iam", Action: "token.revoke"},
+		{Name: "token.revoke.me", Method: http.MethodPost, Path: "/api/me/tokens/" + meTok.ID + "/revoke", AppID: "iam", Action: "token.revoke"},
+		{Name: "token.delete.me", Method: http.MethodDelete, Path: "/api/me/tokens/" + meDelTok.ID, AppID: "iam", Action: "token.delete"},
 		{Name: "group.update", Method: http.MethodPatch, Path: "/apps/iam/api/groups/" + group.ID, Body: `{"description":"coverage-updated"}`, AppID: "iam", Action: "group.update"},
 		{Name: "group.delete", Method: http.MethodDelete, Path: "/apps/iam/api/groups/" + group.ID, AppID: "iam", Action: "group.delete"},
 		{Name: "role.uninherit.before_delete", Method: http.MethodDelete, Path: "/apps/iam/api/roles/" + role.ID + "/inherits?role_id=" + child.ID, AppID: "iam", Action: "role.uninherit"},

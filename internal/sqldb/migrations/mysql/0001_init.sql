@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   id VARCHAR(128) PRIMARY KEY,
   principal_id VARCHAR(128) NOT NULL,
   name VARCHAR(128) NOT NULL,
+  description TEXT NOT NULL,
   token_prefix VARCHAR(64) NOT NULL,
   token_hash VARCHAR(128) NOT NULL,
   scopes_json TEXT NULL,

@@ -297,6 +297,8 @@ func (s *Server) handleIAMAccess(w http.ResponseWriter, r *http.Request) {
 			"service_accounts_manage_tokens": has(iam.PermServiceAccountsManageTokens),
 			"tokens_read":                    has(iam.PermTokensRead),
 			"tokens_revoke":                  has(iam.PermTokensRevoke),
+			"tokens_create":                  has(iam.PermTokensCreate),
+			"tokens_create_self":             has(iam.PermTokensCreateSelf),
 			"signing_keys_manage":            has(iam.PermSigningKeysManage),
 			"audit_read":                     has(iam.PermAuditRead),
 		},

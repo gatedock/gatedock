@@ -273,7 +273,7 @@ export function ApiDocsApp() {
     <div className="gd-app">
       <PageHeader
         title="API Docs"
-        description="Docked App APIs you can call through the Gateway. Specs are filtered to routes your Routes grants allow. Mint a PAT under Users & Permissions → API Tokens to call them from scripts."
+        description="Docked App APIs you can call through the Gateway. Specs are filtered to routes your Routes grants allow. Mint a PAT in Account Settings to call them from scripts."
       />
       <Panel>
         {error ? <ErrorState message={`Failed to load catalog: ${error}`} /> : null}

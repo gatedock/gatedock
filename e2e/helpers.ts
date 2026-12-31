@@ -77,6 +77,41 @@ export async function openIamPrincipals(page: Page) {
   await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
 }
 
+export async function userIdByUsername(request: APIRequestContext, username: string): Promise<string> {
+  const res = await request.get("/apps/iam/api/users");
+  expect(res.ok(), `list users: ${res.status()}`).toBeTruthy();
+  const users = (await res.json()) as Array<{ id: string; username: string }>;
+  const user = users.find((row) => row.username === username);
+  expect(user, `user ${username}`).toBeTruthy();
+  return user!.id;
+}
+
+export async function grantPath(request: APIRequestContext, userId: string, path: string) {
+  const res = await request.post("/apps/iam/api/grants", {
+    data: { principal_type: "user", principal_id: userId, path },
+  });
+  expect(res.status(), `grant ${path}`).toBe(200);
+  return (await res.json()) as { id: string };
+}
+
+export async function createLocalUser(
+  request: APIRequestContext,
+  username: string,
+  password: string,
+  displayName = username,
+) {
+  const res = await request.post("/apps/iam/api/users", {
+    data: {
+      username,
+      email: `${username}@example.test`,
+      display_name: displayName,
+      password,
+    },
+  });
+  expect(res.status(), `create user ${username}`).toBe(200);
+  return (await res.json()) as { id: string; username: string };
+}
+
 export async function filterPrincipals(page: Page, query: string) {
   await page.getByLabel("Filter Directory").fill(query);
 }

@@ -79,6 +79,7 @@ type Store interface {
 	GetToken(ctx context.Context, id string) (*APIToken, error)
 	ListTokens(ctx context.Context, filter TokenFilter) ([]APIToken, error)
 	RevokeToken(ctx context.Context, id string) error
+	DeleteToken(ctx context.Context, id string) error
 	TouchToken(ctx context.Context, id string, lastUsed time.Time) error
 
 	// Docked Apps inventory
@@ -312,10 +313,11 @@ type Session struct {
 type APIToken struct {
 	ID          string
 	Name        string
+	Description string
 	TokenHash   string
 	Prefix      string
 	PrincipalID string
-	OwnerType   string // user | service_account (legacy: service)
+	OwnerType   string // user | service_account | app (legacy: service)
 	OwnerID     string
 	ScopesJSON  string // JSON array of wildcard path strings; empty/NULL = unscoped
 	ExpiresAt   *time.Time

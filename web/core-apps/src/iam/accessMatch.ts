@@ -23,6 +23,8 @@ export type IAMAccessPermissions = {
   service_accounts_manage_tokens: boolean;
   tokens_read: boolean;
   tokens_revoke: boolean;
+  tokens_create: boolean;
+  tokens_create_self: boolean;
   signing_keys_manage: boolean;
   audit_read: boolean;
 };

@@ -109,7 +109,7 @@ func TestBuiltInIAMPermissionsCoverIssueList(t *testing.T) {
 		PermGroupsCreate, PermGroupsEdit, PermGroupsDelete, PermGroupsModifyMembers, PermGroupsModifyRoles,
 		PermRolesCreate, PermRolesEdit, PermRolesDelete, PermRolesModifyMembers, PermGrantsPrefix,
 		PermServiceAccountsCreate, PermServiceAccountsEdit, PermServiceAccountsDelete, PermServiceAccountsManageTokens,
-		PermTokensRead, PermTokensRevoke, PermSigningKeysManage, PermAuditRead,
+		PermTokensRead, PermTokensRevoke, PermTokensCreateSelf, PermTokensCreate, PermSigningKeysManage, PermAuditRead,
 	}
 	have := map[string]bool{}
 	for _, p := range BuiltInIAMPermissions() {

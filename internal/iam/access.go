@@ -36,8 +36,10 @@ const (
 	PermServiceAccountsDelete       = "/IAM/ServiceAccounts/Delete"
 	PermServiceAccountsManageTokens = "/IAM/ServiceAccounts/ManageTokens"
 
-	PermTokensRead   = "/IAM/Tokens/Read"
-	PermTokensRevoke = "/IAM/Tokens/Revoke"
+	PermTokensRead       = "/IAM/Tokens/Read"
+	PermTokensRevoke     = "/IAM/Tokens/Revoke"
+	PermTokensCreateSelf = "/IAM/Tokens/CreateSelf"
+	PermTokensCreate     = "/IAM/Tokens/Create"
 
 	PermSigningKeysManage = "/IAM/SigningKeys/Manage"
 	PermAuditRead         = "/IAM/Audit/Read"
@@ -55,7 +57,7 @@ func BuiltInIAMPermissions() []string {
 		PermGrantsPrefix,
 		PermServiceAccountsCreate, PermServiceAccountsEdit, PermServiceAccountsDelete,
 		PermServiceAccountsManageTokens,
-		PermTokensRead, PermTokensRevoke,
+		PermTokensRead, PermTokensRevoke, PermTokensCreateSelf, PermTokensCreate,
 		PermSigningKeysManage, PermAuditRead,
 	}
 }

@@ -83,10 +83,11 @@ runs with `E2E_KEEP_IDPS=1`.
   logged out when the default Web Console has `allow_anonymous` on
 - Admin vs restricted browser contexts: sidebar grants, 403 on
   `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
+- Account Settings: user menu opens a read-only profile and Personal access tokens; create, revoke, and delete
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,
   `fixture-api` via PAT and API Docs
 - Reloading a mounted Docked App Page URL keeps the Web Console with that Page selected
-- IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, a limited IAM user who sees only allowed actions, and Audit Log Viewer notes (including IAM grant rows filtered by app id `iam`)
+- IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, a limited IAM user who sees only allowed actions, All tokens list, and Audit Log Viewer notes (including IAM grant rows filtered by app id `iam`)
 - Nasty group and role names render as plain text in Directory, dialogs, Who has, and Audit Log, and CSV export quotes or formula-neutralizes those names
 - Disabled Docked App app-managed roles and App principal marked Disabled (`app disabled`), and App Inventory delete confirmation listing those roles and the `/Routes/<app-id>/` grant cleanup option
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant

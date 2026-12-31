@@ -18,7 +18,7 @@ type IamAppProps = {
 
 type TabId = "directory" | "permissions" | "tokens" | "signing";
 
-/** IAM Admin: principals, permission explorer, PATs, and assertion signing keys. */
+/** IAM Admin: principals, permission explorer, all tokens, and assertion signing keys. */
 export function IamApp({ context }: IamAppProps) {
   const [tab, setTab] = useState(0);
   const [access, setAccess] = useState<IAMAccess>(EMPTY_ACCESS);
@@ -50,7 +50,7 @@ export function IamApp({ context }: IamAppProps) {
       next.push({ id: "permissions", label: PERMISSIONS_VIEW_LABEL });
     }
     if (access.permissions.tokens_read) {
-      next.push({ id: "tokens", label: "API Tokens" });
+      next.push({ id: "tokens", label: "All tokens" });
     }
     if (access.permissions.signing_keys_manage) {
       next.push({ id: "signing", label: SIGNING_KEYS_VIEW_LABEL });

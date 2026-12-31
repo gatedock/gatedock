@@ -28,6 +28,7 @@ import {
   groupNavByCategory,
 } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
+import { AccountSettings } from "./components/AccountSettings";
 import { Viewport } from "./components/Viewport";
 import { WindowManagerProvider } from "./windows/WindowManager";
 
@@ -172,6 +173,7 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsedMirror);
   const [sidebarWidth, setSidebarWidth] = useState(readWidthMirror);
   const [expandedMenus, setExpandedMenus] = useState<string[]>(readMenusMirror);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const applyBranding = useCallback((b: Branding) => {
     const root = document.documentElement;
@@ -454,7 +456,9 @@ export function App() {
           onOpenSidebar={() => setSidebarOpen(true)}
           onSelectPin={openNavItem}
           onLogout={handleLogout}
+          onOpenAccountSettings={() => setAccountOpen(true)}
         />
+        {accountOpen && isAuthenticated(me) ? <AccountSettings me={me} onClose={() => setAccountOpen(false)} /> : null}
         {error ? <div className="error-banner" role="alert">{error}</div> : null}
         <div className="app-body">
           <button

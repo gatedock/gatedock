@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import type { MintedToken, Token } from "../types";
+import type { Token } from "../types";
 import { Button } from "../shared/Button";
 import { DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
@@ -11,13 +11,13 @@ type TokensTabProps = {
   access: IAMAccess;
 };
 
+/** Read-only list of every token. Creation lives in Account Settings and principal dialogs. */
 export function TokensTab({ access }: TokensTabProps) {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [shownOnce, setShownOnce] = useState<string | null>(null);
 
   async function load() {
-    const list = await api<Token[]>("/apps/iam/api/tokens?owner_type=user");
+    const list = await api<Token[]>("/apps/iam/api/tokens");
     setTokens(list ?? []);
   }
 
@@ -26,26 +26,6 @@ export function TokensTab({ access }: TokensTabProps) {
       setError(e instanceof Error ? e.message : "Failed to load tokens");
     });
   }, []);
-
-  async function createPat() {
-    const name = window.prompt("Token name", "demo-pat");
-    if (!name) return;
-    try {
-      const res = await api<MintedToken>("/apps/iam/api/tokens", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          owner_type: "user",
-          scopes: [{ path: "/Routes/sandbox/*" }],
-          expires_in_days: 90,
-        }),
-      });
-      setShownOnce(res.token);
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to create token");
-    }
-  }
 
   async function revoke(id: string) {
     try {
@@ -60,18 +40,7 @@ export function TokensTab({ access }: TokensTabProps) {
 
   return (
     <div className="gd-stack">
-      {access.full ? (
-        <div>
-          <Button variant="primary" onClick={() => void createPat()}>
-            Create PAT
-          </Button>
-        </div>
-      ) : null}
-      {shownOnce ? (
-        <p>
-          Token (shown once): <code>{shownOnce}</code>
-        </p>
-      ) : null}
+      <p className="gd-muted">All tokens across users, service accounts, and apps. This list never creates tokens.</p>
       {tokens.length === 0 ? (
         <EmptyState>No API tokens yet.</EmptyState>
       ) : (
@@ -79,9 +48,19 @@ export function TokensTab({ access }: TokensTabProps) {
           gridId="iam.tokens"
           exportCsv={{ filename: "iam-tokens.csv" }}
           columns={[
+            { id: "owner_type", header: "Owner type", value: "owner_type" },
+            { id: "owner_id", header: "Owner", value: "owner_id" },
             { id: "name", header: "Name", value: "name" },
+            { id: "description", header: "Description", value: (t) => t.description || "" },
             { id: "prefix", header: "Prefix", value: "prefix" },
             { id: "created", header: "Created", value: "created_at" },
+            { id: "expires", header: "Expires", value: (t) => t.expires_at || "" },
+            { id: "last_used", header: "Last used", value: (t) => t.last_used_at || "" },
+            {
+              id: "status",
+              header: "Status",
+              value: (t) => (t.revoked_at ? "Revoked" : "Active"),
+            },
             {
               id: "actions",
               header: "Actions",
@@ -89,7 +68,7 @@ export function TokensTab({ access }: TokensTabProps) {
               sortable: false,
               filterable: false,
               cell: (t) =>
-                access.permissions.tokens_revoke ? (
+                access.permissions.tokens_revoke && !t.revoked_at ? (
                   <Button
                     onClick={(e) => {
                       e.stopPropagation();
