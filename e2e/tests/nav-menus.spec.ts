@@ -21,6 +21,11 @@ test.describe("Console nested navigation and resize", () => {
     await resetConsoleNavPrefs(page);
     await page.reload();
     await expect(consoleNav(page).getByRole("link", { name: "Mounted Fixture", exact: true })).toBeVisible();
+    await expect(consoleNav(page).getByRole("link", { name: "Mounted Fixture", exact: true })).toHaveAttribute(
+      "title",
+      "Mounted Fixture",
+    );
+    await expect(consoleNav(page).locator(".nav-category-label").first()).toHaveAttribute("title", /.+/);
   });
 
   test.afterEach(async ({ page }) => {
@@ -37,6 +42,7 @@ test.describe("Console nested navigation and resize", () => {
     await expect(nav.getByRole("link", { name: "Monthly Report", exact: true })).toHaveCount(0);
 
     const accounting = nav.getByRole("button", { name: "Accounting", exact: true });
+    await expect(accounting).toHaveAttribute("title", "Accounting");
     await expect(accounting).toHaveAttribute("aria-expanded", "false");
     await accounting.click();
     await expect(accounting).toHaveAttribute("aria-expanded", "true");

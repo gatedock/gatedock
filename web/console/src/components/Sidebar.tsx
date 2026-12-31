@@ -13,7 +13,7 @@ import {
 import type { NavItem, Pin } from "../api";
 import { consolePageURL, isNavMenu, navItemKey } from "../api";
 import { NavIcon, categoryIconName } from "../icons";
-import { NavLabel } from "./NavLabel";
+import { NavLabel, navPlain } from "./NavLabel";
 import {
   ancestorMenuKeys,
   groupNavByCategory,
@@ -308,6 +308,7 @@ function NavTreeNode({
           data-menu-path={node.path}
           data-menu-category={category}
           aria-expanded={isOpen}
+          title={navPlain(node.item)}
           onClick={() => onToggleMenu(category, node.path)}
         >
           <NavLabel className="nav-page-label" html={node.item.label} />
@@ -345,6 +346,7 @@ function NavTreeNode({
         href={consolePageURL(item.href)}
         className={`nav-page-link${selectedKey === key ? " active" : ""}`}
         data-nav-focus=""
+        title={navPlain(item)}
         onClick={(e) => {
           if (isModifiedClick(e)) return;
           e.preventDefault();
