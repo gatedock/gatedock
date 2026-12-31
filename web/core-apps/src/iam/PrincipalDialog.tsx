@@ -545,7 +545,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     >
       {error ? <ErrorState message={error} /> : null}
       {principal ? (
-        <div className="gd-stack">
+        <div className="gd-stack gd-principal-dialog">
           <section className="gd-stack">
             <h3>Info</h3>
             {principal.type === "app" ? (
@@ -570,9 +570,19 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                 <Field label="Display name">
                   <TextInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
                 </Field>
-                <label>
-                  <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} /> Disabled
-                </label>
+                <button
+                  type="button"
+                  className="gd-switch"
+                  role="switch"
+                  aria-checked={disabled}
+                  aria-label="Disabled"
+                  onClick={() => setDisabled((on) => !on)}
+                >
+                  <span className="gd-switch-track" aria-hidden="true">
+                    <span className="gd-switch-thumb" />
+                  </span>
+                  Disabled
+                </button>
               </>
             ) : null}
             {principal.type === "group" ? (
@@ -621,9 +631,19 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                 <Field label="Description">
                   <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
-                <label>
-                  <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} /> Disabled
-                </label>
+                <button
+                  type="button"
+                  className="gd-switch"
+                  role="switch"
+                  aria-checked={disabled}
+                  aria-label="Disabled"
+                  onClick={() => setDisabled((on) => !on)}
+                >
+                  <span className="gd-switch-track" aria-hidden="true">
+                    <span className="gd-switch-thumb" />
+                  </span>
+                  Disabled
+                </button>
               </>
             ) : null}
           </section>

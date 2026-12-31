@@ -556,6 +556,16 @@
   gap: 0.75rem;
 }
 
+.gd-principal-dialog.gd-stack,
+.gd-principal-dialog .gd-stack {
+  gap: 0.375rem;
+}
+
+.gd-principal-dialog h3,
+.gd-principal-dialog p {
+  margin: 0;
+}
+
 .gd-inline-form {
   display: flex;
   gap: 0.5rem;

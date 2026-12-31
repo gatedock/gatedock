@@ -8,6 +8,12 @@ test.describe("IAM Principals", () => {
 
   test("filters by type and search, and lists apps", async ({ page }) => {
     await openIamPrincipals(page);
+    await page.getByLabel("Filter Directory").fill("admin");
+    await page.getByRole("row", { name: /admin/ }).first().click();
+    const adminDialog = page.getByRole("dialog");
+    await expect(adminDialog.getByRole("switch", { name: "Disabled" })).toBeVisible();
+    await adminDialog.getByRole("button", { name: "Close" }).last().click();
+    await page.getByLabel("Filter Directory").fill("");
     await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Directory" })).toBeVisible();
     await expect(page.getByLabel("Filter by type")).toBeVisible();
