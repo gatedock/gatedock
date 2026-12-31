@@ -11,6 +11,7 @@ import { Field, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
+import { enabledLabel } from "./enabled";
 
 type MetadataView = {
   id: string;
@@ -369,6 +370,16 @@ export function InventoryApp() {
             exportCsv={{ filename: "inventory-apps.csv" }}
             columns={[
               { id: "id", header: "App ID", value: "id" },
+              {
+                id: "enabled",
+                header: "Enabled",
+                value: (a) => enabledLabel(a.enabled),
+                filter: { type: "select", options: ["yes", "no"] },
+                cell: (a) => {
+                  const label = enabledLabel(a.enabled);
+                  return <Badge tone={label === "yes" ? "success" : "danger"}>{label}</Badge>;
+                },
+              },
               {
                 id: "name",
                 header: "Name",

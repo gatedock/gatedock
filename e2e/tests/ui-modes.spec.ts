@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, RESTRICTED, loginLocal, newLoggedInPage, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, loginLocal, newLoggedInPage, openNav, showGridFilters, uniqueRunId } from "../helpers";
 
 test.describe("UI Modes", () => {
   test.beforeEach(async ({ page }) => {
@@ -20,6 +20,7 @@ test.describe("UI Modes", () => {
     await expect(addDialog.getByRole("group", { name: "General" })).toBeVisible();
     await expect(addDialog.getByRole("textbox", { name: "App ID" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /App ID/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Enabled/ })).toBeVisible();
     await expect(addDialog.getByLabel("Base URL")).toBeVisible();
     await expect(addDialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
     await expect(addDialog.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
@@ -193,6 +194,65 @@ test.describe("UI Modes", () => {
     await openNav(page, "Mounted Fixture");
     await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Other Module" })).toHaveCount(0);
+  });
+
+  test("Docked Apps grid shows Enabled yes/no badges", async ({ page }) => {
+    const runId = uniqueRunId();
+    const offId = `e2e-off-${runId}`;
+    try {
+      const created = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: offId,
+          base_url: "http://127.0.0.1:8091",
+          enabled: false,
+        },
+      });
+      expect(created.status()).toBe(200);
+      const createdApp = (await created.json()) as { enabled?: boolean };
+      expect(createdApp.enabled).toBe(false);
+
+      const list = await page.request.get("/apps/inventory/api/apps");
+      expect(list.status()).toBe(200);
+      const apps = (await list.json()) as Array<{ id: string; enabled?: boolean }>;
+      expect(apps.find((app) => app.id === "fixture-mounted")?.enabled).toBe(true);
+      expect(apps.find((app) => app.id === offId)?.enabled).toBe(false);
+
+      await openNav(page, "Docked Apps");
+      await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+      const headers = (await page.locator("thead tr").first().locator("th").allTextContents()).map((text) =>
+        text.replace(/⋮⋮/g, "").replace(/[↑↓]/g, "").trim(),
+      );
+      expect(headers[0]).toMatch(/App ID/);
+      expect(headers[1]).toMatch(/Enabled/);
+
+      const mountedRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "fixture-mounted", exact: true }) });
+      await expect(mountedRow.locator(".gd-badge-success").filter({ hasText: /^yes$/ })).toBeVisible();
+      const offRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: offId, exact: true }) });
+      await expect(offRow.locator(".gd-badge-danger").filter({ hasText: /^no$/ })).toBeVisible();
+
+      await showGridFilters(page);
+      await expect(page.getByLabel("Filter Enabled").locator("option", { hasText: "yes" })).toHaveCount(1);
+      await expect(page.getByLabel("Filter Enabled").locator("option", { hasText: "no" })).toHaveCount(1);
+      await page.getByLabel("Filter Enabled").selectOption("no");
+      await expect(page.getByRole("cell", { name: offId, exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(0);
+      await page.getByLabel("Filter Enabled").selectOption("yes");
+      await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: offId, exact: true })).toHaveCount(0);
+      await page.getByLabel("Filter Enabled").selectOption("");
+
+      await page.getByRole("columnheader", { name: /Enabled/ }).click();
+      const enabledValues = await page.locator("tbody tr").evaluateAll((rows) =>
+        rows.map((row) => row.querySelectorAll("td")[1]?.textContent?.trim() ?? ""),
+      );
+      const firstYes = enabledValues.indexOf("yes");
+      const lastNo = enabledValues.lastIndexOf("no");
+      expect(firstYes).toBeGreaterThanOrEqual(0);
+      expect(lastNo).toBeGreaterThanOrEqual(0);
+      expect(lastNo).toBeLessThan(firstYes);
+    } finally {
+      await page.request.delete(`/apps/inventory/api/apps/${offId}`);
+    }
   });
 
   test("server-rendered fixture-ssr works inside its iframe", async ({ page }) => {

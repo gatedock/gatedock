@@ -1714,6 +1714,36 @@ func TestAdminMetadataURLValidationAndCustomFetch(t *testing.T) {
 	if off.Enabled {
 		t.Fatal("create with enabled false should store a disabled Docked App")
 	}
+
+	list := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
+	if list.Code != 200 {
+		t.Fatalf("list apps: %d %s", list.Code, list.Body.String())
+	}
+	var apps []store.DockedApp
+	if err := json.Unmarshal(list.Body.Bytes(), &apps); err != nil {
+		t.Fatal(err)
+	}
+	var sawOn, sawOff bool
+	for _, app := range apps {
+		switch app.ID {
+		case "php-meta":
+			sawOn = true
+			if !app.Enabled {
+				t.Fatal("list should report php-meta as enabled")
+			}
+		case "php-off":
+			sawOff = true
+			if app.Enabled {
+				t.Fatal("list should report php-off as disabled")
+			}
+		}
+	}
+	if !sawOn || !sawOff {
+		t.Fatalf("list missing created apps: on=%v off=%v body=%s", sawOn, sawOff, list.Body.String())
+	}
+	if !strings.Contains(list.Body.String(), `"enabled":false`) && !strings.Contains(list.Body.String(), `"enabled": false`) {
+		t.Fatalf("list JSON should include enabled false: %s", list.Body.String())
+	}
 }
 
 func TestAdminAppMetadataView(t *testing.T) {
