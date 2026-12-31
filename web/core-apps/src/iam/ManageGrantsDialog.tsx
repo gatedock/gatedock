@@ -264,7 +264,11 @@ export function ManageGrantsDialog({ principals, access, anchor, onClose, onChan
             </Button>
           </div>
         ) : editable.length === 0 ? (
-          <p className="gd-muted">Grants on the selected principals cannot be edited here.</p>
+          <p className="gd-muted">
+            {principals.every((row) => isManagedRole(row))
+              ? "Grants on the selected roles are managed by their apps."
+              : "Grants on the selected principals cannot be edited here."}
+          </p>
         ) : (
           <p className="gd-muted">You can view these grants. Adding or removing a grant requires a permission you can delegate.</p>
         )}

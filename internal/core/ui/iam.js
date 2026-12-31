@@ -967,7 +967,7 @@ function ManageGrantsDialog({ principals, access, anchor, onClose, onChanged }) 
               }
             ),
             /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !choice, onClick: () => void addGrant(), children: "Add" })
-          ] }) : editable.length === 0 ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Grants on the selected principals cannot be edited here." }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "You can view these grants. Adding or removing a grant requires a permission you can delegate." })
+          ] }) : editable.length === 0 ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: principals.every((row) => isManagedRole(row)) ? "Grants on the selected roles are managed by their apps." : "Grants on the selected principals cannot be edited here." }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "You can view these grants. Adding or removing a grant requires a permission you can delegate." })
         ] })
       ]
     }
