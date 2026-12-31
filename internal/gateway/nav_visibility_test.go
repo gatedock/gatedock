@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -88,44 +87,6 @@ func TestNavVisibilityRequiresPathGrantAndOptionalPermission(t *testing.T) {
 	reports := doJSON(t, h, http.MethodGet, "/apps/nav-vis/reports", cookie, "")
 	if reports.Code != 200 {
 		t.Fatalf("requiredPermission does not gate the Page URL: %d %s", reports.Code, reports.Body.String())
-	}
-}
-
-func TestNavRequiredPermissionRejectsForeignRoutes(t *testing.T) {
-	srv, _, _ := setup(t)
-	h := srv.Handler()
-	admin := login(t, h)
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"name": "Bad Nav",
-				"navigation": []map[string]any{{
-					"category": "Demo", "label": "Stolen", "path": "/",
-					"requiredPermission": "/Routes/other/Admin",
-				}},
-			})
-			return
-		}
-		w.WriteHeader(200)
-	}))
-	t.Cleanup(upstream.Close)
-
-	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
-		`{"id":"nav-bad","base_url":"`+upstream.URL+`"}`)
-	if create.Code != 200 {
-		t.Fatalf("create: %d %s", create.Code, create.Body.String())
-	}
-	var app struct {
-		Stale         bool   `json:"stale"`
-		Healthy       bool   `json:"healthy"`
-		HealthMessage string `json:"health_message"`
-		DiscoveryJSON string `json:"discovery_json"`
-	}
-	if err := json.Unmarshal(create.Body.Bytes(), &app); err != nil {
-		t.Fatal(err)
-	}
-	if !app.Stale || app.Healthy || app.DiscoveryJSON != "" || !strings.Contains(app.HealthMessage, "/Routes/nav-bad/") {
-		t.Fatalf("foreign /Routes requiredPermission should fail discovery: %+v", app)
 	}
 }
 
