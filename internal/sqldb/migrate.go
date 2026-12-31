@@ -118,6 +118,9 @@ func (s *DB) Migrate(ctx context.Context) error {
 	if err := s.EnsureBuiltInRoles(ctx); err != nil {
 		return err
 	}
+	if err := s.EnsureAppPrincipals(ctx); err != nil {
+		return err
+	}
 	return s.EnsureDefaultWebConsole(ctx)
 }
 

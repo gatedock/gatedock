@@ -132,7 +132,7 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 			s.handlePrincipalRoles(w, r, store.PrincipalService, id)
 			return
 		case "groups":
-			s.handleServiceAccountGroups(w, r, id)
+			s.handlePrincipalGroups(w, r, store.PrincipalService, id)
 			return
 		default:
 			http.Error(w, "not found", 404)
@@ -237,10 +237,38 @@ func (s *Server) handlePrincipalRoles(w http.ResponseWriter, r *http.Request, pr
 	}
 }
 
-func (s *Server) handleServiceAccountGroups(w http.ResponseWriter, r *http.Request, saID string) {
+func (s *Server) handleIAMApp(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/apps/")
+	parts := strings.Split(path, "/")
+	id := parts[0]
+	if id == "" {
+		http.Error(w, "not found", 404)
+		return
+	}
+	if _, err := s.Store.GetDockedApp(r.Context(), id); err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	if len(parts) > 1 {
+		switch parts[1] {
+		case "roles":
+			s.handlePrincipalRoles(w, r, store.PrincipalApp, id)
+			return
+		case "groups":
+			s.handlePrincipalGroups(w, r, store.PrincipalApp, id)
+			return
+		default:
+			http.Error(w, "not found", 404)
+			return
+		}
+	}
+	http.Error(w, "not found", 404)
+}
+
+func (s *Server) handlePrincipalGroups(w http.ResponseWriter, r *http.Request, principalType, principalID string) {
 	switch r.Method {
 	case http.MethodGet:
-		groups, err := s.Store.ListUserGroups(r.Context(), saID)
+		groups, err := s.Store.ListUserGroups(r.Context(), principalID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -258,14 +286,21 @@ func (s *Server) handleServiceAccountGroups(w http.ResponseWriter, r *http.Reque
 			http.Error(w, `{"error":"group_id required"}`, 400)
 			return
 		}
-		if err := s.Store.AddUserToGroup(r.Context(), saID, body.GroupID); err != nil {
+		if err := s.Store.AddUserToGroup(r.Context(), principalID, body.GroupID); err != nil {
 			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "member.add", "added "+s.principalAuditRef(r.Context(), store.PrincipalService, saID)+" to "+s.principalAuditRef(r.Context(), store.PrincipalGroup, body.GroupID), map[string]string{
-			"service_account_id": saID, "group_id": body.GroupID,
-		})
+		details := map[string]string{
+			"principal_type": principalType, "principal_id": principalID, "group_id": body.GroupID,
+		}
+		if principalType == store.PrincipalService {
+			details["service_account_id"] = principalID
+		}
+		if principalType == store.PrincipalApp {
+			details["app_id"] = principalID
+		}
+		s.auditIAM(r, "member.add", "added "+s.principalAuditRef(r.Context(), principalType, principalID)+" to "+s.principalAuditRef(r.Context(), store.PrincipalGroup, body.GroupID), details)
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
 		groupID := strings.TrimSpace(r.URL.Query().Get("group_id"))
@@ -273,14 +308,21 @@ func (s *Server) handleServiceAccountGroups(w http.ResponseWriter, r *http.Reque
 			http.Error(w, `{"error":"group_id required"}`, 400)
 			return
 		}
-		if err := s.Store.RemoveUserFromGroup(r.Context(), saID, groupID); err != nil {
+		if err := s.Store.RemoveUserFromGroup(r.Context(), principalID, groupID); err != nil {
 			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "member.remove", "removed "+s.principalAuditRef(r.Context(), store.PrincipalService, saID)+" from "+s.principalAuditRef(r.Context(), store.PrincipalGroup, groupID), map[string]string{
-			"service_account_id": saID, "group_id": groupID,
-		})
+		details := map[string]string{
+			"principal_type": principalType, "principal_id": principalID, "group_id": groupID,
+		}
+		if principalType == store.PrincipalService {
+			details["service_account_id"] = principalID
+		}
+		if principalType == store.PrincipalApp {
+			details["app_id"] = principalID
+		}
+		s.auditIAM(r, "member.remove", "removed "+s.principalAuditRef(r.Context(), principalType, principalID)+" from "+s.principalAuditRef(r.Context(), store.PrincipalGroup, groupID), details)
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)

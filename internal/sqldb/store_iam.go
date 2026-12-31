@@ -770,6 +770,9 @@ func (s *DB) CreatePrincipalEdge(ctx context.Context, e *store.PrincipalEdge) er
 	if e.ID == "" {
 		e.ID = iam.NewEdgeID()
 	}
+	if err := s.ensurePrincipalExists(ctx, e.SubjectID); err != nil {
+		return err
+	}
 	if err := s.rejectBuiltInEdge(ctx, e.SubjectID, e.InheritsFromID); err != nil {
 		return err
 	}
@@ -908,6 +911,17 @@ func (s *DB) CreateGrant(ctx context.Context, g *store.Grant) error {
 	if g.PrincipalID == "" {
 		return fmt.Errorf("principal_id required")
 	}
+	if err := s.ensurePrincipalExists(ctx, g.PrincipalID); err != nil {
+		return err
+	}
+	p, err := s.GetPrincipal(ctx, g.PrincipalID)
+	if err != nil {
+		return err
+	}
+	if g.PrincipalType != "" && normalizePrincipalType(g.PrincipalType) != p.Type {
+		return fmt.Errorf("principal_type does not match principal")
+	}
+	g.PrincipalType = p.Type
 	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "add grants to"); err != nil {
 		return err
 	}

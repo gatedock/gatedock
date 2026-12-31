@@ -45,6 +45,13 @@ test("catalogPaths keeps unique permission paths including wildcards", () => {
   );
 });
 
+test("apps stay in the principals list as grant-capable rows", () => {
+  assert.deepEqual(
+    filterPrincipals(rows, "app", "iam").map((r) => r.id),
+    ["iam"],
+  );
+});
+
 test("grant add accepts catalog paths only", () => {
   const paths = ["/*", "/Routes/iam/*"];
   assert.equal(isCatalogPath(paths, "/Routes/iam/*"), true);

@@ -425,9 +425,9 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
-  const canEditGrants = Boolean(principal && principal.type !== "app" && !managed);
+  const canEditGrants = Boolean(principal && !managed);
   const showMembers = (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
-  const showMemberOf = (principal == null ? void 0 : principal.type) === "user" || (principal == null ? void 0 : principal.type) === "service_account" || (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
+  const showMemberOf = (principal == null ? void 0 : principal.type) === "user" || (principal == null ? void 0 : principal.type) === "service_account" || (principal == null ? void 0 : principal.type) === "app" || (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   useEffect(() => {
     if (!principal) return;
     setEmail(principal.email ?? "");
@@ -449,12 +449,6 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     try {
       const catalogRes = await api("/apps/iam/api/permissions");
       setCatalog(catalogPaths((catalogRes == null ? void 0 : catalogRes.permissions) ?? []));
-      if (row.type === "app") {
-        setGrants([]);
-        setMembers([]);
-        setMemberOf([]);
-        return;
-      }
       const [direct, effective] = await Promise.all([
         api(
           `/apps/iam/api/grants?principal_type=${encodeURIComponent(row.type)}&principal_id=${encodeURIComponent(row.id)}`
@@ -544,10 +538,11 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       setMembers([]);
       return;
     }
-    if (row.type === "service_account") {
+    if (row.type === "service_account" || row.type === "app") {
+      const base = row.type === "app" ? `/apps/iam/api/apps/${encodeURIComponent(row.id)}` : `/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}`;
       const [groups, roles] = await Promise.all([
-        api(`/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}/groups`),
-        api(`/apps/iam/api/service-accounts/${encodeURIComponent(row.id)}/roles`)
+        api(`${base}/groups`),
+        api(`${base}/roles`)
       ]);
       setMemberOf([
         ...(groups ?? []).map((g) => ({ key: `g:${g.id}`, id: g.id, label: g.name, kind: "group" })),
@@ -577,7 +572,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       return principals.filter((p) => p.type === "user" && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.name }));
     }
     if (principal.type === "role") {
-      return principals.filter((p) => p.id !== principal.id && p.type !== "app" && p.type !== "role" && !taken.has(p.id)).map((p) => ({
+      return principals.filter((p) => p.id !== principal.id && p.type !== "role" && !taken.has(p.id)).map((p) => ({
         id: `${p.type}:${p.id}`,
         label: `${typeLabel$1(p.type)} ${p.slug || p.display_name || p.name}`
       }));
@@ -754,14 +749,15 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
             body: JSON.stringify({ role_id: id })
           });
         }
-      } else if (principal.type === "service_account") {
+      } else if (principal.type === "service_account" || principal.type === "app") {
+        const base = principal.type === "app" ? `/apps/iam/api/apps/${encodeURIComponent(principal.id)}` : `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`;
         if (kind === "group") {
-          await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/groups`, {
+          await api(`${base}/groups`, {
             method: "POST",
             body: JSON.stringify({ group_id: id })
           });
         } else {
-          await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/roles`, {
+          await api(`${base}/roles`, {
             method: "POST",
             body: JSON.stringify({ role_id: id })
           });
@@ -804,17 +800,12 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
             { method: "DELETE" }
           );
         }
-      } else if (principal.type === "service_account") {
+      } else if (principal.type === "service_account" || principal.type === "app") {
+        const base = principal.type === "app" ? `/apps/iam/api/apps/${encodeURIComponent(principal.id)}` : `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`;
         if (row.kind === "group") {
-          await api(
-            `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/groups?group_id=${encodeURIComponent(row.id)}`,
-            { method: "DELETE" }
-          );
+          await api(`${base}/groups?group_id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
         } else {
-          await api(
-            `/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}/roles?role_id=${encodeURIComponent(row.id)}`,
-            { method: "DELETE" }
-          );
+          await api(`${base}/roles?role_id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
         }
       } else if (principal.type === "group") {
         await api(
@@ -906,7 +897,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               ] })
             ] }) : null
           ] }),
-          principal.type !== "app" ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
+          /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
             /* @__PURE__ */ jsx("h3", { children: "Grants" }),
             /* @__PURE__ */ jsx(
               "input",
@@ -947,7 +938,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               principal.managed_by,
               "."
             ] })
-          ] }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Apps are not IAM grant principals. Manage Docked Apps in App Inventory." }),
+          ] }),
           showMembers ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
             /* @__PURE__ */ jsx("h3", { children: "Members" }),
             builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Membership is computed. Anonymous covers signed-out requests; Authenticated covers every signed-in user and service account." }) : /* @__PURE__ */ jsxs(Fragment, { children: [

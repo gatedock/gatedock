@@ -14,6 +14,7 @@ func TestComputedBuiltInMembership(t *testing.T) {
 		[]store.Principal{
 			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
 			{ID: "sa1", Type: store.PrincipalService, Slug: "bot", DisplayName: "Bot", Status: store.PrincipalActive},
+			{ID: "iam", Type: store.PrincipalApp, Slug: "iam", DisplayName: "iam", Status: store.PrincipalActive},
 			{ID: BuiltInAnonymousID, Type: store.PrincipalRole, Slug: BuiltInAnonymousSlug, DisplayName: BuiltInAnonymousLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
 			{ID: BuiltInAuthenticatedID, Type: store.PrincipalRole, Slug: BuiltInAuthenticatedSlug, DisplayName: BuiltInAuthenticatedLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
 		},
@@ -39,6 +40,9 @@ func TestComputedBuiltInMembership(t *testing.T) {
 	}
 	if !snap.Allows("sa1", "/Routes/intranet/Home") || !snap.Allows("sa1", "/Routes/public/Home") {
 		t.Fatal("service account should count as Authenticated and inherit Anonymous")
+	}
+	if !snap.Allows("iam", "/Routes/intranet/Home") || !snap.Allows("iam", "/Routes/public/Home") {
+		t.Fatal("app should count as Authenticated and inherit Anonymous")
 	}
 
 	edges, err := listComputed(snap, "u1")

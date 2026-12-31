@@ -207,7 +207,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			a.DiscoveryJSON, a.PermissionsJSON, a.OpenAPIJSON, a.AppVersion, defaultUIMode(a.DefaultUIMode), jsonOrEmptyArray(a.ProvidesJSON), jsonOrEmptyArray(a.RequiresJSON), jsonOrEmptyArray(a.PackagesJSON),
 			last, boolInt(a.Healthy), a.HealthFailures, a.HealthMessage,
 			fmtTime(a.CreatedAt), fmtTime(a.UpdatedAt))
-		return err
+		if err != nil {
+			return err
+		}
+		return s.upsertAppPrincipalTx(ctx, tx, a)
 	})
 }
 
@@ -302,7 +305,7 @@ WHERE id=?`,
 		if n == 0 {
 			return store.ErrNotFound
 		}
-		return nil
+		return s.upsertAppPrincipalTx(ctx, tx, a)
 	})
 }
 
@@ -311,9 +314,133 @@ func (s *DB) DeleteDockedApp(ctx context.Context, id string) error {
 		if _, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE type=? AND managed_by=?`, store.PrincipalRole, id); err != nil {
 			return err
 		}
+		if _, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE id=? AND type=?`, id, store.PrincipalApp); err != nil {
+			return err
+		}
 		_, err := s.txExec(ctx, tx, `DELETE FROM docked_apps WHERE id=?`, id)
 		return err
 	})
+}
+
+func appPrincipalStatus(enabled bool) string {
+	if enabled {
+		return store.PrincipalActive
+	}
+	return store.PrincipalDisabled
+}
+
+func (s *DB) upsertAppPrincipalTx(ctx context.Context, tx *sqlx.Tx, a *store.DockedApp) error {
+	if a == nil || a.ID == "" {
+		return fmt.Errorf("app id required")
+	}
+	var typ string
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT type FROM principals WHERE id=?`), a.ID).Scan(&typ)
+	status := appPrincipalStatus(a.Enabled)
+	ts := fmtTime(now())
+	created := fmtTime(a.CreatedAt)
+	if created == "" {
+		created = ts
+	}
+	if err == sql.ErrNoRows {
+		_, err = s.txExec(ctx, tx, `
+INSERT INTO principals (id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, ?)`,
+			a.ID, store.PrincipalApp, a.ID, a.ID, status, nullStr(a.BaseURL), created, ts)
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	if typ != store.PrincipalApp {
+		return fmt.Errorf("principal id %s is already used", a.ID)
+	}
+	_, err = s.txExec(ctx, tx, `UPDATE principals SET slug=?, display_name=?, description=?, status=?, updated_at=? WHERE id=? AND type=?`,
+		a.ID, a.ID, nullStr(a.BaseURL), status, ts, a.ID, store.PrincipalApp)
+	return err
+}
+
+// EnsureAppPrincipals inserts or updates an IAM principal for every Docked App.
+// Grants, tokens, and membership edges all key off principals(id).
+func (s *DB) EnsureAppPrincipals(ctx context.Context) error {
+	apps, err := s.ListDockedApps(ctx)
+	if err != nil {
+		return err
+	}
+	if len(apps) == 0 {
+		return nil
+	}
+	return s.withTx(ctx, func(tx *sqlx.Tx) error {
+		changed := false
+		for i := range apps {
+			need, err := s.appPrincipalNeedsUpsertTx(ctx, tx, &apps[i])
+			if err != nil {
+				return err
+			}
+			if !need {
+				continue
+			}
+			if err := s.upsertAppPrincipalTx(ctx, tx, &apps[i]); err != nil {
+				return err
+			}
+			changed = true
+		}
+		if !changed {
+			return nil
+		}
+		return s.bumpPolicy(ctx, tx)
+	})
+}
+
+func (s *DB) appPrincipalNeedsUpsertTx(ctx context.Context, tx *sqlx.Tx, a *store.DockedApp) (bool, error) {
+	var typ, slug, display, status string
+	var desc sql.NullString
+	err := tx.QueryRowContext(ctx, s.rebind(`SELECT type, slug, display_name, status, description FROM principals WHERE id=?`), a.ID).
+		Scan(&typ, &slug, &display, &status, &desc)
+	if err == sql.ErrNoRows {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if typ != store.PrincipalApp {
+		return false, fmt.Errorf("principal id %s is already used", a.ID)
+	}
+	wantDesc := a.BaseURL
+	gotDesc := ""
+	if desc.Valid {
+		gotDesc = desc.String
+	}
+	if slug != a.ID || display != a.ID || status != appPrincipalStatus(a.Enabled) || gotDesc != wantDesc {
+		return true, nil
+	}
+	return false, nil
+}
+
+func (s *DB) ensureAppPrincipal(ctx context.Context, appID string) error {
+	app, err := s.GetDockedApp(ctx, appID)
+	if err != nil {
+		return err
+	}
+	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
+		return s.upsertAppPrincipalTx(ctx, tx, app)
+	})
+}
+
+func (s *DB) ensurePrincipalExists(ctx context.Context, principalID string) error {
+	_, err := s.GetPrincipal(ctx, principalID)
+	if err == nil {
+		return nil
+	}
+	if err != store.ErrNotFound {
+		return err
+	}
+	if err := s.ensureAppPrincipal(ctx, principalID); err != nil {
+		if err == store.ErrNotFound {
+			return store.ErrNotFound
+		}
+		return err
+	}
+	return nil
 }
 
 // --- User preferences ---

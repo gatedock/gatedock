@@ -138,6 +138,122 @@ func TestGroupAndRoleMembershipAndServiceAccountEdit(t *testing.T) {
 	}
 }
 
+func TestAppPrincipalGrantsAndMembership(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	p, err := st.GetPrincipal(t.Context(), "iam")
+	if err != nil {
+		t.Fatalf("app principal: %v", err)
+	}
+	if p.Type != store.PrincipalApp {
+		t.Fatalf("iam principal type=%s", p.Type)
+	}
+
+	grantRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin,
+		`{"principal_type":"app","principal_id":"iam","path":"/Routes/iam"}`)
+	if grantRR.Code != 200 {
+		t.Fatalf("grant app: %d %s", grantRR.Code, grantRR.Body.String())
+	}
+	var grant store.Grant
+	if err := json.Unmarshal(grantRR.Body.Bytes(), &grant); err != nil {
+		t.Fatal(err)
+	}
+	if grant.PrincipalID != "iam" || grant.Path != "/Routes/iam" {
+		t.Fatalf("grant=%+v", grant)
+	}
+
+	listRR := doJSON(t, h, http.MethodGet, "/apps/iam/api/grants?principal_type=app&principal_id=iam", admin, "")
+	if listRR.Code != 200 {
+		t.Fatalf("list app grants: %d %s", listRR.Code, listRR.Body.String())
+	}
+	var grants []store.Grant
+	if err := json.Unmarshal(listRR.Body.Bytes(), &grants); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, g := range grants {
+		if g.ID == grant.ID && g.Path == "/Routes/iam" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("app grants=%+v", grants)
+	}
+
+	if rr := doJSON(t, h, http.MethodDelete, "/apps/iam/api/grants?id="+grant.ID, admin, ""); rr.Code != 200 {
+		t.Fatalf("delete app grant: %d %s", rr.Code, rr.Body.String())
+	}
+	listRR = doJSON(t, h, http.MethodGet, "/apps/iam/api/grants?principal_type=app&principal_id=iam", admin, "")
+	if err := json.Unmarshal(listRR.Body.Bytes(), &grants); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range grants {
+		if g.ID == grant.ID {
+			t.Fatalf("deleted grant still listed: %+v", grants)
+		}
+	}
+
+	roleRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/roles", admin, `{"name":"app-role","label":"App Role"}`)
+	if roleRR.Code != 200 {
+		t.Fatalf("role: %d %s", roleRR.Code, roleRR.Body.String())
+	}
+	var role store.Role
+	if err := json.Unmarshal(roleRR.Body.Bytes(), &role); err != nil {
+		t.Fatal(err)
+	}
+	groupRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/groups", admin, `{"name":"app-group"}`)
+	if groupRR.Code != 200 {
+		t.Fatalf("group: %d %s", groupRR.Code, groupRR.Body.String())
+	}
+	var group store.Group
+	if err := json.Unmarshal(groupRR.Body.Bytes(), &group); err != nil {
+		t.Fatal(err)
+	}
+
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/apps/iam/roles", admin, `{"role_id":"`+role.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("app role: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/apps/iam/groups", admin, `{"group_id":"`+group.ID+`"}`); rr.Code != 200 {
+		t.Fatalf("app group: %d %s", rr.Code, rr.Body.String())
+	}
+	rolesRR := doJSON(t, h, http.MethodGet, "/apps/iam/api/apps/iam/roles", admin, "")
+	if rolesRR.Code != 200 {
+		t.Fatalf("list app roles: %d %s", rolesRR.Code, rolesRR.Body.String())
+	}
+	var roles []store.Role
+	if err := json.Unmarshal(rolesRR.Body.Bytes(), &roles); err != nil {
+		t.Fatal(err)
+	}
+	if len(roles) != 1 || roles[0].ID != role.ID {
+		t.Fatalf("app roles=%+v", roles)
+	}
+	groupsRR := doJSON(t, h, http.MethodGet, "/apps/iam/api/apps/iam/groups", admin, "")
+	if groupsRR.Code != 200 {
+		t.Fatalf("list app groups: %d %s", groupsRR.Code, groupsRR.Body.String())
+	}
+	var groups []store.Group
+	if err := json.Unmarshal(groupsRR.Body.Bytes(), &groups); err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 1 || groups[0].ID != group.ID {
+		t.Fatalf("app groups=%+v", groups)
+	}
+
+	if rr := doJSON(t, h, http.MethodDelete, "/apps/iam/api/apps/iam/roles?role_id="+role.ID, admin, ""); rr.Code != 200 {
+		t.Fatalf("unassign app role: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodDelete, "/apps/iam/api/apps/iam/groups?group_id="+group.ID, admin, ""); rr.Code != 200 {
+		t.Fatalf("remove app group: %d %s", rr.Code, rr.Body.String())
+	}
+
+	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/grants", admin,
+		`{"principal_type":"app","principal_id":"missing-app","path":"/Routes/iam"}`); rr.Code == 200 {
+		t.Fatalf("grant missing app should fail: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
 func TestPrincipalsListRequiresIAM(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
