@@ -616,7 +616,7 @@ export function InventoryApp() {
         <dl className="gd-meta-facts">
           <div>
             <dt>Metadata URL</dt>
-            <dd>{metadata?.metadata_url || (apps.find((app) => app.id === viewId)?.core ? "In-process" : "—")}</dd>
+            <dd>{metadata?.metadata_url || (apps.find((app) => app.id === viewId)?.core ? "Built-In" : "—")}</dd>
           </div>
           <div>
             <dt>Last fetched</dt>

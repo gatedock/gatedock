@@ -127,6 +127,14 @@ test.describe("UI Modes", () => {
     await metadataDialog.getByRole("button", { name: "Close" }).click();
     await expect(metadataDialog).toHaveCount(0);
 
+    await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "iam", exact: true }) }).getByRole("button", { name: "View metadata" }).click();
+    const coreDialog = page.getByRole("dialog", { name: "Metadata for iam" });
+    await expect(coreDialog).toBeVisible();
+    await expect(coreDialog.getByText("Built-In", { exact: true })).toBeVisible();
+    await expect(coreDialog.getByText("In-process")).toHaveCount(0);
+    await coreDialog.getByRole("button", { name: "Close" }).click();
+    await expect(coreDialog).toHaveCount(0);
+
     const badId = `e2e-bad-meta-${uniqueRunId()}`;
     try {
       const createdBad = await page.request.post("/apps/inventory/api/apps", {

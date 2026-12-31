@@ -736,7 +736,7 @@ function InventoryApp() {
           /* @__PURE__ */ jsxs("dl", { className: "gd-meta-facts", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("dt", { children: "Metadata URL" }),
-              /* @__PURE__ */ jsx("dd", { children: (metadata == null ? void 0 : metadata.metadata_url) || (((_a = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _a.core) ? "In-process" : "—") })
+              /* @__PURE__ */ jsx("dd", { children: (metadata == null ? void 0 : metadata.metadata_url) || (((_a = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _a.core) ? "Built-In" : "—") })
             ] }),
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("dt", { children: "Last fetched" }),
