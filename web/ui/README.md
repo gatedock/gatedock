@@ -1,6 +1,6 @@
 # @gatedock/ui
 
-Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill.
+Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill. `IconButton` is a square icon button whose `label` is both the accessible name and the tooltip.
 
 This package is **not** published to npm. The Gateway serves:
 

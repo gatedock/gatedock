@@ -3,7 +3,7 @@ import { api, ApiError } from "../api";
 import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
-import { Badge, DataGrid, Dialog } from "@gatedock/ui";
+import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
@@ -65,8 +65,8 @@ function ViewMetadataIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      width="14"
-      height="14"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -88,8 +88,8 @@ function EditDockedAppIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      width="14"
-      height="14"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -99,6 +99,47 @@ function EditDockedAppIcon() {
     >
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function RefreshMetadataIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+      <path d="M8 16H3v5" />
+    </svg>
+  );
+}
+
+function RemoveDockedAppIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 7h16" />
+      <path d="M9 7V5h6v2" />
+      <path d="M7 7l1 13h8l1-13" />
     </svg>
   );
 }
@@ -457,40 +498,36 @@ export function InventoryApp() {
                 sortable: false,
                 filterable: false,
                 cell: (a) => (
-                  <>
-                    <Button
-                      className="gd-icon-btn"
+                  <span className="gd-row-actions">
+                    <IconButton
+                      label="View metadata"
                       disabled={busy}
-                      title="View metadata"
-                      aria-label="View metadata"
                       onClick={(event) => void openMetadata(a.id, event.currentTarget)}
                     >
                       <ViewMetadataIcon />
-                    </Button>{" "}
-                    <Button disabled={busy} onClick={() => void refreshOne(a.id)}>
-                      Refresh
-                    </Button>{" "}
+                    </IconButton>
+                    <IconButton label="Refresh metadata" disabled={busy} onClick={() => void refreshOne(a.id)}>
+                      <RefreshMetadataIcon />
+                    </IconButton>
                     {a.core ? null : (
                       <>
-                        <Button
+                        <IconButton
                           ref={(node) => {
                             if (node) editRefs.current.set(a.id, node);
                             else editRefs.current.delete(a.id);
                           }}
-                          className="gd-icon-btn"
+                          label="Edit Docked App"
                           disabled={busy}
-                          title="Edit Docked App"
-                          aria-label="Edit Docked App"
                           onClick={() => startEdit(a)}
                         >
                           <EditDockedAppIcon />
-                        </Button>{" "}
-                        <Button disabled={busy} onClick={() => void removeApp(a.id)}>
-                          Remove
-                        </Button>
+                        </IconButton>
+                        <IconButton label="Remove Docked App" disabled={busy} onClick={() => void removeApp(a.id)}>
+                          <RemoveDockedAppIcon />
+                        </IconButton>
                       </>
                     )}
-                  </>
+                  </span>
                 ),
               },
             ]}
