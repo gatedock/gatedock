@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, RESTRICTED, loginLocal, newLoggedInPage, openNav, showGridFilters, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, consoleNav, loginLocal, newLoggedInPage, openNav, showGridFilters, uniqueRunId } from "../helpers";
 
 test.describe("UI Modes", () => {
   test.beforeEach(async ({ page }) => {
@@ -258,6 +258,20 @@ test.describe("UI Modes", () => {
     } finally {
       await page.request.delete(`/apps/inventory/api/apps/${offId}`);
     }
+  });
+
+  test("reloading a mounted Docked App Page keeps the Web Console", async ({ page }) => {
+    await openNav(page, "Mounted Fixture");
+    await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+    await expect(page).toHaveURL(/\/apps\/fixture-mounted\/?/);
+    await expect(consoleNav(page).getByRole("link", { name: "Mounted Fixture" })).toHaveClass(/active/);
+
+    await page.reload();
+    await expect(consoleNav(page)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+    await expect(page).toHaveURL(/\/apps\/fixture-mounted\/?/);
+    await expect(consoleNav(page).getByRole("link", { name: "Mounted Fixture" })).toHaveClass(/active/);
+    await expect(page.locator("pre")).toHaveCount(0);
   });
 
   test("server-rendered fixture-ssr works inside its iframe", async ({ page }) => {
