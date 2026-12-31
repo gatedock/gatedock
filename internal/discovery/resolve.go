@@ -180,6 +180,7 @@ func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID, ifNo
 	if !metadataFetchOK(status) {
 		return nil, fmt.Errorf("discovery %s: %s", manifestURL, statusText(status))
 	}
+	raw = ExpandAppIDRaw(raw, appID)
 	meta, err := ParseMetadata(raw)
 	if err != nil {
 		return nil, err
@@ -205,8 +206,10 @@ func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID, ifNo
 		doc.MCPURL = resolved
 	}
 
-	if err := expandDocument(&doc, appID); err != nil {
-		return nil, err
+	if appID != "" {
+		if err := validateResolvedPaths(&doc); err != nil {
+			return nil, err
+		}
 	}
 
 	resolvedRaw, err := marshalResolved(&doc)

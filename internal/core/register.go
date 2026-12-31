@@ -67,65 +67,60 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		"apidocs":   serveCoreApp("apidocs"),
 	}
 	defs := []struct {
-		id    string
-		doc   discovery.Document
-		label string
-		leaf  string
+		id   string
+		doc  discovery.Document
+		leaf string
 	}{
 		{
 			id: "iam",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.7", Name: "IAM Admin", Version: "0.1.0",
+				Name: "IAM Admin", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("iam", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Users & Permissions", Path: "/", Order: 10, Icon: "users"},
 				},
 			},
-			label: "IAM Admin",
-			leaf:  "/Routes/{app-id}",
+			leaf: "/Routes/{app-id}",
 		},
 		{
 			id: "inventory",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.7", Name: "App Inventory", Version: "0.1.0",
+				Name: "App Inventory", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("inventory", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Docked Apps", Path: "/", Order: 20, Icon: "boxes"},
 					{Category: "Admin", Label: "Web Consoles", Path: "/consoles", Order: 21, Icon: "layout"},
 				},
 			},
-			label: "App Inventory",
-			leaf:  "/Routes/{app-id}",
+			leaf: "/Routes/{app-id}",
 		},
 		{
 			id: "audit",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.7", Name: "Audit Log Viewer", Version: "0.1.0",
+				Name: "Audit Log Viewer", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("audit", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Audit Log", Path: "/", Order: 30, Icon: "scroll-text"},
 				},
 			},
-			label: "Audit Log",
-			leaf:  "/Routes/{app-id}",
+			leaf: "/Routes/{app-id}",
 		},
 		{
 			id: "apidocs",
 			doc: discovery.Document{
-				DiscoveryVersion: "0.7", Name: "API Docs", Version: "0.1.0",
+				Name: "API Docs", Version: "0.1.0",
 				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("apidocs", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
 			},
-			label: "API Docs",
-			leaf:  "/Routes/{app-id}",
+			leaf: "/Routes/{app-id}",
 		},
 	}
 
 	for _, d := range defs {
 		doc := d.doc
-		doc.Permissions = []discovery.PermissionLeaf{{Path: d.leaf, Label: d.label}}
+		doc.Permissions = []discovery.PermissionLeaf{{Path: d.leaf}}
 		doc.Roles = []discovery.AppRole{}
 		if err := expandCoreDocument(&doc, d.id); err != nil {
 			return nil, err
@@ -174,24 +169,14 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 }
 
 func expandCoreDocument(doc *discovery.Document, appID string) error {
-	parsed, err := discovery.ParseDocument(mustJSON(doc))
+	raw := discovery.ExpandAppIDRaw(mustJSON(doc), appID)
+	parsed, err := discovery.ParseDocument(raw)
 	if err != nil {
 		return err
 	}
 	*doc = *parsed
-	for i := range doc.Navigation {
-		exp, err := discovery.ExpandAppID(doc.Navigation[i].RequiredPermission, appID)
-		if err != nil {
-			return err
-		}
-		doc.Navigation[i].RequiredPermission = exp
-	}
-	for i := range doc.Permissions {
-		exp, err := discovery.ExpandAppID(doc.Permissions[i].Path, appID)
-		if err != nil {
-			return err
-		}
-		doc.Permissions[i].Path = exp
+	if err := discovery.ValidateResolvedPaths(doc); err != nil {
+		return err
 	}
 	return nil
 }

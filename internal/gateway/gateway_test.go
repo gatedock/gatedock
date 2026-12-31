@@ -296,11 +296,10 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 	var seen http.Header
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": "Demo", "defaultUIMode": "server-rendered",
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Demo", "defaultUIMode": "server-rendered",
 				"navigation": []any{},
-				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}", "label": "App"},
+				"permissions": []string{
+					"/Routes/{app-id}",
 				},
 			})
 			return
@@ -742,8 +741,7 @@ func TestOpenAPIOrchestration(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/.well-known/gatedock/metadata.json":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": "API Calculator", "version": "0.1.0",
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "API Calculator", "version": "0.1.0",
 				"defaultUIMode": "api-only",
 				"openapi": map[string]any{
 					"openapi": "3.0.3",
@@ -759,9 +757,9 @@ func TestOpenAPIOrchestration(t *testing.T) {
 						},
 					},
 				},
-				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
-					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
+				"permissions": []string{
+					"/Routes/{app-id}/api/add",
+					"/Routes/{app-id}/api/admin",
 				},
 			})
 		default:
@@ -935,12 +933,11 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/.well-known/gatedock/metadata.json":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": "API Calculator", "defaultUIMode": "api-only",
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "API Calculator", "defaultUIMode": "api-only",
 				"mcp_url": "/mcp",
-				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
-					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
+				"permissions": []string{
+					"/Routes/{app-id}/api/add",
+					"/Routes/{app-id}/api/admin",
 				},
 			})
 		case r.URL.Path == "/mcp" && r.Method == http.MethodPost:

@@ -69,7 +69,7 @@ func registerDemoApp(t *testing.T, srv *gateway.Server, st store.Store) *http.He
 					{"category": "Demo", "label": "Demo", "path": "/", "tags": []string{"ops"}},
 					{"category": "Demo", "label": "Demo Home", "path": "/home", "tags": []string{}},
 				},
-				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "Use"}},
+				"permissions": []string{"/Routes/{app-id}"},
 			})
 			return
 		}

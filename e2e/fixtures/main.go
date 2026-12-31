@@ -256,7 +256,6 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 	switch f.mode {
 	case "mounted":
 		writeJSON(w, map[string]any{
-			"discoveryVersion":    "0.5",
 			"name":                "Mounted Fixture",
 			"version":             "0.1.0",
 			"defaultUIMode":       "mounted",
@@ -323,26 +322,26 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"order":    35,
 				},
 			},
-			"permissions": []map[string]string{
-				{"path": "/Routes/{app-id}", "label": "Mounted Fixture page"},
-				{"path": "/Routes/{app-id}/gated", "label": "Gated Fixture page"},
-				{"path": "/Routes/{app-id}/ledger", "label": "Ledger page"},
-				{"path": "/Routes/{app-id}/reports/monthly", "label": "Monthly Report page"},
-				{"path": "/Routes/{app-id}/orphan", "label": "Orphan Nested page"},
-				{"path": "/Routes/{app-id}/other", "label": "Other Module page"},
-				{"path": "/Routes/{app-id}/ui/fixture-mounted.js", "label": "Mounted Fixture UI"},
-				{"path": "/Routes/{app-id}/ui/fixture-other.js", "label": "Other Module UI"},
-				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
-				{"path": "/Accounting", "label": "Accounting"},
-				{"path": "/Accounting/800101", "label": "Account 800101"},
+			"permissions": []string{
+				"/Routes/{app-id}",
+				"/Routes/{app-id}/gated",
+				"/Routes/{app-id}/ledger",
+				"/Routes/{app-id}/reports/monthly",
+				"/Routes/{app-id}/orphan",
+				"/Routes/{app-id}/other",
+				"/Routes/{app-id}/ui/fixture-mounted.js",
+				"/Routes/{app-id}/ui/fixture-other.js",
+				"/Routes/{app-id}/api/add",
+				"/Accounting",
+				"/Accounting/800101",
 			},
 			"roles": []map[string]any{
-				{"slug": "user", "name": "Fixture User", "permissions": []string{
+				{"roleId": "user", "name": "Fixture User", "permissions": []string{
 					"/Routes/{app-id}",
 					"/Routes/{app-id}/ui/fixture-mounted.js",
 					"/Routes/{app-id}/api/add",
 				}},
-				{"slug": "viewer", "name": "Fixture Viewer", "permissions": []string{
+				{"roleId": "viewer", "name": "Fixture Viewer", "permissions": []string{
 					"/Routes/{app-id}",
 					"/Routes/{app-id}/ui/fixture-mounted.js",
 					"/Routes/{app-id}/api/add",
@@ -351,35 +350,33 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 		})
 	case "server-rendered":
 		writeJSON(w, map[string]any{
-			"discoveryVersion": "0.5",
-			"name":             "SSR Fixture",
-			"version":          "0.1.0",
-			"defaultUIMode":    "server-rendered",
+			"name":          "SSR Fixture",
+			"version":       "0.1.0",
+			"defaultUIMode": "server-rendered",
 			"navigation": []map[string]any{{
 				"category": "E2E Fixtures",
 				"label":    "SSR Fixture",
 				"path":     "/",
 				"order":    20,
 			}},
-			"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "SSR Fixture page"}},
+			"permissions": []string{"/Routes/{app-id}"},
 			"roles": []map[string]any{{
-				"slug": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}"},
+				"roleId": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}"},
 			}},
 		})
 	case "api-only":
 		writeJSON(w, map[string]any{
-			"discoveryVersion": "0.5",
-			"name":             "Fixture API",
-			"version":          "0.1.0",
-			"defaultUIMode":    "api-only",
-			"permissions": []map[string]string{
-				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
-				{"path": "/Routes/{app-id}/openapi.json", "label": "OpenAPI"},
-				{"path": "/Routes/{app-id}/healthz", "label": "Health"},
+			"name":          "Fixture API",
+			"version":       "0.1.0",
+			"defaultUIMode": "api-only",
+			"permissions": []string{
+				"/Routes/{app-id}/api/add",
+				"/Routes/{app-id}/openapi.json",
+				"/Routes/{app-id}/healthz",
 			},
 			"openapi": f.openAPIDoc(),
 			"roles": []map[string]any{{
-				"slug": "user", "name": "Fixture API User", "permissions": []string{
+				"roleId": "user", "name": "Fixture API User", "permissions": []string{
 					"/Routes/{app-id}/api/add",
 					"/Routes/{app-id}/openapi.json",
 					"/Routes/{app-id}/healthz",

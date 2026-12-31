@@ -630,7 +630,7 @@ function GrantsTab() {
         } catch {
           catalog = { categories: [] };
         }
-        const cats = ((_a = catalog.categories) == null ? void 0 : _a.length) > 0 ? catalog.categories : [{ category: "Routes", children: [{ path: "/*", label: "All routes" }] }];
+        const cats = ((_a = catalog.categories) == null ? void 0 : _a.length) > 0 ? catalog.categories : [{ category: "Routes", children: [{ path: "/*" }] }];
         if (cancelled) return;
         setCategories(cats);
         const active = cats.find((c) => c.category === category) ?? cats[0];
@@ -638,7 +638,7 @@ function GrantsTab() {
         if (activeName !== category) {
           setCategory(activeName);
         }
-        const nodes = (active == null ? void 0 : active.children) ?? [{ path: "/*", label: "All" }];
+        const nodes = (active == null ? void 0 : active.children) ?? [{ path: "/*" }];
         const [direct, effective] = await Promise.all([
           api(
             `/apps/iam/api/grants?principal_type=${encodeURIComponent(principalType)}&principal_id=${encodeURIComponent(principalId)}`
@@ -671,7 +671,7 @@ function GrantsTab() {
           ...inheritedList.map((g) => g.path)
         ]);
         setAvailable(
-          nodes.filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path)).map((n) => ({ path: compose(n.path), label: `${n.label} (${compose(n.path)})` }))
+          nodes.filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path)).map((n) => ({ path: compose(n.path), label: compose(n.path) }))
         );
         setGranted([
           ...directList.map((g) => ({
@@ -856,7 +856,7 @@ function ExplorePermissionsTab({ context }) {
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter((p) => {
-      const hay = `${p.path} ${p.label} ${p.category} ${(p.apps ?? []).join(" ")}`.toLowerCase();
+      const hay = `${p.path} ${p.category} ${(p.apps ?? []).join(" ")}`.toLowerCase();
       return hay.includes(q);
     });
   }, [permissions, query]);
@@ -885,7 +885,7 @@ function ExplorePermissionsTab({ context }) {
       "input",
       {
         "aria-label": "Search permissions",
-        placeholder: "Search path, label, or app",
+        placeholder: "Search path or app",
         value: query,
         onChange: (e) => setQuery(e.target.value)
       }
@@ -901,7 +901,6 @@ function ExplorePermissionsTab({ context }) {
           exportCsv: { filename: "iam-permissions.csv" },
           columns: [
             { id: "path", header: "Permission", value: "path" },
-            { id: "label", header: "Label", value: "label" },
             {
               id: "apps",
               header: "Apps",

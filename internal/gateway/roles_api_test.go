@@ -116,9 +116,9 @@ func TestDiscoveryRefreshSyncsFixtureRoles(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"name": "Fixture",
 			"roles": []map[string]any{
-				{"slug": "viewer", "name": "Fixture Viewer", "permissions": []string{"/Routes/{app-id}/Use"}},
+				{"roleId": "viewer", "name": "Fixture Viewer", "permissions": []string{"/Routes/{app-id}/Use"}},
 			},
-			"permissions": []map[string]string{{"path": "/Routes/{app-id}/Use", "label": "Use"}},
+			"permissions": []string{"/Routes/{app-id}/Use"},
 		})
 	})
 	app := httptest.NewServer(mux)

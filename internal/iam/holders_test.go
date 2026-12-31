@@ -106,8 +106,8 @@ func TestPrincipalsWithPermissionUsesExplain(t *testing.T) {
 
 func TestAssignableCatalogWildcards(t *testing.T) {
 	got := AssignableCatalog([]PermissionLeafInput{
-		{Path: "/Accounting/800101", Label: "Acct 800101", AppID: "books"},
-		{Path: "/Routes/iam/Admin", Label: "IAM Admin", AppID: "iam"},
+		{Path: "/Accounting/800101", AppID: "books"},
+		{Path: "/Routes/iam/Admin", AppID: "iam"},
 	})
 	want := map[string]bool{
 		"/*":                 true,

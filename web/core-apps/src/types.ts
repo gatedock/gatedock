@@ -81,7 +81,6 @@ export type DiscoveryDoc = {
 
 export type PermissionNode = {
   path: string;
-  label: string;
 };
 
 export type PermissionCategory = {
@@ -95,7 +94,6 @@ export type PermissionsCatalog = {
 
 export type AssignablePermission = {
   path: string;
-  label: string;
   category: string;
   wildcard: boolean;
   apps?: string[];

@@ -15,7 +15,7 @@ Status: **v0.7** · December 31, 2026 · v0.4 permission rules remain in force (
 - **Cached App Discovery refresh (Dec 22):** startup + periodic poll + manual Refresh. See §1.
 - **OpenAPI Docs Orchestration (refined Dec 27):** optional top-level `openapi` key; GateDock caches rewritten specs and serves `/Routes/...`-filtered `/api/openapi` (see §11).
 - **Permission catalog (Dec 26):** permissions are a single normalized path (RFC 01 §2). Docked Apps report concrete leaf paths only — never wildcards — and omit a separate `category` key. Multiple Docked Apps may contribute leaves under the same top-level segment (e.g. `/Floorplan/...` or `/Networking/...`); the IAM Admin UI merges them into one tree, auto-generates `/*` grants at every branch, and may tag which Docked App instance(s) registered each leaf. See §2 and RFC 01 §4–§5.
-- **Single-string grants and `{app-id}` sentinel (Dec 26, v0.4):** a grant is one path string with no separate `app_id` column (RFC 01 §2). Docked Apps do not need to know their installed App ID. Routes are always instance-scoped: the Gateway authorizes `/apps/<id>/<path>` against `/Routes/<id>/<path>`. Instance-scoped domain permissions include the sentinel (e.g. `/Extensions/{app-id}/1001`); org-wide domain permissions omit it (e.g. `/Accounting/800101`). GateDock expands `{app-id}` during App Discovery ingestion (navigation Page `requiredPermission`, app-provided role `permissions`), permission catalog ingestion, and IAM API queries made by a Docked App. The only allowed brace token in those inputs is the exact sentinel `{app-id}`; any other `{...}` or stray brace is rejected. Suggested permissions in metadata are only catalog entries and grant nothing until an admin assigns them. See §1–§2, §6 and RFC 01 §2, §4, §8.
+- **Single-string grants and `{app-id}` sentinel (Dec 26, v0.4):** a grant is one path string with no separate `app_id` column (RFC 01 §2). Docked Apps do not need to know their installed App ID. Routes are always instance-scoped: the Gateway authorizes `/apps/<id>/<path>` against `/Routes/<id>/<path>`. Instance-scoped domain permissions include the sentinel (e.g. `/Extensions/{app-id}/1001`); org-wide domain permissions omit it (e.g. `/Accounting/800101`). GateDock expands `{app-id}` across the whole metadata document before parsing, and also expands it in IAM API queries made by a Docked App. The only allowed brace token in path fields is the exact sentinel `{app-id}`; any other `{...}` or stray brace is rejected. Suggested permissions in metadata are only catalog entries and grant nothing until an admin assigns them. See §1–§2, §6 and RFC 01 §2, §4, §8.
 - **Path-based Gateway authorization (issue #88):** Docked Apps no longer advertise `routes`, `methods`, or `scripts`. The Gateway canonicalizes `/apps/<id>/…`, authorizes the canonical path as `/Routes/<id>/…`, and forwards that same path. Old metadata that still contains `routes` loads with a warning and the field is ignored.
 - **Navigation visibility (Dec 29):** a sidebar Page is visible only when the user holds a grant matching `/Routes/<id>/<page path>`. Optional `requiredPermission` is an additional grant; the user needs both. Because the route check is automatic, `requiredPermission` may be any permission path. Navigating to the Page URL is enforced by the Gateway path check; `requiredPermission` only affects nav visibility unless the Docked App enforces it itself.
 - **Self-contained metadata document (Dec 30, v0.6):** the discovery document is one JSON object. `self` is implicit. There is no nested `endpoints` object. `navigation`, `permissions`, `roles`, and `openapi` are inline. Path strings that name further documents are rejected. See §2.
@@ -112,7 +112,7 @@ App Discovery is **cached in GateDock** and refreshed:
 - by a periodic background poll (default every 5 minutes),
 - by a manual **Refresh** button in the admin UI.
 
-Each refresh re-reads the single metadata document. Omitted keys apply defaults with no extra HTTP probe. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered App ID and rejects any other brace token. Suggested permissions in that document are only catalog entries and grant nothing until an admin assigns them. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6). GateDock stores the last successful metadata document, the fetch time, and the response `ETag` when the Docked App sends one. App Inventory **View metadata** shows that stored document. Refresh in that dialog uses the same refresh path as the row action. Each poll fetches the metadata document and sends `If-None-Match` with the stored ETag. A `304 Not Modified` is a successful health check and reuses the cached metadata.
+Each refresh re-reads the single metadata document. Omitted keys apply defaults with no extra HTTP probe. On each successful discovery, GateDock replaces `{app-id}` in the raw metadata JSON with the registered App ID, then parses the document and rejects any leftover brace token in a path field. Suggested permissions in that document are only catalog entries and grant nothing until an admin assigns them. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6). GateDock stores the last successful metadata document, the fetch time, and the response `ETag` when the Docked App sends one. App Inventory **View metadata** shows that stored document. Refresh in that dialog uses the same refresh path as the row action. Each poll fetches the metadata document and sends `If-None-Match` with the stored ETag. A `304 Not Modified` is a successful health check and reuses the cached metadata.
 
 A disabled Docked App is not contacted: startup, the background poll, and **Refresh Discovery** skip it, and a manual refresh returns `409`. The last stored metadata stays viewable. Re-enabling the app triggers an immediate refresh.
 
@@ -184,7 +184,7 @@ The default permission `/Routes/{app-id}/*` is the instance-wide route grant. It
 
 An app that wants sidebar Pages publishes `navigation` inline. An app that wants `mounted`, `api-only`, or finer grants overrides the matching field. A dynamic metadata handler should run the app's own checks (database, upstreams) and return a non-2xx status when the app is unhealthy.
 
-`discoveryVersion` and `defaultUIMode` are optional. A mounted Page loads `scriptModule` when the Page sets one, otherwise `defaultScriptModule`. Discovery drops a mounted Page that has neither module and logs a warning. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning.
+`defaultUIMode` is optional. A mounted Page loads `scriptModule` when the Page sets one, otherwise `defaultScriptModule`. Discovery drops a mounted Page that has neither module and logs a warning. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning. A leftover `discoveryVersion` field is ignored.
 
 ### 2.1 `metadata.json`
 
@@ -193,7 +193,6 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | Display name in the Web Console |
-| `discoveryVersion` | no | Spec version the Docked App implements (`0.7` for this document). Omitted is accepted |
 | `id` | no | Suggested slug only; GateDock assigns the App ID at registration |
 | `version` | no | Docked App version, shown in admin |
 | `defaultUIMode` | no | `mounted`, `server-rendered`, or `api-only`. Defaults to `server-rendered`. A navigation Page may override this with its own `uiMode` |
@@ -203,7 +202,7 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | `packages` | no | Runtime and library inventory (see below) |
 | `tags` | no | Default navigation tags for every entry. Lowercase slugs such as `ops`. An entry's own `tags` overrides this list |
 | `navigation` | no | Inline Page array/object. Omitted key defaults to `[]` with no extra HTTP probe |
-| `permissions` | no | Inline concrete-leaf catalog. Omitted key defaults to `/Routes/{app-id}/*` with no extra HTTP probe |
+| `permissions` | no | Inline array of path strings. Omitted key defaults to `/Routes/{app-id}/*` with no extra HTTP probe |
 | `roles` | no | Inline app-provided role list. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
 | `openapi` | no | Inline OpenAPI 3 object. Omitted key defaults to none with no extra HTTP probe |
 | `mcp_url` | no | Optional Streamable HTTP MCP endpoint. GateDock fetches `tools/list` during discovery refresh, caches tools, and aggregates them under Gateway `POST /mcp` (RFC 04) |
@@ -219,10 +218,10 @@ Typical inline layout:
     { "category": "Networking", "label": "IP Networks", "path": "/networks" }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}/Networks", "label": "IP Networks" }
+    "/Routes/{app-id}/Networks"
   ],
   "roles": [
-    { "slug": "viewer", "name": "Viewer", "permissions": ["/Routes/{app-id}/Networks"] }
+    { "roleId": "viewer", "name": "Viewer", "permissions": ["/Routes/{app-id}/Networks"] }
   ],
   "openapi": { "openapi": "3.0.3", "info": { "title": "IPAM", "version": "1.2.0" }, "paths": {} }
 }
@@ -255,7 +254,6 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
 
 ```json
 {
-  "discoveryVersion": "0.7",
   "name": "IP Address Management",
   "version": "1.2.0",
   "defaultUIMode": "mounted",
@@ -269,11 +267,11 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
     { "category": "Networking", "label": "Home", "path": "/" }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}", "label": "App" }
+    "/Routes/{app-id}"
   ],
   "openapi": { "openapi": "3.0.3", "info": { "title": "IPAM", "version": "1.2.0" }, "paths": {} },
   "roles": [
-    { "slug": "viewer", "name": "Viewer", "permissions": ["/Routes/{app-id}"] }
+    { "roleId": "viewer", "name": "Viewer", "permissions": ["/Routes/{app-id}"] }
   ]
 }
 ```
@@ -284,7 +282,6 @@ Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, an
 
 ```json
 {
-  "discoveryVersion": "0.7",
   "name": "F5 Load Balancers",
   "version": "0.9.0",
   "defaultUIMode": "server-rendered",
@@ -297,7 +294,7 @@ Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, an
     { "category": "Networking", "label": "Home", "path": "/" }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}/LoadBalancers", "label": "Load Balancers" }
+    "/Routes/{app-id}/LoadBalancers"
   ]
 }
 ```
@@ -306,7 +303,6 @@ Example: a VM deployment Docked App that requires IPAM.
 
 ```json
 {
-  "discoveryVersion": "0.7",
   "name": "VM Deployment",
   "version": "0.3.0",
   "defaultUIMode": "mounted",
@@ -319,7 +315,7 @@ Example: a VM deployment Docked App that requires IPAM.
     { "category": "Networking", "label": "Home", "path": "/" }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}", "label": "App" }
+    "/Routes/{app-id}"
   ]
 }
 ```
@@ -328,7 +324,6 @@ Example: a phones Docked App docked twice as `rc-east` and `rc-west`. The app ne
 
 ```json
 {
-  "discoveryVersion": "0.7",
   "name": "Phones",
   "version": "1.0.0",
   "defaultUIMode": "mounted",
@@ -339,10 +334,10 @@ Example: a phones Docked App docked twice as `rc-east` and `rc-west`. The app ne
     { "category": "Networking", "label": "Home", "path": "/" }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}", "label": "App" }
+    "/Routes/{app-id}"
   ],
   "roles": [
-    { "slug": "viewer", "name": "Viewer", "permissions": ["/Routes/{app-id}/users"] }
+    { "roleId": "viewer", "name": "Viewer", "permissions": ["/Routes/{app-id}/users"] }
   ]
 }
 ```
@@ -351,7 +346,6 @@ Example: a tiny calculator that inlines its short navigation and permission list
 
 ```json
 {
-  "discoveryVersion": "0.7",
   "name": "Calculator",
   "version": "0.1.0",
   "defaultUIMode": "mounted",
@@ -365,14 +359,14 @@ Example: a tiny calculator that inlines its short navigation and permission list
     }
   ],
   "permissions": [
-    { "path": "/Routes/{app-id}", "label": "Add" }
+    "/Routes/{app-id}"
   ]
 }
 ```
 
 Registration-only fields (set by the admin in GateDock, not advertised by the app): `App ID`, Base URL, optional Metadata URL, `nav_label_override`, `category_override`.
 
-Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. `navigation`, `permissions`, `roles`, and `openapi` must be inline. Omitted optional fields use the sensible defaults above, with no extra HTTP probe. Permission strings in navigation Page `requiredPermission`, app-provided role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. Suggested permissions, including `/Routes/...` paths for another App ID, are only catalog entries and grant nothing until an admin assigns them. `requiredPermission` may also be a domain path such as `/Accounting/*` or `/Extensions/{app-id}/*`.
+Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. `navigation`, `permissions`, `roles`, and `openapi` must be inline. Omitted optional fields use the sensible defaults above, with no extra HTTP probe. `{app-id}` may appear in any string value of the metadata document. GateDock replaces that sentinel on the raw JSON with the registered App ID before parsing. After parsing, any leftover `{...}` or stray brace in a path field rejects the refresh. Suggested permissions, including `/Routes/...` paths for another App ID, are only catalog entries and grant nothing until an admin assigns them. `requiredPermission` may also be a domain path such as `/Accounting/*` or `/Extensions/{app-id}/*`. Old metadata that still sends permission objects is accepted: GateDock uses `path`, ignores `label`, and logs a warning. Old metadata that still sends `roles[].slug` is accepted as `roleId` with a warning.
 
 ### 2.2 `navigation`
 
@@ -490,7 +484,7 @@ Example: one Docked App mixing UI Modes. The inventory Page is `mounted`; the le
 
 ### 2.3 `permissions`
 
-The `permissions` key lists every assignable permission the Docked App advertises. If `permissions` is omitted, GateDock synthesizes one instance route grant (`/Routes/{app-id}/*`) immediately, with no extra HTTP probe. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4).
+The `permissions` key is a flat array of path strings listing every assignable permission the Docked App advertises. If `permissions` is omitted, GateDock synthesizes one instance route grant (`/Routes/{app-id}/*`) immediately, with no extra HTTP probe. The catalog keeps the v0.4 single-string path grant model and the `{app-id}` sentinel (RFC 01 §2, §4). IAM Admin shows the path only.
 
 - Concrete leaf paths only. Docked Apps never report wildcards such as `/*`, `/Networking/*`, or `/Routes/{app-id}/*`.
 - Route grants use `/Routes/{app-id}/...` and match the Docked App request path. Explore Permissions lists `/Routes/<id>/<page path>` from navigation Pages, `/Routes/<id>/<openapi path>` from advertised OpenAPI paths, and `/Routes/<id>/*`. A simple app may omit `permissions` and receive the synthesized `/Routes/{app-id}/*` grant.
@@ -503,10 +497,10 @@ Example: IPAM permission catalog.
 
 ```json
 [
-  { "path": "/Routes/{app-id}/Networks", "label": "IP Networks" },
-  { "path": "/Routes/{app-id}/MACPools", "label": "MAC Registration Pools" },
-  { "path": "/Networking/600101", "label": "Network 600101" },
-  { "path": "/Networking/600102", "label": "Network 600102" }
+  "/Routes/{app-id}/Networks",
+  "/Routes/{app-id}/MACPools",
+  "/Networking/600101",
+  "/Networking/600102"
 ]
 ```
 
@@ -514,8 +508,8 @@ Example: F5 permission catalog, contributing under the same `/Networking/...` se
 
 ```json
 [
-  { "path": "/Routes/{app-id}/LoadBalancers", "label": "Load Balancers" },
-  { "path": "/Networking/lb-edge-01", "label": "lb-edge-01" }
+  "/Routes/{app-id}/LoadBalancers",
+  "/Networking/lb-edge-01"
 ]
 ```
 
@@ -523,9 +517,9 @@ Example: phones permission catalog for a multi-instance install.
 
 ```json
 [
-  { "path": "/Routes/{app-id}/users", "label": "Users" },
-  { "path": "/Extensions/{app-id}/1001", "label": "Extension 1001" },
-  { "path": "/CallCenter/{app-id}/BillingQueue", "label": "Billing queue" }
+  "/Routes/{app-id}/users",
+  "/Extensions/{app-id}/1001",
+  "/CallCenter/{app-id}/BillingQueue"
 ]
 ```
 
@@ -568,19 +562,19 @@ Each role object:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `slug` | yes | Stable role slug unique within this Docked App, e.g. `admin`, `viewer`. GateDock scopes it as `<app-id>:<slug>` |
+| `roleId` | yes | Stable role id unique within this Docked App, e.g. `admin`, `viewer`. GateDock scopes it as `<app-id>:<roleId>` |
 | `name` | yes | Display name shown in IAM Admin, e.g. `VoIP Admin` |
 | `description` | no | Short human description of the job function |
 | `permissions` | yes | Array of single path strings. Same `{app-id}` sentinel rules as the `permissions` catalog: instance-scoped paths include `{app-id}`; org-wide domain paths omit it. Concrete leaves only; no wildcards |
 
-GateDock live-syncs these roles into IAM as **immutable app-managed roles** scoped to the registered App ID (`managed_by: <app-id>`, identifier `<app-id>:<slug>`). Two Docked Apps that both advertise slug `admin` become distinct roles such as `ipam:admin` and `voip:admin`. See §6 and RFC 01 §3.
+GateDock live-syncs these roles into IAM as **immutable app-managed roles** scoped to the registered App ID (`managed_by: <app-id>`, identifier `<app-id>:<roleId>`). Two Docked Apps that both advertise roleId `admin` become distinct roles such as `ipam:admin` and `voip:admin`. See §6 and RFC 01 §3.
 
 Example: VoIP inline `roles` array.
 
 ```json
 [
   {
-    "slug": "admin",
+    "roleId": "admin",
     "name": "VoIP Admin",
     "description": "Full administration of this VoIP instance",
     "permissions": [
@@ -590,7 +584,7 @@ Example: VoIP inline `roles` array.
     ]
   },
   {
-    "slug": "viewer",
+    "roleId": "viewer",
     "name": "VoIP Viewer",
     "description": "Read-only access to this VoIP instance",
     "permissions": [
@@ -665,7 +659,7 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 
 - Top-level `roles` (inline) lets a Docked App ship bundled roles, e.g. `VoIP Admin` with its default permissions. The document schema is §2.6.
 - GateDock **live-syncs** advertised roles on every successful App Discovery refresh. The IAM Admin UI treats them as **immutable**: admins assign them or inherit them from custom roles. Admins do not edit an app-provided role's name, description, or grants (RFC 01 §3).
-- Each synced role is scoped to the registered instance: `managed_by: <app-id>`, identifier `<app-id>:<slug>`, plus the advertised display `name`. Two Docked Apps declaring `"Admin"` or `"Viewer"` never collide.
+- Each synced role is scoped to the registered instance: `managed_by: <app-id>`, identifier `<app-id>:<roleId>`, plus the advertised display `name`. Two Docked Apps declaring `"Admin"` or `"Viewer"` never collide.
 - Role `permissions` are single path strings. Instance-scoped entries use `{app-id}` (always for `/Routes/...`, and for domain paths that must stay per-install). Org-wide domain entries omit the sentinel so two apps can share the same grant.
 - GateDock expands `{app-id}` when the role is ingested. The synced role stores resolved paths such as `/Routes/ipam/Networks` or `/Extensions/rc-east/1001`.
 - Docked Apps advertise concrete leaves only. An admin who wants IAM-generated wildcards such as `/Routes/ipam/*` or `/*` puts those grants on a custom role that inherits the app-provided role.
@@ -676,13 +670,13 @@ Example: IPAM inline `roles`.
 ```json
 [
   {
-    "slug": "admin",
+    "roleId": "admin",
     "name": "IPAM Admin",
     "description": "Manage networks and MAC registration pools on this IPAM instance",
     "permissions": ["/Routes/{app-id}/Networks", "/Routes/{app-id}/MACPools", "/Networking/600101", "/Networking/600102"]
   },
   {
-    "slug": "viewer",
+    "roleId": "viewer",
     "name": "IPAM Viewer",
     "description": "Read-only access to this IPAM instance",
     "permissions": ["/Routes/{app-id}/Networks", "/Routes/{app-id}/MACPools"]

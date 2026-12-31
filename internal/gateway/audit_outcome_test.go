@@ -42,9 +42,8 @@ func TestHTTPAuditOutcomeTable(t *testing.T) {
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": "Outcome", "defaultUIMode": "api-only",
-				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "App"}},
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Outcome", "defaultUIMode": "api-only",
+				"permissions": []string{"/Routes/{app-id}"},
 			})
 			return
 		}
@@ -135,7 +134,7 @@ func TestHTTPAuditNoteFill(t *testing.T) {
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, ".well-known") {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"discoveryVersion":"0.5","name":"Phrase","defaultUIMode":"api-only","permissions":[{"path":"/Routes/{app-id}","label":"App"}]}`))
+			_, _ = w.Write([]byte(`{"name":"Phrase","defaultUIMode":"api-only","permissions":["/Routes/{app-id}"]}`))
 			return
 		}
 		hj, ok := w.(http.Hijacker)
@@ -199,12 +198,11 @@ func TestMCPAuditOutcomeTable(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, ".well-known"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": "MCP Outcome", "defaultUIMode": "api-only",
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "MCP Outcome", "defaultUIMode": "api-only",
 				"mcp_url": "/mcp",
-				"permissions": []map[string]string{
-					{"path": "/Routes/{app-id}/api/add", "label": "Add"},
-					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
+				"permissions": []string{
+					"/Routes/{app-id}/api/add",
+					"/Routes/{app-id}/api/admin",
 				},
 			})
 		case r.URL.Path == "/healthz":
@@ -322,7 +320,7 @@ func serveRawMCP(t *testing.T, ln net.Listener) {
 			path := req.URL.Path
 			switch {
 			case strings.Contains(path, ".well-known"):
-				writeRaw(conn, "200 OK", "application/json", `{"discoveryVersion":"0.5","name":"Phrase MCP","defaultUIMode":"api-only","mcp_url":"/mcp","permissions":[{"path":"/Routes/{app-id}","label":"App"}]}`)
+				writeRaw(conn, "200 OK", "application/json", `{"name":"Phrase MCP","defaultUIMode":"api-only","mcp_url":"/mcp","permissions":["/Routes/{app-id}"]}`)
 			case path == "/healthz":
 				writeRaw(conn, "200 OK", "text/plain", "ok")
 			case path == "/mcp":

@@ -192,11 +192,11 @@ func TestDiscoverInlineDocument(t *testing.T) {
 			"navigation": []map[string]any{
 				{"category": "Demo", "label": "Home", "path": "/", "requiredPermission": "/Routes/{app-id}/View"},
 			},
-			"permissions": []map[string]string{
-				{"path": "/Routes/{app-id}/View", "label": "View"},
+			"permissions": []string{
+				"/Routes/{app-id}/View",
 			},
 			"roles": []map[string]any{
-				{"slug": "viewer", "name": "Viewer", "permissions": []string{"/Routes/{app-id}/View"}},
+				{"roleId": "viewer", "name": "Viewer", "permissions": []string{"/Routes/{app-id}/View"}},
 			},
 			"openapi":       map[string]any{"openapi": "3.0.3", "info": map[string]any{"title": "H", "version": "1"}, "paths": map[string]any{}},
 			"health":        "/healthz",
@@ -252,6 +252,111 @@ func TestParseMetadataRejectsPathStringsAndChildrenEndpoint(t *testing.T) {
 		if _, err := ParseMetadata([]byte(c)); err == nil {
 			t.Fatalf("expected error for %s", c)
 		}
+	}
+}
+
+func TestParseMetadataAcceptsLegacyPermissionObjectsAndRoleSlug(t *testing.T) {
+	meta, err := ParseMetadata([]byte(`{
+		"discoveryVersion":"0.7",
+		"name":"Legacy",
+		"permissions":[{"path":"/Accounting/800101","label":"Account 800101"}],
+		"roles":[{"slug":"viewer","name":"Viewer","permissions":["/Accounting/800101"]}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meta.Permissions) != 1 || meta.Permissions[0].Path != "/Accounting/800101" {
+		t.Fatalf("permissions=%+v", meta.Permissions)
+	}
+	if len(meta.Roles) != 1 || meta.Roles[0].RoleID != "viewer" {
+		t.Fatalf("roles=%+v", meta.Roles)
+	}
+}
+
+func TestParseDocumentKeepsAppIDSentinelWithoutAppID(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{
+		"name":"Preview",
+		"permissions":["/Routes/{app-id}/View"],
+		"roles":[{"roleId":"viewer","name":"Viewer","permissions":["/Routes/{app-id}/View"]}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Permissions[0].Path != "/Routes/{app-id}/View" {
+		t.Fatalf("permissions=%+v", doc.Permissions)
+	}
+	if doc.Roles[0].Permissions[0] != "/Routes/{app-id}/View" {
+		t.Fatalf("roles=%+v", doc.Roles)
+	}
+}
+
+func TestExpandAppIDRawEscapesAndCoversWholeDocument(t *testing.T) {
+	raw := []byte(`{"name":"App {app-id}","navigation":[{"category":"Demo","label":"Home","path":"/","requiredPermission":"/Routes/{app-id}/View"}],"permissions":["/Routes/{app-id}/View"],"roles":[{"roleId":"viewer","name":"Viewer","permissions":["/Routes/{app-id}/View"]}],"openapi":{"openapi":"3.0.3","info":{"title":"{app-id}","version":"1"},"paths":{}}}`)
+	expanded := ExpandAppIDRaw(raw, `a"b`)
+	if !json.Valid(expanded) {
+		t.Fatalf("expanded JSON invalid: %s", expanded)
+	}
+	doc, err := ParseDocument(expanded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Name != `App a"b` {
+		t.Fatalf("name=%q", doc.Name)
+	}
+	if doc.Navigation[0].RequiredPermission != `/Routes/a"b/View` {
+		t.Fatalf("requiredPermission=%q", doc.Navigation[0].RequiredPermission)
+	}
+	if doc.Permissions[0].Path != `/Routes/a"b/View` {
+		t.Fatalf("permissions=%+v", doc.Permissions)
+	}
+	if doc.Roles[0].Permissions[0] != `/Routes/a"b/View` {
+		t.Fatalf("roles=%+v", doc.Roles)
+	}
+	if !strings.Contains(string(doc.OpenAPI), `a\"b`) && !strings.Contains(string(doc.OpenAPI), `a"b`) {
+		t.Fatalf("openapi=%s", doc.OpenAPI)
+	}
+}
+
+func TestDiscoverRejectsLeftoverBraces(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"name":        "Bad",
+			"permissions": []string{"/Routes/{app}/View"},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	_, err := (&Client{}).Discover(context.Background(), srv.URL, "", "hyb", "")
+	if err == nil || !strings.Contains(err.Error(), "brace") {
+		t.Fatalf("expected leftover brace rejection, got %v", err)
+	}
+}
+
+func TestDiscoverExpandsAppIDAcrossMetadata(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{
+			"name":"Whole",
+			"navigation":[{"category":"Demo","label":"Home","path":"/","requiredPermission":"/Routes/{app-id}/View"}],
+			"permissions":["/Routes/{app-id}/View","/Accounting/800101"],
+			"roles":[{"roleId":"viewer","name":"Viewer","permissions":["/Routes/{app-id}/View"]}]
+		}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "books", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Doc.Navigation[0].RequiredPermission != "/Routes/books/View" {
+		t.Fatalf("nav=%+v", res.Doc.Navigation)
+	}
+	if res.Doc.Permissions[0].Path != "/Routes/books/View" {
+		t.Fatalf("perms=%+v", res.Doc.Permissions)
+	}
+	if res.Doc.Roles[0].RoleID != "viewer" || res.Doc.Roles[0].Permissions[0] != "/Routes/books/View" {
+		t.Fatalf("roles=%+v", res.Doc.Roles)
 	}
 }
 

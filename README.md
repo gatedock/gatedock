@@ -152,7 +152,7 @@ Successful adds set `X-GateDock-Audit-Note` (visible in the **Audit Log Viewer**
 - Opaque DB-backed session cookies + scoped revocable `gd_…` Bearer tokens
 - URL-level `/Routes/...` enforcement on `/apps/<id>/` with header strip/inject + Ed25519 `X-GateDock-Assertion` + `/.well-known/jwks.json`
 - IAM API for fine-grained single-string path checks (e.g. `/Accounting/800101`, `/Extensions/{app-id}/1001`)
-- App Discovery (startup + 5m poll + manual Refresh) via `metadata.json` and merged `Category → Page` nav. Suggested permissions in metadata are only catalog entries and grant nothing until an admin assigns them
+- App Discovery (startup + 5m poll + manual Refresh) via `metadata.json` and merged `Category → Page` nav. `permissions` is a flat array of path strings; `{app-id}` is expanded across the whole metadata document. Suggested permissions in metadata are only catalog entries and grant nothing until an admin assigns them
 - OpenAPI orchestration: optional top-level `openapi` key, Gateway rewrite to `/apps/<id>/`, permission-filtered `/api/openapi`
 - Unified MCP front door: `POST /mcp` aggregates Docked App `mcp_url` tools with `/Routes/...` RBAC + audit
 - Core Docked Apps: **IAM Admin**, **App Inventory**, **Audit Log Viewer**, **API Docs** (mounted React, loaded by the Console with no iframe)

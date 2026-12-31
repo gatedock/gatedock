@@ -105,8 +105,7 @@ Structure (locked in):
 - **No separate static-file `Resource` permissions.** The Gateway already blocks unauthenticated callers, and any authenticated user who can reach a Docked App can load its JS/CSS/images. In older portal apps these were nearly always granted as `/<App>/*` anyway.
 - **Instance scoping lives in the path.** Each installed Docked App gets a GateDock-owned App ID (RFC 02 §1). Routes are always instance-scoped: `/Routes/{app-id}/...` expands to `/Routes/rc-east/...` and `/Routes/rc-west/...`, so one RingCentral account can be granted without the other. Domain permissions that must stay isolated per install also include `{app-id}` (e.g. `/Extensions/{app-id}/1001`). Domain permissions that are org-wide omit the sentinel (e.g. `/Accounting/800101`, `/Floorplan/MainCampus/BellBuilding/1st`), so two different Docked Apps can share those grants and an admin only grants them once.
 - **Where `{app-id}` is expanded.** GateDock replaces the sentinel with the calling or declaring Docked App's App ID during:
-  - App Discovery ingestion (`nav[].requiredPermission`, app-provided role `permissions`);
-  - permission catalog ingestion;
+  - App Discovery ingestion, by replacing `{app-id}` across the whole raw metadata document before parsing;
   - IAM API queries made by a Docked App, so an app can query with `/Extensions/{app-id}/1001` and GateDock resolves `{app-id}` from the calling app's identity or token.
 - **Suggested permissions are catalog entries.** Permissions declared in Docked App metadata, including `/Routes/...` paths for another App ID, are suggestions for the IAM picker. They grant nothing until an admin assigns them.
 - **Braces rule.** Literal `{` and `}` characters are forbidden in resolved permission path strings. The only allowed brace token in App Discovery, catalog, or IAM API input is the exact sentinel `{app-id}`. Any other `{...}` or stray brace is rejected with a validation error at discovery or request time. After expansion, stored grants, token scopes, and matcher input contain no braces.
@@ -140,11 +139,11 @@ Users ──► Groups ──► Roles ──► Permissions
 
 ### App-provided (bundled) roles
 
-A Docked App may declare bundled roles through the optional top-level `roles` key on `metadata.json` (inline JSON; RFC 02 §2.6 and §6). Each advertised role lists a slug, display name, optional description, and a `permissions` array of single path strings.
+A Docked App may declare bundled roles through the optional top-level `roles` key on `metadata.json` (inline JSON; RFC 02 §2.6 and §6). Each advertised role lists a `roleId`, display name, optional description, and a `permissions` array of single path strings.
 
 - **Immutable in the IAM Admin UI.** An admin cannot rename an app-provided role, edit its grants, or attach extra grants to it. The Docked App is the source of truth for that bundle.
 - **Live-synced** whenever GateDock refreshes that app's metadata (startup, periodic poll, or manual Refresh). An app upgrade that adds a new permission to e.g. `VoIP Admin` propagates automatically to every principal that holds or inherits that role.
-- **Scoped by App ID** so two Docked Apps declaring `"Admin"` or `"Viewer"` never collide. GateDock records `managed_by: <app-id>` and a scoped identifier `<app-id>:<role-slug>` alongside the display name. Example: instance `voip` advertising slug `admin` becomes `voip:admin` with display name `VoIP Admin`. Instance `ipam` advertising slug `viewer` becomes `ipam:viewer`. Two installs of the same app stay separate (`rc-east:admin` vs `rc-west:admin`).
+- **Scoped by App ID** so two Docked Apps declaring `"Admin"` or `"Viewer"` never collide. GateDock records `managed_by: <app-id>` and a scoped identifier `<app-id>:<roleId>` alongside the display name. Example: instance `voip` advertising roleId `admin` becomes `voip:admin` with display name `VoIP Admin`. Instance `ipam` advertising roleId `viewer` becomes `ipam:viewer`. Two installs of the same app stay separate (`rc-east:admin` vs `rc-west:admin`).
 - Advertised `permissions` use the same `{app-id}` sentinel rules as the permission catalog. GateDock expands the sentinel on ingestion, so `voip:admin` stores resolved paths such as `/Routes/voip/Admin`.
 - An app-provided role may be assigned directly to a user, a group, or a service account, and a custom role may inherit it.
 
@@ -200,27 +199,23 @@ Example catalog response as declared by an Accounting Docked App (sentinel still
 ```json
 {
   "permissions": [
-    {
-      "path": "/Routes/{app-id}/Invoices",
-      "label": "Accounting invoices"
-    },
-    { "path": "/Accounting/800101", "label": "Account 800101" },
-    { "path": "/Accounting/800102", "label": "Account 800102" }
+    "/Routes/{app-id}/Invoices",
+    "/Accounting/800101",
+    "/Accounting/800102"
   ]
 }
 ```
 
 Account leaves are org-wide, so they omit `{app-id}`.
-```
 
 Example catalog response from a multi-instance phones Docked App. Route and extension leaves include the sentinel; GateDock expands them per install:
 
 ```json
 {
   "permissions": [
-    { "path": "/Routes/{app-id}/users", "label": "Users" },
-    { "path": "/Extensions/{app-id}/1001", "label": "Extension 1001" },
-    { "path": "/CallCenter/{app-id}/BillingQueue", "label": "Billing queue" }
+    "/Routes/{app-id}/users",
+    "/Extensions/{app-id}/1001",
+    "/CallCenter/{app-id}/BillingQueue"
   ]
 }
 ```

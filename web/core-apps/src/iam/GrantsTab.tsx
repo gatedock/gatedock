@@ -148,7 +148,7 @@ export function GrantsTab() {
         const cats =
           catalog.categories?.length > 0
             ? catalog.categories
-            : [{ category: "Routes", children: [{ path: "/*", label: "All routes" }] }];
+            : [{ category: "Routes", children: [{ path: "/*" }] }];
         if (cancelled) return;
         setCategories(cats);
         const active = cats.find((c) => c.category === category) ?? cats[0];
@@ -156,7 +156,7 @@ export function GrantsTab() {
         if (activeName !== category) {
           setCategory(activeName);
         }
-        const nodes = active?.children ?? [{ path: "/*", label: "All" }];
+        const nodes = active?.children ?? [{ path: "/*" }];
         const [direct, effective] = await Promise.all([
           api<Grant[]>(
             `/apps/iam/api/grants?principal_type=${encodeURIComponent(principalType)}&principal_id=${encodeURIComponent(principalId)}`,
@@ -191,7 +191,7 @@ export function GrantsTab() {
         setAvailable(
           nodes
             .filter((n) => !grantedPaths.has(compose(n.path)) && !grantedPaths.has(n.path))
-            .map((n) => ({ path: compose(n.path), label: `${n.label} (${compose(n.path)})` })),
+            .map((n) => ({ path: compose(n.path), label: compose(n.path) })),
         );
         setGranted([
           ...directList.map((g) => ({

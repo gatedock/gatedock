@@ -43,8 +43,8 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 			},
 			"nav":    []map[string]any{{"category": "Networking", "label": "Alias", "path": "/alias"}},
 			"uiMode": "server-rendered",
-			"permissions": []map[string]string{
-				{"path": "/Routes/{app-id}/Networks", "label": "IP Networks"},
+			"permissions": []string{
+				"/Routes/{app-id}/Networks",
 			},
 		})
 	})

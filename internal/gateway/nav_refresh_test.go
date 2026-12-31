@@ -105,12 +105,11 @@ func TestRefreshDockedAppUpdatesNav(t *testing.T) {
 	label := "Calculator"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": "Calc", "defaultUIMode": "server-rendered",
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Calc", "defaultUIMode": "server-rendered",
 				"navigation": []map[string]any{{
 					"category": "Calculators", "label": label, "path": "/",
 				}},
-				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": "Calc"}},
+				"permissions": []string{"/Routes/{app-id}"},
 			})
 			return
 		}
@@ -314,10 +313,9 @@ func startNavFixture(t *testing.T, name, label, required string) *httptest.Serve
 			if required != "" {
 				nav["requiredPermission"] = required
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"discoveryVersion": "0.5", "name": name, "defaultUIMode": "server-rendered",
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "defaultUIMode": "server-rendered",
 				"navigation":  []map[string]any{nav},
-				"permissions": []map[string]string{{"path": "/Routes/{app-id}", "label": label}},
+				"permissions": []string{"/Routes/{app-id}"},
 			})
 			return
 		}

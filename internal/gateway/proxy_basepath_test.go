@@ -31,7 +31,7 @@ func startBasePathUpstream(t *testing.T, cap *pathCapture, handler http.HandlerF
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"name":          "Legacy",
 				"defaultUIMode": "server-rendered",
-				"permissions":   []map[string]string{{"path": "/Routes/{app-id}", "label": "Use"}},
+				"permissions":   []string{"/Routes/{app-id}"},
 			})
 			return
 		}

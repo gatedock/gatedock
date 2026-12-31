@@ -1339,7 +1339,7 @@ func mergePathDerivedCatalog(snap discovery.AppSnapshot, cat *discovery.Permissi
 		if len(leaves) == 0 {
 			for _, c := range cat.Categories {
 				for _, n := range c.Children {
-					leaves = append(leaves, discovery.PermissionLeaf{Path: n.Path, Label: n.Label, ChildrenEndpoint: n.ChildrenEndpoint})
+					leaves = append(leaves, discovery.PermissionLeaf{Path: n.Path, ChildrenEndpoint: n.ChildrenEndpoint})
 				}
 			}
 		}
@@ -1353,7 +1353,7 @@ func mergePathDerivedCatalog(snap discovery.AppSnapshot, cat *discovery.Permissi
 			continue
 		}
 		seen[extra.Path] = true
-		leaves = append(leaves, discovery.PermissionLeaf{Path: extra.Path, Label: extra.Label})
+		leaves = append(leaves, discovery.PermissionLeaf{Path: extra.Path})
 	}
 	return discovery.CatalogFromLeaves(leaves)
 }

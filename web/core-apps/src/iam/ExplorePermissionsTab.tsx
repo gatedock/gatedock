@@ -44,7 +44,7 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter((p) => {
-      const hay = `${p.path} ${p.label} ${p.category} ${(p.apps ?? []).join(" ")}`.toLowerCase();
+      const hay = `${p.path} ${p.category} ${(p.apps ?? []).join(" ")}`.toLowerCase();
       return hay.includes(q);
     });
   }, [permissions, query]);
@@ -78,7 +78,7 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
       <div className="gd-toolbar">
         <input
           aria-label="Search permissions"
-          placeholder="Search path, label, or app"
+          placeholder="Search path or app"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -95,7 +95,6 @@ export function ExplorePermissionsTab({ context }: ExplorePermissionsTabProps) {
             exportCsv={{ filename: "iam-permissions.csv" }}
             columns={[
               { id: "path", header: "Permission", value: "path" },
-              { id: "label", header: "Label", value: "label" },
               {
                 id: "apps",
                 header: "Apps",
