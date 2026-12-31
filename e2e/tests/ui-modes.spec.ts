@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, RESTRICTED, loginLocal, newLoggedInPage, openNav, uniqueRunId } from "../helpers";
+import { ADMIN, RESTRICTED, loginLocal, newLoggedInPage, openNav, showGridFilters, uniqueRunId } from "../helpers";
 
 test.describe("UI Modes", () => {
   test.beforeEach(async ({ page }) => {
@@ -20,6 +20,7 @@ test.describe("UI Modes", () => {
     await expect(addDialog.getByRole("group", { name: "General" })).toBeVisible();
     await expect(addDialog.getByRole("textbox", { name: "App ID" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /App ID/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Health/ })).toBeVisible();
     await expect(addDialog.getByLabel("Base URL")).toBeVisible();
     await expect(addDialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
     await expect(addDialog.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
@@ -193,6 +194,66 @@ test.describe("UI Modes", () => {
     await openNav(page, "Mounted Fixture");
     await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Other Module" })).toHaveCount(0);
+  });
+
+  test("Docked Apps Health column shows disabled badges", async ({ page }) => {
+    const runId = uniqueRunId();
+    const offId = `e2e-off-${runId}`;
+    try {
+      const created = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: offId,
+          base_url: "http://127.0.0.1:8091",
+          enabled: false,
+        },
+      });
+      expect(created.status()).toBe(200);
+      const createdApp = (await created.json()) as { enabled?: boolean };
+      expect(createdApp.enabled).toBe(false);
+
+      const list = await page.request.get("/apps/inventory/api/apps");
+      expect(list.status()).toBe(200);
+      const apps = (await list.json()) as Array<{ id: string; enabled?: boolean }>;
+      expect(apps.find((app) => app.id === "fixture-mounted")?.enabled).toBe(true);
+      expect(apps.find((app) => app.id === offId)?.enabled).toBe(false);
+
+      await openNav(page, "Docked Apps");
+      await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: /Enabled/ })).toHaveCount(0);
+
+      const mountedRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "fixture-mounted", exact: true }) });
+      await expect(mountedRow.locator(".gd-badge").filter({ hasText: /^(healthy|down)$/ })).toBeVisible();
+      const offRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: offId, exact: true }) });
+      await expect(offRow.locator(".gd-badge-neutral").filter({ hasText: /^disabled$/ })).toBeVisible();
+      await expect(offRow.locator(".gd-badge").filter({ hasText: /^(healthy|down)$/ })).toHaveCount(0);
+
+      await showGridFilters(page);
+      await expect(page.getByLabel("Filter Health").locator("option", { hasText: "healthy" })).toHaveCount(1);
+      await expect(page.getByLabel("Filter Health").locator("option", { hasText: "down" })).toHaveCount(1);
+      await expect(page.getByLabel("Filter Health").locator("option", { hasText: "disabled" })).toHaveCount(1);
+      await page.getByLabel("Filter Health").selectOption("disabled");
+      await expect(offRow).toBeVisible();
+      await expect(mountedRow).toHaveCount(0);
+      await page.getByLabel("Filter Health").selectOption("healthy");
+      await expect(mountedRow).toBeVisible();
+      await expect(offRow).toHaveCount(0);
+      await page.getByLabel("Filter Health").selectOption("");
+
+      await page.getByRole("columnheader", { name: /Health/ }).click();
+      const healthValues = await page.locator("tbody tr").evaluateAll((rows) =>
+        rows.map((row) => {
+          const badges = Array.from(row.querySelectorAll(".gd-badge")).map((badge) => badge.textContent?.trim() ?? "");
+          return badges.find((text) => text === "disabled" || text === "down" || text === "healthy") ?? "";
+        }),
+      );
+      const firstDisabled = healthValues.indexOf("disabled");
+      const lastHealthyOrDown = Math.max(healthValues.lastIndexOf("healthy"), healthValues.lastIndexOf("down"));
+      expect(firstDisabled).toBeGreaterThanOrEqual(0);
+      expect(lastHealthyOrDown).toBeGreaterThanOrEqual(0);
+      expect(firstDisabled).toBeLessThan(lastHealthyOrDown);
+    } finally {
+      await page.request.delete(`/apps/inventory/api/apps/${offId}`);
+    }
   });
 
   test("server-rendered fixture-ssr works inside its iframe", async ({ page }) => {
