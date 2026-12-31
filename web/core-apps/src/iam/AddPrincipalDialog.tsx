@@ -6,12 +6,14 @@ import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
 import { ADDABLE_TYPES, CUSTOM_ROLE_NAME_RULES, PRINCIPAL_NAME_RULES, canCreatePrincipal, initialAddType } from "./principals";
+import type { IAMAccess } from "./access";
 
 type AddableType = (typeof ADDABLE_TYPES)[number]["value"];
 
 type AddPrincipalDialogProps = {
   open: boolean;
   initialFilter?: string;
+  access: IAMAccess;
   anchor: HTMLElement | null;
   onClose: () => void;
   onCreated: (created: Principal) => void;
@@ -28,7 +30,14 @@ function errorText(err: unknown): string {
   return raw;
 }
 
-export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCreated }: AddPrincipalDialogProps) {
+export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClose, onCreated }: AddPrincipalDialogProps) {
+  const addableTypes = ADDABLE_TYPES.filter((opt) => {
+    if (opt.value === "user") return access.permissions.users_create;
+    if (opt.value === "group") return access.permissions.groups_create;
+    if (opt.value === "role") return access.permissions.roles_create;
+    if (opt.value === "service_account") return access.permissions.service_accounts_create;
+    return false;
+  });
   const [type, setType] = useState<AddableType | "">("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -40,8 +49,15 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  function allowedType(filter: string): AddableType | "" {
+    const preferred = initialAddType(filter);
+    if (preferred && addableTypes.some((opt) => opt.value === preferred)) return preferred;
+    if (!preferred) return "";
+    return addableTypes[0]?.value ?? "";
+  }
+
   function reset() {
-    setType(initialAddType(initialFilter));
+    setType(allowedType(initialFilter));
     setUsername("");
     setEmail("");
     setDisplayName("");
@@ -55,7 +71,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
 
   useEffect(() => {
     if (!open) return;
-    setType(initialAddType(initialFilter));
+    setType(allowedType(initialFilter));
   }, [open, initialFilter]);
 
   function close() {
@@ -171,7 +187,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
           onChange={(e) => setType(e.target.value as AddableType | "")}
         >
           <option value="">Select a type…</option>
-          {ADDABLE_TYPES.map((opt) => (
+          {addableTypes.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

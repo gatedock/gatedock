@@ -5,8 +5,13 @@ import { Button } from "../shared/Button";
 import { DataGrid } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
+import type { IAMAccess } from "./access";
 
-export function TokensTab() {
+type TokensTabProps = {
+  access: IAMAccess;
+};
+
+export function TokensTab({ access }: TokensTabProps) {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [shownOnce, setShownOnce] = useState<string | null>(null);
@@ -55,11 +60,13 @@ export function TokensTab() {
 
   return (
     <div className="gd-stack">
-      <div>
-        <Button variant="primary" onClick={() => void createPat()}>
-          Create PAT
-        </Button>
-      </div>
+      {access.full ? (
+        <div>
+          <Button variant="primary" onClick={() => void createPat()}>
+            Create PAT
+          </Button>
+        </div>
+      ) : null}
       {shownOnce ? (
         <p>
           Token (shown once): <code>{shownOnce}</code>
@@ -81,16 +88,17 @@ export function TokensTab() {
               value: () => null,
               sortable: false,
               filterable: false,
-              cell: (t) => (
-                <Button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void revoke(t.id);
-                  }}
-                >
-                  Revoke
-                </Button>
-              ),
+              cell: (t) =>
+                access.permissions.tokens_revoke ? (
+                  <Button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void revoke(t.id);
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                ) : null,
             },
           ]}
           rows={tokens}

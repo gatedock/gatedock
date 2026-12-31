@@ -20,6 +20,7 @@ type Store interface {
 	GetUserByOIDCSubject(ctx context.Context, subject string) (*User, error)
 	ListUsers(ctx context.Context) ([]User, error)
 	UpdateUser(ctx context.Context, u *User) error
+	DeleteUser(ctx context.Context, id string) error
 	SetUserPassword(ctx context.Context, userID, passwordHash string) error
 
 	// Groups
@@ -121,6 +122,7 @@ type Store interface {
 	GetServiceAccount(ctx context.Context, id string) (*ServiceAccount, error)
 	ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error)
 	UpdateServiceAccount(ctx context.Context, sa *ServiceAccount) error
+	DeleteServiceAccount(ctx context.Context, id string) error
 
 	// Policy snapshot invalidation (monotonic; starts at 1).
 	GetPolicyVersion(ctx context.Context) (int64, error)

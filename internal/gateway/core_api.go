@@ -3,6 +3,8 @@ package gateway
 import (
 	"net/http"
 	"strings"
+
+	"github.com/gatedock/gatedock/internal/iam"
 )
 
 // MountCoreHandlers installs Core Docked App handlers and wraps iam, inventory,
@@ -71,6 +73,7 @@ func (s *Server) iamAPIMux() http.Handler {
 	mux.HandleFunc("/api/permissions/", s.handlePermissionsCatalog)
 	mux.HandleFunc("/api/assertion-keys", s.handleAssertionKeys)
 	mux.HandleFunc("/api/assertion-keys/rotate", s.handleAssertionKeyRotate)
+	mux.HandleFunc("/api/access", s.handleIAMAccess)
 	return mux
 }
 
@@ -89,5 +92,10 @@ func (s *Server) auditAPIMux() http.Handler {
 	mux.HandleFunc("/api/events", s.handleAdminAudit)
 	mux.HandleFunc("/api/events/facets", s.handleAdminAuditFacets)
 	mux.HandleFunc("/api/events.csv", s.handleAdminAuditCSV)
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireIAM(w, r, iam.PermAuditRead) {
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }

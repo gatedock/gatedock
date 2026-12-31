@@ -43,7 +43,7 @@ func TestMigrateIdempotent(t *testing.T) {
 			builtIn++
 		}
 	}
-	if builtIn != 2 {
+	if builtIn != 3 {
 		t.Fatalf("built-in roles=%d", builtIn)
 	}
 }

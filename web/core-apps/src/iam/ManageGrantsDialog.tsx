@@ -15,10 +15,12 @@ import {
   type DirectGrantRef,
   type GrantUnionRow,
 } from "./manageGrants";
-import { catalogPaths, isManagedRole } from "./principals";
+import { catalogPaths, isGlobalAdminRole, isManagedRole } from "./principals";
+import { canDelegate, type IAMAccess } from "./access";
 
 type ManageGrantsDialogProps = {
   principals: Principal[];
+  access: IAMAccess;
   anchor: HTMLElement | null;
   onClose: () => void;
   onChanged: () => void;
@@ -36,7 +38,7 @@ function errorText(err: unknown): string {
 }
 
 /** Add and remove direct grants for one or more selected principals. */
-export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: ManageGrantsDialogProps) {
+export function ManageGrantsDialog({ principals, access, anchor, onClose, onChanged }: ManageGrantsDialogProps) {
   const open = principals.length > 0;
   const single = principals.length === 1 ? principals[0] : null;
   const [catalog, setCatalog] = useState<string[]>([]);
@@ -48,7 +50,7 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  const editable = principals.filter((row) => !isManagedRole(row));
+  const editable = principals.filter((row) => !isManagedRole(row) && !isGlobalAdminRole(row));
 
   async function reload() {
     const catalogRes = await api<{ permissions: AssignablePermission[] }>("/apps/iam/api/permissions");
@@ -104,8 +106,11 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
   }, [direct, principals.length]);
 
   const grantOptions = useMemo(
-    () => catalog.filter((path) => !heldByAll.has(path)).map((path) => ({ id: path, label: path })),
-    [catalog, heldByAll],
+    () =>
+      catalog
+        .filter((path) => !heldByAll.has(path) && canDelegate(access, path))
+        .map((path) => ({ id: path, label: path })),
+    [catalog, heldByAll, access],
   );
 
   async function addGrant() {
@@ -222,7 +227,7 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
                   <td>{row.path}</td>
                   <td>{single ? "direct" : `${row.count} of ${principals.length}`}</td>
                   <td>
-                    {editable.length === 0 ? null : (
+                    {editable.length === 0 || !canDelegate(access, row.path) ? null : (
                       <IconButton
                         label={`Remove grant ${row.path}`}
                         disabled={busy}
@@ -244,7 +249,7 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
             </tbody>
           </table>
         </div>
-        {editable.length > 0 ? (
+        {editable.length > 0 && grantOptions.length > 0 ? (
           <div className="gd-add-row">
             <FilterCombobox
               label="Add New"
@@ -258,8 +263,10 @@ export function ManageGrantsDialog({ principals, anchor, onClose, onChanged }: M
               Add
             </Button>
           </div>
+        ) : editable.length === 0 ? (
+          <p className="gd-muted">Grants on the selected principals cannot be edited here.</p>
         ) : (
-          <p className="gd-muted">Grants on the selected roles are managed by their apps.</p>
+          <p className="gd-muted">You can view these grants. Adding or removing a grant requires a permission you can delegate.</p>
         )}
       </div>
     </Dialog>

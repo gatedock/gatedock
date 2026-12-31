@@ -74,7 +74,7 @@ runs with `E2E_KEEP_IDPS=1`.
 - Logged-out `/apps/...` browser visits redirect to login and return to the original Page
 - Two browser tabs keep independent `/login?return=` destinations through local sign-in
 - Chrome DevTools `/.well-known/appspecific/com.chrome.devtools.json` probes stay 404 and do not replace the saved return path
-- Built-in Anonymous/Authenticated roles, default signed-in Console, and
+- Built-in Anonymous/Authenticated/Global Administrator roles, default signed-in Console, and
   per-console `allow_anonymous` signed-out Console / Sign-in `return` query path
 - A second Web Console at `/ops` whose nav is scoped by the `ops` tag, including prefixed Page URLs and login return
 - A Web Console Default Docked App: top-level `/desk/other.php` shows chrome with the iframe, an absolute `/desk/...` image loads, a link inside the iframe stays in the frame, and reload keeps the URL
@@ -86,7 +86,7 @@ runs with `E2E_KEEP_IDPS=1`.
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,
   `fixture-api` via PAT and API Docs
 - Reloading a mounted Docked App Page URL keeps the Web Console with that Page selected
-- IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, and Audit Log Viewer notes (including IAM grant rows filtered by app id `iam`)
+- IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, a limited IAM user who sees only allowed actions, and Audit Log Viewer notes (including IAM grant rows filtered by app id `iam`)
 - Nasty group and role names render as plain text in Directory, dialogs, Who has, and Audit Log, and CSV export quotes or formula-neutralizes those names
 - Disabled Docked App app-managed roles and App principal marked Disabled (`app disabled`), and App Inventory delete confirmation listing those roles and the `/Routes/<app-id>/` grant cleanup option
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant

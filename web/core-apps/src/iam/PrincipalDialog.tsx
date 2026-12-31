@@ -10,6 +10,8 @@ import { Field, TextInput } from "../shared/Field";
 import { FilterCombobox } from "./FilterCombobox";
 import {
   isBuiltInRole,
+  isComputedBuiltInRole,
+  isGlobalAdminRole,
   isManagedRole,
   principalInfoChanged,
   principalInfoSnapshot,
@@ -18,6 +20,7 @@ import {
   PRINCIPAL_NAME_RULES,
   type PrincipalInfoFields,
 } from "./principals";
+import { canManageGroupMembers, type IAMAccess } from "./access";
 
 type MembershipRow = {
   key: string;
@@ -29,6 +32,7 @@ type MembershipRow = {
 type PrincipalDialogProps = {
   principal: Principal | null;
   principals: Principal[];
+  access: IAMAccess;
   anchor: HTMLElement | null;
   onClose: () => void;
   onChanged: () => void;
@@ -45,7 +49,7 @@ function errorText(err: unknown): string {
   return raw;
 }
 
-export function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }: PrincipalDialogProps) {
+export function PrincipalDialog({ principal, principals, access, anchor, onClose, onChanged }: PrincipalDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -64,8 +68,37 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
 
   const managed = principal ? isManagedRole(principal) : false;
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
+  const computedBuiltIn = Boolean(principal && principal.type === "role" && isComputedBuiltInRole(principal));
+  const globalAdmin = Boolean(principal && principal.type === "role" && isGlobalAdminRole(principal));
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
+  const canToggleEnabled =
+    (principal?.type === "user" && access.permissions.users_disable) ||
+    (principal?.type === "service_account" && access.permissions.service_accounts_edit);
+  const canEditInfo =
+    (principal?.type === "user" && (access.permissions.users_edit || canToggleEnabled)) ||
+    (principal?.type === "group" && access.permissions.groups_edit) ||
+    (principal?.type === "role" && access.permissions.roles_edit && !managed && !builtIn) ||
+    (principal?.type === "service_account" && access.permissions.service_accounts_edit);
+  const canDelete =
+    (principal?.type === "user" && access.permissions.users_delete && principal.id !== access.user_id) ||
+    (principal?.type === "group" && access.permissions.groups_delete) ||
+    (principal?.type === "role" && access.permissions.roles_delete && !managed && !builtIn) ||
+    (principal?.type === "service_account" && access.permissions.service_accounts_delete);
+  const canModifyMembers =
+    (principal?.type === "group" && canManageGroupMembers(access, principal.id)) ||
+    (principal?.type === "role" &&
+      (access.permissions.roles_modify_members ||
+        access.permissions.users_modify_roles ||
+        access.permissions.groups_modify_roles) &&
+      !managed &&
+      !computedBuiltIn);
+  const canModifyMemberOf =
+    (principal?.type === "user" && (access.permissions.users_modify_groups || access.permissions.users_modify_roles || access.permissions.groups_modify_members || access.permissions.roles_modify_members)) ||
+    (principal?.type === "group" && (access.permissions.groups_modify_roles || access.permissions.roles_modify_members)) ||
+    (principal?.type === "service_account" && (access.permissions.roles_modify_members || access.permissions.groups_modify_members || access.permissions.users_modify_groups)) ||
+    (principal?.type === "app" && access.permissions.roles_modify_members) ||
+    (principal?.type === "role" && access.permissions.roles_modify_members && !managed && !globalAdmin);
   const showMembers = principal?.type === "group" || principal?.type === "role";
   const showMemberOf =
     principal?.type === "user" ||
@@ -208,7 +241,13 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     if (!principal) return [];
     const taken = new Set(memberOf.map((m) => `${m.kind}:${m.id}`));
     const roles = principals
-      .filter((p) => p.type === "role" && !isBuiltInRole(p) && p.id !== principal.id && !taken.has(`role:${p.id}`))
+      .filter((p) => {
+        if (p.type !== "role" || p.id === principal.id || taken.has(`role:${p.id}`)) return false;
+        if (isComputedBuiltInRole(p)) return false;
+        if (principal.type === "role" && isGlobalAdminRole(p)) return false;
+        if (isBuiltInRole(p) && !isGlobalAdminRole(p)) return false;
+        return true;
+      })
       .map((p) => ({ id: `role:${p.id}`, label: `Role ${p.slug || p.display_name || p.name}` }));
     if (principal.type === "role") return roles;
     const groups = principals
@@ -223,14 +262,20 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   );
 
   async function saveInfo() {
-    if (!principal || readOnlyInfo) return;
+    if (!principal || readOnlyInfo || !canEditInfo) return;
     setBusy(true);
     setError(null);
     try {
       if (principal.type === "user") {
+        const body: { email?: string; display_name?: string; enabled?: boolean } = {};
+        if (access.permissions.users_edit) {
+          body.email = email;
+          body.display_name = displayName;
+        }
+        if (canToggleEnabled) body.enabled = enabled;
         await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ email, display_name: displayName, enabled }),
+          body: JSON.stringify(body),
         });
       } else if (principal.type === "group") {
         await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, {
@@ -258,18 +303,46 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   }
 
   async function deletePrincipal() {
-    if (!principal) return;
-    if (principal.type === "group") {
-      if (!window.confirm(`Delete group ${principal.name}?`)) return;
-      await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
-    } else if (principal.type === "role" && !managed && !builtIn) {
-      if (!window.confirm(`Delete role ${principal.display_name || principal.name}?`)) return;
-      await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
-    } else {
-      return;
+    if (!principal || !canDelete) return;
+    try {
+      if (principal.type === "user") {
+        if (!window.confirm(`Delete user ${principal.name}?`)) return;
+        await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else if (principal.type === "group") {
+        if (!window.confirm(`Delete group ${principal.name}?`)) return;
+        await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else if (principal.type === "role" && !managed && !builtIn) {
+        if (!window.confirm(`Delete role ${principal.display_name || principal.name}?`)) return;
+        await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else if (principal.type === "service_account") {
+        if (!window.confirm(`Delete service account ${principal.name}?`)) return;
+        await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else {
+        return;
+      }
+      onChanged();
+      onClose();
+    } catch (e: unknown) {
+      setError(errorText(e));
     }
-    onChanged();
-    onClose();
+  }
+
+  async function resetPassword() {
+    if (!principal || principal.type !== "user" || !access.permissions.users_reset_password) return;
+    const password = window.prompt(`New password for ${principal.name}`);
+    if (!password) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}/password`, {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      });
+    } catch (e: unknown) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function addMember() {
@@ -451,13 +524,18 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
       onClose={onClose}
       footer={
         <>
-          {principal && (principal.type === "group" || (principal.type === "role" && !managed && !builtIn)) ? (
+          {canDelete ? (
             <Button disabled={busy} onClick={() => void deletePrincipal()}>
               Delete
             </Button>
           ) : null}
+          {principal?.type === "user" && access.permissions.users_reset_password ? (
+            <Button disabled={busy} onClick={() => void resetPassword()}>
+              Reset password
+            </Button>
+          ) : null}
           <Button onClick={onClose}>Close</Button>
-          {!readOnlyInfo ? (
+          {!readOnlyInfo && canEditInfo ? (
             <Button variant="primary" disabled={busy || !infoDirty} onClick={() => void saveInfo()}>
               Save
             </Button>
@@ -490,10 +568,10 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   Username: <code>{principal.name}</code>
                 </p>
                 <Field label="Email">
-                  <TextInput value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <TextInput value={email} disabled={!access.permissions.users_edit} onChange={(e) => setEmail(e.target.value)} />
                 </Field>
                 <Field label="Display name">
-                  <TextInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+                  <TextInput value={displayName} disabled={!access.permissions.users_edit} onChange={(e) => setDisplayName(e.target.value)} />
                 </Field>
                 <button
                   type="button"
@@ -501,7 +579,11 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   role="switch"
                   aria-checked={enabled}
                   aria-label="Enabled"
-                  onClick={() => setEnabled((on) => !on)}
+                  disabled={!canToggleEnabled}
+                  onClick={() => {
+                    if (!canToggleEnabled) return;
+                    setEnabled((on) => !on);
+                  }}
                 >
                   <span className="gd-switch-track" aria-hidden="true">
                     <span className="gd-switch-thumb" />
@@ -513,10 +595,10 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             {principal.type === "group" ? (
               <>
                 <Field label="Name" hint={PRINCIPAL_NAME_RULES}>
-                  <TextInput value={name} onChange={(e) => setName(e.target.value)} />
+                  <TextInput value={name} disabled={!access.permissions.groups_edit} onChange={(e) => setName(e.target.value)} />
                 </Field>
                 <Field label="Description">
-                  <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <TextInput value={description} disabled={!access.permissions.groups_edit} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
               </>
             ) : null}
@@ -527,10 +609,16 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                 {principal.status_note ? (
                   <Badge tone="warning">{principal.status_note}</Badge>
                 ) : null}
-                {builtIn ? (
+                {computedBuiltIn ? (
                   <p className="gd-muted">
                     This built-in role cannot be renamed, deleted, assigned, or inherited by another role.
                     Membership is computed.
+                  </p>
+                ) : null}
+                {globalAdmin ? (
+                  <p className="gd-muted">
+                    This built-in role holds /* and cannot be renamed, deleted, or have its grants edited.
+                    It can be assigned to users, groups, and service accounts. No role may inherit it.
                   </p>
                 ) : null}
                 {anonymous ? (
@@ -554,10 +642,10 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             {principal.type === "service_account" ? (
               <>
                 <Field label="Name">
-                  <TextInput value={name} onChange={(e) => setName(e.target.value)} />
+                  <TextInput value={name} disabled={!access.permissions.service_accounts_edit} onChange={(e) => setName(e.target.value)} />
                 </Field>
                 <Field label="Description">
-                  <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <TextInput value={description} disabled={!access.permissions.service_accounts_edit} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
                 <button
                   type="button"
@@ -565,7 +653,11 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   role="switch"
                   aria-checked={enabled}
                   aria-label="Enabled"
-                  onClick={() => setEnabled((on) => !on)}
+                  disabled={!canToggleEnabled}
+                  onClick={() => {
+                    if (!canToggleEnabled) return;
+                    setEnabled((on) => !on);
+                  }}
                 >
                   <span className="gd-switch-track" aria-hidden="true">
                     <span className="gd-switch-thumb" />
@@ -579,7 +671,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
           {showMembers ? (
             <section className="gd-stack">
               <h3>Members</h3>
-              {builtIn ? (
+              {computedBuiltIn ? (
                 <p className="gd-muted">Membership is computed. Anonymous covers signed-out requests; Authenticated covers every signed-in user and service account.</p>
               ) : (
                 <>
@@ -611,7 +703,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                               <td>{m.label}</td>
                               <td>{typeLabel(m.kind)}</td>
                               <td>
-                                {managed ? null : (
+                                {managed || !canModifyMembers ? null : (
                                   <IconButton label={`Remove ${m.label}`} disabled={busy} onClick={() => void deleteMember(m)}>
                                     <X size={16} aria-hidden="true" />
                                   </IconButton>
@@ -623,7 +715,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                       </tbody>
                     </table>
                   </div>
-                  {!managed && !builtIn ? (
+                  {!managed && canModifyMembers ? (
                     <div className="gd-add-row">
                       <FilterCombobox
                         label="Add member"
@@ -674,7 +766,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                           <td>{m.label}</td>
                           <td>{typeLabel(m.kind)}</td>
                           <td>
-                            {managed ? null : (
+                            {managed || !canModifyMemberOf ? null : (
                               <IconButton label={`Remove from ${m.label}`} disabled={busy} onClick={() => void deleteMemberOf(m)}>
                                 <X size={16} aria-hidden="true" />
                               </IconButton>
@@ -686,7 +778,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   </tbody>
                 </table>
               </div>
-              {!managed ? (
+              {!managed && canModifyMemberOf ? (
                 <div className="gd-add-row">
                   <FilterCombobox
                     label={principal.type === "role" ? "Add inherited role" : "Add membership"}

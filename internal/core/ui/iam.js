@@ -59,6 +59,9 @@ function Tabs({ labels, active, onChange }) {
 function Panel({ children }) {
   return /* @__PURE__ */ jsx("div", { className: "gd-panel", children });
 }
+function ErrorState({ message }) {
+  return /* @__PURE__ */ jsx("div", { className: "gd-error", role: "alert", children: message });
+}
 const PRINCIPAL_TYPE_LABEL = {
   user: "User",
   group: "Group",
@@ -76,7 +79,7 @@ const PRINCIPALS_VIEW_LABEL = "Directory";
 const PERMISSIONS_VIEW_LABEL = "Permissions";
 const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
 const PRINCIPAL_NAME_RULES = `1–512 characters. Letters, numbers, spaces, and printable symbols including \\ " ' < > & are allowed. Control and invisible Unicode characters are not. Names are unique per type, ignoring case.`;
-const CUSTOM_ROLE_NAME_RULES = PRINCIPAL_NAME_RULES + " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous and Authenticated.";
+const CUSTOM_ROLE_NAME_RULES = PRINCIPAL_NAME_RULES + " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous, Authenticated, and Global Administrator.";
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -118,6 +121,12 @@ function catalogPaths(permissions) {
 }
 function isBuiltInRole(row) {
   return Boolean(row.built_in || row.managed_by === "system");
+}
+function isComputedBuiltInRole(row) {
+  return row.slug === "system:anonymous" || row.slug === "system:authenticated" || row.name === "anonymous" || row.name === "authenticated";
+}
+function isGlobalAdminRole(row) {
+  return row.slug === "system:global-admin" || row.name === "global-admin" || row.id === "rol_system_global_admin";
 }
 function isManagedRole(row) {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
@@ -325,9 +334,6 @@ const Button = forwardRef(function Button2({ variant = "default", className, chi
 function EmptyState({ children }) {
   return /* @__PURE__ */ jsx("div", { className: "gd-empty gd-muted", children });
 }
-function ErrorState({ message }) {
-  return /* @__PURE__ */ jsx("div", { className: "gd-error", role: "alert", children: message });
-}
 function Field({ label, hint, error, children }) {
   return /* @__PURE__ */ jsxs("div", { className: "gd-field", children: [
     /* @__PURE__ */ jsxs("label", { children: [
@@ -353,7 +359,14 @@ function errorText$2(err) {
   }
   return raw;
 }
-function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCreated }) {
+function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClose, onCreated }) {
+  const addableTypes = ADDABLE_TYPES.filter((opt) => {
+    if (opt.value === "user") return access.permissions.users_create;
+    if (opt.value === "group") return access.permissions.groups_create;
+    if (opt.value === "role") return access.permissions.roles_create;
+    if (opt.value === "service_account") return access.permissions.service_accounts_create;
+    return false;
+  });
   const [type, setType] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -364,8 +377,15 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
   const [description, setDescription] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  function allowedType(filter) {
+    var _a;
+    const preferred = initialAddType(filter);
+    if (preferred && addableTypes.some((opt) => opt.value === preferred)) return preferred;
+    if (!preferred) return "";
+    return ((_a = addableTypes[0]) == null ? void 0 : _a.value) ?? "";
+  }
   function reset() {
-    setType(initialAddType(initialFilter));
+    setType(allowedType(initialFilter));
     setUsername("");
     setEmail("");
     setDisplayName("");
@@ -378,7 +398,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
   }
   useEffect(() => {
     if (!open) return;
-    setType(initialAddType(initialFilter));
+    setType(allowedType(initialFilter));
   }, [open, initialFilter]);
   function close() {
     reset();
@@ -486,7 +506,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
             onChange: (e) => setType(e.target.value),
             children: [
               /* @__PURE__ */ jsx("option", { value: "", children: "Select a type…" }),
-              ADDABLE_TYPES.map((opt) => /* @__PURE__ */ jsx("option", { value: opt.value, children: opt.label }, opt.value))
+              addableTypes.map((opt) => /* @__PURE__ */ jsx("option", { value: opt.value, children: opt.label }, opt.value))
             ]
           }
         ) }),
@@ -676,6 +696,85 @@ function inheritedGrantRows(directPaths, effective) {
   }
   return rows.sort((a, b) => a.path.localeCompare(b.path));
 }
+function normalizePath(path) {
+  const trimmed = path.trim();
+  if (!trimmed) return "";
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+function matchPath(grantPath, requestPath) {
+  const grant = normalizePath(grantPath);
+  const request = normalizePath(requestPath);
+  if (grant === "/*" || grant === "*") return true;
+  if (grant === request) return true;
+  if (grant.endsWith("/*")) {
+    const prefix = grant.slice(0, -2);
+    if (!prefix) return true;
+    return request === prefix || request.startsWith(`${prefix}/`);
+  }
+  return false;
+}
+function holdsPath(access, path) {
+  if (access.full) return true;
+  return access.effective.some((grant) => matchPath(grant, path));
+}
+function grantAdminPath(grantPath) {
+  const path = normalizePath(grantPath);
+  if (path === "/*" || path === "/") return "/IAM/Grants/*";
+  return `/IAM/Grants${path}`;
+}
+function canDelegate(access, grantPath) {
+  return holdsPath(access, grantPath) || holdsPath(access, grantAdminPath(grantPath));
+}
+function canCreateAnyPrincipal(access) {
+  const p = access.permissions;
+  return p.users_create || p.groups_create || p.roles_create || p.service_accounts_create;
+}
+function canManageGroupMembers(access, groupID) {
+  return access.permissions.groups_modify_members || access.permissions.users_modify_groups || holdsPath(access, `/IAM/Groups/${groupID}/ModifyMembers`);
+}
+const EMPTY_PERMISSIONS = {
+  directory_read: false,
+  users_create: false,
+  users_edit: false,
+  users_disable: false,
+  users_delete: false,
+  users_modify_groups: false,
+  users_modify_roles: false,
+  users_reset_password: false,
+  groups_create: false,
+  groups_edit: false,
+  groups_delete: false,
+  groups_modify_members: false,
+  groups_modify_roles: false,
+  roles_create: false,
+  roles_edit: false,
+  roles_delete: false,
+  roles_modify_members: false,
+  grants: false,
+  service_accounts_create: false,
+  service_accounts_edit: false,
+  service_accounts_delete: false,
+  service_accounts_manage_tokens: false,
+  tokens_read: false,
+  tokens_revoke: false,
+  signing_keys_manage: false,
+  audit_read: false
+};
+const EMPTY_ACCESS = {
+  user_id: "",
+  full: false,
+  effective: [],
+  permissions: EMPTY_PERMISSIONS
+};
+async function loadIAMAccess() {
+  const res = await api("/apps/iam/api/access");
+  return {
+    user_id: (res == null ? void 0 : res.user_id) ?? "",
+    full: Boolean(res == null ? void 0 : res.full),
+    effective: (res == null ? void 0 : res.effective) ?? [],
+    permissions: { ...EMPTY_PERMISSIONS, ...(res == null ? void 0 : res.permissions) ?? {} }
+  };
+}
 function errorText$1(err) {
   const raw = err instanceof Error ? err.message : "Request failed";
   try {
@@ -685,7 +784,7 @@ function errorText$1(err) {
   }
   return raw;
 }
-function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
+function ManageGrantsDialog({ principals, access, anchor, onClose, onChanged }) {
   const open = principals.length > 0;
   const single = principals.length === 1 ? principals[0] : null;
   const [catalog, setCatalog] = useState([]);
@@ -696,7 +795,7 @@ function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const editable = principals.filter((row) => !isManagedRole(row));
+  const editable = principals.filter((row) => !isManagedRole(row) && !isGlobalAdminRole(row));
   async function reload() {
     const catalogRes = await api("/apps/iam/api/permissions");
     setCatalog(catalogPaths((catalogRes == null ? void 0 : catalogRes.permissions) ?? []));
@@ -744,8 +843,8 @@ function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
     return new Set(direct.filter((row) => row.count === total).map((row) => row.path));
   }, [direct, principals.length]);
   const grantOptions = useMemo(
-    () => catalog.filter((path) => !heldByAll.has(path)).map((path) => ({ id: path, label: path })),
-    [catalog, heldByAll]
+    () => catalog.filter((path) => !heldByAll.has(path) && canDelegate(access, path)).map((path) => ({ id: path, label: path })),
+    [catalog, heldByAll, access]
   );
   async function addGrant() {
     var _a;
@@ -838,7 +937,7 @@ function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
               visibleDirect.map((row) => /* @__PURE__ */ jsxs("tr", { children: [
                 /* @__PURE__ */ jsx("td", { children: row.path }),
                 /* @__PURE__ */ jsx("td", { children: single ? "direct" : `${row.count} of ${principals.length}` }),
-                /* @__PURE__ */ jsx("td", { children: editable.length === 0 ? null : /* @__PURE__ */ jsx(
+                /* @__PURE__ */ jsx("td", { children: editable.length === 0 || !canDelegate(access, row.path) ? null : /* @__PURE__ */ jsx(
                   IconButton,
                   {
                     label: `Remove grant ${row.path}`,
@@ -855,7 +954,7 @@ function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
               ] }, `inh:${row.path}`))
             ] })
           ] }) }),
-          editable.length > 0 ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+          editable.length > 0 && grantOptions.length > 0 ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
             /* @__PURE__ */ jsx(
               FilterCombobox,
               {
@@ -868,7 +967,7 @@ function ManageGrantsDialog({ principals, anchor, onClose, onChanged }) {
               }
             ),
             /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !choice, onClick: () => void addGrant(), children: "Add" })
-          ] }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Grants on the selected roles are managed by their apps." })
+          ] }) : editable.length === 0 ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Grants on the selected principals cannot be edited here." }) : /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "You can view these grants. Adding or removing a grant requires a permission you can delegate." })
         ] })
       ]
     }
@@ -883,7 +982,7 @@ function errorText(err) {
   }
   return raw;
 }
-function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) {
+function PrincipalDialog({ principal, principals, access, anchor, onClose, onChanged }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -901,8 +1000,15 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const [memberOf, setMemberOf] = useState([]);
   const managed = principal ? isManagedRole(principal) : false;
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
+  const computedBuiltIn = Boolean(principal && principal.type === "role" && isComputedBuiltInRole(principal));
+  const globalAdmin = Boolean(principal && principal.type === "role" && isGlobalAdminRole(principal));
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
+  const canToggleEnabled = (principal == null ? void 0 : principal.type) === "user" && access.permissions.users_disable || (principal == null ? void 0 : principal.type) === "service_account" && access.permissions.service_accounts_edit;
+  const canEditInfo = (principal == null ? void 0 : principal.type) === "user" && (access.permissions.users_edit || canToggleEnabled) || (principal == null ? void 0 : principal.type) === "group" && access.permissions.groups_edit || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_edit && !managed && !builtIn || (principal == null ? void 0 : principal.type) === "service_account" && access.permissions.service_accounts_edit;
+  const canDelete = (principal == null ? void 0 : principal.type) === "user" && access.permissions.users_delete && principal.id !== access.user_id || (principal == null ? void 0 : principal.type) === "group" && access.permissions.groups_delete || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_delete && !managed && !builtIn || (principal == null ? void 0 : principal.type) === "service_account" && access.permissions.service_accounts_delete;
+  const canModifyMembers = (principal == null ? void 0 : principal.type) === "group" && canManageGroupMembers(access, principal.id) || (principal == null ? void 0 : principal.type) === "role" && (access.permissions.roles_modify_members || access.permissions.users_modify_roles || access.permissions.groups_modify_roles) && !managed && !computedBuiltIn;
+  const canModifyMemberOf = (principal == null ? void 0 : principal.type) === "user" && (access.permissions.users_modify_groups || access.permissions.users_modify_roles || access.permissions.groups_modify_members || access.permissions.roles_modify_members) || (principal == null ? void 0 : principal.type) === "group" && (access.permissions.groups_modify_roles || access.permissions.roles_modify_members) || (principal == null ? void 0 : principal.type) === "service_account" && (access.permissions.roles_modify_members || access.permissions.groups_modify_members || access.permissions.users_modify_groups) || (principal == null ? void 0 : principal.type) === "app" && access.permissions.roles_modify_members || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_modify_members && !managed && !globalAdmin;
   const showMembers = (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   const showMemberOf = (principal == null ? void 0 : principal.type) === "user" || (principal == null ? void 0 : principal.type) === "service_account" || (principal == null ? void 0 : principal.type) === "app" || (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   useEffect(() => {
@@ -1027,7 +1133,13 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const memberOfOptions = useMemo(() => {
     if (!principal) return [];
     const taken = new Set(memberOf.map((m) => `${m.kind}:${m.id}`));
-    const roles = principals.filter((p) => p.type === "role" && !isBuiltInRole(p) && p.id !== principal.id && !taken.has(`role:${p.id}`)).map((p) => ({ id: `role:${p.id}`, label: `Role ${p.slug || p.display_name || p.name}` }));
+    const roles = principals.filter((p) => {
+      if (p.type !== "role" || p.id === principal.id || taken.has(`role:${p.id}`)) return false;
+      if (isComputedBuiltInRole(p)) return false;
+      if (principal.type === "role" && isGlobalAdminRole(p)) return false;
+      if (isBuiltInRole(p) && !isGlobalAdminRole(p)) return false;
+      return true;
+    }).map((p) => ({ id: `role:${p.id}`, label: `Role ${p.slug || p.display_name || p.name}` }));
     if (principal.type === "role") return roles;
     const groups = principals.filter((p) => p.type === "group" && !taken.has(`group:${p.id}`)).map((p) => ({ id: `group:${p.id}`, label: `Group ${p.name}` }));
     return [...groups, ...roles];
@@ -1037,14 +1149,20 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     (m) => `${m.kind} ${m.label}`.toLowerCase().includes(memberOfFilter.trim().toLowerCase())
   );
   async function saveInfo() {
-    if (!principal || readOnlyInfo) return;
+    if (!principal || readOnlyInfo || !canEditInfo) return;
     setBusy(true);
     setError(null);
     try {
       if (principal.type === "user") {
+        const body = {};
+        if (access.permissions.users_edit) {
+          body.email = email;
+          body.display_name = displayName;
+        }
+        if (canToggleEnabled) body.enabled = enabled;
         await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ email, display_name: displayName, enabled })
+          body: JSON.stringify(body)
         });
       } else if (principal.type === "group") {
         await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, {
@@ -1071,18 +1189,45 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     }
   }
   async function deletePrincipal() {
-    if (!principal) return;
-    if (principal.type === "group") {
-      if (!window.confirm(`Delete group ${principal.name}?`)) return;
-      await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
-    } else if (principal.type === "role" && !managed && !builtIn) {
-      if (!window.confirm(`Delete role ${principal.display_name || principal.name}?`)) return;
-      await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
-    } else {
-      return;
+    if (!principal || !canDelete) return;
+    try {
+      if (principal.type === "user") {
+        if (!window.confirm(`Delete user ${principal.name}?`)) return;
+        await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else if (principal.type === "group") {
+        if (!window.confirm(`Delete group ${principal.name}?`)) return;
+        await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else if (principal.type === "role" && !managed && !builtIn) {
+        if (!window.confirm(`Delete role ${principal.display_name || principal.name}?`)) return;
+        await api(`/apps/iam/api/roles/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else if (principal.type === "service_account") {
+        if (!window.confirm(`Delete service account ${principal.name}?`)) return;
+        await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`, { method: "DELETE" });
+      } else {
+        return;
+      }
+      onChanged();
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
     }
-    onChanged();
-    onClose();
+  }
+  async function resetPassword() {
+    if (!principal || principal.type !== "user" || !access.permissions.users_reset_password) return;
+    const password = window.prompt(`New password for ${principal.name}`);
+    if (!password) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}/password`, {
+        method: "POST",
+        body: JSON.stringify({ password })
+      });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   }
   async function addMember() {
     if (!principal || !memberChoice) return;
@@ -1250,9 +1395,10 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       wide: true,
       onClose,
       footer: /* @__PURE__ */ jsxs(Fragment, { children: [
-        principal && (principal.type === "group" || principal.type === "role" && !managed && !builtIn) ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void deletePrincipal(), children: "Delete" }) : null,
+        canDelete ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void deletePrincipal(), children: "Delete" }) : null,
+        (principal == null ? void 0 : principal.type) === "user" && access.permissions.users_reset_password ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void resetPassword(), children: "Reset password" }) : null,
         /* @__PURE__ */ jsx(Button, { onClick: onClose, children: "Close" }),
-        !readOnlyInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !infoDirty, onClick: () => void saveInfo(), children: "Save" }) : null
+        !readOnlyInfo && canEditInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !infoDirty, onClick: () => void saveInfo(), children: "Save" }) : null
       ] }),
       children: [
         error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
@@ -1273,8 +1419,8 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 "Username: ",
                 /* @__PURE__ */ jsx("code", { children: principal.name })
               ] }),
-              /* @__PURE__ */ jsx(Field, { label: "Email", children: /* @__PURE__ */ jsx(TextInput, { value: email, onChange: (e) => setEmail(e.target.value) }) }),
-              /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(TextInput, { value: displayName, onChange: (e) => setDisplayName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Email", children: /* @__PURE__ */ jsx(TextInput, { value: email, disabled: !access.permissions.users_edit, onChange: (e) => setEmail(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(TextInput, { value: displayName, disabled: !access.permissions.users_edit, onChange: (e) => setDisplayName(e.target.value) }) }),
               /* @__PURE__ */ jsxs(
                 "button",
                 {
@@ -1283,7 +1429,11 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                   role: "switch",
                   "aria-checked": enabled,
                   "aria-label": "Enabled",
-                  onClick: () => setEnabled((on) => !on),
+                  disabled: !canToggleEnabled,
+                  onClick: () => {
+                    if (!canToggleEnabled) return;
+                    setEnabled((on) => !on);
+                  },
                   children: [
                     /* @__PURE__ */ jsx("span", { className: "gd-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ jsx("span", { className: "gd-switch-thumb" }) }),
                     "Enabled"
@@ -1292,8 +1442,8 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               )
             ] }) : null,
             principal.type === "group" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-              /* @__PURE__ */ jsx(Field, { label: "Name", hint: PRINCIPAL_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value) }) }),
-              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
+              /* @__PURE__ */ jsx(Field, { label: "Name", hint: PRINCIPAL_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: !access.permissions.groups_edit, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, disabled: !access.permissions.groups_edit, onChange: (e) => setDescription(e.target.value) }) })
             ] }) : null,
             principal.type === "role" ? /* @__PURE__ */ jsxs(Fragment, { children: [
               builtIn ? /* @__PURE__ */ jsx(Badge, { children: "built-in" }) : null,
@@ -1302,7 +1452,8 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 principal.managed_by
               ] }) : null,
               principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note }) : null,
-              builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
+              computedBuiltIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
+              globalAdmin ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role holds /* and cannot be renamed, deleted, or have its grants edited. It can be assigned to users, groups, and service accounts. No role may inherit it." }) : null,
               anonymous ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
               /* @__PURE__ */ jsx(Field, { label: "Name", hint: managed || builtIn ? void 0 : CUSTOM_ROLE_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: readOnlyInfo || builtIn, onChange: (e) => setName(e.target.value) }) }),
               /* @__PURE__ */ jsx(Field, { label: "Label", hint: managed || builtIn ? void 0 : PRINCIPAL_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: label, disabled: readOnlyInfo || builtIn, onChange: (e) => setLabel(e.target.value) }) }),
@@ -1316,8 +1467,8 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               ) })
             ] }) : null,
             principal.type === "service_account" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-              /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value) }) }),
-              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: !access.permissions.service_accounts_edit, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, disabled: !access.permissions.service_accounts_edit, onChange: (e) => setDescription(e.target.value) }) }),
               /* @__PURE__ */ jsxs(
                 "button",
                 {
@@ -1326,7 +1477,11 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                   role: "switch",
                   "aria-checked": enabled,
                   "aria-label": "Enabled",
-                  onClick: () => setEnabled((on) => !on),
+                  disabled: !canToggleEnabled,
+                  onClick: () => {
+                    if (!canToggleEnabled) return;
+                    setEnabled((on) => !on);
+                  },
                   children: [
                     /* @__PURE__ */ jsx("span", { className: "gd-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ jsx("span", { className: "gd-switch-thumb" }) }),
                     "Enabled"
@@ -1337,7 +1492,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
           ] }),
           showMembers ? /* @__PURE__ */ jsxs("section", { className: "gd-stack", children: [
             /* @__PURE__ */ jsx("h3", { children: "Members" }),
-            builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Membership is computed. Anonymous covers signed-out requests; Authenticated covers every signed-in user and service account." }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+            computedBuiltIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Membership is computed. Anonymous covers signed-out requests; Authenticated covers every signed-in user and service account." }) : /* @__PURE__ */ jsxs(Fragment, { children: [
               /* @__PURE__ */ jsx(
                 "input",
                 {
@@ -1356,10 +1511,10 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 /* @__PURE__ */ jsx("tbody", { children: visibleMembers.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No members match this filter." }) }) }) : visibleMembers.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
                   /* @__PURE__ */ jsx("td", { children: m.label }),
                   /* @__PURE__ */ jsx("td", { children: typeLabel$1(m.kind) }),
-                  /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(IconButton, { label: `Remove ${m.label}`, disabled: busy, onClick: () => void deleteMember(m), children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" }) }) })
+                  /* @__PURE__ */ jsx("td", { children: managed || !canModifyMembers ? null : /* @__PURE__ */ jsx(IconButton, { label: `Remove ${m.label}`, disabled: busy, onClick: () => void deleteMember(m), children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" }) }) })
                 ] }, m.key)) })
               ] }) }),
-              !managed && !builtIn ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+              !managed && canModifyMembers ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
                 /* @__PURE__ */ jsx(
                   FilterCombobox,
                   {
@@ -1395,10 +1550,10 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
               /* @__PURE__ */ jsx("tbody", { children: visibleMemberOf.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 3, children: /* @__PURE__ */ jsx(EmptyState, { children: "No memberships match this filter." }) }) }) : visibleMemberOf.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
                 /* @__PURE__ */ jsx("td", { children: m.label }),
                 /* @__PURE__ */ jsx("td", { children: typeLabel$1(m.kind) }),
-                /* @__PURE__ */ jsx("td", { children: managed ? null : /* @__PURE__ */ jsx(IconButton, { label: `Remove from ${m.label}`, disabled: busy, onClick: () => void deleteMemberOf(m), children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" }) }) })
+                /* @__PURE__ */ jsx("td", { children: managed || !canModifyMemberOf ? null : /* @__PURE__ */ jsx(IconButton, { label: `Remove from ${m.label}`, disabled: busy, onClick: () => void deleteMemberOf(m), children: /* @__PURE__ */ jsx(X, { size: 16, "aria-hidden": "true" }) }) })
               ] }, m.key)) })
             ] }) }),
-            !managed ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
+            !managed && canModifyMemberOf ? /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
               /* @__PURE__ */ jsx(
                 FilterCombobox,
                 {
@@ -1418,7 +1573,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     }
   );
 }
-function PrincipalsTab() {
+function PrincipalsTab({ access }) {
   const rootRef = useRef(null);
   const [anchor, setAnchor] = useState(null);
   const [rows, setRows] = useState([]);
@@ -1477,11 +1632,11 @@ function PrincipalsTab() {
           " selected",
           /* @__PURE__ */ jsx("button", { type: "button", className: "gd-link-btn", onClick: () => setSelectedIds([]), children: "Clear" })
         ] }) : null,
-        /* @__PURE__ */ jsx(Button, { disabled: selectedIds.length === 0, onClick: () => setManaging(true), children: "Manage Grants" }),
-        /* @__PURE__ */ jsxs(Button, { variant: "primary", onClick: () => setAdding(true), children: [
+        access.permissions.directory_read ? /* @__PURE__ */ jsx(Button, { disabled: selectedIds.length === 0, onClick: () => setManaging(true), children: "Manage Grants" }) : null,
+        canCreateAnyPrincipal(access) ? /* @__PURE__ */ jsxs(Button, { variant: "primary", onClick: () => setAdding(true), children: [
           /* @__PURE__ */ jsx(Plus, { size: 16, "aria-hidden": "true" }),
           "Add"
-        ] })
+        ] }) : null
       ] })
     ] }),
     error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
@@ -1534,6 +1689,7 @@ function PrincipalsTab() {
       {
         open: adding,
         initialFilter: type,
+        access,
         anchor,
         onClose: () => setAdding(false),
         onCreated: (created) => {
@@ -1547,6 +1703,7 @@ function PrincipalsTab() {
       ManageGrantsDialog,
       {
         principals: managing ? selectedPrincipals : [],
+        access,
         anchor,
         onClose: () => setManaging(false),
         onChanged: () => setReload((n) => n + 1)
@@ -1557,6 +1714,7 @@ function PrincipalsTab() {
       {
         principal: selected,
         principals: rows,
+        access,
         anchor,
         onClose: () => setSelected(null),
         onChanged: () => setReload((n) => n + 1)
@@ -1752,7 +1910,7 @@ function permissionPathFromContext(path) {
   if (fromQuery) return fromQuery;
   return null;
 }
-function TokensTab() {
+function TokensTab({ access }) {
   const [tokens, setTokens] = useState([]);
   const [error, setError] = useState(null);
   const [shownOnce, setShownOnce] = useState(null);
@@ -1794,7 +1952,7 @@ function TokensTab() {
   }
   if (error) return /* @__PURE__ */ jsx(ErrorState, { message: error });
   return /* @__PURE__ */ jsxs("div", { className: "gd-stack", children: [
-    /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void createPat(), children: "Create PAT" }) }),
+    access.full ? /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsx(Button, { variant: "primary", onClick: () => void createPat(), children: "Create PAT" }) }) : null,
     shownOnce ? /* @__PURE__ */ jsxs("p", { children: [
       "Token (shown once): ",
       /* @__PURE__ */ jsx("code", { children: shownOnce })
@@ -1814,7 +1972,7 @@ function TokensTab() {
             value: () => null,
             sortable: false,
             filterable: false,
-            cell: (t) => /* @__PURE__ */ jsx(
+            cell: (t) => access.permissions.tokens_revoke ? /* @__PURE__ */ jsx(
               Button,
               {
                 onClick: (e) => {
@@ -1823,7 +1981,7 @@ function TokensTab() {
                 },
                 children: "Revoke"
               }
-            )
+            ) : null
           }
         ],
         rows: tokens,
@@ -1893,11 +2051,43 @@ function SigningKeysTab() {
     status.pinned ? /* @__PURE__ */ jsx("p", { children: "This Gateway uses a pinned assertion key from configuration. Remove that key to enable rotation." }) : /* @__PURE__ */ jsx("p", { children: "Emergency rotation drops the old key immediately. Apps fail closed until they refetch JWKS on an unknown kid." })
   ] });
 }
-const TABS = [PRINCIPALS_VIEW_LABEL, PERMISSIONS_VIEW_LABEL, "API Tokens", SIGNING_KEYS_VIEW_LABEL];
 function IamApp({ context }) {
+  var _a;
   const [tab, setTab] = useState(0);
+  const [access, setAccess] = useState(EMPTY_ACCESS);
+  const [accessError, setAccessError] = useState(null);
   const holdersPath = permissionPathFromContext(context.path || "/");
   const onHoldersPage = (context.path || "").split("?")[0] === "/permissions";
+  useEffect(() => {
+    let cancelled = false;
+    loadIAMAccess().then((next) => {
+      if (!cancelled) {
+        setAccess(next);
+        setAccessError(null);
+      }
+    }).catch((e) => {
+      if (!cancelled) setAccessError(e instanceof Error ? e.message : "Failed to load IAM access");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const tabs = useMemo(() => {
+    const next = [];
+    if (access.permissions.directory_read) {
+      next.push({ id: "directory", label: PRINCIPALS_VIEW_LABEL });
+      next.push({ id: "permissions", label: PERMISSIONS_VIEW_LABEL });
+    }
+    if (access.permissions.tokens_read) {
+      next.push({ id: "tokens", label: "API Tokens" });
+    }
+    if (access.permissions.signing_keys_manage) {
+      next.push({ id: "signing", label: SIGNING_KEYS_VIEW_LABEL });
+    }
+    return next;
+  }, [access]);
+  const active = Math.min(tab, Math.max(tabs.length - 1, 0));
+  const activeId = (_a = tabs[active]) == null ? void 0 : _a.id;
   if (onHoldersPage) {
     if (!holdersPath) {
       return /* @__PURE__ */ jsx("div", { className: "gd-app", children: /* @__PURE__ */ jsx(PageHeader, { title: "Permission holders", description: "Add a path query parameter to inspect one permission." }) });
@@ -1906,12 +2096,14 @@ function IamApp({ context }) {
   }
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", children: [
     /* @__PURE__ */ jsx(PageHeader, { title: "Users & Permissions" }),
-    /* @__PURE__ */ jsx(Tabs, { labels: TABS, active: tab, onChange: setTab }),
+    accessError ? /* @__PURE__ */ jsx(ErrorState, { message: accessError }) : null,
+    tabs.length === 0 && !accessError ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "You can open IAM Admin, but you do not have a Directory, token, or signing-key permission." }) : null,
+    tabs.length > 0 ? /* @__PURE__ */ jsx(Tabs, { labels: tabs.map((item) => item.label), active, onChange: setTab }) : null,
     /* @__PURE__ */ jsxs(Panel, { children: [
-      tab === 0 ? /* @__PURE__ */ jsx(PrincipalsTab, {}) : null,
-      tab === 1 ? /* @__PURE__ */ jsx(ExplorePermissionsTab, { context }) : null,
-      tab === 2 ? /* @__PURE__ */ jsx(TokensTab, {}) : null,
-      tab === 3 ? /* @__PURE__ */ jsx(SigningKeysTab, {}) : null
+      activeId === "directory" ? /* @__PURE__ */ jsx(PrincipalsTab, { access }) : null,
+      activeId === "permissions" ? /* @__PURE__ */ jsx(ExplorePermissionsTab, { context }) : null,
+      activeId === "tokens" ? /* @__PURE__ */ jsx(TokensTab, { access }) : null,
+      activeId === "signing" ? /* @__PURE__ */ jsx(SigningKeysTab, {}) : null
     ] })
   ] });
 }

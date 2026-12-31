@@ -5,11 +5,15 @@ import (
 	"net/http"
 
 	"github.com/gatedock/gatedock/internal/assertion"
+	"github.com/gatedock/gatedock/internal/iam"
 )
 
 func (s *Server) handleAssertionKeys(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.requireIAM(w, r, iam.PermSigningKeysManage) {
 		return
 	}
 	if s.Signer == nil {
@@ -23,6 +27,9 @@ func (s *Server) handleAssertionKeys(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAssertionKeyRotate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.requireIAM(w, r, iam.PermSigningKeysManage) {
 		return
 	}
 	if s.Signer == nil {

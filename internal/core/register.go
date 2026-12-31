@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gatedock/gatedock/internal/discovery"
+	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
@@ -67,9 +68,9 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		"apidocs":   serveCoreApp("apidocs"),
 	}
 	defs := []struct {
-		id   string
-		doc  discovery.Document
-		leaf string
+		id     string
+		doc    discovery.Document
+		leaves []string
 	}{
 		{
 			id: "iam",
@@ -80,7 +81,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 					{Category: "Admin", Label: "Users & Permissions", Path: "/", Order: 10, Icon: "users"},
 				},
 			},
-			leaf: "/Routes/{app-id}",
+			leaves: append([]string{"/Routes/{app-id}"}, iamPermissionLeaves()...),
 		},
 		{
 			id: "inventory",
@@ -92,7 +93,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 					{Category: "Admin", Label: "Web Consoles", Path: "/consoles", Order: 21, Icon: "layout"},
 				},
 			},
-			leaf: "/Routes/{app-id}",
+			leaves: []string{"/Routes/{app-id}"},
 		},
 		{
 			id: "audit",
@@ -103,7 +104,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 					{Category: "Admin", Label: "Audit Log", Path: "/", Order: 30, Icon: "scroll-text"},
 				},
 			},
-			leaf: "/Routes/{app-id}",
+			leaves: []string{"/Routes/{app-id}"},
 		},
 		{
 			id: "apidocs",
@@ -114,13 +115,16 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
 			},
-			leaf: "/Routes/{app-id}",
+			leaves: []string{"/Routes/{app-id}"},
 		},
 	}
 
 	for _, d := range defs {
 		doc := d.doc
-		doc.Permissions = []discovery.PermissionLeaf{{Path: d.leaf}}
+		doc.Permissions = make([]discovery.PermissionLeaf, 0, len(d.leaves))
+		for _, leaf := range d.leaves {
+			doc.Permissions = append(doc.Permissions, discovery.PermissionLeaf{Path: leaf})
+		}
 		doc.Roles = []discovery.AppRole{}
 		if err := expandCoreDocument(&doc, d.id); err != nil {
 			return nil, err
@@ -166,6 +170,10 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		}
 	}
 	return handlers, nil
+}
+
+func iamPermissionLeaves() []string {
+	return iam.BuiltInIAMPermissions()
 }
 
 func expandCoreDocument(doc *discovery.Document, appID string) error {
