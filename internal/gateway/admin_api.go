@@ -59,12 +59,12 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 			Username    string `json:"username"`
 			Email       string `json:"email"`
 			DisplayName string `json:"display_name"`
-			Disabled    bool   `json:"disabled"`
+			Enabled     bool   `json:"enabled"`
 			IsLocal     bool   `json:"is_local"`
 		}
 		out := make([]u, 0, len(users))
 		for _, x := range users {
-			out = append(out, u{x.ID, x.Username, x.Email, x.DisplayName, x.Disabled, x.IsLocal})
+			out = append(out, u{x.ID, x.Username, x.Email, x.DisplayName, x.Enabled, x.IsLocal})
 		}
 		writeJSON(w, out)
 	case http.MethodPost:
@@ -85,7 +85,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		user := &store.User{
 			ID: iam.NewUserID(), Username: body.Username, Email: body.Email,
-			DisplayName: body.DisplayName, PasswordHash: hash, IsLocal: true,
+			DisplayName: body.DisplayName, PasswordHash: hash, IsLocal: true, Enabled: true,
 		}
 		if err := s.Store.CreateUser(r.Context(), user); err != nil {
 			http.Error(w, err.Error(), 500)
@@ -249,7 +249,7 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Email       *string `json:"email"`
 			DisplayName *string `json:"display_name"`
-			Disabled    *bool   `json:"disabled"`
+			Enabled     *bool   `json:"enabled"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if body.Email != nil {
@@ -258,9 +258,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 		if body.DisplayName != nil {
 			u.DisplayName = *body.DisplayName
 		}
-		if body.Disabled != nil {
-			u.Disabled = *body.Disabled
-			if u.Disabled {
+		if body.Enabled != nil {
+			u.Enabled = *body.Enabled
+			if !u.Enabled {
 				_ = s.Store.DeleteUserSessions(r.Context(), u.ID)
 				s.Sessions.InvalidateUser(u.ID)
 			}
@@ -268,11 +268,11 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.UpdateUser(r.Context(), u)
 		s.reloadPolicy(r.Context())
 		note := "updated " + userAuditRef(u)
-		if body.Disabled != nil {
-			if *body.Disabled {
-				note = "disabled " + userAuditRef(u)
-			} else {
+		if body.Enabled != nil {
+			if *body.Enabled {
 				note = "enabled " + userAuditRef(u)
+			} else {
+				note = "disabled " + userAuditRef(u)
 			}
 		}
 		s.auditIAM(r, "user.update", note, map[string]string{"user": u.Username, "user_id": u.ID})
@@ -839,7 +839,7 @@ func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var body struct{ Name, Description string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		sa := &store.ServiceAccount{ID: iam.NewServiceAccountID(), Name: body.Name, Description: body.Description}
+		sa := &store.ServiceAccount{ID: iam.NewServiceAccountID(), Name: body.Name, Description: body.Description, Enabled: true}
 		if err := s.Store.CreateServiceAccount(r.Context(), sa); err != nil {
 			http.Error(w, err.Error(), 500)
 			return

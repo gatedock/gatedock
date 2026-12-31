@@ -141,7 +141,7 @@ func (m *SessionManager) principalDisabled(principalID string) bool {
 		if !ok {
 			return false
 		}
-		return p.Status == store.PrincipalDisabled
+		return !p.Enabled
 	}
 	return false
 }
@@ -188,7 +188,7 @@ func (m *SessionManager) resolveSession(r *http.Request, sid string) (*Identity,
 		}
 		return nil, err
 	}
-	if user.Disabled || m.principalDisabled(user.ID) {
+	if !user.Enabled || m.principalDisabled(user.ID) {
 		m.Cache.dropSession(sess.ID)
 		return nil, store.ErrNotFound
 	}
@@ -203,7 +203,7 @@ func (m *SessionManager) identityFromSession(sess store.Session, user store.User
 	if now.After(sess.ExpiresAt) {
 		return nil, store.ErrNotFound
 	}
-	if user.Disabled || m.principalDisabled(user.ID) {
+	if !user.Enabled || m.principalDisabled(user.ID) {
 		return nil, store.ErrNotFound
 	}
 	return &Identity{
@@ -352,7 +352,7 @@ func (p *LocalProvider) LoginLocal(w http.ResponseWriter, r *http.Request, usern
 	if err != nil {
 		return fmt.Errorf("invalid credentials")
 	}
-	if u.Disabled || !u.IsLocal || !iam.CheckPassword(u.PasswordHash, password) {
+	if !u.Enabled || !u.IsLocal || !iam.CheckPassword(u.PasswordHash, password) {
 		return fmt.Errorf("invalid credentials")
 	}
 	_, err = p.Sessions.CreateSession(w, r, u.ID)

@@ -93,7 +93,7 @@ function initialAddType(filter) {
   return "";
 }
 function principalHaystack(row) {
-  return [row.type, typeLabel$1(row.type), row.name, row.display_name, row.email, row.description, row.status, row.slug, row.label, row.managed_by].filter(Boolean).join(" ").toLowerCase();
+  return [row.type, typeLabel$1(row.type), row.name, row.display_name, row.email, row.description, principalEnabledLabel(row), row.slug, row.label, row.managed_by].filter(Boolean).join(" ").toLowerCase();
 }
 function filterPrincipals(rows, type, query) {
   const q = query.trim().toLowerCase();
@@ -120,11 +120,14 @@ function isBuiltInRole(row) {
 function isManagedRole(row) {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
+function principalEnabledLabel(row) {
+  return row.enabled === false ? "Disabled" : "Enabled";
+}
 function principalInfoSnapshot(row) {
   return {
     email: row.email ?? "",
     displayName: row.display_name ?? "",
-    disabled: row.status === "disabled",
+    enabled: row.enabled !== false,
     name: row.name,
     label: row.label || row.display_name,
     description: row.description ?? ""
@@ -132,7 +135,7 @@ function principalInfoSnapshot(row) {
 }
 function principalInfoChanged(type, current, loaded) {
   if (type === "user") {
-    return current.email !== loaded.email || current.displayName !== loaded.displayName || current.disabled !== loaded.disabled;
+    return current.email !== loaded.email || current.displayName !== loaded.displayName || current.enabled !== loaded.enabled;
   }
   if (type === "group") {
     return current.name !== loaded.name || current.description !== loaded.description;
@@ -141,7 +144,7 @@ function principalInfoChanged(type, current, loaded) {
     return current.name !== loaded.name || current.label !== loaded.label || current.description !== loaded.description;
   }
   if (type === "service_account") {
-    return current.name !== loaded.name || current.description !== loaded.description || current.disabled !== loaded.disabled;
+    return current.name !== loaded.name || current.description !== loaded.description || current.enabled !== loaded.enabled;
   }
   return false;
 }
@@ -402,7 +405,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
           name: created.username,
           display_name: created.display_name || created.username,
           email: created.email,
-          status: "active"
+          enabled: true
         });
       } else if (type === "group") {
         const created = await api("/apps/iam/api/groups", {
@@ -415,7 +418,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
           name: created.name,
           display_name: created.name,
           description: created.description,
-          status: "active"
+          enabled: true
         });
       } else if (type === "role") {
         const created = await api(
@@ -431,7 +434,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
           name: created.name,
           display_name: created.label || created.name,
           description: created.description,
-          status: "active",
+          enabled: true,
           label: created.label
         });
       } else {
@@ -448,7 +451,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
           name: created.name,
           display_name: created.name,
           description: created.description,
-          status: "active"
+          enabled: true
         });
       }
       reset();
@@ -881,7 +884,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [disabled, setDisabled] = useState(false);
+  const [enabled, setEnabled] = useState(true);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
@@ -902,7 +905,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     if (!principal) return;
     setEmail(principal.email ?? "");
     setDisplayName(principal.display_name ?? "");
-    setDisabled(principal.status === "disabled");
+    setEnabled(principal.enabled !== false);
     setName(principal.name);
     setLabel(principal.label || principal.display_name);
     setDescription(principal.description ?? "");
@@ -1037,7 +1040,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       if (principal.type === "user") {
         await api(`/apps/iam/api/users/${encodeURIComponent(principal.id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ email, display_name: displayName, disabled })
+          body: JSON.stringify({ email, display_name: displayName, enabled })
         });
       } else if (principal.type === "group") {
         await api(`/apps/iam/api/groups/${encodeURIComponent(principal.id)}`, {
@@ -1052,10 +1055,10 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       } else if (principal.type === "service_account") {
         await api(`/apps/iam/api/service-accounts/${encodeURIComponent(principal.id)}`, {
           method: "PATCH",
-          body: JSON.stringify({ name, description, disabled })
+          body: JSON.stringify({ name, description, enabled })
         });
       }
-      setLoadedInfo({ email, displayName, disabled, name, label, description });
+      setLoadedInfo({ email, displayName, enabled, name, label, description });
       onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -1231,8 +1234,8 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const title = principal ? `${typeLabel$1(principal.type)} ${principal.display_name || principal.name}` : "Principal";
   const infoDirty = Boolean(principal && loadedInfo) && principalInfoChanged(
     (principal == null ? void 0 : principal.type) ?? "",
-    { email, displayName, disabled, name, label, description },
-    loadedInfo ?? principalInfoSnapshot({ name: "", display_name: "", status: "active" })
+    { email, displayName, enabled, name, label, description },
+    loadedInfo ?? principalInfoSnapshot({ name: "", display_name: "", enabled: true })
   );
   return /* @__PURE__ */ jsxs(
     Dialog,
@@ -1258,7 +1261,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 /* @__PURE__ */ jsx("code", { children: principal.id })
               ] }),
               /* @__PURE__ */ jsx("p", { className: "gd-muted", children: principal.description || "Docked App" }),
-              principal.status === "inactive" || principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note || "app disabled" }) : null,
+              principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note }) : null,
               /* @__PURE__ */ jsx("p", { children: /* @__PURE__ */ jsx("a", { href: "/apps/inventory/", children: "Open App Inventory" }) })
             ] }) : null,
             principal.type === "user" ? /* @__PURE__ */ jsxs(Fragment, { children: [
@@ -1274,12 +1277,12 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                   type: "button",
                   className: "gd-switch",
                   role: "switch",
-                  "aria-checked": disabled,
-                  "aria-label": "Disabled",
-                  onClick: () => setDisabled((on) => !on),
+                  "aria-checked": enabled,
+                  "aria-label": "Enabled",
+                  onClick: () => setEnabled((on) => !on),
                   children: [
                     /* @__PURE__ */ jsx("span", { className: "gd-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ jsx("span", { className: "gd-switch-thumb" }) }),
-                    "Disabled"
+                    "Enabled"
                   ]
                 }
               )
@@ -1294,7 +1297,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                 "managed by ",
                 principal.managed_by
               ] }) : null,
-              principal.status === "inactive" || principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note || "app disabled" }) : null,
+              principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note }) : null,
               builtIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
               anonymous ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
               /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: readOnlyInfo || builtIn, onChange: (e) => setName(e.target.value) }) }),
@@ -1317,12 +1320,12 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
                   type: "button",
                   className: "gd-switch",
                   role: "switch",
-                  "aria-checked": disabled,
-                  "aria-label": "Disabled",
-                  onClick: () => setDisabled((on) => !on),
+                  "aria-checked": enabled,
+                  "aria-label": "Enabled",
+                  onClick: () => setEnabled((on) => !on),
                   children: [
                     /* @__PURE__ */ jsx("span", { className: "gd-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ jsx("span", { className: "gd-switch-thumb" }) }),
-                    "Disabled"
+                    "Enabled"
                   ]
                 }
               )
@@ -1504,11 +1507,14 @@ function PrincipalsTab() {
           },
           { id: "id", header: "ID", value: "name" },
           {
-            id: "status",
-            header: "Status",
-            value: "status",
-            filter: { type: "select", options: ["active", "disabled", "inactive"] },
-            cell: (r) => /* @__PURE__ */ jsx(Badge, { tone: r.status === "disabled" ? "danger" : r.status === "inactive" ? "warning" : "success", children: r.status_note ? `${r.status} (${r.status_note})` : r.status })
+            id: "enabled",
+            header: "Enabled",
+            value: (r) => principalEnabledLabel(r),
+            filter: { type: "select", options: ["Enabled", "Disabled"] },
+            cell: (r) => {
+              const label = principalEnabledLabel(r);
+              return /* @__PURE__ */ jsx(Badge, { tone: label === "Disabled" ? "danger" : "success", children: r.status_note ? `${label} (${r.status_note})` : label });
+            }
           }
         ],
         rows: filtered,

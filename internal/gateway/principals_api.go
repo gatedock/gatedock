@@ -16,7 +16,7 @@ type principalRow struct {
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email,omitempty"`
 	Description string `json:"description,omitempty"`
-	Status      string `json:"status"`
+	Enabled     bool   `json:"enabled"`
 	StatusNote  string `json:"status_note,omitempty"`
 	ManagedBy   string `json:"managed_by,omitempty"`
 	BuiltIn     bool   `json:"built_in,omitempty"`
@@ -45,13 +45,9 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, u := range users {
-		status := store.PrincipalActive
-		if u.Disabled {
-			status = store.PrincipalDisabled
-		}
 		out = append(out, principalRow{
 			Type: store.PrincipalUser, ID: u.ID, Name: u.Username,
-			DisplayName: firstNonEmpty(u.DisplayName, u.Username), Email: u.Email, Status: status,
+			DisplayName: firstNonEmpty(u.DisplayName, u.Username), Email: u.Email, Enabled: u.Enabled,
 		})
 	}
 
@@ -61,9 +57,13 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, g := range groups {
+		enabled := true
+		if p, err := s.Store.GetPrincipal(ctx, g.ID); err == nil && p != nil {
+			enabled = p.Enabled
+		}
 		out = append(out, principalRow{
 			Type: store.PrincipalGroup, ID: g.ID, Name: g.Name, DisplayName: g.Name,
-			Description: g.Description, Status: store.PrincipalActive,
+			Description: g.Description, Enabled: enabled,
 		})
 	}
 
@@ -82,16 +82,19 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = role.Name
 		}
-		status := store.PrincipalActive
+		enabled := true
+		if p, err := s.Store.GetPrincipal(ctx, role.ID); err == nil && p != nil {
+			enabled = p.Enabled
+		}
 		statusNote := ""
 		if !role.BuiltIn && iam.AppDisabled(apps, role.ManagedBy) {
-			status = iam.RoleStatusInactive
+			enabled = false
 			statusNote = iam.RoleNoteAppDisabled
 		}
 		out = append(out, principalRow{
 			Type: store.PrincipalRole, ID: role.ID, Name: name,
 			DisplayName: firstNonEmpty(role.Label, role.Name, name),
-			Description: role.Description, Status: status, StatusNote: statusNote,
+			Description: role.Description, Enabled: enabled, StatusNote: statusNote,
 			ManagedBy: role.ManagedBy, BuiltIn: role.BuiltIn, Slug: role.Slug, Label: role.Label,
 		})
 	}
@@ -102,26 +105,25 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, sa := range accounts {
-		status := store.PrincipalActive
-		if sa.Disabled {
-			status = store.PrincipalDisabled
-		}
 		out = append(out, principalRow{
 			Type: store.PrincipalService, ID: sa.ID, Name: sa.Name, DisplayName: sa.Name,
-			Description: sa.Description, Status: status,
+			Description: sa.Description, Enabled: sa.Enabled,
 		})
 	}
 
 	for _, app := range apps {
-		status := store.PrincipalActive
+		principalEnabled := true
+		if p, err := s.Store.GetPrincipal(ctx, app.ID); err == nil && p != nil {
+			principalEnabled = p.Enabled
+		}
+		enabled := principalEnabled && app.Enabled
 		statusNote := ""
 		if !app.Enabled {
-			status = iam.RoleStatusInactive
 			statusNote = iam.RoleNoteAppDisabled
 		}
 		out = append(out, principalRow{
 			Type: store.PrincipalApp, ID: app.ID, Name: app.ID, DisplayName: app.ID,
-			Description: app.BaseURL, Status: status, StatusNote: statusNote,
+			Description: app.BaseURL, Enabled: enabled, StatusNote: statusNote,
 		})
 	}
 
@@ -161,7 +163,7 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Name        *string `json:"name"`
 			Description *string `json:"description"`
-			Disabled    *bool   `json:"disabled"`
+			Enabled     *bool   `json:"enabled"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if body.Name != nil {
@@ -170,8 +172,8 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 		if body.Description != nil {
 			sa.Description = *body.Description
 		}
-		if body.Disabled != nil {
-			sa.Disabled = *body.Disabled
+		if body.Enabled != nil {
+			sa.Enabled = *body.Enabled
 		}
 		if err := s.Store.UpdateServiceAccount(r.Context(), sa); err != nil {
 			writeIAMError(w, err)
@@ -179,11 +181,11 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 		}
 		s.reloadPolicy(r.Context())
 		note := "updated " + quotedAuditRef("service account", sa.Name, sa.ID)
-		if body.Disabled != nil {
-			if *body.Disabled {
-				note = "disabled " + quotedAuditRef("service account", sa.Name, sa.ID)
-			} else {
+		if body.Enabled != nil {
+			if *body.Enabled {
 				note = "enabled " + quotedAuditRef("service account", sa.Name, sa.ID)
+			} else {
+				note = "disabled " + quotedAuditRef("service account", sa.Name, sa.ID)
 			}
 		}
 		s.auditIAM(r, "service_account.update", note, map[string]string{

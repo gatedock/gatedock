@@ -109,7 +109,7 @@ func (s *PolicySnapshot) attachComputedMembership() {
 		return
 	}
 	for _, p := range s.Principals {
-		if p.Status == store.PrincipalDisabled {
+		if !p.Enabled {
 			continue
 		}
 		switch p.Type {
@@ -163,7 +163,7 @@ func (s *PolicySnapshot) principalActive(id string) bool {
 		return false
 	}
 	p, ok := s.Principals[id]
-	return ok && p.Status != store.PrincipalDisabled
+	return ok && p.Enabled
 }
 
 // Allows reports whether principalID may access path using in-memory grants.

@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS principals (
   slug TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
   email TEXT,
-  status TEXT NOT NULL DEFAULT 'active',
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
   managed_by TEXT,
   description TEXT,
   last_login_at TEXT,
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS principals (
   UNIQUE (type, slug)
 );
 CREATE INDEX IF NOT EXISTS idx_principals_type ON principals(type);
-CREATE INDEX IF NOT EXISTS idx_principals_status ON principals(status);
+CREATE INDEX IF NOT EXISTS idx_principals_enabled ON principals(enabled);
 
 CREATE TABLE IF NOT EXISTS user_identities (
   id TEXT PRIMARY KEY,

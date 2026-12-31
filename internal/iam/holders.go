@@ -38,7 +38,7 @@ func (s *Service) PrincipalsWithPermission(ctx context.Context, path string) ([]
 	}
 	out := make([]PermissionHolder, 0)
 	for _, p := range snap.Principals {
-		if p.Status == store.PrincipalDisabled {
+		if !p.Enabled {
 			continue
 		}
 		ex := snap.Explain(p.ID, path)

@@ -6,7 +6,7 @@ test.describe("App-managed roles follow their Docked App", () => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
   });
 
-  test("disabled app marks managed roles inactive and delete lists roles and /Routes grants", async ({ page }) => {
+  test("disabled app marks managed roles disabled and delete lists roles and /Routes grants", async ({ page }) => {
     const runId = uniqueRunId();
     const appId = `e2e-roles-${runId}`;
     const userName = `e2e-role-${runId}`;
@@ -82,7 +82,7 @@ test.describe("App-managed roles follow their Docked App", () => {
       await dialog.getByRole("button", { name: "Cancel" }).click();
     } finally {
       await page.request.delete(`/apps/inventory/api/apps/${appId}?delete_grants=true`);
-      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { disabled: true } });
+      await page.request.patch(`/apps/iam/api/users/${user.id}`, { data: { enabled: false } });
     }
   });
 });

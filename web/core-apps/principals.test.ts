@@ -7,6 +7,7 @@ import {
   filterPrincipals,
   initialAddType,
   isCatalogPath,
+  principalEnabledLabel,
   principalInfoChanged,
   principalInfoSnapshot,
   principalStatusNote,
@@ -15,11 +16,11 @@ import {
 import type { Principal } from "./src/types.ts";
 
 const rows: Principal[] = [
-  { type: "user", id: "u1", name: "admin", display_name: "Admin", email: "admin@example.test", status: "active" },
-  { type: "group", id: "g1", name: "ops", display_name: "ops", description: "operators", status: "active" },
-  { type: "role", id: "r1", name: "helpdesk", display_name: "Helpdesk", description: "ticket desk", status: "active" },
-  { type: "service_account", id: "s1", name: "billing-bot", display_name: "billing-bot", status: "active" },
-  { type: "app", id: "iam", name: "iam", display_name: "iam", status: "active" },
+  { type: "user", id: "u1", name: "admin", display_name: "Admin", email: "admin@example.test", enabled: true },
+  { type: "group", id: "g1", name: "ops", display_name: "ops", description: "operators", enabled: true },
+  { type: "role", id: "r1", name: "helpdesk", display_name: "Helpdesk", description: "ticket desk", enabled: true },
+  { type: "service_account", id: "s1", name: "billing-bot", display_name: "billing-bot", enabled: true },
+  { type: "app", id: "iam", name: "iam", display_name: "iam", enabled: true },
 ];
 
 test("filterPrincipals matches type and search text", () => {
@@ -65,10 +66,12 @@ test("Add preselects the current type filter except All and App", () => {
   assert.equal(initialAddType("app"), "");
 });
 
-test("principalStatusNote labels inactive app-managed roles", () => {
-  assert.equal(principalStatusNote({ status: "inactive", status_note: "app disabled" }), "app disabled");
-  assert.equal(principalStatusNote({ status: "inactive" }), "app disabled");
-  assert.equal(principalStatusNote({ status: "active" }), "");
+test("principalStatusNote labels app-disabled principals", () => {
+  assert.equal(principalStatusNote({ enabled: false, status_note: "app disabled" }), "app disabled");
+  assert.equal(principalStatusNote({ enabled: false }), "");
+  assert.equal(principalStatusNote({ enabled: true }), "");
+  assert.equal(principalEnabledLabel({ enabled: true }), "Enabled");
+  assert.equal(principalEnabledLabel({ enabled: false }), "Disabled");
 });
 
 test("apps stay in the principals list as grant-capable rows", () => {
@@ -90,19 +93,19 @@ test("Save stays off until an editable info field differs from the loaded princi
     name: "admin",
     display_name: "Administrator",
     email: "admin@example.test",
-    status: "active",
+    enabled: true,
   });
   assert.equal(principalInfoChanged("user", user, user), false);
   assert.equal(principalInfoChanged("user", { ...user, displayName: "Admin" }, user), true);
   assert.equal(principalInfoChanged("user", { ...user, displayName: "Administrator" }, user), false);
-  assert.equal(principalInfoChanged("user", { ...user, disabled: true }, user), true);
+  assert.equal(principalInfoChanged("user", { ...user, enabled: false }, user), true);
 
   const group = principalInfoSnapshot({
     type: "group",
     name: "ops",
     display_name: "ops",
     description: "operators",
-    status: "active",
+    enabled: true,
   });
   assert.equal(principalInfoChanged("group", { ...group, description: "operators" }, group), false);
   assert.equal(principalInfoChanged("group", { ...group, name: "operations" }, group), true);
@@ -113,7 +116,7 @@ test("Save stays off until an editable info field differs from the loaded princi
     display_name: "Helpdesk",
     label: "Helpdesk",
     description: "ticket desk",
-    status: "active",
+    enabled: true,
   });
   assert.equal(principalInfoChanged("role", { ...role, label: "Help desk" }, role), true);
   assert.equal(principalInfoChanged("app", role, role), false);

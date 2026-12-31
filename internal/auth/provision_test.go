@@ -163,7 +163,7 @@ func TestUpsertFromSSORejectsDisabledUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user.Disabled = true
+	user.Enabled = false
 	if err := st.UpdateUser(ctx, user); err != nil {
 		t.Fatal(err)
 	}

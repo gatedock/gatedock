@@ -95,7 +95,7 @@ func TestPolicySnapshotReloadAndDisable(t *testing.T) {
 		t.Fatal("admin should access iam")
 	}
 	ver1, _ := st.GetPolicyVersion(ctx)
-	admin.Disabled = true
+	admin.Enabled = false
 	if err := st.UpdateUser(ctx, admin); err != nil {
 		t.Fatal(err)
 	}

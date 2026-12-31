@@ -176,7 +176,7 @@ func TestAppPrincipalBackfillGrantAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Type != store.PrincipalApp || p.Status != store.PrincipalActive {
+	if p.Type != store.PrincipalApp || !p.Enabled {
 		t.Fatalf("app principal=%+v", p)
 	}
 

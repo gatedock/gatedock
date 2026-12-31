@@ -40,10 +40,10 @@ func (s *DB) ensureBuiltInRole(ctx context.Context, spec iam.BuiltInRole) (inser
 		}
 		ts := fmtTime(now())
 		q := s.dialect.InsertIgnore("principals",
-			"id, type, slug, display_name, email, status, managed_by, description, last_login_at, created_at, updated_at",
+			"id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at",
 			"?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?", "id")
 		res, err := s.exec(ctx, q,
-			spec.ID, store.PrincipalRole, spec.Slug, spec.Label, store.PrincipalActive, iam.ManagedBySystem, spec.Description, ts, ts)
+			spec.ID, store.PrincipalRole, spec.Slug, spec.Label, s.enabledArg(true), iam.ManagedBySystem, spec.Description, ts, ts)
 		if err != nil {
 			return false, false, err
 		}
@@ -59,14 +59,14 @@ func (s *DB) ensureBuiltInRole(ctx context.Context, spec iam.BuiltInRole) (inser
 	needRepair := existing.ManagedBy != iam.ManagedBySystem ||
 		existing.DisplayName != spec.Label ||
 		existing.Description != spec.Description ||
-		existing.Status != store.PrincipalActive
+		!existing.Enabled
 	if !needRepair {
 		return false, false, nil
 	}
 	_, err = s.exec(ctx, `
-UPDATE principals SET display_name=?, status=?, managed_by=?, description=?, updated_at=?
+UPDATE principals SET display_name=?, enabled=?, managed_by=?, description=?, updated_at=?
 WHERE id=? AND type=?`,
-		spec.Label, store.PrincipalActive, iam.ManagedBySystem, spec.Description, fmtTime(now()), existing.ID, store.PrincipalRole)
+		spec.Label, s.enabledArg(true), iam.ManagedBySystem, spec.Description, fmtTime(now()), existing.ID, store.PrincipalRole)
 	if err != nil {
 		return false, false, err
 	}

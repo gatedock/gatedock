@@ -35,7 +35,7 @@ Postgres or MySQL is the right store when more than one Gateway replica shares s
 - OIDC `state` / PKCE verifier / nonce and SAML request IDs are stored in `login_states` with expiry.
 - Assertion keys are loaded from `GATEDOCK_ASSERTION_KEY` or `GATEDOCK_ASSERTION_KEY_FILE` when set. That pins the operator-managed key and disables automatic rotation. Otherwise GateDock stores a rotating key set in `gateway_meta` (`assertion_keyset`) so every replica signs with and publishes the same JWKS. Updates use compare-and-swap; pods reload the set on the `policy_poll` interval. Encrypt stored keys with `GATEDOCK_KEY_ENCRYPTION_KEY` or `GATEDOCK_KEY_ENCRYPTION_KEY_FILE`. See [assertion-keys.md](assertion-keys.md).
 - `policy_version` is a monotonic counter bumped on IAM, token, service-account, and Docked App writes. Each Gateway pod polls it every few seconds and atomically swaps an in-memory `PolicySnapshot` so route matching and grant checks stay in RAM.
-- IAM rows live in `principals`, `user_identities`, `principal_edges`, path-only `grants`, and `api_tokens`. Foreign keys use `ON DELETE CASCADE`.
+- IAM rows live in `principals`, `user_identities`, `principal_edges`, path-only `grants`, and `api_tokens`. Foreign keys use `ON DELETE CASCADE`. Principals use `enabled` (default true) instead of a status string.
 - Per-user DataGrid layouts live in `user_prefs` (`user_id`, `key`, JSON `value_json`, `updated_at`).
 - Audit rows store `outcome` (`allow`, `deny`, `error`). There is no `deny_reason` column.
 - Web Consoles live in `web_consoles`. Startup seeds the built-in Web Console `default` at `/`.

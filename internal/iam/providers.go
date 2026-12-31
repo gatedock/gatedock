@@ -7,7 +7,6 @@ import (
 )
 
 const (
-	RoleStatusInactive  = "inactive"
 	RoleNoteAppDisabled = "app disabled"
 )
 
@@ -41,8 +40,9 @@ func AppPrincipalInactive(p store.Principal, apps []store.DockedApp) bool {
 }
 
 // SnapshotPrincipals copies principals and marks app-managed roles and App
-// principals of disabled apps as disabled in the snapshot only. Stored rows
-// are unchanged.
+// principals of disabled apps as not enabled in the snapshot only. An App
+// principal is active only when principals.enabled and docked_apps.enabled
+// are both true. Stored rows are unchanged.
 func SnapshotPrincipals(principals []store.Principal, apps []store.DockedApp) []store.Principal {
 	if len(principals) == 0 {
 		return principals
@@ -51,7 +51,7 @@ func SnapshotPrincipals(principals []store.Principal, apps []store.DockedApp) []
 	copy(out, principals)
 	for i := range out {
 		if ManagedRoleInactive(out[i], apps) || AppPrincipalInactive(out[i], apps) {
-			out[i].Status = store.PrincipalDisabled
+			out[i].Enabled = false
 		}
 	}
 	return out

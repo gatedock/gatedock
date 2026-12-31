@@ -12,11 +12,11 @@ func TestComputedBuiltInMembership(t *testing.T) {
 	now := time.Now().UTC()
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
-			{ID: "sa1", Type: store.PrincipalService, Slug: "bot", DisplayName: "Bot", Status: store.PrincipalActive},
-			{ID: "iam", Type: store.PrincipalApp, Slug: "iam", DisplayName: "iam", Status: store.PrincipalActive},
-			{ID: BuiltInAnonymousID, Type: store.PrincipalRole, Slug: BuiltInAnonymousSlug, DisplayName: BuiltInAnonymousLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
-			{ID: BuiltInAuthenticatedID, Type: store.PrincipalRole, Slug: BuiltInAuthenticatedSlug, DisplayName: BuiltInAuthenticatedLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Enabled: true},
+			{ID: "sa1", Type: store.PrincipalService, Slug: "bot", DisplayName: "Bot", Enabled: true},
+			{ID: "iam", Type: store.PrincipalApp, Slug: "iam", DisplayName: "iam", Enabled: true},
+			{ID: BuiltInAnonymousID, Type: store.PrincipalRole, Slug: BuiltInAnonymousSlug, DisplayName: BuiltInAnonymousLabel, Enabled: true, ManagedBy: ManagedBySystem},
+			{ID: BuiltInAuthenticatedID, Type: store.PrincipalRole, Slug: BuiltInAuthenticatedSlug, DisplayName: BuiltInAuthenticatedLabel, Enabled: true, ManagedBy: ManagedBySystem},
 		},
 		nil,
 		[]store.Grant{
@@ -85,10 +85,10 @@ func TestBuiltInRoleInheritsCustomRole(t *testing.T) {
 	now := time.Now().UTC()
 	snap := BuildSnapshot(1,
 		[]store.Principal{
-			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Status: store.PrincipalActive},
-			{ID: "rol_helpdesk", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Status: store.PrincipalActive},
-			{ID: BuiltInAnonymousID, Type: store.PrincipalRole, Slug: BuiltInAnonymousSlug, DisplayName: BuiltInAnonymousLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
-			{ID: BuiltInAuthenticatedID, Type: store.PrincipalRole, Slug: BuiltInAuthenticatedSlug, DisplayName: BuiltInAuthenticatedLabel, Status: store.PrincipalActive, ManagedBy: ManagedBySystem},
+			{ID: "u1", Type: store.PrincipalUser, Slug: "alice", DisplayName: "Alice", Enabled: true},
+			{ID: "rol_helpdesk", Type: store.PrincipalRole, Slug: "helpdesk", DisplayName: "Helpdesk", Enabled: true},
+			{ID: BuiltInAnonymousID, Type: store.PrincipalRole, Slug: BuiltInAnonymousSlug, DisplayName: BuiltInAnonymousLabel, Enabled: true, ManagedBy: ManagedBySystem},
+			{ID: BuiltInAuthenticatedID, Type: store.PrincipalRole, Slug: BuiltInAuthenticatedSlug, DisplayName: BuiltInAuthenticatedLabel, Enabled: true, ManagedBy: ManagedBySystem},
 		},
 		[]store.PrincipalEdge{
 			{ID: "e-auth-helpdesk", SubjectID: BuiltInAuthenticatedID, InheritsFromID: "rol_helpdesk", Source: store.EdgeSourceManual},

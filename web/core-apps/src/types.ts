@@ -5,7 +5,7 @@ export type User = {
   username: string;
   email: string;
   display_name: string;
-  disabled: boolean;
+  enabled: boolean;
 };
 
 export type EffectiveGrant = {
@@ -42,7 +42,7 @@ export type ServiceAccount = {
   id: string;
   name: string;
   description: string;
-  disabled: boolean;
+  enabled: boolean;
 };
 
 export type Grant = {
@@ -131,7 +131,7 @@ export type Principal = {
   display_name: string;
   email?: string;
   description?: string;
-  status: string;
+  enabled: boolean;
   status_note?: string;
   managed_by?: string;
   built_in?: boolean;
