@@ -28,6 +28,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 |---|---|---|
 | `user.create` / `user.update` | `iam` | created / updated / disabled / enabled user |
 | `group.create` / `group.delete` | `iam` | created / deleted group |
+| `group.sync.skip` | `auth` | skipped invalid IdP group name |
 | `member.add` / `member.remove` | `iam` | added / removed user to/from group |
 | `role.create` / `role.update` / `role.delete` | `iam` | created / updated / deleted role |
 | `role.assign` / `role.unassign` | `iam` | assigned / unassigned role to/from user |

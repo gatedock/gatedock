@@ -24,6 +24,13 @@ export const PERMISSIONS_VIEW_LABEL = "Permissions";
 /** Label of the assertion signing keys view button. */
 export const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
 
+/** Inline rules shown on group and role name fields. */
+export const PRINCIPAL_NAME_RULES =
+  "1–512 characters. Letters, numbers, spaces, and printable symbols including \\ \" ' < > & are allowed. Control and invisible Unicode characters are not. Names are unique per type, ignoring case.";
+
+export const CUSTOM_ROLE_NAME_RULES =
+  PRINCIPAL_NAME_RULES + " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous and Authenticated.";
+
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },

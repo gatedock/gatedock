@@ -23,6 +23,16 @@ describe("buildCsv", () => {
     );
   });
 
+  it("neutralizes spreadsheet formula prefixes", () => {
+    const csv = buildCsv(columns, [
+      { name: "=HYPERLINK(\"x\")", note: "+1", when: null },
+      { name: "-2", note: "@cmd", when: null },
+    ]);
+    expect(csv).toBe(
+      'Name,Note\n"\'=HYPERLINK(""x"")",\'+1\n\'-2,\'@cmd\n',
+    );
+  });
+
   it("exports Dates as ISO and null as empty", () => {
     const csv = buildCsv(
       [

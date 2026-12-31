@@ -15,16 +15,18 @@ type FieldProps = {
 /** Label stacked above an input, matching the API Docs Try-it forms. */
 export function Field({ label, hint, error, children }: FieldProps) {
   return (
-    <label className="gd-field">
-      {label}
-      {children}
+    <div className="gd-field">
+      <label>
+        {label}
+        {children}
+      </label>
       {hint ? <span className="gd-field-hint">{hint}</span> : null}
       {error ? (
         <span className="gd-field-error" role="alert">
           {error}
         </span>
       ) : null}
-    </label>
+    </div>
   );
 }
 

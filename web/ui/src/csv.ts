@@ -1,11 +1,19 @@
 import type { DataGridColumn } from "./types";
 import { formatColumnValue, resolveColumnValue } from "./value";
 
-function csvEscape(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+function csvNeutralize(value: string): string {
+  if (value !== "" && /^[=+\-@\t\r]/.test(value)) {
+    return `'${value}`;
   }
   return value;
+}
+
+function csvEscape(value: string): string {
+  const neutralized = csvNeutralize(value);
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
 }
 
 export function cellCsvValue<T>(column: DataGridColumn<T>, row: T): string {

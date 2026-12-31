@@ -5,7 +5,7 @@ import type { Principal } from "../types";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
-import { ADDABLE_TYPES, canCreatePrincipal, initialAddType } from "./principals";
+import { ADDABLE_TYPES, CUSTOM_ROLE_NAME_RULES, PRINCIPAL_NAME_RULES, canCreatePrincipal, initialAddType } from "./principals";
 
 type AddableType = (typeof ADDABLE_TYPES)[number]["value"];
 
@@ -196,7 +196,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
       ) : null}
       {type === "group" || type === "service_account" ? (
         <>
-          <Field label="Name">
+          <Field label="Name" hint={type === "group" ? PRINCIPAL_NAME_RULES : undefined}>
             <TextInput value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field label="Description">
@@ -206,10 +206,10 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
       ) : null}
       {type === "role" ? (
         <>
-          <Field label="Name">
+          <Field label="Name" hint={CUSTOM_ROLE_NAME_RULES}>
             <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="helpdesk-tier-1" />
           </Field>
-          <Field label="Label">
+          <Field label="Label" hint={PRINCIPAL_NAME_RULES}>
             <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Helpdesk Tier 1" />
           </Field>
           <Field label="Description">

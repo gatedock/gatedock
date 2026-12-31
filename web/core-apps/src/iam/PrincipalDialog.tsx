@@ -14,6 +14,8 @@ import {
   principalInfoChanged,
   principalInfoSnapshot,
   typeLabel,
+  CUSTOM_ROLE_NAME_RULES,
+  PRINCIPAL_NAME_RULES,
   type PrincipalInfoFields,
 } from "./principals";
 
@@ -510,7 +512,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             ) : null}
             {principal.type === "group" ? (
               <>
-                <Field label="Name">
+                <Field label="Name" hint={PRINCIPAL_NAME_RULES}>
                   <TextInput value={name} onChange={(e) => setName(e.target.value)} />
                 </Field>
                 <Field label="Description">
@@ -534,10 +536,10 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                 {anonymous ? (
                   <p className="gd-muted">Warning: grants or inherited roles on Anonymous are public to signed-out visitors.</p>
                 ) : null}
-                <Field label="Name">
+                <Field label="Name" hint={managed || builtIn ? undefined : CUSTOM_ROLE_NAME_RULES}>
                   <TextInput value={name} disabled={readOnlyInfo || builtIn} onChange={(e) => setName(e.target.value)} />
                 </Field>
-                <Field label="Label">
+                <Field label="Label" hint={managed || builtIn ? undefined : PRINCIPAL_NAME_RULES}>
                   <TextInput value={label} disabled={readOnlyInfo || builtIn} onChange={(e) => setLabel(e.target.value)} />
                 </Field>
                 <Field label="Description">

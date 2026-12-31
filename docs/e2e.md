@@ -87,6 +87,7 @@ runs with `E2E_KEEP_IDPS=1`.
   `fixture-api` via PAT and API Docs
 - Reloading a mounted Docked App Page URL keeps the Web Console with that Page selected
 - IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, and Audit Log Viewer notes (including IAM grant rows filtered by app id `iam`)
+- Nasty group and role names render as plain text in Directory, dialogs, Who has, and Audit Log, and CSV export quotes or formula-neutralizes those names
 - Disabled Docked App app-managed roles and App principal marked Disabled (`app disabled`), and App Inventory delete confirmation listing those roles and the `/Routes/<app-id>/` grant cleanup option
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant
 - Console Page windows: modal overlay, two floating windows, drag, close with

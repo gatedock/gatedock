@@ -40,10 +40,10 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 		userID, username, email, name = iam.AnonymousActorID, iam.AnonymousActorName, "", "Anonymous"
 		authenticated = false
 	}
-	req.Header.Set("X-GateDock-User", username)
-	req.Header.Set("X-GateDock-User-ID", userID)
-	req.Header.Set("X-GateDock-Email", email)
-	req.Header.Set("X-GateDock-Name", name)
+	req.Header.Set("X-GateDock-User", headerSafe(username))
+	req.Header.Set("X-GateDock-User-ID", headerSafe(userID))
+	req.Header.Set("X-GateDock-Email", headerSafe(email))
+	req.Header.Set("X-GateDock-Name", headerSafe(name))
 	req.Header.Set("X-GateDock-Caller-Type", id.CallerType)
 	if authenticated {
 		req.Header.Set("X-GateDock-Authenticated", "true")

@@ -298,7 +298,7 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		g := &store.Group{ID: iam.NewGroupID(), Name: body.Name, Description: body.Description}
 		if err := s.Store.CreateGroup(r.Context(), g); err != nil {
-			http.Error(w, err.Error(), 500)
+			writeIAMError(w, err)
 			return
 		}
 		s.reloadPolicy(r.Context())
@@ -1214,7 +1214,7 @@ func (s *Server) handleAdminAuditCSV(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, ev := range events {
-			if err := cw.Write(auditCSVRow(ev, columns)); err != nil {
+			if err := cw.Write(auditCSVSafeRow(ev, columns)); err != nil {
 				return
 			}
 		}
@@ -1384,6 +1384,14 @@ func auditCSVRow(e store.AuditEvent, columns []string) []string {
 		if fn, ok := auditCSVColumnSet[col]; ok {
 			row[i] = fn(e)
 		}
+	}
+	return row
+}
+
+func auditCSVSafeRow(e store.AuditEvent, columns []string) []string {
+	row := auditCSVRow(e, columns)
+	for i, cell := range row {
+		row[i] = csvSafeCell(cell)
 	}
 	return row
 }

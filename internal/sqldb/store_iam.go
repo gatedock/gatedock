@@ -81,6 +81,67 @@ SELECT id, type, slug, display_name, email, enabled, managed_by, description, la
 FROM principals WHERE type=? AND slug=?`, typ, slug))
 }
 
+func (s *DB) listPrincipalSlugs(ctx context.Context, typ string) ([]store.Principal, error) {
+	rows, err := s.query(ctx, `
+SELECT id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
+FROM principals WHERE type=?`, typ)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []store.Principal
+	for rows.Next() {
+		p, err := scanPrincipalRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
+}
+
+func (s *DB) findPrincipalByFoldedSlug(ctx context.Context, typ, slug string) (*store.Principal, error) {
+	list, err := s.listPrincipalSlugs(ctx, typ)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if iam.NamesEqualFold(list[i].Slug, slug) {
+			p := list[i]
+			return &p, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
+func (s *DB) slugTaken(ctx context.Context, typ, slug, exceptID string) (bool, error) {
+	list, err := s.listPrincipalSlugs(ctx, typ)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range list {
+		if exceptID != "" && p.ID == exceptID {
+			continue
+		}
+		if iam.NamesEqualFold(p.Slug, slug) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *DB) dockedAppIDs(ctx context.Context) ([]string, error) {
+	apps, err := s.ListDockedApps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(apps))
+	for _, app := range apps {
+		ids = append(ids, app.ID)
+	}
+	return ids, nil
+}
+
 func (s *DB) loadUser(ctx context.Context, p *store.Principal) (*store.User, error) {
 	u := &store.User{
 		ID: p.ID, Username: p.Slug, Email: p.Email, DisplayName: p.DisplayName,
@@ -279,6 +340,18 @@ SELECT ?, id, 'local', slug, ?, email, ?, NULL FROM principals WHERE id=? AND ty
 }
 
 func (s *DB) CreateGroup(ctx context.Context, g *store.Group) error {
+	name, err := iam.NormalizePrincipalName(g.Name)
+	if err != nil {
+		return err
+	}
+	taken, err := s.slugTaken(ctx, store.PrincipalGroup, name, "")
+	if err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("group name %q is already used", name)
+	}
+	g.Name = name
 	if g.ID == "" {
 		g.ID = iam.NewGroupID()
 	}
@@ -318,7 +391,12 @@ func (s *DB) GetGroup(ctx context.Context, id string) (*store.Group, error) {
 }
 
 func (s *DB) GetGroupByName(ctx context.Context, name string) (*store.Group, error) {
-	p, err := s.getPrincipalBySlug(ctx, store.PrincipalGroup, name)
+	if normalized, err := iam.NormalizePrincipalName(name); err == nil {
+		name = normalized
+	} else {
+		name = strings.TrimSpace(name)
+	}
+	p, err := s.findPrincipalByFoldedSlug(ctx, store.PrincipalGroup, name)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +435,24 @@ FROM principals WHERE type=? ORDER BY slug`, store.PrincipalGroup)
 }
 
 func (s *DB) UpdateGroup(ctx context.Context, g *store.Group) error {
+	existing, err := s.GetGroup(ctx, g.ID)
+	if err != nil {
+		return err
+	}
+	if g.Name != existing.Name {
+		name, err := iam.NormalizePrincipalName(g.Name)
+		if err != nil {
+			return err
+		}
+		taken, err := s.slugTaken(ctx, store.PrincipalGroup, name, g.ID)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("group name %q is already used", name)
+		}
+		g.Name = name
+	}
 	desc := g.Description
 	if g.IdPMapped && desc == "" {
 		desc = "Synced from IdP"
@@ -490,15 +586,33 @@ func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
 	if r.AppID != "" || r.ManagedBy != "" {
 		return store.ImmutableRoleError{AppID: firstNonEmpty(r.ManagedBy, r.AppID), Action: "create"}
 	}
-	name := strings.TrimSpace(r.Name)
-	if name == "" {
-		return fmt.Errorf("role name required")
-	}
-	if strings.Contains(name, ":") {
-		return fmt.Errorf("custom role name cannot contain ':'")
+	name, err := iam.NormalizePrincipalName(r.Name)
+	if err != nil {
+		return err
 	}
 	if iam.IsReservedRoleName(name) || iam.IsReservedRoleName(r.Label) {
 		return fmt.Errorf("role name %q is reserved for a built-in system role", name)
+	}
+	appIDs, err := s.dockedAppIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if prefix, used := iam.CustomRoleUsesAppPrefix(name, appIDs); used {
+		return fmt.Errorf("custom role name cannot use the reserved %s: prefix", prefix)
+	}
+	taken, err := s.slugTaken(ctx, store.PrincipalRole, name, "")
+	if err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("role name %q is already used", name)
+	}
+	if strings.TrimSpace(r.Label) != "" {
+		label, err := iam.NormalizePrincipalName(r.Label)
+		if err != nil {
+			return fmt.Errorf("role label: %w", err)
+		}
+		r.Label = label
 	}
 	r.Name = name
 	if r.ID == "" {
@@ -577,15 +691,43 @@ func (s *DB) UpdateRole(ctx context.Context, r *store.Role) error {
 	if existing.ManagedBy != "" {
 		return store.ImmutableRoleError{AppID: existing.ManagedBy, Action: "edit"}
 	}
-	name := strings.TrimSpace(r.Name)
-	if name == "" {
+	name := r.Name
+	if strings.TrimSpace(name) == "" {
 		name = existing.Name
 	}
-	if strings.Contains(name, ":") {
-		return fmt.Errorf("custom role name cannot contain ':'")
+	if name != existing.Name {
+		normalized, err := iam.NormalizePrincipalName(name)
+		if err != nil {
+			return err
+		}
+		name = normalized
+		if iam.IsReservedRoleName(name) {
+			return fmt.Errorf("role name %q is reserved for a built-in system role", name)
+		}
+		appIDs, err := s.dockedAppIDs(ctx)
+		if err != nil {
+			return err
+		}
+		if prefix, used := iam.CustomRoleUsesAppPrefix(name, appIDs); used {
+			return fmt.Errorf("custom role name cannot use the reserved %s: prefix", prefix)
+		}
+		taken, err := s.slugTaken(ctx, store.PrincipalRole, name, r.ID)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("role name %q is already used", name)
+		}
 	}
-	if iam.IsReservedRoleName(name) || iam.IsReservedRoleName(r.Label) {
-		return fmt.Errorf("role name %q is reserved for a built-in system role", name)
+	if r.Label != existing.Label && strings.TrimSpace(r.Label) != "" {
+		if iam.IsReservedRoleName(r.Label) {
+			return fmt.Errorf("role name %q is reserved for a built-in system role", r.Label)
+		}
+		label, err := iam.NormalizePrincipalName(r.Label)
+		if err != nil {
+			return fmt.Errorf("role label: %w", err)
+		}
+		r.Label = label
 	}
 	r.Name = name
 	r.UpdatedAt = now()
@@ -1121,6 +1263,16 @@ func (s *DB) SyncAppRoles(ctx context.Context, appID string, roles []store.AppPr
 		if slug == "" || strings.TrimSpace(r.Name) == "" {
 			return false, fmt.Errorf("app-provided role requires slug and name")
 		}
+		normalizedSlug, err := iam.NormalizePrincipalName(slug)
+		if err != nil {
+			return false, fmt.Errorf("app-provided role slug %q: %w", slug, err)
+		}
+		normalizedName, err := iam.NormalizePrincipalName(r.Name)
+		if err != nil {
+			return false, fmt.Errorf("app-provided role name %q: %w", r.Name, err)
+		}
+		slug = normalizedSlug
+		r.Name = normalizedName
 		if _, dup := wanted[slug]; dup {
 			return false, fmt.Errorf("duplicate app-provided role slug %q", slug)
 		}
@@ -1138,7 +1290,6 @@ func (s *DB) SyncAppRoles(ctx context.Context, appID string, roles []store.AppPr
 			perms = append(perms, p)
 		}
 		r.Slug = slug
-		r.Name = strings.TrimSpace(r.Name)
 		r.Permissions = perms
 		wanted[slug] = r
 	}

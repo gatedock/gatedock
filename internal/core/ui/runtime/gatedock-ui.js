@@ -9321,11 +9321,18 @@ function compareColumnValues(a, b) {
   }
   return String(left).localeCompare(String(right), void 0, { numeric: true });
 }
-function csvEscape(value) {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+function csvNeutralize(value) {
+  if (value !== "" && /^[=+\-@\t\r]/.test(value)) {
+    return `'${value}`;
   }
   return value;
+}
+function csvEscape(value) {
+  const neutralized = csvNeutralize(value);
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
 }
 function cellCsvValue(column, row) {
   return formatColumnValue(resolveColumnValue(column, row));
