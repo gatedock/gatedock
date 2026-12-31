@@ -12,6 +12,26 @@ test.describe("IAM Principals", () => {
     await page.getByRole("row", { name: /admin/ }).first().click();
     const adminDialog = page.getByRole("dialog");
     await expect(adminDialog.getByRole("switch", { name: "Disabled" })).toBeVisible();
+    const save = adminDialog.getByRole("button", { name: "Save" });
+    await expect(save).toBeDisabled();
+    const display = adminDialog.getByLabel("Display name");
+    const originalDisplay = await display.inputValue();
+    await display.fill(`${originalDisplay} edited`);
+    await expect(save).toBeEnabled();
+    await display.fill(originalDisplay);
+    await expect(save).toBeDisabled();
+    await adminDialog.getByRole("switch", { name: "Disabled" }).click();
+    await expect(save).toBeEnabled();
+    await adminDialog.getByRole("switch", { name: "Disabled" }).click();
+    await expect(save).toBeDisabled();
+    await display.fill(`${originalDisplay} edited`);
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(display).toHaveValue(`${originalDisplay} edited`);
+    await display.fill(originalDisplay);
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(display).toHaveValue(originalDisplay);
     await adminDialog.getByRole("button", { name: "Close" }).last().click();
     await page.getByLabel("Filter Directory").fill("");
     await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
@@ -69,6 +89,7 @@ test.describe("IAM Principals", () => {
     const add = page.getByRole("dialog", { name: "Add principal" });
     await expect(add.getByLabel("Principal type")).toHaveValue("");
     await expect(add.getByRole("option", { name: "App" })).toHaveCount(0);
+    await expect(add.getByRole("button", { name: "Create" })).toBeDisabled();
     await add.getByRole("button", { name: "Cancel" }).click();
 
     await page.getByLabel("Filter by type").selectOption("user");
@@ -87,15 +108,19 @@ test.describe("IAM Principals", () => {
     await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type")).toBeVisible();
 
     await add.getByLabel("Principal type").selectOption("user");
+    await expect(add.getByRole("button", { name: "Create" })).toBeDisabled();
     await add.getByLabel("Username").fill(userName);
+    await expect(add.getByRole("button", { name: "Create" })).toBeDisabled();
     await add.getByLabel("Email").fill(`${userName}@example.test`);
     await add.getByLabel("Password").fill("prin-pw");
+    await expect(add.getByRole("button", { name: "Create" })).toBeEnabled();
     await add.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("dialog").getByText(userName).first()).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
     await page.getByRole("button", { name: "Add" }).click();
     await page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type").selectOption("group");
+    await expect(page.getByRole("dialog", { name: "Add principal" }).getByRole("button", { name: "Create" })).toBeDisabled();
     await page.getByRole("dialog", { name: "Add principal" }).getByLabel("Name").fill(groupName);
     await page.getByRole("dialog", { name: "Add principal" }).getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("dialog").getByLabel("Name")).toHaveValue(groupName);

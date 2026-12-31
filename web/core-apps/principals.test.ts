@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  canCreatePrincipal,
   catalogPaths,
   filterOptionLabels,
   filterPrincipals,
   initialAddType,
   isCatalogPath,
+  principalInfoChanged,
+  principalInfoSnapshot,
   PRINCIPALS_VIEW_LABEL,
 } from "./src/iam/principals.ts";
 import type { Principal } from "./src/types.ts";
@@ -72,6 +75,51 @@ test("grant add accepts catalog paths only", () => {
   const paths = ["/*", "/Routes/iam/*"];
   assert.equal(isCatalogPath(paths, "/Routes/iam/*"), true);
   assert.equal(isCatalogPath(paths, "/custom/not-in-catalog"), false);
+});
+
+test("Save stays off until an editable info field differs from the loaded principal", () => {
+  const user = principalInfoSnapshot({
+    type: "user",
+    name: "admin",
+    display_name: "Administrator",
+    email: "admin@example.test",
+    status: "active",
+  });
+  assert.equal(principalInfoChanged("user", user, user), false);
+  assert.equal(principalInfoChanged("user", { ...user, displayName: "Admin" }, user), true);
+  assert.equal(principalInfoChanged("user", { ...user, displayName: "Administrator" }, user), false);
+  assert.equal(principalInfoChanged("user", { ...user, disabled: true }, user), true);
+
+  const group = principalInfoSnapshot({
+    type: "group",
+    name: "ops",
+    display_name: "ops",
+    description: "operators",
+    status: "active",
+  });
+  assert.equal(principalInfoChanged("group", { ...group, description: "operators" }, group), false);
+  assert.equal(principalInfoChanged("group", { ...group, name: "operations" }, group), true);
+
+  const role = principalInfoSnapshot({
+    type: "role",
+    name: "helpdesk",
+    display_name: "Helpdesk",
+    label: "Helpdesk",
+    description: "ticket desk",
+    status: "active",
+  });
+  assert.equal(principalInfoChanged("role", { ...role, label: "Help desk" }, role), true);
+  assert.equal(principalInfoChanged("app", role, role), false);
+});
+
+test("Create stays off until the Add dialog has the required fields", () => {
+  assert.equal(canCreatePrincipal("", { username: "a", password: "b", name: "c" }), false);
+  assert.equal(canCreatePrincipal("user", { username: "a", password: "", name: "" }), false);
+  assert.equal(canCreatePrincipal("user", { username: "a", password: "b", name: "" }), true);
+  assert.equal(canCreatePrincipal("group", { username: "", password: "", name: "  " }), false);
+  assert.equal(canCreatePrincipal("group", { username: "", password: "", name: "ops" }), true);
+  assert.equal(canCreatePrincipal("role", { username: "", password: "", name: "helpdesk" }), true);
+  assert.equal(canCreatePrincipal("service_account", { username: "", password: "", name: "bot" }), true);
 });
 
 test("filterOptionLabels matches id or label as you type", () => {

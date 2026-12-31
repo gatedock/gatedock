@@ -120,6 +120,36 @@ function isBuiltInRole(row) {
 function isManagedRole(row) {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
+function principalInfoSnapshot(row) {
+  return {
+    email: row.email ?? "",
+    displayName: row.display_name ?? "",
+    disabled: row.status === "disabled",
+    name: row.name,
+    label: row.label || row.display_name,
+    description: row.description ?? ""
+  };
+}
+function principalInfoChanged(type, current, loaded) {
+  if (type === "user") {
+    return current.email !== loaded.email || current.displayName !== loaded.displayName || current.disabled !== loaded.disabled;
+  }
+  if (type === "group") {
+    return current.name !== loaded.name || current.description !== loaded.description;
+  }
+  if (type === "role") {
+    return current.name !== loaded.name || current.label !== loaded.label || current.description !== loaded.description;
+  }
+  if (type === "service_account") {
+    return current.name !== loaded.name || current.description !== loaded.description || current.disabled !== loaded.disabled;
+  }
+  return false;
+}
+function canCreatePrincipal(type, fields) {
+  if (type === "user") return Boolean(fields.username.trim() && fields.password);
+  if (type === "group" || type === "role" || type === "service_account") return Boolean(fields.name.trim());
+  return false;
+}
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -336,7 +366,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCr
     reset();
     onClose();
   }
-  const canCreate = type === "user" ? Boolean(username.trim() && password) : type === "role" ? Boolean(name.trim()) : type === "group" || type === "service_account" ? Boolean(name.trim()) : false;
+  const canCreate = canCreatePrincipal(type, { username, password, name });
   async function create() {
     if (!type || !canCreate) return;
     setBusy(true);
@@ -844,6 +874,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
+  const [loadedInfo, setLoadedInfo] = useState(null);
   const [memberFilter, setMemberFilter] = useState("");
   const [memberChoice, setMemberChoice] = useState("");
   const [memberOfFilter, setMemberOfFilter] = useState("");
@@ -864,6 +895,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     setName(principal.name);
     setLabel(principal.label || principal.display_name);
     setDescription(principal.description ?? "");
+    setLoadedInfo(principalInfoSnapshot(principal));
     setMemberFilter("");
     setMemberChoice("");
     setMemberOfFilter("");
@@ -1012,6 +1044,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
           body: JSON.stringify({ name, description, disabled })
         });
       }
+      setLoadedInfo({ email, displayName, disabled, name, label, description });
       onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -1185,6 +1218,11 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
     }
   }
   const title = principal ? `${typeLabel$1(principal.type)} ${principal.display_name || principal.name}` : "Principal";
+  const infoDirty = Boolean(principal && loadedInfo) && principalInfoChanged(
+    (principal == null ? void 0 : principal.type) ?? "",
+    { email, displayName, disabled, name, label, description },
+    loadedInfo ?? principalInfoSnapshot({ name: "", display_name: "", status: "active" })
+  );
   return /* @__PURE__ */ jsxs(
     Dialog,
     {
@@ -1196,7 +1234,7 @@ function PrincipalDialog({ principal, principals, anchor, onClose, onChanged }) 
       footer: /* @__PURE__ */ jsxs(Fragment, { children: [
         principal && (principal.type === "group" || principal.type === "role" && !managed && !builtIn) ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void deletePrincipal(), children: "Delete" }) : null,
         /* @__PURE__ */ jsx(Button, { onClick: onClose, children: "Close" }),
-        !readOnlyInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => void saveInfo(), children: "Save" }) : null
+        !readOnlyInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !infoDirty, onClick: () => void saveInfo(), children: "Save" }) : null
       ] }),
       children: [
         error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,

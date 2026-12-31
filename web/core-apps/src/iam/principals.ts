@@ -94,3 +94,75 @@ export function isBuiltInRole(row: { built_in?: boolean; managed_by?: string }):
 export function isManagedRole(row: { built_in?: boolean; managed_by?: string; type?: string }): boolean {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
+
+export type PrincipalInfoFields = {
+  email: string;
+  displayName: string;
+  disabled: boolean;
+  name: string;
+  label: string;
+  description: string;
+};
+
+/** Editable info as loaded into the principal dialog. */
+export function principalInfoSnapshot(row: {
+  type: string;
+  name: string;
+  display_name: string;
+  email?: string;
+  description?: string;
+  status: string;
+  label?: string;
+}): PrincipalInfoFields {
+  return {
+    email: row.email ?? "",
+    displayName: row.display_name ?? "",
+    disabled: row.status === "disabled",
+    name: row.name,
+    label: row.label || row.display_name,
+    description: row.description ?? "",
+  };
+}
+
+/** True when an editable info field differs from the loaded principal. */
+export function principalInfoChanged(
+  type: string,
+  current: PrincipalInfoFields,
+  loaded: PrincipalInfoFields,
+): boolean {
+  if (type === "user") {
+    return (
+      current.email !== loaded.email ||
+      current.displayName !== loaded.displayName ||
+      current.disabled !== loaded.disabled
+    );
+  }
+  if (type === "group") {
+    return current.name !== loaded.name || current.description !== loaded.description;
+  }
+  if (type === "role") {
+    return (
+      current.name !== loaded.name ||
+      current.label !== loaded.label ||
+      current.description !== loaded.description
+    );
+  }
+  if (type === "service_account") {
+    return (
+      current.name !== loaded.name ||
+      current.description !== loaded.description ||
+      current.disabled !== loaded.disabled
+    );
+  }
+  return false;
+}
+
+/** Create stays disabled until the Add dialog has the fields that type requires. */
+export function canCreatePrincipal(
+  type: string,
+  fields: { username: string; password: string; name: string },
+): boolean {
+  if (type === "user") return Boolean(fields.username.trim() && fields.password);
+  if (type === "group" || type === "role" || type === "service_account") return Boolean(fields.name.trim());
+  return false;
+}

@@ -8,7 +8,14 @@ import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
 import { FilterCombobox } from "./FilterCombobox";
-import { isBuiltInRole, isManagedRole, typeLabel } from "./principals";
+import {
+  isBuiltInRole,
+  isManagedRole,
+  principalInfoChanged,
+  principalInfoSnapshot,
+  typeLabel,
+  type PrincipalInfoFields,
+} from "./principals";
 
 type MembershipRow = {
   key: string;
@@ -45,6 +52,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
+  const [loadedInfo, setLoadedInfo] = useState<PrincipalInfoFields | null>(null);
   const [memberFilter, setMemberFilter] = useState("");
   const [memberChoice, setMemberChoice] = useState("");
   const [memberOfFilter, setMemberOfFilter] = useState("");
@@ -72,6 +80,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
     setName(principal.name);
     setLabel(principal.label || principal.display_name);
     setDescription(principal.description ?? "");
+    setLoadedInfo(principalInfoSnapshot(principal));
     setMemberFilter("");
     setMemberChoice("");
     setMemberOfFilter("");
@@ -237,6 +246,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
           body: JSON.stringify({ name, description, disabled }),
         });
       }
+      setLoadedInfo({ email, displayName, disabled, name, label, description });
       onChanged();
     } catch (e: unknown) {
       setError(errorText(e));
@@ -422,6 +432,13 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
   }
 
   const title = principal ? `${typeLabel(principal.type)} ${principal.display_name || principal.name}` : "Principal";
+  const infoDirty =
+    Boolean(principal && loadedInfo) &&
+    principalInfoChanged(
+      principal?.type ?? "",
+      { email, displayName, disabled, name, label, description },
+      loadedInfo ?? principalInfoSnapshot({ type: "", name: "", display_name: "", status: "active" }),
+    );
 
   return (
     <Dialog
@@ -439,7 +456,7 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
           ) : null}
           <Button onClick={onClose}>Close</Button>
           {!readOnlyInfo ? (
-            <Button variant="primary" disabled={busy} onClick={() => void saveInfo()}>
+            <Button variant="primary" disabled={busy || !infoDirty} onClick={() => void saveInfo()}>
               Save
             </Button>
           ) : null}

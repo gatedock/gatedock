@@ -5,7 +5,7 @@ import type { Principal } from "../types";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
-import { ADDABLE_TYPES, initialAddType } from "./principals";
+import { ADDABLE_TYPES, canCreatePrincipal, initialAddType } from "./principals";
 
 type AddableType = (typeof ADDABLE_TYPES)[number]["value"];
 
@@ -63,14 +63,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClos
     onClose();
   }
 
-  const canCreate =
-    type === "user"
-      ? Boolean(username.trim() && password)
-      : type === "role"
-        ? Boolean(name.trim())
-        : type === "group" || type === "service_account"
-          ? Boolean(name.trim())
-          : false;
+  const canCreate = canCreatePrincipal(type, { username, password, name });
 
   async function create() {
     if (!type || !canCreate) return;
