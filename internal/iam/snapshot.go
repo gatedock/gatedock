@@ -21,6 +21,7 @@ type PolicySnapshot struct {
 	Grants     map[string][]store.Grant         // principal -> grants
 	Apps       map[string]store.DockedApp
 	Settings   map[string]string
+	Providers  *ProviderIndex
 }
 
 // ExplainHop is one step in an inheritance chain.

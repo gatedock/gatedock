@@ -4,6 +4,7 @@ import {
   catalogPaths,
   filterOptionLabels,
   filterPrincipals,
+  grantStatusNote,
   isCatalogPath,
 } from "./src/iam/principals.ts";
 import type { Principal } from "./src/types.ts";
@@ -43,6 +44,12 @@ test("catalogPaths keeps unique permission paths including wildcards", () => {
     ]),
     ["/*", "/Routes/iam/*", "/Accounting/800101"],
   );
+});
+
+test("grantStatusNote labels inactive and orphaned grants", () => {
+  assert.equal(grantStatusNote({ status: "inactive", status_note: "provider app disabled" }), "provider app disabled");
+  assert.equal(grantStatusNote({ status: "orphaned" }), "no provider");
+  assert.equal(grantStatusNote({}), "");
 });
 
 test("grant add accepts catalog paths only", () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api, ApiError } from "../api";
-import type { DiscoveryDoc, DockedApp } from "../types";
+import type { DiscoveryDoc, DockedApp, SoleGrant } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
@@ -14,6 +14,7 @@ import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
+import { alsoDeleteGrantsLabel, deleteAppQuery, soleGrantLabel } from "./deleteApp";
 
 type MetadataView = {
   id: string;
@@ -94,6 +95,7 @@ export function InventoryApp() {
   const addRef = useRef<HTMLButtonElement>(null);
   const editRefs = useRef(new Map<string, HTMLButtonElement>());
   const viewButtonRef = useRef<HTMLButtonElement | null>(null);
+  const removeRefs = useRef(new Map<string, HTMLButtonElement>());
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [apps, setApps] = useState<DockedApp[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +110,10 @@ export function InventoryApp() {
   const [metadata, setMetadata] = useState<MetadataView | null>(null);
   const [metadataError, setMetadataError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [soleGrants, setSoleGrants] = useState<SoleGrant[]>([]);
+  const [deleteGrants, setDeleteGrants] = useState(true);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const list = await api<DockedApp[]>("/apps/inventory/api/apps");
@@ -281,16 +287,41 @@ export function InventoryApp() {
     void saveForm();
   }
 
-  async function removeApp(id: string) {
-    if (!window.confirm("Remove?")) return;
-    setBusy(true);
+  async function openDelete(id: string, trigger: HTMLElement | null) {
+    setReturnFocus(trigger);
+    setDeleteError(null);
+    setDeleteGrants(true);
+    setSoleGrants([]);
+    setDeleteId(id);
     try {
-      await api(`/apps/inventory/api/apps/${id}`, { method: "DELETE" });
-      if (editing === id) closeForm();
-      if (viewId === id) closeMetadata();
+      const res = await api<{ grants: SoleGrant[] }>(`/apps/inventory/api/apps/${encodeURIComponent(id)}/sole-grants`);
+      setSoleGrants(res?.grants ?? []);
+    } catch (e: unknown) {
+      setDeleteError(e instanceof Error ? e.message : "Failed to load grants for this Docked App");
+    }
+  }
+
+  function closeDelete() {
+    setDeleteId(null);
+    setSoleGrants([]);
+    setDeleteError(null);
+    setDeleteGrants(true);
+  }
+
+  async function confirmDelete() {
+    if (!deleteId) return;
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      await api(`/apps/inventory/api/apps/${encodeURIComponent(deleteId)}${deleteAppQuery(deleteGrants)}`, {
+        method: "DELETE",
+      });
+      if (editing === deleteId) closeForm();
+      if (viewId === deleteId) closeMetadata();
+      closeDelete();
       await load();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to remove Docked App");
+      setDeleteError(e instanceof Error ? e.message : "Failed to remove Docked App");
     } finally {
       setBusy(false);
     }
@@ -444,7 +475,15 @@ export function InventoryApp() {
                         >
                           <Pencil size={16} aria-hidden="true" />
                         </IconButton>
-                        <IconButton label="Remove Docked App" disabled={busy} onClick={() => void removeApp(a.id)}>
+                        <IconButton
+                          ref={(node) => {
+                            if (node) removeRefs.current.set(a.id, node);
+                            else removeRefs.current.delete(a.id);
+                          }}
+                          label="Remove Docked App"
+                          disabled={busy}
+                          onClick={(event) => void openDelete(a.id, event.currentTarget)}
+                        >
                           <Trash2 size={16} aria-hidden="true" />
                         </IconButton>
                       </>
@@ -568,6 +607,46 @@ export function InventoryApp() {
             />
           </Field>
         </details>
+      </Dialog>
+      <Dialog
+        open={deleteId !== null}
+        title={deleteId ? `Remove ${deleteId}` : "Remove Docked App"}
+        anchor={anchor}
+        returnFocus={deleteId ? (removeRefs.current.get(deleteId) ?? returnFocus) : returnFocus}
+        onClose={closeDelete}
+        footer={
+          <>
+            <Button disabled={busy} onClick={closeDelete}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={() => void confirmDelete()}>
+              Remove
+            </Button>
+          </>
+        }
+      >
+        {deleteError ? <ErrorState message={deleteError} /> : null}
+        <p>Remove Docked App {deleteId}? This stops proxying and drops it from inventory.</p>
+        {soleGrants.length > 0 ? (
+          <>
+            <p>These grants are solely provided by this app:</p>
+            <ul className="gd-sole-grants">
+              {soleGrants.map((grant) => (
+                <li key={grant.id}>{soleGrantLabel(grant)}</li>
+              ))}
+            </ul>
+            <label>
+              <input
+                type="checkbox"
+                checked={deleteGrants}
+                onChange={(e) => setDeleteGrants(e.target.checked)}
+              />{" "}
+              {alsoDeleteGrantsLabel(soleGrants.length)}
+            </label>
+          </>
+        ) : (
+          <p className="gd-muted">No grants are solely provided by this app.</p>
+        )}
       </Dialog>
       <Dialog
         open={viewId !== null}

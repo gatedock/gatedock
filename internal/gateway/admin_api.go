@@ -660,7 +660,7 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		writeJSON(w, grants)
+		writeJSON(w, s.annotateGrants(r.Context(), grants))
 	case http.MethodPost:
 		var body struct {
 			PrincipalType string `json:"principal_type"`
@@ -936,6 +936,10 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		s.handleAdminAppMetadata(w, r, appID)
 		return
 	}
+	if len(parts) > 1 && parts[1] == "sole-grants" {
+		s.handleAdminAppSoleGrants(w, r, appID)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
@@ -1007,6 +1011,12 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		if a.Core {
 			http.Error(w, "cannot delete core Docked App", 400)
 			return
+		}
+		if deleteGrantsRequested(r) {
+			if err := s.deleteSoleProvidedGrants(r, appID); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
 		}
 		if err := s.Store.DeleteDockedApp(r.Context(), appID); err != nil {
 			http.Error(w, err.Error(), 500)

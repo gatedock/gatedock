@@ -16,7 +16,7 @@ import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
 import { FilterCombobox } from "./FilterCombobox";
-import { catalogPaths, isBuiltInRole, isManagedRole, typeLabel } from "./principals";
+import { catalogPaths, grantStatusNote, isBuiltInRole, isManagedRole, typeLabel } from "./principals";
 
 type GrantRow = {
   key: string;
@@ -24,6 +24,8 @@ type GrantRow = {
   grantId?: string;
   inherited?: boolean;
   inheritedFrom?: string;
+  status?: string;
+  statusNote?: string;
 };
 
 type MembershipRow = {
@@ -123,7 +125,13 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
       const directList = direct ?? [];
       const inherited = (effective ?? []).filter((g) => g.inherited);
       const nextGrants: GrantRow[] = [
-        ...directList.map((g) => ({ key: g.id, path: g.path, grantId: g.id })),
+        ...directList.map((g) => ({
+          key: g.id,
+          path: g.path,
+          grantId: g.id,
+          status: g.status,
+          statusNote: grantStatusNote(g),
+        })),
         ...inherited
           .filter((g) => !directList.some((d) => d.path === g.path))
           .map((g, i) => ({
@@ -131,6 +139,8 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
             path: g.path,
             inherited: true,
             inheritedFrom: g.inherited_from || g.source_name,
+            status: g.status,
+            statusNote: grantStatusNote(g),
           })),
       ];
       setGrants(nextGrants);
@@ -654,8 +664,21 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                       </tr>
                     ) : (
                       visibleGrants.map((g) => (
-                        <tr key={g.key} className={g.inherited ? "gd-inherited" : undefined}>
-                          <td>{g.path}</td>
+                        <tr
+                          key={g.key}
+                          className={[g.inherited ? "gd-inherited" : "", g.status ? "gd-grant-inactive" : ""]
+                            .filter(Boolean)
+                            .join(" ") || undefined}
+                        >
+                          <td>
+                            {g.path}
+                            {g.statusNote ? (
+                              <>
+                                {" "}
+                                <Badge tone={g.status === "orphaned" ? "warning" : "neutral"}>{g.statusNote}</Badge>
+                              </>
+                            ) : null}
+                          </td>
                           <td title={g.inherited ? `Inherited from ${g.inheritedFrom}` : undefined}>
                             {g.inherited ? g.inheritedFrom || "inherited" : "direct"}
                           </td>

@@ -235,7 +235,7 @@ The Web Console loads `/api/console/nav` on each full page load. After any chang
 
 That includes Docked App add, remove, disable, enable, and discovery refresh, plus IAM changes: grants added or removed, group or role membership, and custom role inheritance. Those updates apply whether they affect the user directly or through groups and roles.
 
-The Gateway rebuilds nav from the live discovery registry and PolicySnapshot on each request. JSON API responses send `Cache-Control: private, no-store`. Removing a Docked App deletes it from inventory, drops its cached discovery document, stops `/apps/<id>/` proxying, and writes an `app.delete` audit event. App-provided roles for that instance are deleted with the app. Direct grants that named the removed app's permission paths stay in IAM and are treated as orphaned, matching the permission-catalog rule.
+The Gateway rebuilds nav from the live discovery registry and PolicySnapshot on each request. JSON API responses send `Cache-Control: private, no-store`. Removing a Docked App deletes it from inventory, drops its cached discovery document, stops `/apps/<id>/` proxying, and writes an `app.delete` audit event. App-provided roles for that instance are deleted with the app. Grants solely provided by that app are listed in the delete confirmation and removed by default; wildcards and paths still provided by another app stay. If those grants are kept, IAM Admin marks them as orphaned (`no provider`). While a Docked App is disabled, grants solely provided by it are excluded from PolicySnapshot and shown as inactive (`provider app disabled`); re-enabling restores them.
 
 ## Audit sinks
 

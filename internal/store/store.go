@@ -292,6 +292,10 @@ type Grant struct {
 	// Derived from Path for older Console callers.
 	AppID    string `json:"app_id,omitempty"`
 	Category string `json:"category,omitempty"`
+	// Status is computed for IAM Admin: inactive when every provider app is
+	// disabled, orphaned when no installed app provides the path.
+	Status     string `json:"status,omitempty"`
+	StatusNote string `json:"status_note,omitempty"`
 }
 
 // GrantFilter narrows grant queries.

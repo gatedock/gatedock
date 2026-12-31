@@ -191,7 +191,10 @@ Each Docked App owns its permission tree and publishes it over HTTP `GET`, so th
 - Route leaves in the catalog use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf covering its whole UI; the IAM Admin UI still offers `/Routes/<app-id>/*`. Instance-scoped domain leaves use `{app-id}` in the path (e.g. `/Extensions/{app-id}/1001`). Org-wide domain leaves omit the sentinel (e.g. `/Accounting/800101`).
 - GateDock expands `{app-id}` on catalog ingestion and rejects any other brace token. Catalog leaves, including `/Routes/...` paths for another App ID, are only catalog entries and grant nothing until an admin assigns them.
 - GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). Every leaf is listed inline in `metadata.json`.
-- Grants that point at nodes that no longer exist are kept but flagged as orphaned, not silently deleted.
+- Grants that point at nodes that no longer exist are kept but flagged as orphaned (`no provider`), not silently deleted.
+- A grant is solely provided by a Docked App when no other installed app provides that exact path. Wildcard grants (`/*`, `/Accounting/*`, any path ending in `/*`) are never tied to an app.
+- While a Docked App is disabled, grants solely provided by it are excluded from PolicySnapshot and shown as inactive (`provider app disabled`). Nothing is deleted, so re-enabling restores them.
+- Deleting a Docked App lists solely provided grants and removes them by default. Paths still provided by another app, and wildcards, are never removed.
 - After GateDock collects the concrete leaves and expands sentinels, the IAM Admin UI builds the directory tree and offers `/*` at every branch (§5). Multiple Docked Apps may contribute leaves under the same top-level segment; the UI merges them into one tree and may tag which Docked App instance(s) registered each leaf. An org-wide leaf such as `/Accounting/800101` appears once even when two apps registered it.
 
 Example catalog response as declared by an Accounting Docked App (sentinel still present):

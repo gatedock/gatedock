@@ -77,3 +77,10 @@ export function isBuiltInRole(row: { built_in?: boolean; managed_by?: string }):
 export function isManagedRole(row: { built_in?: boolean; managed_by?: string; type?: string }): boolean {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
+
+export function grantStatusNote(grant: { status?: string; status_note?: string }): string {
+  if (grant.status_note) return grant.status_note;
+  if (grant.status === "inactive") return "provider app disabled";
+  if (grant.status === "orphaned") return "no provider";
+  return "";
+}
