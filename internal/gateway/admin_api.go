@@ -794,7 +794,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 		a := &store.DockedApp{
 			ID: body.ID, BaseURL: body.BaseURL, MetadataURL: strings.TrimSpace(body.MetadataURL),
 			NavLabelOverride: override,
-			CategoryOverride: body.CategoryOverride, Enabled: enabled,
+			CategoryOverride: body.CategoryOverride, Enabled: enabled, Healthy: true,
 		}
 		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
 			http.Error(w, err.Error(), 500)
@@ -945,7 +945,7 @@ func (s *Server) handleAdminAppMetadata(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	errText := ""
-	if a.Stale && strings.TrimSpace(a.HealthMessage) != "" {
+	if msg := strings.TrimSpace(a.HealthMessage); msg != "" && msg != "ok" {
 		errText = a.HealthMessage
 	}
 	writeJSON(w, map[string]any{

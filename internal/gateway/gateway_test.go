@@ -942,11 +942,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
 					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
 				},
-				"health": "/healthz",
 			})
-		case r.URL.Path == "/healthz":
-			w.WriteHeader(200)
-			_, _ = w.Write([]byte("ok"))
 		case r.URL.Path == "/mcp" && r.Method == http.MethodPost:
 			body, _ := io.ReadAll(r.Body)
 			var msg map[string]any

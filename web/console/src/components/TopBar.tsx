@@ -3,6 +3,7 @@ import type { Me, NavItem, Pin, Branding } from "../api";
 import { isAuthenticated, navItemKey, signInHref } from "../api";
 import { navItemText } from "../navLabel";
 import { NavLabel } from "./NavLabel";
+import { APP_DOWN_TITLE, navItemDown } from "../navDown";
 
 type TopBarProps = {
   me: Me;
@@ -77,15 +78,17 @@ export function TopBar({
           const active = selectedKey === key;
           const html = navItem?.label || pin.label;
           const text = navItem ? navItemText(navItem) : navItemText(pin);
+          const down = navItemDown(navItem);
           return (
             <button
               key={key}
               type="button"
-              className={`pin-chip${active ? " active" : ""}`}
+              className={`pin-chip${active ? " active" : ""}${down ? " down" : ""}`}
+              aria-disabled={down}
               onClick={() => {
-                if (navItem) onSelectPin(navItem);
+                if (navItem && !down) onSelectPin(navItem);
               }}
-              title={pin.category ? `${pin.category} · ${text}` : text}
+              title={down ? APP_DOWN_TITLE : pin.category ? `${pin.category} · ${text}` : text}
             >
               <NavLabel html={html} />
             </button>

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,7 +70,7 @@ func (r *Registry) putCache(snap AppSnapshot) {
 func snapshotFromApp(a store.DockedApp) AppSnapshot {
 	snap := AppSnapshot{
 		ID: a.ID, Enabled: a.Enabled, NavLabelOverride: a.NavLabelOverride,
-		CategoryOverride: a.CategoryOverride, Healthy: a.Healthy, Stale: a.Stale,
+		CategoryOverride: a.CategoryOverride, Healthy: a.Healthy,
 	}
 	if a.DiscoveryJSON != "" {
 		if doc, err := ParseDocument([]byte(a.DiscoveryJSON)); err == nil {
@@ -114,7 +116,7 @@ func (r *Registry) RefreshAll(ctx context.Context) {
 		seen[a.ID] = struct{}{}
 		if !a.Enabled {
 			// Disabled Docked Apps stay in cache from the last stored document.
-			// Skip metadata, health, and MCP fetches until the app is enabled again.
+			// Skip metadata and MCP fetches until the app is enabled again.
 			r.putCache(snapshotFromApp(a))
 			continue
 		}
@@ -131,10 +133,9 @@ func (r *Registry) RefreshAll(ctx context.Context) {
 	r.mu.Unlock()
 }
 
-func applyResolvedInventory(a *store.DockedApp, doc *Document, healthURL string) {
+func applyResolvedInventory(a *store.DockedApp, doc *Document) {
 	a.AppVersion = doc.Version
 	a.DefaultUIMode = doc.EffectiveUIMode()
-	a.HealthURL = healthURL
 	if b, err := json.Marshal(doc.Provides); err == nil {
 		if doc.Provides == nil {
 			a.ProvidesJSON = "[]"
@@ -194,15 +195,15 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		r.mu.Lock()
 		snap := snapshotFromApp(*a)
 		snap.Healthy = true
-		snap.Stale = false
 		r.cache[id] = snap
 		r.mu.Unlock()
 		a.Healthy = true
-		a.Stale = false
+		a.HealthFailures = 0
+		a.HealthMessage = "ok"
 		now := time.Now().UTC()
 		a.LastDiscoveryAt = &now
 		if snap.Doc != nil {
-			applyResolvedInventory(a, snap.Doc, snap.Doc.HealthURL)
+			applyResolvedInventory(a, snap.Doc)
 		}
 		if err := r.Store.UpdateDockedApp(ctx, a); err != nil {
 			return err
@@ -210,50 +211,69 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		return r.syncAppRoles(ctx, id, snap.Doc)
 	}
 
-	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.MetadataURL, a.ID)
+	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.MetadataURL, a.ID, a.MetadataETag)
 	if err != nil {
-		a.Stale = true
-		a.Healthy = false
-		a.HealthMessage = err.Error()
-		_ = r.Store.UpdateDockedApp(ctx, a)
-		return err
-	}
-	doc := resolved.Doc
-	a.DiscoveryJSON = string(resolved.Raw)
-	a.MetadataETag = resolved.ETag
-	a.Stale = false
-	now := time.Now().UTC()
-	a.LastDiscoveryAt = &now
-	applyResolvedInventory(a, doc, resolved.HealthURL)
-
-	perms := resolved.Permissions
-	if perms != nil {
-		if b, err := json.Marshal(doc.Permissions); err == nil {
-			a.PermissionsJSON = string(b)
-		}
+		return r.recordFetchFailure(ctx, a, err)
 	}
 
+	var doc *Document
+	var perms *PermissionsCatalog
 	var openAPI []byte
-	if len(resolved.OpenAPI) > 0 {
-		if rewritten, err := RewriteOpenAPIForGateway(resolved.OpenAPI, a.ID); err == nil {
+	if resolved.NotModified {
+		if strings.TrimSpace(a.DiscoveryJSON) == "" {
+			return r.recordFetchFailure(ctx, a, fmt.Errorf("discovery %s: 304 without cached metadata", resolved.ManifestURL))
+		}
+		snap := snapshotFromApp(*a)
+		if snap.Doc == nil {
+			return r.recordFetchFailure(ctx, a, fmt.Errorf("discovery %s: cached metadata is unreadable", resolved.ManifestURL))
+		}
+		doc = snap.Doc
+		perms = snap.Permissions
+		openAPI = snap.OpenAPI
+		if resolved.ETag != "" {
+			a.MetadataETag = resolved.ETag
+		}
+	} else {
+		doc = resolved.Doc
+		a.DiscoveryJSON = string(resolved.Raw)
+		a.MetadataETag = resolved.ETag
+		applyResolvedInventory(a, doc)
+
+		perms = resolved.Permissions
+		if perms != nil {
+			if b, err := json.Marshal(doc.Permissions); err == nil {
+				a.PermissionsJSON = string(b)
+			}
+		}
+
+		if len(resolved.OpenAPI) > 0 {
+			rewritten, err := RewriteOpenAPIForGateway(resolved.OpenAPI, a.ID)
+			if err != nil {
+				return r.recordFetchFailure(ctx, a, err)
+			}
 			a.OpenAPIJSON = string(rewritten)
 			openAPI = rewritten
 		} else {
-			a.Stale = true
-			a.HealthMessage = err.Error()
-			_ = r.Store.UpdateDockedApp(ctx, a)
-			return err
+			a.OpenAPIJSON = ""
 		}
-	} else {
-		a.OpenAPIJSON = ""
 	}
+
+	now := time.Now().UTC()
+	a.LastDiscoveryAt = &now
+	a.Healthy = true
+	a.HealthFailures = 0
+	a.HealthMessage = "ok"
 
 	var mcpTools []MCPTool
 	r.mu.RLock()
 	prev, hadPrev := r.cache[id]
 	r.mu.RUnlock()
+	baseURL := resolved.BaseURL
+	if baseURL == "" {
+		baseURL = strings.TrimRight(a.BaseURL, "/")
+	}
 	if doc.MCPURL != "" {
-		if tools, err := r.Client.FetchMCPTools(ctx, resolved.BaseURL, doc.MCPURL, a.ID); err == nil {
+		if tools, err := r.Client.FetchMCPTools(ctx, baseURL, doc.MCPURL, a.ID); err == nil {
 			mcpTools = expandMCPTools(tools, a.ID)
 		} else {
 			log.Printf("discovery: fetch mcp tools %s: %v", a.ID, err)
@@ -264,19 +284,11 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		}
 	}
 
-	ok, msg := true, "ok"
-	if doc.Health != "" {
-		ok, msg = r.Client.CheckHealth(ctx, resolved.HealthURL, a.ID, resolved.BaseURL)
-	}
-	a.Healthy = ok
-	a.HealthMessage = msg
-	a.HealthURL = resolved.HealthURL
-
 	r.mu.Lock()
 	r.cache[id] = AppSnapshot{
 		ID: a.ID, Enabled: a.Enabled, NavLabelOverride: a.NavLabelOverride,
 		CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: perms,
-		OpenAPI: openAPI, MCPTools: mcpTools, Healthy: ok, Stale: false,
+		OpenAPI: openAPI, MCPTools: mcpTools, Healthy: true,
 	}
 	r.mu.Unlock()
 
@@ -284,6 +296,40 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		return err
 	}
 	return r.syncAppRoles(ctx, id, doc)
+}
+
+// HealthDownAfterFailures is the consecutive metadata-fetch failures required
+// before a Docked App is marked down. Recovery happens on the first success.
+const HealthDownAfterFailures = 2
+
+func (r *Registry) recordFetchFailure(ctx context.Context, a *store.DockedApp, fetchErr error) error {
+	a.HealthFailures++
+	a.HealthMessage = fetchErr.Error()
+	if a.HealthFailures >= HealthDownAfterFailures {
+		a.Healthy = false
+	} else {
+		a.Healthy = true
+	}
+	_ = r.Store.UpdateDockedApp(ctx, a)
+
+	snap := snapshotFromApp(*a)
+	if prev, ok := r.Get(a.ID); ok {
+		if snap.Doc == nil {
+			snap.Doc = prev.Doc
+		}
+		if snap.Permissions == nil {
+			snap.Permissions = prev.Permissions
+		}
+		if len(snap.OpenAPI) == 0 {
+			snap.OpenAPI = prev.OpenAPI
+		}
+		if len(snap.MCPTools) == 0 {
+			snap.MCPTools = prev.MCPTools
+		}
+	}
+	snap.Healthy = a.Healthy
+	r.putCache(snap)
+	return fetchErr
 }
 
 func rolesFromDoc(doc *Document) []store.AppProvidedRole {

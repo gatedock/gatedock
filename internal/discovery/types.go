@@ -34,8 +34,6 @@ type Document struct {
 	Packages            []Package        `json:"packages,omitempty"`
 	Tags                []string         `json:"tags,omitempty"`
 	Navigation          []NavItem        `json:"navigation"`
-	Health              string           `json:"health,omitempty"`
-	HealthURL           string           `json:"healthURL,omitempty"`
 	Permissions         []PermissionLeaf `json:"permissions,omitempty"`
 	Roles               []AppRole        `json:"roles"`
 	OpenAPI             json.RawMessage  `json:"openapi,omitempty"`
@@ -152,6 +150,7 @@ type MergedNavItem struct {
 	UIMode             string   `json:"ui_mode"`
 	ScriptModule       string   `json:"scriptModule,omitempty"`
 	Tags               []string `json:"tags,omitempty"`
+	Down               bool     `json:"down,omitempty"`
 }
 
 // IsMenu reports whether this merged entry is a sub-menu folder.
@@ -220,7 +219,6 @@ type AppSnapshot struct {
 	// MCPTools is the cached tools/list payload from mcp_url (local names, unprefixed).
 	MCPTools []MCPTool
 	Healthy  bool
-	Stale    bool
 }
 
 // CatalogFromLeaves builds the IAM Admin catalog from v0.5 permission leaves.

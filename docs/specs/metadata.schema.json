@@ -110,7 +110,6 @@
     "openapi": {
       "type": "object"
     },
-    "health": { "type": "string" },
     "mcp_url": { "type": "string" }
   },
   "$defs": {

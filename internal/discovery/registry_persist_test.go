@@ -71,9 +71,6 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 	if got.ProvidesJSON != `["ipam.allocate"]` {
 		t.Fatalf("provides=%s", got.ProvidesJSON)
 	}
-	if got.HealthURL == "" || got.HealthURL != srv.URL+"/.well-known/gatedock/metadata.json" {
-		t.Fatalf("health_url=%q", got.HealthURL)
-	}
 	if !got.Healthy {
 		t.Fatalf("expected healthy default metadata check, msg=%s", got.HealthMessage)
 	}

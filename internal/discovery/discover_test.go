@@ -79,7 +79,7 @@ func TestDiscoverDefaultWellKnownMetadata(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "wiki")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "wiki", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +88,6 @@ func TestDiscoverDefaultWellKnownMetadata(t *testing.T) {
 	}
 	if !strings.HasSuffix(res.ManifestURL, WellKnownMetadataPath) {
 		t.Fatalf("manifest=%q", res.ManifestURL)
-	}
-	if res.HealthURL != res.ManifestURL {
-		t.Fatalf("default health URL=%q want %q", res.HealthURL, res.ManifestURL)
 	}
 	if res.ETag != `"wiki-1"` {
 		t.Fatalf("etag=%q", res.ETag)
@@ -112,7 +109,7 @@ func TestDiscoverCustomMetadataURL(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL+"/portal", srv.URL+"/portal/gatedock-metadata.php", "legacy")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL+"/portal", srv.URL+"/portal/gatedock-metadata.php", "legacy", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +132,7 @@ func TestDiscoverDoesNotFallBackWhenCustomMetadataFails(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	_, err := (&Client{}).Discover(context.Background(), srv.URL, srv.URL+"/missing.php", "x")
+	_, err := (&Client{}).Discover(context.Background(), srv.URL, srv.URL+"/missing.php", "x", "")
 	if err == nil {
 		t.Fatal("expected custom metadata URL failure")
 	}
@@ -158,7 +155,7 @@ func TestDiscoverMinimalDefaultsAndNoProbe(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "foo")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "foo", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +214,7 @@ func TestDiscoverInlineDocument(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "hyb")
+	res, err := (&Client{}).Discover(context.Background(), srv.URL, "", "hyb", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,9 +229,6 @@ func TestDiscoverInlineDocument(t *testing.T) {
 	}
 	if len(res.Doc.OpenAPI) == 0 {
 		t.Fatal("expected inline openapi")
-	}
-	if res.Doc.Health != "/healthz" || !strings.HasSuffix(res.HealthURL, "/healthz") {
-		t.Fatalf("health=%q url=%q", res.Doc.Health, res.HealthURL)
 	}
 	if res.Doc.Version != "1.2.3" || len(res.Doc.Packages) != 1 || res.Doc.Packages[0].Name != "php" {
 		t.Fatalf("inventory fields: %+v", res.Doc)
@@ -252,7 +246,6 @@ func TestParseMetadataRejectsPathStringsAndChildrenEndpoint(t *testing.T) {
 		`{"name":"x","permissions":true}`,
 		`{"name":"x","roles":{}}`,
 		`{"name":"x","openapi":[]}`,
-		`{"name":"x","health":{"path":"/healthz"}}`,
 		`{"name":"x","packages":"php"}`,
 	}
 	for _, c := range cases {

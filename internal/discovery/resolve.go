@@ -16,8 +16,8 @@ type Resolved struct {
 	OpenAPI     []byte
 	ManifestURL string
 	BaseURL     string
-	HealthURL   string
 	ETag        string
+	NotModified bool
 }
 
 // DefaultMetadataURL is the metadata document URL used when Metadata URL is empty.
@@ -158,17 +158,26 @@ func sameOrigin(a, b *url.URL) bool {
 }
 
 // Discover fetches the single metadata document, applies defaults, and expands {app-id}.
-func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID string) (*Resolved, error) {
+// ifNoneMatch, when set, is sent as If-None-Match. A 304 response returns NotModified.
+func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID, ifNoneMatch string) (*Resolved, error) {
 	baseURL = strings.TrimSpace(baseURL)
 	manifestURL, err := ResolveMetadataURL(baseURL, metadataURL)
 	if err != nil {
 		return nil, err
 	}
-	raw, status, etag, err := c.getRaw(ctx, manifestURL, appID, baseURL, 1<<20)
+	raw, status, etag, err := c.getRaw(ctx, manifestURL, appID, baseURL, ifNoneMatch, 1<<20)
 	if err != nil {
 		return nil, err
 	}
-	if status != 200 {
+	if status == 304 {
+		return &Resolved{
+			ManifestURL: manifestURL,
+			BaseURL:     strings.TrimRight(baseURL, "/"),
+			ETag:        etag,
+			NotModified: true,
+		}, nil
+	}
+	if !metadataFetchOK(status) {
 		return nil, fmt.Errorf("discovery %s: %s", manifestURL, statusText(status))
 	}
 	meta, err := ParseMetadata(raw)
@@ -187,19 +196,6 @@ func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID strin
 	if err := validateAdvertisedLeaves(doc.Permissions, synthesizedPerms); err != nil {
 		return nil, err
 	}
-
-	healthURL := manifestURL
-	if meta.HealthPath != "" {
-		resolved, err := ResolveAppURL(baseURL, meta.HealthPath)
-		if err != nil {
-			return nil, err
-		}
-		healthURL = resolved
-		doc.Health = meta.HealthPath
-	} else {
-		doc.Health = ""
-	}
-	doc.HealthURL = healthURL
 
 	if doc.MCPURL != "" {
 		resolved, err := ResolveAppURL(baseURL, doc.MCPURL)
@@ -224,7 +220,6 @@ func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID strin
 		OpenAPI:     append([]byte(nil), doc.OpenAPI...),
 		ManifestURL: manifestURL,
 		BaseURL:     strings.TrimRight(baseURL, "/"),
-		HealthURL:   healthURL,
 		ETag:        etag,
 	}, nil
 }

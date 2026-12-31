@@ -33,7 +33,7 @@ func TestDiscoverSendsGatewayAssertion(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	client := &Client{Signer: signer}
-	res, err := client.Discover(context.Background(), srv.URL, "", "signed")
+	res, err := client.Discover(context.Background(), srv.URL, "", "signed", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,9 +72,9 @@ func TestDiscoverDoesNotSendAssertionOffOrigin(t *testing.T) {
 	t.Cleanup(other.Close)
 
 	client := &Client{Signer: signer}
-	ok, _ := client.CheckHealth(context.Background(), other.URL+"/healthz", "app", "http://app.example")
-	if !ok {
-		t.Fatal("expected health probe to succeed")
+	_, err = client.FetchMCPTools(context.Background(), "http://app.example", other.URL+"/mcp", "app")
+	if err == nil {
+		t.Fatal("expected off-origin MCP fetch to fail without a tools payload")
 	}
 	if offOrigin != "" {
 		t.Fatal("assertion sent off the Docked App origin")

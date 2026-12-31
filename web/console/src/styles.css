@@ -192,6 +192,19 @@ a.nav-page-link {
   background: color-mix(in srgb, var(--gd-accent) 22%, transparent);
 }
 
+.pin-chip.down,
+.pin-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  color: var(--gd-chrome-muted);
+}
+
+.pin-chip.down:hover,
+.pin-chip:disabled:hover {
+  border-color: var(--gd-chrome-border);
+  background: color-mix(in srgb, var(--gd-header) 75%, black 25%);
+}
+
 .topbar-spacer {
   flex: 1;
 }
@@ -400,6 +413,16 @@ a.nav-page-link {
   background: color-mix(in srgb, var(--gd-accent) 18%, transparent);
   color: var(--gd-nav-text);
   box-shadow: inset 3px 0 0 var(--gd-accent);
+}
+
+.nav-page-link.down {
+  color: var(--gd-nav-muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nav-page-link.down:hover {
+  background: transparent;
 }
 
 .nav-page-label {

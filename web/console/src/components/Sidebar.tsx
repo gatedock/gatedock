@@ -14,6 +14,7 @@ import type { NavItem, Pin } from "../api";
 import { consolePageURL, isNavMenu, navItemKey } from "../api";
 import { NavIcon, categoryIconName } from "../icons";
 import { NavLabel, navPlain } from "./NavLabel";
+import { navItemDown, navLinkTitle } from "../navDown";
 import {
   ancestorMenuKeys,
   groupNavByCategory,
@@ -340,24 +341,38 @@ function NavTreeNode({
   const item = node.item;
   const key = navItemKey(item);
   const pinned = isPinned(item, pins);
+  const down = navItemDown(item);
+  const title = navLinkTitle(item, navPlain(item));
   return (
     <div className="nav-page">
-      <a
-        href={consolePageURL(item.href)}
-        className={`nav-page-link${selectedKey === key ? " active" : ""}`}
-        data-nav-focus=""
-        title={navPlain(item)}
-        onClick={(e) => {
-          if (isModifiedClick(e)) return;
-          e.preventDefault();
-          onSelect(item);
-          onClose();
-          closeFlyout();
-          (e.currentTarget as HTMLElement).blur();
-        }}
-      >
-        <NavLabel className="nav-page-label" html={item.label} />
-      </a>
+      {down ? (
+        <span
+          className="nav-page-link down"
+          data-nav-focus=""
+          tabIndex={0}
+          title={title}
+          aria-disabled="true"
+        >
+          <NavLabel className="nav-page-label" html={item.label} />
+        </span>
+      ) : (
+        <a
+          href={consolePageURL(item.href)}
+          className={`nav-page-link${selectedKey === key ? " active" : ""}`}
+          data-nav-focus=""
+          title={title}
+          onClick={(e) => {
+            if (isModifiedClick(e)) return;
+            e.preventDefault();
+            onSelect(item);
+            onClose();
+            closeFlyout();
+            (e.currentTarget as HTMLElement).blur();
+          }}
+        >
+          <NavLabel className="nav-page-label" html={item.label} />
+        </a>
+      )}
       <button
         type="button"
         className={`nav-pin-btn${pinned ? " pinned" : ""}`}

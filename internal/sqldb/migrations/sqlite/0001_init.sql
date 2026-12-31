@@ -132,10 +132,9 @@ CREATE TABLE IF NOT EXISTS docked_apps (
   provides_json TEXT NOT NULL DEFAULT '[]',
   requires_json TEXT NOT NULL DEFAULT '[]',
   packages_json TEXT NOT NULL DEFAULT '[]',
-  health_url TEXT NOT NULL DEFAULT '',
   last_discovery_at TEXT,
-  stale INTEGER NOT NULL DEFAULT 0,
-  healthy INTEGER NOT NULL DEFAULT 0,
+  healthy INTEGER NOT NULL DEFAULT 1,
+  health_failures INTEGER NOT NULL DEFAULT 0,
   health_message TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

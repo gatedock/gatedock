@@ -74,17 +74,16 @@ Rules:
 
 - Unknown fields stay ignored (forward compatible). Missing both fields → that Docked App contributes **no** tools.
 - Prefer **`mcp_url` when both are present.** OpenAPI synthesis is a convenience for HTTP-only Docked Apps, not a second source of truth for the same operations.
-- Cached with the rest of App Discovery. A failed refresh keeps the last good tool catalog and marks the Docked App stale, same as today.
+- Cached with the rest of App Discovery. A failed metadata fetch keeps the last good tool catalog. After 2 consecutive failed fetches the Docked App is down and its MCP tools stay hidden.
 - Core Docked Apps may advertise tools later the same way; v1 does not require any Core Docked App to expose MCP.
 
 Example App Discovery fragment:
 
 ```json
 {
-  "discoveryVersion": "0.6",
+  "discoveryVersion": "0.7",
   "name": "IP Address Management",
   "defaultUIMode": "api-only",
-  "health": "/healthz",
   "mcp_url": "/mcp",
   "openapi": { "openapi": "3.0.3", "info": { "title": "IPAM", "version": "1.2.0" }, "paths": {} }
 }
@@ -113,7 +112,7 @@ Examples: `ipam__allocate_address`, `rc-east__list_extensions`, `calc-api__add`.
 
 - **GateDock owns `instance_id`** at registration (RFC 02 §1). The Docked App's local MCP tool name stays stable inside the app; only the Gateway-facing name is prefixed.
 - `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) inline `openapi`, applies the prefix, then **drops tools the caller cannot invoke** under effective grants ∩ token scope.
-- `tools/call` rejects unknown names, wrong prefix, disabled/stale/unhealthy apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `outcome: deny` pattern as `/apps/…`.
+- `tools/call` rejects unknown names, wrong prefix, disabled or down apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `outcome: deny` pattern as `/apps/…`.
 - Double-underscore is deliberate: App IDs are slugs without `__`, so splitting on the first `__` is unambiguous.
 
 ## 4. Authentication: PATs first, MCP OAuth later
@@ -231,7 +230,7 @@ Skip phases that have no customer. Phase 1 alone closes the spirit of #11.
 | `internal/gateway` | New `/mcp` handler; reuse proxy identity inject/strip patterns from `proxy.go` |
 | `internal/auth` | Resolve Bearer PAT/service token → `Identity` + effective grants |
 | `internal/iam` | `MatchAnyRoutes` / `Check` for tool `requires` |
-| `internal/discovery` | Cache `mcp_url` / inline `openapi` on `Document`; registry health/stale |
+| `internal/discovery` | Cache `mcp_url` / inline `openapi` on `Document`; registry health from the metadata fetch |
 | `internal/audit` | One `Record` per MCP request/deny |
 | `internal/core` | Unchanged in v1 (no requirement that Core Docked Apps expose tools) |
 

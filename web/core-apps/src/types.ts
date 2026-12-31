@@ -64,7 +64,6 @@ export type DockedApp = {
   last_discovery_at?: string;
   health_message?: string;
   healthy: boolean;
-  stale: boolean;
   core: boolean;
   enabled?: boolean;
   version?: string;
@@ -72,7 +71,6 @@ export type DockedApp = {
   provides_json?: string;
   requires_json?: string;
   packages_json?: string;
-  health_url?: string;
 };
 
 export type DiscoveryDoc = {

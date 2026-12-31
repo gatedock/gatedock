@@ -260,7 +260,7 @@ This section follows the Trust Model above.
 - **Non-user workflows use service account tokens.** Background jobs, scheduled tasks, and system automations use a service account created for that workflow, granted only what the workflow needs (e.g. `/Routes/ipam/Subnets/allocate`). Effective grants = service account grants ∩ token scope.
 - **Same RBAC and central audit log** as browser and script traffic.
 - **Originating-user correlation:** user-initiated chains pass the incoming `X-GateDock-Request-ID`. The Gateway records it as `parent_request_id` and sets `on_behalf_of` so the audit log links the chain (user → VM app → IPAM app).
-- Capabilities are declared in App Discovery (`provides` / `requires`, RFC 02 §5) so the Web Console can flag missing or unhealthy requirements.
+- Capabilities are declared in App Discovery (`provides` / `requires`, RFC 02 §5) so the Web Console can flag missing or down requirements.
 
 ## 7. Last-mile identity: Gateway → Docked App
 
@@ -297,7 +297,7 @@ if (!$user) { http_response_code(401); exit; }
 |---|---|---|
 | Authentication (session or token valid) | Gateway | Expired PAT → 401 |
 | URL-level authorization (`/Routes/...`) | Gateway | `/apps/billing/admin/users` requires a grant matching `/Routes/billing/admin/users`; caller lacks it → 403 |
-| Nav visibility | Gateway / Web Console | A Page is hidden unless the user holds `/Routes/<id>/<page path>`. Optional `requiredPermission` is an additional grant. Empty sidebar categories are hidden. Pages of an unhealthy Docked App stay visible to users who have access, rendered disabled and red (RFC 02 §3) |
+| Nav visibility | Gateway / Web Console | A Page is hidden unless the user holds `/Routes/<id>/<page path>`. Optional `requiredPermission` is an additional grant. Empty sidebar categories are hidden. Pages of a down Docked App stay visible to users who have access, rendered greyed out and disabled, with a title tooltip saying the app is down (RFC 02 §3) |
 | Central audit logging | Gateway | Every request recorded |
 | Fine-grained business-object checks | Docked App, via the IAM API | Editing account 800101 requires `/Accounting/800101` or `/Accounting/*` |
 | Filtering lists to what the user may see | Docked App, via the IAM API | Account stats only for granted accounts |
