@@ -234,11 +234,11 @@ test.describe("UI Modes", () => {
       await expect(page.getByLabel("Filter Enabled").locator("option", { hasText: "yes" })).toHaveCount(1);
       await expect(page.getByLabel("Filter Enabled").locator("option", { hasText: "no" })).toHaveCount(1);
       await page.getByLabel("Filter Enabled").selectOption("no");
-      await expect(page.getByRole("cell", { name: offId, exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(0);
+      await expect(offRow).toBeVisible();
+      await expect(mountedRow).toHaveCount(0);
       await page.getByLabel("Filter Enabled").selectOption("yes");
-      await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: offId, exact: true })).toHaveCount(0);
+      await expect(mountedRow).toBeVisible();
+      await expect(offRow).toHaveCount(0);
       await page.getByLabel("Filter Enabled").selectOption("");
 
       await page.getByRole("columnheader", { name: /Enabled/ }).click();
