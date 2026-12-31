@@ -10,7 +10,7 @@ The Audit Log Viewer App column filter matches the event `app_id` exactly. Defau
 
 | `app_id` | Events |
 |---|---|
-| Docked App instance id (for example `calc-api` from [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps)) | Proxied `/apps/<id>/…` and MCP `tools/call` traffic for that app |
+| App ID (for example `calc-api` from [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps)) | Proxied `/apps/<id>/…` and MCP `tools/call` traffic for that app |
 | `iam` | IAM Admin mutations and personal/admin API token mint/revoke |
 | `inventory` | App Inventory add, remove, enable, disable, refresh, metadata changes, and Web Console create/update/delete |
 | `audit` | Reserved for the Audit Log Viewer Core Docked App (read-only; request rows use this id) |

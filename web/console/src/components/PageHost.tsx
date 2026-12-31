@@ -46,7 +46,7 @@ export function PageHost({
   if (page.uiMode === "mounted") {
     return (
       <MountedApp
-        page={{ appId: page.appId, path: page.appPath, entry: page.entry, label: page.label }}
+        page={{ appId: page.appId, path: page.appPath, scriptModule: page.scriptModule, label: page.label }}
         me={me}
         chrome={chrome}
         inWindow={inWindow}

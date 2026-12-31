@@ -25,13 +25,9 @@ func TestPermissionCatalogAndHolders(t *testing.T) {
 				"name":             "Books",
 				"defaultUIMode":    "api-only",
 				"permissions": []map[string]string{
-					{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounts.json"},
+					{"path": "/Accounting/800101", "label": "Account 800101"},
 					{"path": "/Routes/{app-id}", "label": "Use books"},
 				},
-			})
-		case "/permissions/accounts.json":
-			_ = json.NewEncoder(w).Encode([]map[string]string{
-				{"path": "/Accounting/800101", "label": "Account 800101"},
 			})
 		default:
 			http.NotFound(w, r)
@@ -41,7 +37,6 @@ func TestPermissionCatalogAndHolders(t *testing.T) {
 
 	app := &store.DockedApp{
 		ID: "books", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), app); err != nil {
 		t.Fatal(err)

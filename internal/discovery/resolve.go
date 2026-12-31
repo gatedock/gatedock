@@ -2,13 +2,11 @@ package discovery
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 )
-
-const metadataSuffix = "/.well-known/gatedock/metadata.json"
 
 // Resolved is a fully ingested App Discovery result.
 type Resolved struct {
@@ -19,63 +17,65 @@ type Resolved struct {
 	ManifestURL string
 	BaseURL     string
 	HealthURL   string
+	ETag        string
 }
 
-// SplitRegisteredURL returns the registered base URL and an optional direct manifest URL.
-// If the admin registered a URL ending in /.well-known/gatedock/metadata.json,
-// the base URL is the prefix before that suffix.
-func SplitRegisteredURL(registered string) (baseURL, directManifest string) {
-	registered = strings.TrimSpace(registered)
-	trimmed := strings.TrimRight(registered, "/")
-	if strings.HasSuffix(trimmed, metadataSuffix) {
-		base := strings.TrimSuffix(trimmed, metadataSuffix)
-		if base == "" {
-			base = trimmed
-		}
-		return strings.TrimRight(base, "/"), trimmed
+// DefaultMetadataURL is the metadata document URL used when Metadata URL is empty.
+func DefaultMetadataURL(baseURL string) (string, error) {
+	base, err := parseHTTPURL(baseURL, "base URL")
+	if err != nil {
+		return "", err
 	}
-	return trimmed, ""
+	out := cloneURL(base)
+	out.Path = joinURLPath(strings.TrimRight(base.Path, "/"), WellKnownMetadataPath)
+	out.RawQuery = ""
+	out.Fragment = ""
+	return out.String(), nil
 }
 
-// IsAutoDiscoveryPath reports whether discovery_path should use v0.5 auto-discovery.
-func IsAutoDiscoveryPath(path string) bool {
-	path = strings.TrimSpace(path)
-	return path == "" || path == LegacyDiscoveryPath || path == WellKnownMetadataPath
+// ResolveMetadataURL returns the single discovery fetch URL for a registration.
+// An empty metadataURL defaults to <base URL>/.well-known/gatedock/metadata.json.
+// A set metadataURL may use any path or extension, but must share the Base URL
+// origin (scheme, host, and port).
+func ResolveMetadataURL(baseURL, metadataURL string) (string, error) {
+	base, err := parseHTTPURL(baseURL, "base URL")
+	if err != nil {
+		return "", err
+	}
+	metadataURL = strings.TrimSpace(metadataURL)
+	if metadataURL == "" {
+		return DefaultMetadataURL(base.String())
+	}
+	meta, err := parseHTTPURL(metadataURL, "metadata URL")
+	if err != nil {
+		return "", err
+	}
+	if !sameOrigin(base, meta) {
+		return "", errInvalidf("metadata URL %q must be on the same origin as the Base URL (same scheme, host, and port)", metadataURL)
+	}
+	return meta.String(), nil
 }
 
-// ResolveDiscoveryURL resolves a hybrid path string against the manifest and registered base.
-// Relative paths resolve against the directory that holds metadata.json.
-// Leading "/" paths resolve against the registered app base URL.
-// Cross-origin and non-HTTP URLs are rejected.
-func ResolveDiscoveryURL(manifestURL, baseURL, ref string) (string, error) {
+// ResolveAppURL resolves a Docked App path or URL against the registered Base URL.
+// Relative paths join the Base URL path. Absolute URLs must stay same-origin.
+func ResolveAppURL(baseURL, ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return "", errInvalid("empty discovery path")
+		return "", errInvalid("empty Docked App URL")
 	}
 	if strings.Contains(ref, "\\") {
-		return "", errInvalidf("discovery path %q is not allowed", ref)
+		return "", errInvalidf("Docked App URL %q is not allowed", ref)
 	}
-	if i := strings.Index(ref, ":"); i > 0 && !strings.HasPrefix(ref, "/") {
-		scheme := strings.ToLower(ref[:i])
-		if scheme != "http" && scheme != "https" {
-			return "", errInvalidf("discovery URL %q must be http or https", ref)
-		}
+	base, err := parseHTTPURL(baseURL, "base URL")
+	if err != nil {
+		return "", err
 	}
-	base, err := url.Parse(strings.TrimSpace(baseURL))
-	if err != nil || base.Scheme == "" || base.Host == "" {
-		return "", errInvalidf("invalid registered base URL %q", baseURL)
-	}
-	manifest, err := url.Parse(strings.TrimSpace(manifestURL))
-	if err != nil || manifest.Scheme == "" || manifest.Host == "" {
-		return "", errInvalidf("invalid manifest URL %q", manifestURL)
-	}
-
 	var resolved *url.URL
 	switch {
 	case strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "//"):
 		resolved, err = url.Parse(ref)
 		if err != nil {
-			return "", errInvalidf("invalid discovery URL %q", ref)
+			return "", errInvalidf("invalid Docked App URL %q", ref)
 		}
 		if resolved.Scheme == "" {
 			resolved.Scheme = base.Scheme
@@ -86,16 +86,38 @@ func ResolveDiscoveryURL(manifestURL, baseURL, ref string) (string, error) {
 		resolved.RawQuery = ""
 		resolved.Fragment = ""
 	default:
-		dir := manifestDir(manifest)
-		resolved = dir.ResolveReference(&url.URL{Path: ref})
+		resolved = cloneURL(base)
+		resolved.Path = joinURLPath(base.Path, "/"+ref)
+		resolved.RawQuery = ""
+		resolved.Fragment = ""
 	}
 	if resolved.Scheme != "http" && resolved.Scheme != "https" {
-		return "", errInvalidf("discovery URL %q must be http or https", resolved.String())
+		return "", errInvalidf("Docked App URL %q must be http or https", resolved.String())
+	}
+	if resolved.Host == "" {
+		return "", errInvalidf("invalid Docked App URL %q", ref)
 	}
 	if !sameOrigin(base, resolved) {
-		return "", errInvalidf("discovery URL %q is outside the Docked App origin", resolved.String())
+		return "", errInvalidf("Docked App URL %q is outside the Docked App origin", resolved.String())
 	}
 	return resolved.String(), nil
+}
+
+func parseHTTPURL(raw, kind string) (*url.URL, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, errInvalidf("%s is required", kind)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, errInvalidf("invalid %s %q", kind, raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return nil, errInvalidf("%s %q must be http or https", kind, raw)
+	}
+	u.Scheme = scheme
+	return u, nil
 }
 
 func cloneURL(u *url.URL) *url.URL {
@@ -103,43 +125,51 @@ func cloneURL(u *url.URL) *url.URL {
 	return &c
 }
 
-func manifestDir(manifest *url.URL) *url.URL {
-	dir := cloneURL(manifest)
-	path := dir.Path
-	if path == "" {
-		path = "/"
-	}
-	if !strings.HasSuffix(path, "/") {
-		if i := strings.LastIndex(path, "/"); i >= 0 {
-			path = path[:i+1]
-		} else {
-			path = "/"
-		}
-	}
-	dir.Path = path
-	dir.RawQuery = ""
-	dir.Fragment = ""
-	return dir
-}
-
 func joinURLPath(basePath, ref string) string {
 	basePath = strings.TrimRight(basePath, "/")
 	if basePath == "" {
 		return ref
 	}
+	if !strings.HasPrefix(ref, "/") {
+		ref = "/" + ref
+	}
 	return basePath + ref
 }
 
-func sameOrigin(a, b *url.URL) bool {
-	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
+func originKey(u *url.URL) string {
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port == "" {
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return scheme + "://" + net.JoinHostPort(host, port)
 }
 
-// Discover locates metadata.json, resolves hybrid keys, applies defaults, and expands {app-id}.
-func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, appID string) (*Resolved, error) {
-	baseURL, direct := SplitRegisteredURL(registeredURL)
-	manifestURL, raw, err := c.locateManifest(ctx, registeredURL, baseURL, direct, discoveryPath, appID)
+func sameOrigin(a, b *url.URL) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return originKey(a) == originKey(b)
+}
+
+// Discover fetches the single metadata document, applies defaults, and expands {app-id}.
+func (c *Client) Discover(ctx context.Context, baseURL, metadataURL, appID string) (*Resolved, error) {
+	baseURL = strings.TrimSpace(baseURL)
+	manifestURL, err := ResolveMetadataURL(baseURL, metadataURL)
 	if err != nil {
 		return nil, err
+	}
+	raw, status, etag, err := c.getRaw(ctx, manifestURL, appID, baseURL, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	if status != 200 {
+		return nil, fmt.Errorf("discovery %s: %s", manifestURL, statusText(status))
 	}
 	meta, err := ParseMetadata(raw)
 	if err != nil {
@@ -148,69 +178,9 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, app
 
 	doc := meta.Document
 	doc.ManifestURL = manifestURL
-	doc.RegisteredBase = baseURL
+	doc.RegisteredBase = strings.TrimRight(baseURL, "/")
 
-	if meta.NavigationPath != "" {
-		navURL, err := ResolveDiscoveryURL(manifestURL, baseURL, meta.NavigationPath)
-		if err != nil {
-			return nil, err
-		}
-		body, err := c.getJSON(ctx, navURL, appID, baseURL)
-		if err != nil {
-			return nil, wrapFetchError("navigation", navURL, err)
-		}
-		pages, err := decodeNavigation(body)
-		if err != nil {
-			return nil, err
-		}
-		doc.Navigation = pages
-	}
-	if meta.PermissionsPath != "" {
-		permURL, err := ResolveDiscoveryURL(manifestURL, baseURL, meta.PermissionsPath)
-		if err != nil {
-			return nil, err
-		}
-		body, err := c.getJSON(ctx, permURL, appID, baseURL)
-		if err != nil {
-			return nil, wrapFetchError("permissions", permURL, err)
-		}
-		leaves, err := decodePermissions(body)
-		if err != nil {
-			return nil, err
-		}
-		doc.Permissions = leaves
-	}
-	if meta.RolesPath != "" {
-		rolesURL, err := ResolveDiscoveryURL(manifestURL, baseURL, meta.RolesPath)
-		if err != nil {
-			return nil, err
-		}
-		body, err := c.getJSON(ctx, rolesURL, appID, baseURL)
-		if err != nil {
-			return nil, wrapFetchError("roles", rolesURL, err)
-		}
-		roles, err := decodeRoles(body)
-		if err != nil {
-			return nil, err
-		}
-		doc.Roles = roles
-	}
-	if meta.OpenAPIPath != "" {
-		oaURL, err := ResolveDiscoveryURL(manifestURL, baseURL, meta.OpenAPIPath)
-		if err != nil {
-			return nil, err
-		}
-		body, err := c.getJSONLimit(ctx, oaURL, appID, baseURL, 4<<20)
-		if err != nil {
-			return nil, wrapFetchError("openapi", oaURL, err)
-		}
-		if !json.Valid(body) || len(bytesTrim(body)) == 0 || bytesTrim(body)[0] != '{' {
-			return nil, errInvalidf("openapi %s: not an OpenAPI 3 JSON object", oaURL)
-		}
-		doc.OpenAPI = body
-	}
-
-	synthesizedPerms := meta.PermissionsPath == "" && len(bytesTrim(meta.rawPermissions)) == 0
+	synthesizedPerms := len(bytesTrim(meta.rawPermissions)) == 0
 	if err := applyInlineDefaults(&doc, appID); err != nil {
 		return nil, err
 	}
@@ -220,7 +190,7 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, app
 
 	healthURL := manifestURL
 	if meta.HealthPath != "" {
-		resolved, err := ResolveDiscoveryURL(manifestURL, baseURL, meta.HealthPath)
+		resolved, err := ResolveAppURL(baseURL, meta.HealthPath)
 		if err != nil {
 			return nil, err
 		}
@@ -232,7 +202,7 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, app
 	doc.HealthURL = healthURL
 
 	if doc.MCPURL != "" {
-		resolved, err := ResolveDiscoveryURL(manifestURL, baseURL, doc.MCPURL)
+		resolved, err := ResolveAppURL(baseURL, doc.MCPURL)
 		if err != nil {
 			return nil, err
 		}
@@ -253,90 +223,15 @@ func (c *Client) Discover(ctx context.Context, registeredURL, discoveryPath, app
 		Permissions: CatalogFromLeaves(doc.Permissions),
 		OpenAPI:     append([]byte(nil), doc.OpenAPI...),
 		ManifestURL: manifestURL,
-		BaseURL:     baseURL,
+		BaseURL:     strings.TrimRight(baseURL, "/"),
 		HealthURL:   healthURL,
+		ETag:        etag,
 	}, nil
 }
 
-func (c *Client) locateManifest(ctx context.Context, registeredURL, baseURL, direct, discoveryPath, appID string) (string, []byte, error) {
-	try := func(u string) (string, []byte, bool, error) {
-		body, status, err := c.getRaw(ctx, u, appID, baseURL, 1<<20)
-		if err != nil {
-			return "", nil, false, err
-		}
-		if status == 200 && looksLikeManifest(body) {
-			return u, body, true, nil
-		}
-		return "", body, false, nil
+func statusText(status int) string {
+	if status == 0 {
+		return "no response"
 	}
-
-	if direct != "" {
-		u, body, ok, err := try(direct)
-		if err != nil {
-			return "", nil, err
-		}
-		if ok {
-			return u, body, nil
-		}
-		return "", nil, fmt.Errorf("discovery %s: not a JSON manifest", direct)
-	}
-
-	if !IsAutoDiscoveryPath(discoveryPath) {
-		custom := strings.TrimRight(baseURL, "/") + ensureLeadingSlash(discoveryPath)
-		u, body, ok, err := try(custom)
-		if err != nil {
-			return "", nil, err
-		}
-		if ok {
-			return u, body, nil
-		}
-		// Fall through to well-known metadata.json when the custom path is not a manifest.
-	}
-
-	registered := strings.TrimSpace(registeredURL)
-	if registered != "" {
-		u, body, ok, err := try(registered)
-		if err == nil && ok {
-			return u, body, nil
-		}
-		// A non-manifest response (HTML, 404, or connection error) falls through
-		// to <app-base-url>/.well-known/gatedock/metadata.json.
-	}
-
-	wellKnown := strings.TrimRight(baseURL, "/") + WellKnownMetadataPath
-	u, body, ok, err := try(wellKnown)
-	if err != nil {
-		return "", nil, err
-	}
-	if ok {
-		return u, body, nil
-	}
-	if len(body) > 0 {
-		return "", nil, fmt.Errorf("discovery %s: not a JSON manifest", wellKnown)
-	}
-	return "", nil, fmt.Errorf("discovery %s: metadata.json not found", wellKnown)
-}
-
-func looksLikeManifest(body []byte) bool {
-	body = bytesTrim(body)
-	if len(body) == 0 || body[0] != '{' || !json.Valid(body) {
-		return false
-	}
-	var probe struct {
-		Name string `json:"name"`
-	}
-	if err := json.Unmarshal(body, &probe); err != nil {
-		return false
-	}
-	return strings.TrimSpace(probe.Name) != ""
-}
-
-func ensureLeadingSlash(p string) string {
-	if p == "" {
-		return p
-	}
-	if strings.HasPrefix(p, "/") {
-		return p
-	}
-	return "/" + p
+	return fmt.Sprintf("%d", status)
 }

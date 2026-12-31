@@ -39,8 +39,8 @@ func TestRegisterMountedDiscovery(t *testing.T) {
 		if doc.DefaultUIMode != "mounted" {
 			t.Fatalf("%s defaultUIMode=%q", id, doc.DefaultUIMode)
 		}
-		if doc.Entry != "/ui/"+id+".js" {
-			t.Fatalf("%s entry=%q", id, doc.Entry)
+		if doc.DefaultScriptModule != "/ui/"+id+".js" {
+			t.Fatalf("%s defaultScriptModule=%q", id, doc.DefaultScriptModule)
 		}
 	}
 }
@@ -66,8 +66,8 @@ func TestRegisterDevOverrideEntry(t *testing.T) {
 			t.Fatalf("%s discovery: %v", id, err)
 		}
 		want := "http://localhost:5175/src/" + id + "/entry.tsx"
-		if doc.Entry != want {
-			t.Fatalf("%s entry=%q, want %q", id, doc.Entry, want)
+		if doc.DefaultScriptModule != want {
+			t.Fatalf("%s defaultScriptModule=%q, want %q", id, doc.DefaultScriptModule, want)
 		}
 	}
 }
@@ -91,8 +91,8 @@ func TestRegisterWithDevURLEmptyKeepsEmbeddedEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Entry != "/ui/iam.js" {
-		t.Fatalf("entry=%q, want embedded bundle path", doc.Entry)
+	if doc.DefaultScriptModule != "/ui/iam.js" {
+		t.Fatalf("defaultScriptModule=%q, want embedded bundle path", doc.DefaultScriptModule)
 	}
 }
 
@@ -153,5 +153,20 @@ func TestDiscoveryJSONIsMounted(t *testing.T) {
 	}
 	if raw["defaultUIMode"] != "mounted" {
 		t.Fatalf("defaultUIMode=%v", raw["defaultUIMode"])
+	}
+	if raw["defaultScriptModule"] != "/ui/apidocs.js" {
+		t.Fatalf("defaultScriptModule=%v", raw["defaultScriptModule"])
+	}
+	if _, ok := raw["scriptModule"]; ok {
+		t.Fatalf("stored core metadata still has top-level scriptModule: %s", app.DiscoveryJSON)
+	}
+	if _, ok := raw["nav"]; ok {
+		t.Fatalf("stored core metadata still has nav: %s", app.DiscoveryJSON)
+	}
+	if _, ok := raw["uiMode"]; ok {
+		t.Fatalf("stored core metadata still has top-level uiMode: %s", app.DiscoveryJSON)
+	}
+	if _, ok := raw["navigation"]; !ok {
+		t.Fatalf("stored core metadata missing navigation: %s", app.DiscoveryJSON)
 	}
 }

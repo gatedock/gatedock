@@ -208,7 +208,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		return r.syncAppRoles(ctx, id, snap.Doc)
 	}
 
-	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.DiscoveryPath, a.ID)
+	resolved, err := r.Client.Discover(ctx, a.BaseURL, a.MetadataURL, a.ID)
 	if err != nil {
 		a.Stale = true
 		a.Healthy = false
@@ -218,6 +218,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	}
 	doc := resolved.Doc
 	a.DiscoveryJSON = string(resolved.Raw)
+	a.MetadataETag = resolved.ETag
 	a.Stale = false
 	now := time.Now().UTC()
 	a.LastDiscoveryAt = &now

@@ -99,6 +99,38 @@
   border-color: #0f172a;
 }
 
+/* Beat `.gd-grid .gd-btn` padding. That rule is more specific than `.gd-icon-btn`,
+   so a 28px square kept 12px side padding and crushed the SVG to a sliver. */
+.gd-icon-btn,
+.gd-grid .gd-btn.gd-icon-btn,
+.gd-grid-toolbar .gd-btn.gd-icon-btn {
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.gd-icon-btn svg,
+.gd-grid .gd-btn.gd-icon-btn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.gd-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
 .gd-grid-chooser {
   display: flex;
   flex-wrap: wrap;

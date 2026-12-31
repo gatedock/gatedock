@@ -768,21 +768,27 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			ID               string `json:"id"`
 			BaseURL          string `json:"base_url"`
-			DiscoveryPath    string `json:"discovery_path"`
+			MetadataURL      string `json:"metadata_url"`
 			NavPrefix        string `json:"nav_prefix"`
 			CategoryOverride string `json:"category_override"`
+			Enabled          *bool  `json:"enabled"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" || body.BaseURL == "" {
 			http.Error(w, "id and base_url required", 400)
 			return
 		}
-		if body.DiscoveryPath == "" {
-			body.DiscoveryPath = "/.well-known/gatedock/metadata.json"
+		if _, err := discovery.ResolveMetadataURL(body.BaseURL, body.MetadataURL); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		enabled := true
+		if body.Enabled != nil {
+			enabled = *body.Enabled
 		}
 		a := &store.DockedApp{
-			ID: body.ID, BaseURL: body.BaseURL, DiscoveryPath: body.DiscoveryPath,
+			ID: body.ID, BaseURL: body.BaseURL, MetadataURL: strings.TrimSpace(body.MetadataURL),
 			NavPrefix:        body.NavPrefix,
-			CategoryOverride: body.CategoryOverride, Enabled: true,
+			CategoryOverride: body.CategoryOverride, Enabled: enabled,
 		}
 		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
 			http.Error(w, err.Error(), 500)
@@ -813,6 +819,10 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, a)
 		return
 	}
+	if len(parts) > 1 && parts[1] == "metadata" {
+		s.handleAdminAppMetadata(w, r, appID)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
@@ -829,7 +839,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		}
 		var body struct {
 			BaseURL          *string `json:"base_url"`
-			DiscoveryPath    *string `json:"discovery_path"`
+			MetadataURL      *string `json:"metadata_url"`
 			NavPrefix        *string `json:"nav_prefix"`
 			CategoryOverride *string `json:"category_override"`
 			Enabled          *bool   `json:"enabled"`
@@ -840,9 +850,15 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			a.BaseURL = *body.BaseURL
 			changed = append(changed, "base URL")
 		}
-		if body.DiscoveryPath != nil {
-			a.DiscoveryPath = *body.DiscoveryPath
-			changed = append(changed, "discovery path")
+		if body.MetadataURL != nil {
+			a.MetadataURL = strings.TrimSpace(*body.MetadataURL)
+			changed = append(changed, "metadata URL")
+		}
+		if body.BaseURL != nil || body.MetadataURL != nil {
+			if _, err := discovery.ResolveMetadataURL(a.BaseURL, a.MetadataURL); err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
 		}
 		if body.NavPrefix != nil {
 			a.NavPrefix = *body.NavPrefix
@@ -885,6 +901,55 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
+}
+
+func (s *Server) handleAdminAppMetadata(w http.ResponseWriter, r *http.Request, appID string) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	a, err := s.Store.GetDockedApp(r.Context(), appID)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	metadataURL := storedMetadataURL(a)
+	var document json.RawMessage
+	if strings.TrimSpace(a.DiscoveryJSON) != "" && json.Valid([]byte(a.DiscoveryJSON)) {
+		document = json.RawMessage(a.DiscoveryJSON)
+		var parsed struct {
+			ManifestURL string `json:"manifestURL"`
+		}
+		if json.Unmarshal(document, &parsed) == nil && strings.TrimSpace(parsed.ManifestURL) != "" {
+			metadataURL = parsed.ManifestURL
+		}
+	}
+	errText := ""
+	if a.Stale && strings.TrimSpace(a.HealthMessage) != "" {
+		errText = a.HealthMessage
+	}
+	writeJSON(w, map[string]any{
+		"id":              a.ID,
+		"metadata_url":    metadataURL,
+		"last_fetched_at": a.LastDiscoveryAt,
+		"etag":            a.MetadataETag,
+		"document":        document,
+		"error":           errText,
+	})
+}
+
+func storedMetadataURL(a *store.DockedApp) string {
+	if a == nil {
+		return ""
+	}
+	if a.Core {
+		return ""
+	}
+	resolved, err := discovery.ResolveMetadataURL(a.BaseURL, a.MetadataURL)
+	if err != nil {
+		return strings.TrimSpace(a.MetadataURL)
+	}
+	return resolved
 }
 
 func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
@@ -1234,34 +1299,6 @@ func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request
 		}
 		writeJSON(w, cat)
 		return
-	}
-	if len(parts) > 1 && snap.Doc != nil && snap.Permissions != nil {
-		// Live fetch dynamic category or childrenEndpoint branch.
-		catName := parts[1]
-		for _, c := range snap.Permissions.Categories {
-			if c.Category == catName && c.ChildrenEndpoint != "" {
-				app, _ := s.Store.GetDockedApp(r.Context(), appID)
-				nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, c.ChildrenEndpoint, app.ID)
-				if err != nil {
-					http.Error(w, err.Error(), 502)
-					return
-				}
-				writeJSON(w, nodes)
-				return
-			}
-			for _, child := range c.Children {
-				if child.ChildrenEndpoint != "" && (c.Category == catName || child.Path == "/"+catName || child.Path == catName) {
-					app, _ := s.Store.GetDockedApp(r.Context(), appID)
-					nodes, err := s.Registry.Client.FetchChildren(r.Context(), app.BaseURL, child.ChildrenEndpoint, app.ID)
-					if err != nil {
-						http.Error(w, err.Error(), 502)
-						return
-					}
-					writeJSON(w, nodes)
-					return
-				}
-			}
-		}
 	}
 	cat := snap.Permissions
 	if cat == nil {

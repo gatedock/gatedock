@@ -209,7 +209,7 @@ func TestDefaultAppProxyJoinsBasePath(t *testing.T) {
 		}
 	})
 	if err := st.CreateDockedApp(context.Background(), &store.DockedApp{
-		ID: "legacy", BaseURL: upstream.URL + "/selfserv", Enabled: true, DiscoveryPath: "/.well-known/gatedock/metadata.json",
+		ID: "legacy", BaseURL: upstream.URL + "/selfserv", Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

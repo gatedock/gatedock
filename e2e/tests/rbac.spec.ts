@@ -30,6 +30,7 @@ test.describe("multi-context RBAC", () => {
     const adminPaths = [
       "/apps/iam/api/users",
       "/apps/inventory/api/apps",
+      "/apps/inventory/api/apps/fixture-mounted/metadata",
       "/apps/audit/api/events",
     ];
     for (const path of adminPaths) {

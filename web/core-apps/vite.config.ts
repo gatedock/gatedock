@@ -7,8 +7,9 @@ import { resolve } from "node:path";
  * `CORE_APP` selects which entry to compile (see build.mjs).
  *
  * React and `@gatedock/ui` are marked external so the Console import map can
- * supply one shared copy. GateDock serves a single module URL per app
- * (`/apps/<id>/ui/<id>.js`).
+ * supply one shared copy. Lucide icons are imported by name and bundled with
+ * the app; they call the shared React copy. GateDock serves a single module
+ * URL per app (`/apps/<id>/ui/<id>.js`).
  *
  * Dev (`vite`): serve source with HMR on :5175. GateDock advertises absolute
  * entries when GATEDOCK_CORE_APPS_DEV_URL is set (see scripts/dev.sh) so the

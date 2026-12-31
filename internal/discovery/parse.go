@@ -7,47 +7,38 @@ import (
 	"strings"
 )
 
-// Metadata is a parsed metadata.json document before hybrid path resolution.
+// Metadata is a parsed metadata.json document.
 type Metadata struct {
 	Document
-	NavigationPath  string
-	PermissionsPath string
-	RolesPath       string
-	OpenAPIPath     string
-	HealthPath      string
-	rawNavigation   json.RawMessage
-	rawPermissions  json.RawMessage
-	rawRoles        json.RawMessage
-	rawOpenAPI      json.RawMessage
+	HealthPath     string
+	rawPermissions json.RawMessage
 }
 
 type rawMetadata struct {
-	DiscoveryVersion string          `json:"discoveryVersion"`
-	ID               string          `json:"id"`
-	Name             string          `json:"name"`
-	Version          string          `json:"version"`
-	DefaultUIMode    string          `json:"defaultUIMode"`
-	UIMode           string          `json:"uiMode"`
-	Entry            string          `json:"entry"`
-	Provides         json.RawMessage `json:"provides"`
-	Requires         json.RawMessage `json:"requires"`
-	Packages         json.RawMessage `json:"packages"`
-	Tags             json.RawMessage `json:"tags"`
-	Navigation       json.RawMessage `json:"navigation"`
-	Nav              json.RawMessage `json:"nav"`
-	Permissions      json.RawMessage `json:"permissions"`
-	Roles            json.RawMessage `json:"roles"`
-	OpenAPI          json.RawMessage `json:"openapi"`
-	Health           json.RawMessage `json:"health"`
-	Routes           json.RawMessage `json:"routes"` // ignored; kept so old metadata still loads
-	MCPURL           string          `json:"mcp_url"`
-	ManifestURL      string          `json:"manifestURL"`
-	RegisteredBase   string          `json:"registeredBase"`
-	HealthURL        string          `json:"healthURL"`
+	DiscoveryVersion    string          `json:"discoveryVersion"`
+	ID                  string          `json:"id"`
+	Name                string          `json:"name"`
+	Version             string          `json:"version"`
+	DefaultUIMode       string          `json:"defaultUIMode"`
+	DefaultScriptModule string          `json:"defaultScriptModule"`
+	Provides            json.RawMessage `json:"provides"`
+	Requires            json.RawMessage `json:"requires"`
+	Packages            json.RawMessage `json:"packages"`
+	Tags                json.RawMessage `json:"tags"`
+	Navigation          json.RawMessage `json:"navigation"`
+	Permissions         json.RawMessage `json:"permissions"`
+	Roles               json.RawMessage `json:"roles"`
+	OpenAPI             json.RawMessage `json:"openapi"`
+	Health              json.RawMessage `json:"health"`
+	Routes              json.RawMessage `json:"routes"` // ignored; kept so old metadata still loads
+	MCPURL              string          `json:"mcp_url"`
+	ManifestURL         string          `json:"manifestURL"`
+	RegisteredBase      string          `json:"registeredBase"`
+	HealthURL           string          `json:"healthURL"`
 }
 
 // ParseMetadata unmarshals metadata.json and validates field types.
-// Only name is required. Hybrid keys may be inline JSON or a path string.
+// Only name is required. navigation, permissions, roles, and openapi must be inline.
 func ParseMetadata(data []byte) (*Metadata, error) {
 	data = bytesTrim(data)
 	if len(data) == 0 || data[0] != '{' {
@@ -62,9 +53,6 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 	}
 
 	mode := strings.TrimSpace(raw.DefaultUIMode)
-	if mode == "" {
-		mode = strings.TrimSpace(raw.UIMode)
-	}
 	if mode != "" {
 		if err := validateUIMode(mode); err != nil {
 			return nil, err
@@ -92,40 +80,36 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 
 	meta := &Metadata{
 		Document: Document{
-			DiscoveryVersion: raw.DiscoveryVersion,
-			ID:               raw.ID,
-			Name:             strings.TrimSpace(raw.Name),
-			Version:          raw.Version,
-			DefaultUIMode:    mode,
-			UIMode:           raw.UIMode,
-			Entry:            raw.Entry,
-			Provides:         provides,
-			Requires:         requires,
-			Packages:         packages,
-			Tags:             docTags,
-			MCPURL:           raw.MCPURL,
-			ManifestURL:      raw.ManifestURL,
-			RegisteredBase:   raw.RegisteredBase,
-			HealthURL:        raw.HealthURL,
-			Health:           healthPath,
+			DiscoveryVersion:    raw.DiscoveryVersion,
+			ID:                  raw.ID,
+			Name:                strings.TrimSpace(raw.Name),
+			Version:             raw.Version,
+			DefaultUIMode:       mode,
+			DefaultScriptModule: strings.TrimSpace(raw.DefaultScriptModule),
+			Provides:            provides,
+			Requires:            requires,
+			Packages:            packages,
+			Tags:                docTags,
+			MCPURL:              raw.MCPURL,
+			ManifestURL:         raw.ManifestURL,
+			RegisteredBase:      raw.RegisteredBase,
+			HealthURL:           raw.HealthURL,
+			Health:              healthPath,
 		},
 		HealthPath:     healthPath,
-		rawNavigation:  firstRaw(raw.Navigation, raw.Nav),
 		rawPermissions: raw.Permissions,
-		rawRoles:       raw.Roles,
-		rawOpenAPI:     raw.OpenAPI,
 	}
 
-	if err := parseHybridNavigation(meta); err != nil {
+	if err := parseInlineNavigation(meta, raw.Navigation); err != nil {
 		return nil, err
 	}
-	if err := parseHybridPermissions(meta); err != nil {
+	if err := parseInlinePermissions(meta, raw.Permissions); err != nil {
 		return nil, err
 	}
-	if err := parseHybridRoles(meta); err != nil {
+	if err := parseInlineRoles(meta, raw.Roles); err != nil {
 		return nil, err
 	}
-	if err := parseHybridOpenAPI(meta); err != nil {
+	if err := parseInlineOpenAPI(meta, raw.OpenAPI); err != nil {
 		return nil, err
 	}
 	return meta, nil
@@ -138,13 +122,6 @@ func validateUIMode(mode string) error {
 	default:
 		return errInvalidf("unknown defaultUIMode %q (valid: %s, %s, %s)", mode, UIModeMounted, UIModeServerRendered, UIModeAPIOnly)
 	}
-}
-
-func firstRaw(a, b json.RawMessage) json.RawMessage {
-	if len(bytesTrim(a)) > 0 && string(bytesTrim(a)) != "null" {
-		return a
-	}
-	return b
 }
 
 func parseProvides(raw json.RawMessage) ([]string, error) {
@@ -177,7 +154,7 @@ func parseRequires(raw json.RawMessage) ([]Requirement, error) {
 		if item[0] == '"' {
 			var s string
 			if err := json.Unmarshal(item, &s); err != nil || strings.TrimSpace(s) == "" {
-				return nil, errInvalidf("requires[%d] must be a capability or instance id string", i)
+				return nil, errInvalidf("requires[%d] must be a capability or App ID string", i)
 			}
 			out = append(out, Requirement{Capability: s})
 			continue
@@ -255,18 +232,13 @@ func parseHealth(raw json.RawMessage) (string, error) {
 	return path, nil
 }
 
-func parseHybridNavigation(meta *Metadata) error {
-	raw := bytesTrim(meta.rawNavigation)
+func parseInlineNavigation(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("navigation path string is empty")
-		}
-		meta.NavigationPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("navigation must be inline JSON; path strings are not supported")
 	}
 	pages, err := decodeNavigation(raw)
 	if err != nil {
@@ -276,39 +248,34 @@ func parseHybridNavigation(meta *Metadata) error {
 	return nil
 }
 
-func parseHybridPermissions(meta *Metadata) error {
-	raw := bytesTrim(meta.rawPermissions)
+func parseInlinePermissions(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("permissions path string is empty")
-		}
-		meta.PermissionsPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("permissions must be inline JSON; path strings are not supported")
 	}
 	leaves, err := decodePermissions(raw)
 	if err != nil {
 		return err
 	}
+	for i, leaf := range leaves {
+		if strings.TrimSpace(leaf.ChildrenEndpoint) != "" {
+			return errInvalidf("permissions[%d] childrenEndpoint is not supported; list every leaf inline", i)
+		}
+	}
 	meta.Permissions = leaves
 	return nil
 }
 
-func parseHybridRoles(meta *Metadata) error {
-	raw := bytesTrim(meta.rawRoles)
+func parseInlineRoles(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("roles path string is empty")
-		}
-		meta.RolesPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("roles must be inline JSON; path strings are not supported")
 	}
 	roles, err := decodeRoles(raw)
 	if err != nil {
@@ -318,21 +285,16 @@ func parseHybridRoles(meta *Metadata) error {
 	return nil
 }
 
-func parseHybridOpenAPI(meta *Metadata) error {
-	raw := bytesTrim(meta.rawOpenAPI)
+func parseInlineOpenAPI(meta *Metadata, raw json.RawMessage) error {
+	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
 	if raw[0] == '"' {
-		var path string
-		if err := json.Unmarshal(raw, &path); err != nil || strings.TrimSpace(path) == "" {
-			return errInvalid("openapi path string is empty")
-		}
-		meta.OpenAPIPath = strings.TrimSpace(path)
-		return nil
+		return errInvalid("openapi must be an inline OpenAPI 3 object; path strings are not supported")
 	}
 	if raw[0] != '{' {
-		return errInvalid("openapi must be an OpenAPI 3 object or a path string")
+		return errInvalid("openapi must be an OpenAPI 3 object")
 	}
 	if !json.Valid(raw) {
 		return errInvalid("openapi object is not valid JSON")
@@ -356,21 +318,17 @@ func decodeNavigation(raw json.RawMessage) ([]NavItem, error) {
 	if raw[0] == '{' {
 		var wrap struct {
 			Navigation []NavItem `json:"navigation"`
-			Nav        []NavItem `json:"nav"`
 		}
 		if err := json.Unmarshal(raw, &wrap); err != nil {
-			return nil, errInvalid("navigation object must contain a navigation or nav array")
+			return nil, errInvalid("navigation object must contain a navigation array")
 		}
 		pages := wrap.Navigation
 		if pages == nil {
-			pages = wrap.Nav
-		}
-		if pages == nil {
-			return nil, errInvalid("navigation object must contain a navigation or nav array")
+			return nil, errInvalid("navigation object must contain a navigation array")
 		}
 		return pages, validateNavigation(pages)
 	}
-	return nil, errInvalid("navigation must be an array, an object with a navigation array, or a path string")
+	return nil, errInvalid("navigation must be an array or an object with a navigation array")
 }
 
 func decodePermissions(raw json.RawMessage) ([]PermissionLeaf, error) {
@@ -405,7 +363,7 @@ func decodeRoles(raw json.RawMessage) ([]AppRole, error) {
 		}
 		return wrap.Roles, validateRoles(wrap.Roles)
 	}
-	return nil, errInvalid("roles must be an array, an object with a roles array, or a path string")
+	return nil, errInvalid("roles must be an array or an object with a roles array")
 }
 
 func validateNavigation(pages []NavItem) error {
@@ -434,6 +392,28 @@ func validateNavigation(pages []NavItem) error {
 				return errInvalidf("navigation[%d]: %s", i, err.Error())
 			}
 		}
+		if strings.TrimSpace(p.ScriptModule) != "" {
+			if err := validateScriptModule(p.ScriptModule); err != nil {
+				return errInvalidf("navigation[%d]: %s", i, err.Error())
+			}
+		}
+	}
+	return nil
+}
+
+func validateScriptModule(raw string) error {
+	module := strings.TrimSpace(raw)
+	if module == "" {
+		return errInvalid("script module URL is empty")
+	}
+	if strings.HasPrefix(module, "//") || strings.Contains(module, "..") {
+		return errInvalidf("script module URL %q must resolve under the Docked App", raw)
+	}
+	if strings.HasPrefix(module, "http://") || strings.HasPrefix(module, "https://") {
+		return nil
+	}
+	if strings.Contains(module, "://") {
+		return errInvalidf("script module URL %q must be a relative path or an absolute http(s) URL", raw)
 	}
 	return nil
 }
@@ -457,23 +437,14 @@ func validateRoles(roles []AppRole) error {
 
 func applyInlineDefaults(doc *Document, appID string) error {
 	if doc.DefaultUIMode == "" {
-		doc.DefaultUIMode = doc.UIMode
-	}
-	if doc.DefaultUIMode == "" {
 		doc.DefaultUIMode = UIModeServerRendered
 	}
 	if err := validateUIMode(doc.DefaultUIMode); err != nil {
 		return err
 	}
-	doc.UIMode = doc.DefaultUIMode
 	if doc.Navigation == nil {
-		if doc.Nav != nil {
-			doc.Navigation = doc.Nav
-		} else {
-			doc.Navigation = []NavItem{}
-		}
+		doc.Navigation = []NavItem{}
 	}
-	doc.Nav = doc.Navigation
 	if doc.Roles == nil {
 		doc.Roles = []AppRole{}
 	}
@@ -484,14 +455,51 @@ func applyInlineDefaults(doc *Document, appID string) error {
 	if err := validateNavigation(doc.Navigation); err != nil {
 		return err
 	}
+	if strings.TrimSpace(doc.DefaultScriptModule) != "" {
+		if err := validateScriptModule(doc.DefaultScriptModule); err != nil {
+			return errInvalidf("defaultScriptModule: %s", err.Error())
+		}
+	}
 	applyNavTags(doc)
 	if err := validateRoles(doc.Roles); err != nil {
 		return err
 	}
-	if needsMountedEntry(doc) && strings.TrimSpace(doc.Entry) == "" {
-		return errInvalid("entry is required when the effective UI Mode is mounted")
-	}
+	doc.Navigation = dropMountedPagesWithoutModule(doc, appID)
 	return nil
+}
+
+func dropMountedPagesWithoutModule(doc *Document, appID string) []NavItem {
+	kept := make([]NavItem, 0, len(doc.Navigation))
+	for _, page := range doc.Navigation {
+		if page.IsMenu() || effectiveUIMode(doc, page) != UIModeMounted {
+			kept = append(kept, page)
+			continue
+		}
+		if strings.TrimSpace(effectiveScriptModule(doc, page)) != "" {
+			kept = append(kept, page)
+			continue
+		}
+		where := appID
+		if where == "" {
+			where = doc.Name
+		}
+		log.Printf("discovery: %s mounted page %q has neither scriptModule nor defaultScriptModule; dropping page", where, page.Label)
+	}
+	return kept
+}
+
+func effectiveUIMode(doc *Document, page NavItem) string {
+	if strings.TrimSpace(page.UIMode) != "" {
+		return page.UIMode
+	}
+	return doc.EffectiveUIMode()
+}
+
+func effectiveScriptModule(doc *Document, page NavItem) string {
+	if strings.TrimSpace(page.ScriptModule) != "" {
+		return strings.TrimSpace(page.ScriptModule)
+	}
+	return strings.TrimSpace(doc.DefaultScriptModule)
 }
 
 func defaultRouteGrant(appID string) string {
@@ -501,25 +509,13 @@ func defaultRouteGrant(appID string) string {
 	return "/Routes/" + appID + "/*"
 }
 
-func needsMountedEntry(doc *Document) bool {
-	if doc.EffectiveUIMode() == UIModeMounted {
-		return true
-	}
-	for _, p := range doc.Pages() {
-		if p.UIMode == UIModeMounted {
-			return true
-		}
-	}
-	return false
-}
-
 // ExpandAppID replaces the exact {app-id} sentinel and rejects any other brace token.
 func ExpandAppID(s, appID string) (string, error) {
 	if s == "" || !strings.ContainsAny(s, "{}") {
 		return s, nil
 	}
 	if appID == "" {
-		return "", errInvalid("cannot expand {app-id} without an instance id")
+		return "", errInvalid("cannot expand {app-id} without an App ID")
 	}
 	out := strings.ReplaceAll(s, "{app-id}", appID)
 	if strings.ContainsAny(out, "{}") {
@@ -545,7 +541,6 @@ func expandDocument(doc *Document, appID string) error {
 		}
 		doc.Navigation[i].RequiredPermission = exp
 	}
-	doc.Nav = doc.Navigation
 	for i := range doc.Permissions {
 		exp, err := ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {
@@ -555,13 +550,6 @@ func expandDocument(doc *Document, appID string) error {
 			return err
 		}
 		doc.Permissions[i].Path = exp
-		if doc.Permissions[i].ChildrenEndpoint != "" {
-			child, err := ExpandAppID(doc.Permissions[i].ChildrenEndpoint, appID)
-			if err != nil {
-				return err
-			}
-			doc.Permissions[i].ChildrenEndpoint = child
-		}
 	}
 	for i := range doc.Roles {
 		for j, p := range doc.Roles[i].Permissions {
@@ -602,6 +590,9 @@ func validateAdvertisedLeaves(leaves []PermissionLeaf, synthesized bool) error {
 		}
 		if strings.Contains(leaf.Path, "*") {
 			return errInvalidf("permissions[%d] path %q must be a concrete leaf", i, leaf.Path)
+		}
+		if strings.TrimSpace(leaf.ChildrenEndpoint) != "" {
+			return errInvalidf("permissions[%d] childrenEndpoint is not supported; list every leaf inline", i)
 		}
 	}
 	return nil

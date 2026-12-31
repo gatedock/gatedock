@@ -22,7 +22,7 @@ import (
 func main() {
 	mode := flag.String("mode", "mounted", "UI Mode: mounted, server-rendered, or api-only")
 	addr := flag.String("listen", ":8091", "listen address")
-	appID := flag.String("app-id", "", "Docked App instance id")
+	appID := flag.String("app-id", "", "Docked App ID")
 	audience := flag.String("audience", "", "Registered base URL used in assertion aud")
 	issuers := flag.String("issuers", "http://localhost:8080,http://localhost:8081", "Comma-separated trusted Gateway issuers")
 	flag.Parse()
@@ -40,7 +40,8 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", app.requireDiscovery(app.metadata))
-	mux.HandleFunc("/permissions/accounting.json", app.requireDiscovery(app.accountingChildren))
+	mux.HandleFunc("/gatedock-metadata.php", app.requireDiscovery(app.metadata))
+	mux.HandleFunc("/gatedock-metadata-bad.json", app.requireDiscovery(app.badMetadata))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -48,6 +49,7 @@ func main() {
 	switch app.mode {
 	case "mounted":
 		mux.HandleFunc("/ui/fixture-mounted.js", app.mountedJS)
+		mux.HandleFunc("/ui/fixture-other.js", app.otherModuleJS)
 		mux.HandleFunc("/ui/ops-console.js", app.opsConsoleJS)
 		mux.HandleFunc("/api/add", app.addJSON)
 	case "server-rendered":
@@ -244,22 +246,22 @@ func contains(list []string, want string) bool {
 	return false
 }
 
-func (f *fixture) accountingChildren(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, []map[string]string{
-		{"path": "/Accounting/800101", "label": "Account 800101"},
-	})
+func (f *fixture) badMetadata(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"name":`))
 }
 
 func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("ETag", `"fixture-`+f.mode+`"`)
 	switch f.mode {
 	case "mounted":
 		writeJSON(w, map[string]any{
-			"discoveryVersion": "0.5",
-			"name":             "Mounted Fixture",
-			"version":          "0.1.0",
-			"defaultUIMode":    "mounted",
-			"entry":            "/ui/fixture-mounted.js",
-			"tags":             []string{"ops"},
+			"discoveryVersion":    "0.5",
+			"name":                "Mounted Fixture",
+			"version":             "0.1.0",
+			"defaultUIMode":       "mounted",
+			"defaultScriptModule": "/ui/fixture-mounted.js",
+			"tags":                []string{"ops"},
 			"navigation": []map[string]any{
 				{
 					"category": "E2E Fixtures",
@@ -273,6 +275,13 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"path":               "/gated",
 					"requiredPermission": "/Accounting",
 					"order":              11,
+				},
+				{
+					"category":     "E2E Fixtures",
+					"label":        "Other Module",
+					"path":         "/other",
+					"scriptModule": "/ui/fixture-other.js",
+					"order":        12,
 				},
 				{
 					"category": "E2E Fixtures",
@@ -320,9 +329,12 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				{"path": "/Routes/{app-id}/ledger", "label": "Ledger page"},
 				{"path": "/Routes/{app-id}/reports/monthly", "label": "Monthly Report page"},
 				{"path": "/Routes/{app-id}/orphan", "label": "Orphan Nested page"},
+				{"path": "/Routes/{app-id}/other", "label": "Other Module page"},
 				{"path": "/Routes/{app-id}/ui/fixture-mounted.js", "label": "Mounted Fixture UI"},
+				{"path": "/Routes/{app-id}/ui/fixture-other.js", "label": "Other Module UI"},
 				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
-				{"path": "/Accounting", "label": "Accounting", "childrenEndpoint": "/permissions/accounting.json"},
+				{"path": "/Accounting", "label": "Accounting"},
+				{"path": "/Accounting/800101", "label": "Account 800101"},
 			},
 			"roles": []map[string]any{
 				{"slug": "user", "name": "Fixture User", "permissions": []string{
@@ -367,7 +379,7 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				{"path": "/Routes/{app-id}/openapi.json", "label": "OpenAPI"},
 				{"path": "/Routes/{app-id}/healthz", "label": "Health"},
 			},
-			"openapi": "/openapi.json",
+			"openapi": f.openAPIDoc(),
 			"roles": []map[string]any{{
 				"slug": "user", "name": "Fixture API User", "permissions": []string{
 					"/Routes/{app-id}/api/add",
@@ -383,6 +395,11 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 func (f *fixture) mountedJS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	_, _ = w.Write([]byte(mountedModule))
+}
+
+func (f *fixture) otherModuleJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write([]byte(otherModule))
 }
 
 func (f *fixture) opsConsoleJS(w http.ResponseWriter, r *http.Request) {
@@ -446,8 +463,8 @@ func (f *fixture) addAPI(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{
+func (f *fixture) openAPIDoc() map[string]any {
+	return map[string]any{
 		"openapi": "3.0.3",
 		"info": map[string]any{
 			"title":   "Fixture API",
@@ -471,7 +488,11 @@ func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
 				},
 			},
 		},
-	})
+	}
+}
+
+func (f *fixture) openapi(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, f.openAPIDoc())
 }
 
 func (f *fixture) ssr(w http.ResponseWriter, r *http.Request) {
@@ -818,6 +839,15 @@ async function load() {
 load().catch((err) => {
   root.textContent = "Ops Console failed: " + err;
 });
+`
+
+const otherModule = `
+export function mount(element, context) {
+  element.innerHTML = "<h1>Other Module</h1><p data-page-path>" + (context && context.path ? context.path : "") + "</p>";
+}
+export function unmount(element) {
+  element.replaceChildren();
+}
 `
 
 func writeJSON(w http.ResponseWriter, v any) {

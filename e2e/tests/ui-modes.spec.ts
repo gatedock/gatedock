@@ -14,6 +14,162 @@ test.describe("UI Modes", () => {
     await openNav(page, "Docked Apps");
     await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "fixture-mounted", exact: true })).toHaveCount(1);
+    await page.getByRole("button", { name: "Add Docked App" }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add Docked App" });
+    await expect(addDialog).toBeVisible();
+    await expect(addDialog.getByRole("group", { name: "General" })).toBeVisible();
+    await expect(addDialog.getByRole("textbox", { name: "App ID" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /App ID/ })).toBeVisible();
+    await expect(addDialog.getByLabel("Base URL")).toBeVisible();
+    await expect(addDialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
+    await expect(addDialog.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
+    await expect(addDialog.getByLabel("Optional nav_prefix")).toBeHidden();
+    await addDialog.getByLabel("Base URL").fill("https://app.example.com/portal");
+    await addDialog.getByText("Advanced", { exact: true }).click();
+    const metadata = addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
+    await expect(metadata).toBeVisible();
+    await expect(addDialog.getByLabel("Optional nav_prefix")).toBeVisible();
+    await expect(
+      page.getByText("Optional. Leave empty to use the default metadata path. It can be any same-origin URL that returns gatedock metadata json."),
+    ).toBeVisible();
+    await addDialog.getByLabel("Base URL").fill("https://app.example.com/portal/");
+    await expect(
+      addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json"),
+    ).toBeVisible();
+    await addDialog.getByRole("textbox", { name: "App ID" }).fill("");
+    await addDialog.getByLabel("Base URL").press("Enter");
+    await expect(addDialog).toBeVisible();
+    await expect(addDialog.getByText("App ID is required.")).toBeVisible();
+    await expect(addDialog.getByRole("alert").filter({ hasText: "Couldn't save — see error above" })).toBeVisible();
+    const enterId = `e2e-enter-${uniqueRunId()}`;
+    await addDialog.getByRole("textbox", { name: "App ID" }).fill(enterId);
+    await addDialog.getByLabel("Base URL").fill("http://127.0.0.1:8091");
+    await addDialog.getByLabel("Base URL").press("Enter");
+    await expect(addDialog).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: enterId, exact: true })).toBeVisible();
+    await page.request.delete(`/apps/inventory/api/apps/${enterId}`);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+    await page.getByRole("button", { name: "Add Docked App" }).click();
+    await expect(addDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(addDialog).toHaveCount(0);
+
+    const runId = uniqueRunId();
+    const phpId = `e2e-php-${runId}`;
+    try {
+      const created = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: phpId,
+          base_url: "http://127.0.0.1:8091",
+          metadata_url: "http://127.0.0.1:8091/gatedock-metadata.php",
+        },
+      });
+      expect(created.status()).toBe(200);
+      const app = (await created.json()) as { metadata_url?: string; discovery_json?: string };
+      expect(app.metadata_url).toBe("http://127.0.0.1:8091/gatedock-metadata.php");
+      expect(app.discovery_json ?? "").toContain("Mounted Fixture");
+
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+      const editButton = page.getByRole("row").filter({ hasText: phpId }).getByRole("button", { name: "Edit Docked App" });
+      await expect(editButton).toHaveAttribute("title", "Edit Docked App");
+      await expect(editButton).not.toHaveText("Edit Docked App");
+      await editButton.click();
+      const editDialog = page.getByRole("dialog", { name: "Edit Docked App" });
+      await expect(editDialog).toBeVisible();
+      await expect(editDialog.getByRole("textbox", { name: "App ID" })).toBeDisabled();
+      await expect(editDialog.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toBeVisible();
+      await expect(editDialog.getByPlaceholder("http://127.0.0.1:8091/.well-known/gatedock/metadata.json")).toHaveValue(
+        "http://127.0.0.1:8091/gatedock-metadata.php",
+      );
+      await editDialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(editDialog).toHaveCount(0);
+
+      const cross = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: `e2e-cross-${runId}`,
+          base_url: "http://127.0.0.1:8091",
+          metadata_url: "http://127.0.0.1:8092/gatedock-metadata.php",
+        },
+      });
+      expect(cross.status()).toBe(400);
+      expect(await cross.text()).toContain("same origin");
+    } finally {
+      await page.request.delete(`/apps/inventory/api/apps/${phpId}`);
+    }
+    await page.reload();
+    await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
+
+    await openNav(page, "Docked Apps");
+    await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+    const mountedRow = page.getByRole("row").filter({ hasText: "fixture-mounted" });
+    const viewMetadata = mountedRow.getByRole("button", { name: "View metadata" });
+    await expect(viewMetadata).toHaveAttribute("title", "View metadata");
+    await expect(viewMetadata).not.toHaveText("View metadata");
+    const viewBox = await viewMetadata.boundingBox();
+    expect(viewBox?.width ?? 0).toBeGreaterThanOrEqual(28);
+    expect(viewBox?.height ?? 0).toBeGreaterThanOrEqual(28);
+    const glyphBox = await viewMetadata.locator("svg").boundingBox();
+    expect(glyphBox?.width ?? 0).toBeGreaterThanOrEqual(14);
+    expect(glyphBox?.height ?? 0).toBeGreaterThanOrEqual(14);
+    const refreshMetadata = mountedRow.getByRole("button", { name: "Refresh metadata" });
+    await expect(refreshMetadata).toHaveAttribute("title", "Refresh metadata");
+    await expect(refreshMetadata).not.toHaveText("Refresh");
+    await expect(mountedRow.getByRole("button", { name: "Edit Docked App" })).toBeVisible();
+    await expect(mountedRow.getByRole("button", { name: "Remove Docked App" })).toBeVisible();
+    await refreshMetadata.click();
+    await expect(mountedRow.getByRole("cell", { name: "fixture-mounted", exact: true })).toBeVisible();
+    await viewMetadata.click();
+    const metadataDialog = page.getByRole("dialog", { name: "Metadata for fixture-mounted" });
+    await expect(metadataDialog).toBeVisible();
+    await expect(
+      metadataDialog.getByText("http://127.0.0.1:8091/.well-known/gatedock/metadata.json", { exact: true }),
+    ).toBeVisible();
+    await expect(metadataDialog.getByText("Last fetched")).toBeVisible();
+    await expect(metadataDialog.getByText('"fixture-mounted"', { exact: true })).toBeVisible();
+    await expect(metadataDialog.locator(".gd-json")).toContainText("Mounted Fixture");
+    await expect(metadataDialog.locator(".gd-json-key").first()).toBeVisible();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await metadataDialog.getByRole("button", { name: "Copy" }).click();
+    await expect(metadataDialog.getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain('"name": "Mounted Fixture"');
+    await metadataDialog.getByRole("button", { name: "Refresh" }).click();
+    await expect(metadataDialog.locator(".gd-json")).toContainText("Mounted Fixture");
+    await metadataDialog.getByRole("button", { name: "Close" }).click();
+    await expect(metadataDialog).toHaveCount(0);
+
+    await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "iam", exact: true }) }).getByRole("button", { name: "View metadata" }).click();
+    const coreDialog = page.getByRole("dialog", { name: "Metadata for iam" });
+    await expect(coreDialog).toBeVisible();
+    await expect(coreDialog.getByText("Built-In", { exact: true })).toBeVisible();
+    await expect(coreDialog.getByText("In-process")).toHaveCount(0);
+    await coreDialog.getByRole("button", { name: "Close" }).click();
+    await expect(coreDialog).toHaveCount(0);
+
+    const badId = `e2e-bad-meta-${uniqueRunId()}`;
+    try {
+      const createdBad = await page.request.post("/apps/inventory/api/apps", {
+        data: {
+          id: badId,
+          base_url: "http://127.0.0.1:8091",
+          metadata_url: "http://127.0.0.1:8091/gatedock-metadata-bad.json",
+        },
+      });
+      expect(createdBad.status()).toBe(200);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+      await page.getByRole("row").filter({ hasText: badId }).getByRole("button", { name: "View metadata" }).click();
+      const badDialog = page.getByRole("dialog", { name: `Metadata for ${badId}` });
+      await expect(badDialog).toBeVisible();
+      await badDialog.getByRole("button", { name: "Refresh" }).click();
+      await expect(badDialog.getByRole("alert")).toBeVisible();
+    } finally {
+      await page.request.delete(`/apps/inventory/api/apps/${badId}`);
+    }
+    await page.reload();
+    await expect(page.getByRole("complementary", { name: "Console navigation" })).toBeVisible();
 
     await openNav(page, "Audit Log");
     await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
@@ -28,6 +184,15 @@ test.describe("UI Modes", () => {
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.getByText("12 + 30 =")).toBeVisible();
     await expect(page.locator(".result strong")).toHaveText("42");
+
+    await openNav(page, "Other Module");
+    await expect(page.getByRole("heading", { name: "Other Module" })).toBeVisible();
+    await expect(page.locator("[data-page-path]")).toHaveText("/other");
+    await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toHaveCount(0);
+
+    await openNav(page, "Mounted Fixture");
+    await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Other Module" })).toHaveCount(0);
   });
 
   test("server-rendered fixture-ssr works inside its iframe", async ({ page }) => {

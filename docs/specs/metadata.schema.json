@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gatedock.example/schemas/metadata.json",
+  "title": "GateDock Docking Protocol metadata document",
+  "type": "object",
+  "required": ["name"],
+  "additionalProperties": true,
+  "properties": {
+    "discoveryVersion": { "type": "string" },
+    "id": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string" },
+    "defaultUIMode": { "enum": ["mounted", "server-rendered", "api-only"] },
+    "defaultScriptModule": { "type": "string" },
+    "provides": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "properties": {
+              "capability": { "type": "string" },
+              "app": { "type": "string" },
+              "optional": { "type": "boolean" },
+              "reason": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "packages": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          }
+        }
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "navigation": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/navItem" }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "navigation": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/navItem" }
+            }
+          }
+        }
+      ]
+    },
+    "permissions": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/permissionLeaf" }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "permissions": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/permissionLeaf" }
+            }
+          }
+        }
+      ]
+    },
+    "roles": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/role" }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "roles": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/role" }
+            }
+          }
+        }
+      ]
+    },
+    "openapi": {
+      "type": "object"
+    },
+    "health": { "type": "string" },
+    "mcp_url": { "type": "string" }
+  },
+  "$defs": {
+    "navItem": {
+      "type": "object",
+      "required": ["category", "label"],
+      "properties": {
+        "category": { "type": "string" },
+        "label": { "type": "string" },
+        "path": { "type": "string" },
+        "menu": { "type": "string" },
+        "requiredPermission": { "type": "string" },
+        "uiMode": { "enum": ["mounted", "server-rendered", "api-only"] },
+        "scriptModule": { "type": "string" },
+        "order": { "type": "integer" },
+        "icon": { "type": "string" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "permissionLeaf": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "label": { "type": "string" }
+      },
+      "not": {
+        "required": ["childrenEndpoint"]
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": ["slug", "name", "permissions"],
+      "properties": {
+        "slug": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "permissions": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

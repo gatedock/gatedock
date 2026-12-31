@@ -3,6 +3,8 @@ export { Dialog } from "./Dialog";
 export type { DialogProps } from "./Dialog";
 export { Badge, httpMethodTone, httpStatusTone } from "./Badge";
 export type { BadgeProps, BadgeTone } from "./Badge";
+export { IconButton } from "./IconButton";
+export type { IconButtonProps } from "./IconButton";
 export { buildCsv, cellCsvValue } from "./csv";
 export {
   defaultLayout,

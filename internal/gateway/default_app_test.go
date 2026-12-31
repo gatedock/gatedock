@@ -48,7 +48,7 @@ func setupDefaultAppConsole(t *testing.T) (*gateway.Server, http.Handler, *http.
 	}))
 	t.Cleanup(upstream.Close)
 	if err := st.CreateDockedApp(context.Background(), &store.DockedApp{
-		ID: "legacy", BaseURL: upstream.URL, Enabled: true, DiscoveryPath: "/.well-known/gatedock/metadata.json",
+		ID: "legacy", BaseURL: upstream.URL, Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

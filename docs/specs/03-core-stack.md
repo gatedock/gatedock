@@ -36,7 +36,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## Console
 
-- React + TypeScript + Vite. Thin shell: top bar with user-pinned quick-access shortcuts, unified sidebar (\`Category → Page\`, with optional \`menu\` sub-menus) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App. The left nav width is user-resizable.
+- React + TypeScript + Vite. Thin Web Console: top bar with user-pinned quick-access shortcuts, unified sidebar (\`Category → Page\`, with optional \`menu\` sub-menus) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App. The left nav width is user-resizable.
 - **Merged navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
 - \`mounted\` Docked Apps load as ESM bundles into the viewport.
 - \`server-rendered\` Docked Apps load in a full-bleed same-origin iframe (RFC 02 §7).
@@ -55,7 +55,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 | Data | Default | Later (optional) |
 |---|---|---|
-| Docked App inventory (instance id, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
+| Docked App inventory (App ID, Base URL, optional Metadata URL, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
 | Users, groups, roles (custom + accepted presets), grants stored as a single normalized path string (no separate \`category\` or \`app_id\` column), token scopes as the same path strings, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
 | Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
 | User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |
@@ -69,7 +69,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 ## 5. Core Docked Apps (locked in)
 
-**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as core components shipped in the main repo versus extended components in separate repos: both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, \`/Routes/...\`-filtered OpenAPI from Docked Apps that advertise \`openapi_url\` (RFC 02 §11).
+**IAM Admin**, **App Inventory**, the **Audit Log Viewer**, and **API Docs** are **Core Docked Apps**, bundled right inside the \`gatedock\` repo and binary — the same idea as core components shipped in the main repo versus extended components in separate repos: both take the same shape, but core ones can't be removed casually. API Docs lists Gateway-rewritten, \`/Routes/...\`-filtered OpenAPI from Docked Apps that advertise inline \`openapi\` (RFC 02 §11).
 
 - They use the **same App Discovery contract and GateDock REST API** as any external Docked App.
 - Each Core Docked App is a **mounted** React bundle built from \`web/core-apps\`, embedded with \`go:embed\`, and loaded by the Console through \`MountedApp\` (no iframe). React is shared with the Console as a singleton.

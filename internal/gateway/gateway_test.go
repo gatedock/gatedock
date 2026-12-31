@@ -177,8 +177,8 @@ func TestLoginAndNav(t *testing.T) {
 			if it["ui_mode"] != "mounted" {
 				t.Fatalf("%s ui_mode=%v", id, it["ui_mode"])
 			}
-			if entry, _ := it["entry"].(string); entry == "" {
-				t.Fatalf("%s missing mounted entry", id)
+			if entry, _ := it["scriptModule"].(string); entry == "" {
+				t.Fatalf("%s missing mounted scriptModule", id)
 			}
 		}
 	}
@@ -295,7 +295,7 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 
 	var seen http.Header
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock" {
+		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "Demo", "defaultUIMode": "server-rendered",
 				"navigation": []any{},
@@ -314,7 +314,6 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "demo", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -478,7 +477,7 @@ func TestRBACInheritance(t *testing.T) {
 
 func TestDiscoveryMergeInRegistry(t *testing.T) {
 	items := discovery.MergeNav([]discovery.AppSnapshot{
-		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", Entry: "/ui/calc-react.js", Navigation: []discovery.NavItem{
+		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", DefaultScriptModule: "/ui/calc-react.js", Navigation: []discovery.NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		}}},
 		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "server-rendered", Navigation: []discovery.NavItem{
@@ -488,7 +487,7 @@ func TestDiscoveryMergeInRegistry(t *testing.T) {
 	if len(items) != 2 {
 		t.Fatal(len(items))
 	}
-	if items[0].Entry == "" && items[0].AppID == "calc-react" {
+	if items[0].ScriptModule == "" && items[0].AppID == "calc-react" {
 		t.Fatal("expected mounted entry on nav item")
 	}
 }
@@ -742,29 +741,27 @@ func TestOpenAPIOrchestration(t *testing.T) {
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/.well-known/gatedock/metadata.json", "/.well-known/gatedock":
+		case "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "API Calculator", "version": "0.1.0",
 				"defaultUIMode": "api-only",
-				"openapi":       "/openapi.json",
+				"openapi": map[string]any{
+					"openapi": "3.0.3",
+					"info":    map[string]any{"title": "API Calculator", "version": "0.1.0"},
+					"servers": []map[string]any{{"url": "http://upstream"}},
+					"paths": map[string]any{
+						"/api/add": map[string]any{
+							"get":  map[string]any{"summary": "Add"},
+							"post": map[string]any{"summary": "Add POST"},
+						},
+						"/api/admin": map[string]any{
+							"get": map[string]any{"summary": "Admin only"},
+						},
+					},
+				},
 				"permissions": []map[string]string{
 					{"path": "/Routes/{app-id}/api/add", "label": "Calc"},
 					{"path": "/Routes/{app-id}/api/admin", "label": "Admin"},
-				},
-			})
-		case "/openapi.json":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"openapi": "3.0.3",
-				"info":    map[string]any{"title": "API Calculator", "version": "0.1.0"},
-				"servers": []map[string]any{{"url": "http://upstream"}},
-				"paths": map[string]any{
-					"/api/add": map[string]any{
-						"get":  map[string]any{"summary": "Add"},
-						"post": map[string]any{"summary": "Add POST"},
-					},
-					"/api/admin": map[string]any{
-						"get": map[string]any{"summary": "Admin only"},
-					},
 				},
 			})
 		default:
@@ -775,7 +772,6 @@ func TestOpenAPIOrchestration(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -938,7 +934,7 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 	var seenCallBody []byte
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/.well-known/gatedock/metadata.json" || r.URL.Path == "/.well-known/gatedock":
+		case r.URL.Path == "/.well-known/gatedock/metadata.json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"discoveryVersion": "0.5", "name": "API Calculator", "defaultUIMode": "api-only",
 				"mcp_url": "/mcp",
@@ -999,7 +995,6 @@ func TestMCPFrontDoorListFilterCallEnforceAudit(t *testing.T) {
 
 	a := &store.DockedApp{
 		ID: "calc-api", BaseURL: upstream.URL, Enabled: true,
-		DiscoveryPath: "/.well-known/gatedock/metadata.json",
 	}
 	if err := st.CreateDockedApp(context.Background(), a); err != nil {
 		t.Fatal(err)
@@ -1321,6 +1316,7 @@ func TestCoreAppAdminAPIsRequireRouteRBAC(t *testing.T) {
 		{http.MethodGet, "/apps/iam/api/users", ""},
 		{http.MethodPost, "/apps/iam/api/grants", `{"principal_type":"user","principal_id":"` + user.ID + `","path":"/*"}`},
 		{http.MethodGet, "/apps/inventory/api/apps", ""},
+		{http.MethodGet, "/apps/inventory/api/apps/inventory/metadata", ""},
 		{http.MethodPost, "/apps/inventory/api/apps", `{"id":"x","base_url":"http://127.0.0.1:9"}`},
 		{http.MethodGet, "/apps/audit/api/events", ""},
 	}
@@ -1656,4 +1652,159 @@ func TestGateDockHelperScript(t *testing.T) {
 	if miss.Code != 404 {
 		t.Fatalf("unknown helper path: want 404, got %d", miss.Code)
 	}
+}
+
+func TestAdminMetadataURLValidationAndCustomFetch(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/.well-known/gatedock/metadata.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Default Meta"})
+		case "/portal/gatedock-metadata.php":
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "PHP Meta"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	cross := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"cross-meta","base_url":"`+upstream.URL+`","metadata_url":"https://evil.example/metadata.json"}`)
+	if cross.Code != http.StatusBadRequest {
+		t.Fatalf("cross-origin metadata_url: want 400, got %d %s", cross.Code, cross.Body.String())
+	}
+	if !strings.Contains(cross.Body.String(), "same origin") {
+		t.Fatalf("cross-origin error should mention same origin: %s", cross.Body.String())
+	}
+
+	created := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"php-meta","base_url":"`+upstream.URL+`/portal","metadata_url":"`+upstream.URL+`/portal/gatedock-metadata.php"}`)
+	if created.Code != 200 {
+		t.Fatalf("custom metadata_url: %d %s", created.Code, created.Body.String())
+	}
+	var app store.DockedApp
+	if err := json.Unmarshal(created.Body.Bytes(), &app); err != nil {
+		t.Fatal(err)
+	}
+	if app.MetadataURL != upstream.URL+"/portal/gatedock-metadata.php" {
+		t.Fatalf("stored metadata_url=%q", app.MetadataURL)
+	}
+	if !strings.Contains(app.DiscoveryJSON, `"name":"PHP Meta"`) {
+		t.Fatalf("discovery used default path instead of metadata_url: %s", app.DiscoveryJSON)
+	}
+
+	patch := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/php-meta", admin,
+		`{"metadata_url":"https://evil.example/other.json"}`)
+	if patch.Code != http.StatusBadRequest {
+		t.Fatalf("patch cross-origin metadata_url: want 400, got %d %s", patch.Code, patch.Body.String())
+	}
+
+	disabled := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"php-off","base_url":"`+upstream.URL+`/portal","metadata_url":"`+upstream.URL+`/portal/gatedock-metadata.php","enabled":false}`)
+	if disabled.Code != 200 {
+		t.Fatalf("create disabled: %d %s", disabled.Code, disabled.Body.String())
+	}
+	var off store.DockedApp
+	if err := json.Unmarshal(disabled.Body.Bytes(), &off); err != nil {
+		t.Fatal(err)
+	}
+	if off.Enabled {
+		t.Fatal("create with enabled false should store a disabled Docked App")
+	}
+}
+
+func TestAdminAppMetadataView(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	var fail atomicFail
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/.well-known/gatedock/metadata.json" {
+			http.NotFound(w, r)
+			return
+		}
+		if fail.on {
+			http.Error(w, "upstream down", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("ETag", `"meta-1"`)
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Meta View", "version": "1.0.0"})
+	}))
+	t.Cleanup(upstream.Close)
+
+	created := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin,
+		`{"id":"meta-view","base_url":"`+upstream.URL+`"}`)
+	if created.Code != 200 {
+		t.Fatalf("create: %d %s", created.Code, created.Body.String())
+	}
+
+	view := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/meta-view/metadata", admin, "")
+	if view.Code != 200 {
+		t.Fatalf("metadata: %d %s", view.Code, view.Body.String())
+	}
+	var body struct {
+		ID            string          `json:"id"`
+		MetadataURL   string          `json:"metadata_url"`
+		LastFetchedAt *time.Time      `json:"last_fetched_at"`
+		ETag          string          `json:"etag"`
+		Document      json.RawMessage `json:"document"`
+		Error         string          `json:"error"`
+	}
+	if err := json.Unmarshal(view.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.ID != "meta-view" {
+		t.Fatalf("id=%q", body.ID)
+	}
+	wantURL := upstream.URL + "/.well-known/gatedock/metadata.json"
+	if body.MetadataURL != wantURL {
+		t.Fatalf("metadata_url=%q want %q", body.MetadataURL, wantURL)
+	}
+	if body.LastFetchedAt == nil || body.LastFetchedAt.IsZero() {
+		t.Fatal("expected last_fetched_at")
+	}
+	if body.ETag != `"meta-1"` {
+		t.Fatalf("etag=%q", body.ETag)
+	}
+	if !strings.Contains(string(body.Document), `"name":"Meta View"`) && !strings.Contains(string(body.Document), `"name": "Meta View"`) {
+		t.Fatalf("document=%s", body.Document)
+	}
+	if body.Error != "" {
+		t.Fatalf("unexpected error %q", body.Error)
+	}
+
+	fail.on = true
+	refresh := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps/meta-view/refresh", admin, "")
+	if refresh.Code != http.StatusBadGateway {
+		t.Fatalf("refresh failure: want 502, got %d %s", refresh.Code, refresh.Body.String())
+	}
+	stale := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/meta-view/metadata", admin, "")
+	if stale.Code != 200 {
+		t.Fatalf("stale metadata: %d %s", stale.Code, stale.Body.String())
+	}
+	if err := json.Unmarshal(stale.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body.Document), "Meta View") {
+		t.Fatalf("failed refresh should keep last document: %s", body.Document)
+	}
+	if body.ETag != `"meta-1"` {
+		t.Fatalf("failed refresh should keep etag, got %q", body.ETag)
+	}
+	if body.Error == "" {
+		t.Fatal("expected fetch error after failed refresh")
+	}
+
+	missing := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/no-such-app/metadata", admin, "")
+	if missing.Code != 404 {
+		t.Fatalf("missing app: want 404, got %d", missing.Code)
+	}
+}
+
+type atomicFail struct {
+	on bool
 }

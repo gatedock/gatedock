@@ -77,7 +77,6 @@ func applyNavTags(doc *Document) {
 		}
 		doc.Navigation[i].Tags = append([]string{}, defaults...)
 	}
-	doc.Nav = doc.Navigation
 }
 
 // ResolvedNavTags returns the tags that apply to a navigation entry after inheritance.
@@ -104,6 +103,7 @@ func (n *NavItem) UnmarshalJSON(data []byte) error {
 		Menu               string          `json:"menu,omitempty"`
 		RequiredPermission string          `json:"requiredPermission,omitempty"`
 		UIMode             string          `json:"uiMode,omitempty"`
+		ScriptModule       string          `json:"scriptModule,omitempty"`
 		Order              int             `json:"order,omitempty"`
 		Icon               string          `json:"icon,omitempty"`
 		Tags               json.RawMessage `json:"tags"`
@@ -118,6 +118,7 @@ func (n *NavItem) UnmarshalJSON(data []byte) error {
 	n.Menu = raw.Menu
 	n.RequiredPermission = raw.RequiredPermission
 	n.UIMode = raw.UIMode
+	n.ScriptModule = raw.ScriptModule
 	n.Order = raw.Order
 	n.Icon = raw.Icon
 	tags, present := parseTagList(raw.Tags, "navigation tags")
@@ -138,13 +139,14 @@ func (n NavItem) MarshalJSON() ([]byte, error) {
 		Menu               string   `json:"menu,omitempty"`
 		RequiredPermission string   `json:"requiredPermission,omitempty"`
 		UIMode             string   `json:"uiMode,omitempty"`
+		ScriptModule       string   `json:"scriptModule,omitempty"`
 		Order              int      `json:"order,omitempty"`
 		Icon               string   `json:"icon,omitempty"`
 		Tags               []string `json:"tags,omitempty"`
 	}
 	out := navItemJSON{
 		Category: n.Category, Label: n.Label, Path: n.Path, Menu: n.Menu,
-		RequiredPermission: n.RequiredPermission, UIMode: n.UIMode, Order: n.Order, Icon: n.Icon,
+		RequiredPermission: n.RequiredPermission, UIMode: n.UIMode, ScriptModule: n.ScriptModule, Order: n.Order, Icon: n.Icon,
 		Tags: n.Tags,
 	}
 	if n.tagsSet && len(n.Tags) == 0 {

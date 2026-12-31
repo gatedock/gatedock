@@ -53,7 +53,7 @@ Requires [Air](https://github.com/air-verse/air) on `PATH`, or the script falls 
 `web/console/vite.config.ts` proxies these paths to the Gateway (default `http://localhost:8080`):
 
 - `/api` — Console, auth, self-service IAM/PAT, OpenAPI
-- `/apps` — Docked App UI + API, including Core Docked App admin APIs (iframes + mounted entry fetch when relative)
+- `/apps` — Docked App UI + API, including Core Docked App admin APIs (iframes + mounted module fetch when the URL is relative)
 - `/auth` — SAML SP login / metadata / ACS when SAML is enabled
 - `/login` — server-rendered sign-in page
 - `/logged-out` — server-rendered signed-out page (after Console logout)
@@ -73,11 +73,11 @@ Login cookies, same-origin iframes (`server-rendered` Docked Apps), and mounted 
 
 ## Mounted Docked App live reload
 
-Mounted Docked Apps load via dynamic `import()` of an ESM entry. A **relative** entry (`/ui/<id>.js`) is served through the Gateway from a built bundle. Vite’s absolute asset URLs would break if that file were a live Vite transform behind `/apps/<id>/`.
+Mounted Docked Apps load via dynamic `import()` of the Page module URL: `scriptModule` when the Page sets one, otherwise `defaultScriptModule`. A **relative** module URL (`/ui/<id>.js`) is served through the Gateway from a built bundle under `/apps/<id>/`. Vite’s absolute asset URLs would break if that file were a live Vite transform behind `/apps/<id>/`.
 
-A Docked App can advertise an **absolute** entry (for example a Vite origin on the host). The Console then imports that URL directly and HMR talks to the app’s Vite server. API calls still go through the Gateway (session cookie intact). See `calc-react` in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps) for a mounted example that supports this.
+A Docked App can advertise an **absolute** module URL (for example a Vite origin on the host). The Console then imports that URL directly and HMR talks to the app’s Vite server. API calls still go through the Gateway (session cookie intact). See `calc-react` in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps) for a mounted example that supports this.
 
-**Watch-rebuild alternative** (no absolute entry): rebuild the app’s bundle, keep the app serving it, and re-select the nav item in the Console after a rebuild.
+**Watch-rebuild alternative** (no absolute module URL): rebuild the app’s bundle, keep the app serving it, and re-select the nav item in the Console after a rebuild.
 
 ## Core Docked Apps live reload (mounted)
 
@@ -86,14 +86,14 @@ IAM Admin, App Inventory, Audit Log Viewer, and API Docs use the same mounted `i
 **Supported approach (local `make dev`):**
 
 1. `web/core-apps` Vite serves source on `:5175` with CORS (`GATEDOCK_CORE_APPS_PORT` overrides the port). `server.origin` and `server.hmr` pin asset URLs and the HMR websocket to `localhost:5175`.
-2. GateDock advertises an **absolute** entry for each Core Docked App when `GATEDOCK_CORE_APPS_DEV_URL` is set **and** the Gateway is running with `--dev` (default in `scripts/dev.sh`: `http://localhost:5175`, entries such as `http://localhost:5175/src/iam/entry.tsx`).
+2. GateDock advertises an **absolute** `defaultScriptModule` for each Core Docked App when `GATEDOCK_CORE_APPS_DEV_URL` is set **and** the Gateway is running with `--dev` (default in `scripts/dev.sh`: `http://localhost:5175`, URLs such as `http://localhost:5175/src/iam/entry.tsx`).
 3. The Console imports those URLs directly; HMR talks to `:5175` and re-renders the mounted Core App in place. Core API calls still go to `/apps/<id>/…` through the Gateway (session cookie intact).
 
-Production binaries ignore `GATEDOCK_CORE_APPS_DEV_URL` unless `--dev` (or `GATEDOCK_DEV=true`) is set, so a stray env var cannot rewrite embedded entries.
+Production binaries ignore `GATEDOCK_CORE_APPS_DEV_URL` unless `--dev` (or `GATEDOCK_DEV=true`) is set, so a stray env var cannot rewrite embedded `defaultScriptModule` values.
 
 **Compose / container limitation:** Core Docked Apps stay the embedded `/ui/<id>.js` bundles. Use local mode for Core Docked Apps HMR.
 
-**Watch-rebuild alternative** (no absolute entry):
+**Watch-rebuild alternative** (no absolute module URL):
 
 ```bash
 cd web/core-apps && npm run build

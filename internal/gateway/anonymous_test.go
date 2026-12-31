@@ -79,7 +79,7 @@ func registerDemoApp(t *testing.T, srv *gateway.Server, st store.Store) *http.He
 	}))
 	t.Cleanup(upstream.Close)
 	if err := st.CreateDockedApp(context.Background(), &store.DockedApp{
-		ID: "demo", BaseURL: upstream.URL, Enabled: true, DiscoveryPath: "/.well-known/gatedock/metadata.json",
+		ID: "demo", BaseURL: upstream.URL, Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

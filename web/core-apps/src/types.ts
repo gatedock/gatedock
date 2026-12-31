@@ -56,10 +56,17 @@ export type Grant = {
 
 export type DockedApp = {
   id: string;
+  base_url?: string;
+  metadata_url?: string;
+  metadata_etag?: string;
+  nav_prefix?: string;
   discovery_json: string;
+  last_discovery_at?: string;
+  health_message?: string;
   healthy: boolean;
   stale: boolean;
   core: boolean;
+  enabled?: boolean;
   version?: string;
   default_ui_mode?: string;
   provides_json?: string;
@@ -72,7 +79,6 @@ export type DiscoveryDoc = {
   name?: string;
   version?: string;
   defaultUIMode?: string;
-  uiMode?: string;
 };
 
 export type PermissionNode = {

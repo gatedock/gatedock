@@ -5,7 +5,7 @@ Status: **Accepted (phase 1)** · December 23, 2026 · Implements [#11](https://
 ## Proposed decisions in this RFC
 
 - **One MCP endpoint on the Gateway:** `POST /mcp` as a Streamable HTTP MCP server that aggregates tools across Docked Apps. Clients never talk to each Docked App's MCP URL directly. See §1.
-- **Advertise via App Discovery only:** optional `mcp_url` and/or `openapi_url` on the live `/.well-known/gatedock` document (RFC 02 §2, §11). No static manifest files. See §2.
+- **Advertise via App Discovery only:** optional `mcp_url` and/or inline `openapi` on the Docked App metadata document (RFC 02 §2, §11). See §2.
 - **Tool names are instance-scoped:** public tool name = `{instance_id}__{local_name}` so `rc-east` and `rc-west` never collide. See §3.
 - **Auth v1 = GateDock bearer tokens:** PATs and service tokens (`Authorization: Bearer gd_…`) reuse the existing opaque, revocable token path (RFC 01 §1). Full MCP OAuth 2.1 is a later optional façade, not a v1 requirement. See §4.
 - **RBAC = `/Routes/...` at the Gateway, IAM API for finer checks:** `tools/list` is filtered and `tools/call` is enforced with the same single-string path grants as `/apps/<id>/…` proxy traffic. There is no separate `category` or `app_id` column. See §5 and RFC 01 §2.
@@ -61,14 +61,14 @@ The Gateway strips the instance prefix, resolves the Docked App, enforces the re
 
 ## 2. How Docked Apps advertise tools (App Discovery)
 
-There are still **no static manifest files**. An admin registers a base URL; GateDock reads App Discovery (`internal/discovery`) on startup, periodic poll, and manual Refresh (RFC 02 §1).
+An admin registers a Base URL and an optional Metadata URL; GateDock reads the single App Discovery document (`internal/discovery`) on startup, periodic poll, and manual Refresh (RFC 02 §1).
 
 Two optional fields (already reserved in RFC 02 §2):
 
 | Field | Meaning |
 |---|---|
 | `mcp_url` | Relative or absolute URL of the Docked App's own Streamable HTTP MCP endpoint (e.g. `/mcp`). GateDock fetches `tools/list` from here over the private app network using a Gateway discovery assertion, then renames and filters. |
-| `openapi_url` | Relative or absolute OpenAPI 3.x document (e.g. `/openapi.json`). Used by Console API Docs (#10) and, when `mcp_url` is absent, as a fallback tool source for `/mcp` (§7). |
+| `openapi` | Inline OpenAPI 3.x object. Used by Console API Docs (#10) and, when `mcp_url` is absent, as a fallback tool source for `/mcp` (§7). |
 
 Rules:
 
@@ -81,13 +81,12 @@ Example App Discovery fragment:
 
 ```json
 {
-  "discoveryVersion": "0.1",
+  "discoveryVersion": "0.6",
   "name": "IP Address Management",
-  "uiMode": "api-only",
+  "defaultUIMode": "api-only",
   "health": "/healthz",
-  "permissionsEndpoint": "/.well-known/gatedock/permissions",
   "mcp_url": "/mcp",
-  "openapi_url": "/openapi.json"
+  "openapi": { "openapi": "3.0.3", "info": { "title": "IPAM", "version": "1.2.0" }, "paths": {} }
 }
 ```
 
@@ -113,9 +112,9 @@ Public tool name:
 Examples: `ipam__allocate_address`, `rc-east__list_extensions`, `calc-api__add`.
 
 - **GateDock owns `instance_id`** at registration (RFC 02 §1). The Docked App's local MCP tool name stays stable inside the app; only the Gateway-facing name is prefixed.
-- `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) `openapi_url`, applies the prefix, then **drops tools the caller cannot invoke** under effective grants ∩ token scope.
+- `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) inline `openapi`, applies the prefix, then **drops tools the caller cannot invoke** under effective grants ∩ token scope.
 - `tools/call` rejects unknown names, wrong prefix, disabled/stale/unhealthy apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `outcome: deny` pattern as `/apps/…`.
-- Double-underscore is deliberate: instance ids are slugs without `__`, so splitting on the first `__` is unambiguous.
+- Double-underscore is deliberate: App IDs are slugs without `__`, so splitting on the first `__` is unambiguous.
 
 ## 4. Authentication: PATs first, MCP OAuth later
 
@@ -184,13 +183,13 @@ Every MCP request that authenticates (and every deny after auth) writes through 
 |---|---|---|
 | Audience | Humans in the Console | Agents / MCP clients |
 | Surface | Permission-filtered API Docs + Try-it via Gateway | `POST /mcp` |
-| Discovery field | `openapi_url` | `mcp_url` (preferred) and/or `openapi_url` (fallback) |
+| Discovery field | `openapi` | `mcp_url` (preferred) and/or `openapi` (fallback) |
 | Authz | Same `/Routes/...` + session/token | Same `/Routes/...` + token |
 | Audit | Gateway proxy / Try-it | Gateway MCP handler |
 
 Shared work worth doing once:
 
-- Parse and cache `openapi_url` beside App Discovery.
+- Parse and cache inline `openapi` beside App Discovery.
 - Map OpenAPI operations → Gateway paths → `/Routes/<id>/<path>`.
 
 Divergent work stays separate: Console rendering and Try-it belong to #10; JSON-RPC tool list/call and MCP transport belong to #11. Neither issue should block the other's first useful slice — #11 can ship with `mcp_url`-only apps before OpenAPI synthesis lands.
@@ -201,7 +200,7 @@ Divergent work stays separate: Console rendering and Try-it belong to #10; JSON-
 |---|---|
 | **0 — this RFC** | Lock design; no runtime code. |
 | **1 — native aggregate** | App Discovery accepts `mcp_url`; Gateway `POST /mcp` with PAT/service auth; `tools/list` + `tools/call` proxy to Docked App MCP; instance prefix; `/Routes/...` filter/enforce; audit. One example Docked App (e.g. `calc-api` in [gatedock/example-docked-apps](https://github.com/gatedock/example-docked-apps)) advertises `mcp_url`. |
-| **2 — OpenAPI fallback** | When `mcp_url` missing, synthesize tools from cached `openapi_url` (shared with #10). |
+| **2 — OpenAPI fallback** | When `mcp_url` missing, synthesize tools from cached inline `openapi` (shared with #10). |
 | **3 — MCP OAuth façade** | Protected Resource Metadata + AS integration / short-lived minted tokens for clients that cannot paste a PAT. |
 | **4 — polish** | `subscriptions/listen` / list-changed if operators need live tool catalog push; richer `_meta.gatedock.*` conventions; optional Core Docked App admin view of aggregated tools. |
 
@@ -232,7 +231,7 @@ Skip phases that have no customer. Phase 1 alone closes the spirit of #11.
 | `internal/gateway` | New `/mcp` handler; reuse proxy identity inject/strip patterns from `proxy.go` |
 | `internal/auth` | Resolve Bearer PAT/service token → `Identity` + effective grants |
 | `internal/iam` | `MatchAnyRoutes` / `Check` for tool `requires` |
-| `internal/discovery` | Cache `mcp_url` / `openapi_url` on `Document`; registry health/stale |
+| `internal/discovery` | Cache `mcp_url` / inline `openapi` on `Document`; registry health/stale |
 | `internal/audit` | One `Record` per MCP request/deny |
 | `internal/core` | Unchanged in v1 (no requirement that Core Docked Apps expose tools) |
 

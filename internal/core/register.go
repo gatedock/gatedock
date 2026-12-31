@@ -49,7 +49,7 @@ func DevAppsURLFromEnv() string {
 }
 
 // Register installs core Docked Apps into the inventory and returns HTTP handlers keyed by instance id.
-// When GATEDOCK_CORE_APPS_DEV_URL is set, each app's discovery Entry points at
+// When GATEDOCK_CORE_APPS_DEV_URL is set, each app's discovery defaultScriptModule points at
 // the matching Vite module so the Console can HMR Core Docked Apps in local dev.
 func Register(ctx context.Context, st store.Store) (map[string]http.Handler, error) {
 	return RegisterWithDevURL(ctx, st, DevAppsURLFromEnv())
@@ -76,7 +76,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 			id: "iam",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.5", Name: "IAM Admin", Version: "0.1.0",
-				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("iam", devURL),
+				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("iam", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Users & Permissions", Path: "/", Order: 10, Icon: "users"},
 				},
@@ -90,7 +90,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 			id: "inventory",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.5", Name: "App Inventory", Version: "0.1.0",
-				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("inventory", devURL),
+				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("inventory", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Docked Apps", Path: "/", Order: 20, Icon: "boxes"},
 					{Category: "Admin", Label: "Web Consoles", Path: "/consoles", Order: 21, Icon: "layout"},
@@ -105,7 +105,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 			id: "audit",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.5", Name: "Audit Log Viewer", Version: "0.1.0",
-				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("audit", devURL),
+				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("audit", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "Audit Log", Path: "/", Order: 30, Icon: "scroll-text"},
 				},
@@ -119,7 +119,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 			id: "apidocs",
 			doc: discovery.Document{
 				DiscoveryVersion: "0.5", Name: "API Docs", Version: "0.1.0",
-				DefaultUIMode: discovery.UIModeMounted, Entry: coreAppEntry("apidocs", devURL),
+				DefaultUIMode: discovery.UIModeMounted, DefaultScriptModule: coreAppEntry("apidocs", devURL),
 				Navigation: []discovery.NavItem{
 					{Category: "Admin", Label: "API Docs", Path: "/", Order: 40, Icon: "file-code"},
 				},
@@ -147,7 +147,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		now := time.Now().UTC()
 		if err == store.ErrNotFound {
 			a := &store.DockedApp{
-				ID: d.id, BaseURL: "core://" + d.id, DiscoveryPath: discovery.WellKnownMetadataPath,
+				ID: d.id, BaseURL: "core://" + d.id,
 				Core: true, Enabled: true, DiscoveryJSON: string(docJSON), PermissionsJSON: string(permJSON),
 				AppVersion: doc.Version, DefaultUIMode: doc.DefaultUIMode,
 				ProvidesJSON: string(providesJSON), RequiresJSON: string(requiresJSON), PackagesJSON: string(packagesJSON),
@@ -172,7 +172,7 @@ func RegisterWithDevURL(ctx context.Context, st store.Store, devURL string) (map
 		existing.RequiresJSON = string(requiresJSON)
 		existing.PackagesJSON = string(packagesJSON)
 		existing.HealthURL = doc.HealthURL
-		existing.DiscoveryPath = discovery.WellKnownMetadataPath
+		existing.MetadataURL = ""
 		if err := st.UpdateDockedApp(ctx, existing); err != nil {
 			return nil, err
 		}
@@ -193,7 +193,6 @@ func expandCoreDocument(doc *discovery.Document, appID string) error {
 		}
 		doc.Navigation[i].RequiredPermission = exp
 	}
-	doc.Nav = doc.Navigation
 	for i := range doc.Permissions {
 		exp, err := discovery.ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {
@@ -201,7 +200,6 @@ func expandCoreDocument(doc *discovery.Document, appID string) error {
 		}
 		doc.Permissions[i].Path = exp
 	}
-	doc.UIMode = doc.DefaultUIMode
 	return nil
 }
 

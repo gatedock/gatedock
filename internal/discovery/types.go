@@ -16,61 +16,48 @@ const (
 )
 
 const (
-	// WellKnownMetadataPath is the v0.5 Docking Protocol discovery document.
+	// WellKnownMetadataPath is the default Docking Protocol metadata document path.
 	WellKnownMetadataPath = "/.well-known/gatedock/metadata.json"
-	// LegacyDiscoveryPath is the pre-v0.5 discovery URL still accepted as auto-discovery.
-	LegacyDiscoveryPath = "/.well-known/gatedock"
 )
 
-// Document is the resolved App Discovery document (RFC 02 v0.5).
-// Hybrid keys are stored inline after discovery. Only Name is required on the wire.
+// Document is the resolved App Discovery document (RFC 02).
+// navigation, permissions, roles, and openapi are inline. Only Name is required on the wire.
 type Document struct {
-	DiscoveryVersion string           `json:"discoveryVersion,omitempty"`
-	ID               string           `json:"id,omitempty"`
-	Name             string           `json:"name"`
-	Version          string           `json:"version,omitempty"`
-	DefaultUIMode    string           `json:"defaultUIMode"`
-	UIMode           string           `json:"uiMode,omitempty"` // deprecated alias kept for cached documents
-	Entry            string           `json:"entry,omitempty"`
-	Provides         []string         `json:"provides,omitempty"`
-	Requires         []Requirement    `json:"requires,omitempty"`
-	Packages         []Package        `json:"packages,omitempty"`
-	Tags             []string         `json:"tags,omitempty"`
-	Navigation       []NavItem        `json:"navigation"`
-	Nav              []NavItem        `json:"nav,omitempty"` // deprecated alias
-	Health           string           `json:"health,omitempty"`
-	HealthURL        string           `json:"healthURL,omitempty"`
-	Permissions      []PermissionLeaf `json:"permissions,omitempty"`
-	Roles            []AppRole        `json:"roles"`
-	OpenAPI          json.RawMessage  `json:"openapi,omitempty"`
-	MCPURL           string           `json:"mcp_url,omitempty"`
-	ManifestURL      string           `json:"manifestURL,omitempty"`
-	RegisteredBase   string           `json:"registeredBase,omitempty"`
+	DiscoveryVersion    string           `json:"discoveryVersion,omitempty"`
+	ID                  string           `json:"id,omitempty"`
+	Name                string           `json:"name"`
+	Version             string           `json:"version,omitempty"`
+	DefaultUIMode       string           `json:"defaultUIMode"`
+	DefaultScriptModule string           `json:"defaultScriptModule,omitempty"`
+	Provides            []string         `json:"provides,omitempty"`
+	Requires            []Requirement    `json:"requires,omitempty"`
+	Packages            []Package        `json:"packages,omitempty"`
+	Tags                []string         `json:"tags,omitempty"`
+	Navigation          []NavItem        `json:"navigation"`
+	Health              string           `json:"health,omitempty"`
+	HealthURL           string           `json:"healthURL,omitempty"`
+	Permissions         []PermissionLeaf `json:"permissions,omitempty"`
+	Roles               []AppRole        `json:"roles"`
+	OpenAPI             json.RawMessage  `json:"openapi,omitempty"`
+	MCPURL              string           `json:"mcp_url,omitempty"`
+	ManifestURL         string           `json:"manifestURL,omitempty"`
+	RegisteredBase      string           `json:"registeredBase,omitempty"`
 }
 
-// EffectiveUIMode returns defaultUIMode, falling back to the deprecated uiMode field.
+// EffectiveUIMode returns defaultUIMode, or server-rendered when it is empty.
 func (d *Document) EffectiveUIMode() string {
-	if d == nil {
+	if d == nil || d.DefaultUIMode == "" {
 		return UIModeServerRendered
 	}
-	if d.DefaultUIMode != "" {
-		return d.DefaultUIMode
-	}
-	if d.UIMode != "" {
-		return d.UIMode
-	}
-	return UIModeServerRendered
+	return d.DefaultUIMode
 }
 
-// Pages returns navigation Pages, falling back to the deprecated nav field.
+// Pages returns the document's navigation entries.
 func (d *Document) Pages() []NavItem {
 	if d == nil {
 		return nil
 	}
-	if len(d.Navigation) > 0 {
-		return d.Navigation
-	}
-	return d.Nav
+	return d.Navigation
 }
 
 // NavItem is one sidebar Page or sub-menu.
@@ -78,12 +65,13 @@ func (d *Document) Pages() []NavItem {
 // (for example "Accounting" or "Accounting/Reports"). A Page may set Menu to
 // attach under an existing sub-menu in the same category.
 type NavItem struct {
-	Category           string `json:"category"`
-	Label              string `json:"label"`
-	Path               string `json:"path,omitempty"`
-	Menu               string `json:"menu,omitempty"`
-	RequiredPermission string `json:"requiredPermission,omitempty"`
-	UIMode             string `json:"uiMode,omitempty"`
+	Category           string   `json:"category"`
+	Label              string   `json:"label"`
+	Path               string   `json:"path,omitempty"`
+	Menu               string   `json:"menu,omitempty"`
+	RequiredPermission string   `json:"requiredPermission,omitempty"`
+	UIMode             string   `json:"uiMode,omitempty"`
+	ScriptModule       string   `json:"scriptModule,omitempty"`
 	Order              int      `json:"order,omitempty"`
 	Icon               string   `json:"icon,omitempty"`
 	Tags               []string `json:"tags,omitempty"`
@@ -150,18 +138,18 @@ type PermissionNode struct {
 
 // MergedNavItem is a sidebar entry after instance transforms.
 type MergedNavItem struct {
-	AppID              string `json:"app_id"`
-	Category           string `json:"category"`
-	Label              string `json:"label"`
-	Path               string `json:"path"`
-	Href               string `json:"href"`
-	Menu               string `json:"menu,omitempty"`
-	Kind               string `json:"kind,omitempty"`
-	RequiredPermission string `json:"required_permission,omitempty"`
-	Order              int    `json:"order"`
-	Icon               string `json:"icon,omitempty"`
+	AppID              string   `json:"app_id"`
+	Category           string   `json:"category"`
+	Label              string   `json:"label"`
+	Path               string   `json:"path"`
+	Href               string   `json:"href"`
+	Menu               string   `json:"menu,omitempty"`
+	Kind               string   `json:"kind,omitempty"`
+	RequiredPermission string   `json:"required_permission,omitempty"`
+	Order              int      `json:"order"`
+	Icon               string   `json:"icon,omitempty"`
 	UIMode             string   `json:"ui_mode"`
-	Entry              string   `json:"entry,omitempty"`
+	ScriptModule       string   `json:"scriptModule,omitempty"`
 	Tags               []string `json:"tags,omitempty"`
 }
 
@@ -170,15 +158,11 @@ func (it MergedNavItem) IsMenu() bool {
 	return it.Kind == "menu"
 }
 
-// ParseDocument unmarshals a resolved (inline) discovery document and applies defaults.
-// Hybrid path strings are rejected here; Discover resolves those over HTTP.
+// ParseDocument unmarshals a self-contained discovery document and applies defaults.
 func ParseDocument(data []byte) (*Document, error) {
 	meta, err := ParseMetadata(data)
 	if err != nil {
 		return nil, err
-	}
-	if meta.NavigationPath != "" || meta.PermissionsPath != "" || meta.RolesPath != "" || meta.OpenAPIPath != "" {
-		return nil, errInvalid("discovery document still has unresolved hybrid path strings")
 	}
 	doc := meta.Document
 	if err := applyInlineDefaults(&doc, ""); err != nil {
