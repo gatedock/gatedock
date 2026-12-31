@@ -406,11 +406,7 @@
   font-style: italic;
 }
 
-.gd-grant-inactive {
-  opacity: 0.7;
-}
-
-.gd-sole-grants {
+.gd-delete-roles {
   margin: 0.5rem 0 0.75rem;
   padding-left: 1.2rem;
 }

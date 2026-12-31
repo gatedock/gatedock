@@ -18,8 +18,6 @@ export type EffectiveGrant = {
   source_id?: string;
   source_name: string;
   grant_id?: string;
-  status?: string;
-  status_note?: string;
 };
 
 export type Group = {
@@ -54,12 +52,6 @@ export type Grant = {
   path: string;
   app_id?: string;
   category?: string;
-  status?: string;
-  status_note?: string;
-};
-
-export type SoleGrant = Grant & {
-  principal_name?: string;
 };
 
 export type ManagedRoleDelete = {

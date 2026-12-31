@@ -85,8 +85,8 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		status := store.PrincipalActive
 		statusNote := ""
 		if !role.BuiltIn && iam.AppDisabled(apps, role.ManagedBy) {
-			status = iam.GrantStatusInactive
-			statusNote = iam.GrantNoteProviderDisabled
+			status = iam.RoleStatusInactive
+			statusNote = iam.RoleNoteAppDisabled
 		}
 		out = append(out, principalRow{
 			Type: store.PrincipalRole, ID: role.ID, Name: name,

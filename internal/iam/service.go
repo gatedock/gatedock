@@ -31,8 +31,6 @@ type EffectiveGrant struct {
 	SourceID      string `json:"source_id"`
 	SourceName    string `json:"source_name"`
 	GrantID       string `json:"grant_id,omitempty"`
-	Status        string `json:"status,omitempty"`
-	StatusNote    string `json:"status_note,omitempty"`
 }
 
 // CheckResult is the IAM API check response.
@@ -128,21 +126,7 @@ func (s *Service) ReloadSnapshot(ctx context.Context) {
 // EffectiveGrants computes a user's effective grants with inheritance metadata.
 func (s *Service) EffectiveGrants(ctx context.Context, userID string) ([]EffectiveGrant, error) {
 	if snap := s.snapshot(ctx); snap != nil {
-		grants := snap.EffectiveGrants(userID)
-		apps := make([]store.DockedApp, 0, len(snap.Apps))
-		for _, a := range snap.Apps {
-			apps = append(apps, a)
-		}
-		for i := range grants {
-			grants[i].Status, grants[i].StatusNote = snap.Providers.GrantStatus(grants[i].Path)
-			if grants[i].Status != "" {
-				continue
-			}
-			if p, ok := snap.Principals[grants[i].SourceID]; ok {
-				grants[i].Status, grants[i].StatusNote = ManagedRoleGrantStatus(p, apps)
-			}
-		}
-		return grants, nil
+		return snap.EffectiveGrants(userID), nil
 	}
 	return nil, store.ErrNotFound
 }

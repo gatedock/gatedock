@@ -660,7 +660,7 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		writeJSON(w, s.annotateGrants(r.Context(), grants))
+		writeJSON(w, grants)
 	case http.MethodPost:
 		var body struct {
 			PrincipalType string `json:"principal_type"`
@@ -936,8 +936,8 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		s.handleAdminAppMetadata(w, r, appID)
 		return
 	}
-	if len(parts) > 1 && parts[1] == "sole-grants" {
-		s.handleAdminAppSoleGrants(w, r, appID)
+	if len(parts) > 1 && parts[1] == "delete-preview" {
+		s.handleAdminAppDeletePreview(w, r, appID)
 		return
 	}
 	switch r.Method {
@@ -1013,7 +1013,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if deleteGrantsRequested(r) {
-			if err := s.deleteSoleProvidedGrants(r, appID); err != nil {
+			if err := s.deleteRoutesGrants(r, appID); err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}

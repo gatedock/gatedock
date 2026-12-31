@@ -4,7 +4,6 @@ import {
   catalogPaths,
   filterOptionLabels,
   filterPrincipals,
-  grantStatusNote,
   isCatalogPath,
   principalStatusNote,
 } from "./src/iam/principals.ts";
@@ -47,15 +46,9 @@ test("catalogPaths keeps unique permission paths including wildcards", () => {
   );
 });
 
-test("grantStatusNote labels inactive and orphaned grants", () => {
-  assert.equal(grantStatusNote({ status: "inactive", status_note: "provider app disabled" }), "provider app disabled");
-  assert.equal(grantStatusNote({ status: "orphaned" }), "no provider");
-  assert.equal(grantStatusNote({}), "");
-});
-
 test("principalStatusNote labels inactive app-managed roles", () => {
-  assert.equal(principalStatusNote({ status: "inactive", status_note: "provider app disabled" }), "provider app disabled");
-  assert.equal(principalStatusNote({ status: "inactive" }), "provider app disabled");
+  assert.equal(principalStatusNote({ status: "inactive", status_note: "app disabled" }), "app disabled");
+  assert.equal(principalStatusNote({ status: "inactive" }), "app disabled");
   assert.equal(principalStatusNote({ status: "active" }), "");
 });
 

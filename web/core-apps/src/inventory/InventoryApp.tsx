@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api, ApiError } from "../api";
-import type { DiscoveryDoc, DockedApp, ManagedRoleDelete, SoleGrant } from "../types";
+import type { DiscoveryDoc, DockedApp, ManagedRoleDelete } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
@@ -14,7 +14,7 @@ import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
-import { alsoDeleteGrantsLabel, deleteAppQuery, managedRoleDeleteLabel, soleGrantLabel } from "./deleteApp";
+import { alsoDeleteRoutesGrantsLabel, deleteAppQuery, managedRoleDeleteLabel } from "./deleteApp";
 
 type MetadataView = {
   id: string;
@@ -111,7 +111,7 @@ export function InventoryApp() {
   const [metadataError, setMetadataError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [soleGrants, setSoleGrants] = useState<SoleGrant[]>([]);
+  const [routesGrantCount, setRoutesGrantCount] = useState(0);
   const [managedRoles, setManagedRoles] = useState<ManagedRoleDelete[]>([]);
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -292,23 +292,23 @@ export function InventoryApp() {
     setReturnFocus(trigger);
     setDeleteError(null);
     setDeleteGrants(true);
-    setSoleGrants([]);
+    setRoutesGrantCount(0);
     setManagedRoles([]);
     setDeleteId(id);
     try {
-      const res = await api<{ grants: SoleGrant[]; managed_roles: ManagedRoleDelete[] }>(
-        `/apps/inventory/api/apps/${encodeURIComponent(id)}/sole-grants`,
+      const res = await api<{ managed_roles: ManagedRoleDelete[]; routes_grant_count: number }>(
+        `/apps/inventory/api/apps/${encodeURIComponent(id)}/delete-preview`,
       );
-      setSoleGrants(res?.grants ?? []);
       setManagedRoles(res?.managed_roles ?? []);
+      setRoutesGrantCount(res?.routes_grant_count ?? 0);
     } catch (e: unknown) {
-      setDeleteError(e instanceof Error ? e.message : "Failed to load grants for this Docked App");
+      setDeleteError(e instanceof Error ? e.message : "Failed to load delete preview for this Docked App");
     }
   }
 
   function closeDelete() {
     setDeleteId(null);
-    setSoleGrants([]);
+    setRoutesGrantCount(0);
     setManagedRoles([]);
     setDeleteError(null);
     setDeleteGrants(true);
@@ -636,33 +636,23 @@ export function InventoryApp() {
         {managedRoles.length > 0 ? (
           <>
             <p>These app-managed roles are removed with this app:</p>
-            <ul className="gd-sole-grants">
+            <ul className="gd-delete-roles">
               {managedRoles.map((role) => (
                 <li key={role.id}>{managedRoleDeleteLabel(role)}</li>
               ))}
             </ul>
           </>
         ) : null}
-        {soleGrants.length > 0 ? (
-          <>
-            <p>These grants are solely provided by this app:</p>
-            <ul className="gd-sole-grants">
-              {soleGrants.map((grant) => (
-                <li key={grant.id}>{soleGrantLabel(grant)}</li>
-              ))}
-            </ul>
-            <label>
-              <input
-                type="checkbox"
-                checked={deleteGrants}
-                onChange={(e) => setDeleteGrants(e.target.checked)}
-              />{" "}
-              {alsoDeleteGrantsLabel(soleGrants.length)}
-            </label>
-          </>
-        ) : (
-          <p className="gd-muted">No grants are solely provided by this app.</p>
-        )}
+        {routesGrantCount > 0 ? (
+          <label>
+            <input
+              type="checkbox"
+              checked={deleteGrants}
+              onChange={(e) => setDeleteGrants(e.target.checked)}
+            />{" "}
+            {alsoDeleteRoutesGrantsLabel(deleteId ?? "", routesGrantCount)}
+          </label>
+        ) : null}
       </Dialog>
       <Dialog
         open={viewId !== null}

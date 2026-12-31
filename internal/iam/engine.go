@@ -68,11 +68,9 @@ func (e *Engine) Reload(ctx context.Context) error {
 	if v, err := e.Store.GetMeta(ctx, "instance"); err == nil {
 		settings["instance"] = v
 	}
-	idx := ProvidersFromApps(apps)
 	snapPrincipals := SnapshotPrincipals(principals, apps)
-	filtered := FilterInactiveManagedRoleGrants(FilterInactiveGrants(grants, idx), principals, apps)
+	filtered := FilterInactiveManagedRoleGrants(grants, principals, apps)
 	snap := BuildSnapshot(version, snapPrincipals, edges, filtered, apps, settings, time.Now().UTC())
-	snap.Providers = idx
 	e.Holder.Store(snap)
 	e.mu.Lock()
 	e.lastVer = version
