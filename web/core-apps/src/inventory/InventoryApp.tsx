@@ -11,6 +11,7 @@ import { Field, TextInput } from "../shared/Field";
 import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
+import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 
 type MetadataView = {
@@ -397,13 +398,13 @@ export function InventoryApp() {
               {
                 id: "health",
                 header: "Health",
-                value: (a) => (a.healthy ? "healthy" : "down"),
-                filter: { type: "select", options: ["healthy", "down"] },
-                cell: (a) => (
-                  <Badge tone={a.healthy ? "success" : "danger"}>
-                    {a.healthy ? "healthy" : "down"}
-                  </Badge>
-                ),
+                value: (a) => healthLabel(a),
+                filter: { type: "select", options: ["healthy", "down", "disabled"] },
+                cell: (a) => {
+                  const label = healthLabel(a);
+                  const tone = label === "disabled" ? "neutral" : label === "healthy" ? "success" : "danger";
+                  return <Badge tone={tone}>{label}</Badge>;
+                },
               },
               {
                 id: "stale",

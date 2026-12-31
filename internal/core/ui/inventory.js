@@ -363,6 +363,10 @@ function appFormErrors(form) {
 function appFormValid(form) {
   return Object.keys(appFormErrors(form)).length === 0;
 }
+function healthLabel(app2) {
+  if (app2.enabled === false) return "disabled";
+  return app2.healthy ? "healthy" : "down";
+}
 const DISABLED_REFRESH_TITLE = "Enable this Docked App to refresh";
 function appIsEnabled(app2) {
   return (app2 == null ? void 0 : app2.enabled) !== false;
@@ -693,9 +697,13 @@ function InventoryApp() {
             {
               id: "health",
               header: "Health",
-              value: (a) => a.healthy ? "healthy" : "down",
-              filter: { type: "select", options: ["healthy", "down"] },
-              cell: (a) => /* @__PURE__ */ jsx(Badge, { tone: a.healthy ? "success" : "danger", children: a.healthy ? "healthy" : "down" })
+              value: (a) => healthLabel(a),
+              filter: { type: "select", options: ["healthy", "down", "disabled"] },
+              cell: (a) => {
+                const label = healthLabel(a);
+                const tone = label === "disabled" ? "neutral" : label === "healthy" ? "success" : "danger";
+                return /* @__PURE__ */ jsx(Badge, { tone, children: label });
+              }
             },
             {
               id: "stale",
