@@ -83,6 +83,8 @@ func TestAuditLikeEscapesWildcards(t *testing.T) {
 	insert(`created group "1000off"`)
 	insert(`created group "under_score"`)
 	insert(`created group "underXscore"`)
+	insert(`created group "bang!name"`)
+	insert(`created group "bangXname"`)
 
 	pct, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: "100%", Limit: 20})
 	if err != nil {
@@ -97,5 +99,12 @@ func TestAuditLikeEscapesWildcards(t *testing.T) {
 	}
 	if len(us) != 1 || !strings.Contains(us[0].AuditNote, "under_score") {
 		t.Fatalf("underscore filter: %+v", us)
+	}
+	bang, err := st.ListAudit(ctx, store.AuditFilter{AuditNote: "bang!name", Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bang) != 1 || !strings.Contains(bang[0].AuditNote, "bang!name") {
+		t.Fatalf("escape-character filter: %+v", bang)
 	}
 }

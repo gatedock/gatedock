@@ -2821,7 +2821,7 @@ function InventoryApp() {
     const problem = body.querySelector(".gd-field-error") ?? body.querySelector(".gd-error");
     problem == null ? void 0 : problem.scrollIntoView({ behavior: "smooth", block: "nearest" });
     if (!focusField || !problem) return;
-    const field = (_a2 = problem.closest("label")) == null ? void 0 : _a2.querySelector("input, select, textarea");
+    const field = (_a2 = problem.closest(".gd-field")) == null ? void 0 : _a2.querySelector("input, select, textarea");
     field == null ? void 0 : field.focus();
   }
   useEffect(() => {
@@ -3509,7 +3509,7 @@ function WebConsolesApp() {
     const error2 = body.querySelector(".gd-field-error") ?? body.querySelector(".gd-error");
     error2 == null ? void 0 : error2.scrollIntoView({ behavior: "smooth", block: "nearest" });
     if (!focusField || !error2) return;
-    const field = (_a = error2.closest("label")) == null ? void 0 : _a.querySelector("input, select, textarea");
+    const field = (_a = error2.closest(".gd-field")) == null ? void 0 : _a.querySelector("input, select, textarea");
     field == null ? void 0 : field.focus();
   }
   function startCreate() {

@@ -186,7 +186,7 @@ export function InventoryApp() {
       body.querySelector<HTMLElement>(".gd-field-error") ?? body.querySelector<HTMLElement>(".gd-error");
     problem?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     if (!focusField || !problem) return;
-    const field = problem.closest("label")?.querySelector<HTMLElement>("input, select, textarea");
+    const field = problem.closest(".gd-field")?.querySelector<HTMLElement>("input, select, textarea");
     field?.focus();
   }
 

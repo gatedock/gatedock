@@ -29,6 +29,6 @@ Names are treated as untrusted text everywhere they are rendered or exported:
 
 - The Web Console and Core Docked App UIs render names as React text.
 - CSV export uses RFC 4180 quoting and prefixes cells that start with `=`, `+`, `-`, `@`, tab, or CR with `'`, so a name cannot run as a spreadsheet formula.
-- SQL uses parameterized queries. `LIKE` filters escape `%` and `_`.
+- SQL uses parameterized queries. `LIKE` filters escape `%`, `_`, and the escape character itself.
 - Audit notes quote names. SIEM JSONL encodes every field, including names, as JSON.
 - Group and role names are not placed in HTTP identity headers. The assertion JWT is JSON.
