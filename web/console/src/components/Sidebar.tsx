@@ -13,6 +13,7 @@ import {
 import type { NavItem, Pin } from "../api";
 import { consolePageURL, isNavMenu, navItemKey } from "../api";
 import { NavIcon, categoryIconName } from "../icons";
+import { NavLabel, navPlain } from "./NavLabel";
 import {
   ancestorMenuKeys,
   groupNavByCategory,
@@ -307,9 +308,10 @@ function NavTreeNode({
           data-menu-path={node.path}
           data-menu-category={category}
           aria-expanded={isOpen}
+          title={navPlain(node.item)}
           onClick={() => onToggleMenu(category, node.path)}
         >
-          <span className="nav-page-label">{node.item.label}</span>
+          <NavLabel className="nav-page-label" html={node.item.label} />
           <ChevronRight className="nav-submenu-chevron" size={16} aria-hidden />
         </button>
         {isOpen ? (
@@ -344,6 +346,7 @@ function NavTreeNode({
         href={consolePageURL(item.href)}
         className={`nav-page-link${selectedKey === key ? " active" : ""}`}
         data-nav-focus=""
+        title={navPlain(item)}
         onClick={(e) => {
           if (isModifiedClick(e)) return;
           e.preventDefault();
@@ -353,7 +356,7 @@ function NavTreeNode({
           (e.currentTarget as HTMLElement).blur();
         }}
       >
-        <span className="nav-page-label">{item.label}</span>
+        <NavLabel className="nav-page-label" html={item.label} />
       </a>
       <button
         type="button"

@@ -23,7 +23,7 @@ func TestMergeNav(t *testing.T) {
 	items := MergeNav([]AppSnapshot{
 		{ID: "calc-react", Enabled: true, Doc: react},
 		{ID: "calc-php", Enabled: true, Doc: php},
-		{ID: "calc-react-east", Enabled: true, NavPrefix: "East", Doc: react},
+		{ID: "calc-react-east", Enabled: true, NavLabelOverride: "East — {label}", Doc: react},
 	})
 	if len(items) != 3 {
 		t.Fatalf("got %d items: %+v", len(items), items)
@@ -43,7 +43,52 @@ func TestMergeNav(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("nav_prefix not applied")
+		t.Fatal("nav_label_override not applied")
+	}
+}
+
+func TestMergeNavLabelOverridePrefixSuffixBothAndHTML(t *testing.T) {
+	doc := &Document{
+		DefaultUIMode: "server-rendered",
+		Navigation: []NavItem{
+			{Category: "Voice", Label: "Phones", Path: "/", Order: 10},
+			{Category: "Voice", Label: "Folder", Menu: "Folder", Order: 11},
+		},
+	}
+	cases := []struct {
+		override string
+		wantHTML string
+		wantText string
+	}{
+		{"", "Phones", "Phones"},
+		{"RC East — {label}", "RC East — Phones", "RC East — Phones"},
+		{"{label} (dev)", "Phones (dev)", "Phones (dev)"},
+		{"East {label} west", "East Phones west", "East Phones west"},
+		{`{label}<sup style="color: red;">dev</sup>`, `Phones<sup style="color: red">dev</sup>`, "Phonesdev"},
+		{"Directory", "Directory", "Directory"},
+	}
+	for _, tc := range cases {
+		items := MergeNav([]AppSnapshot{{ID: "rc", Enabled: true, NavLabelOverride: tc.override, Doc: doc}})
+		var page, menu *MergedNavItem
+		for i := range items {
+			if items[i].IsMenu() {
+				menu = &items[i]
+			} else {
+				page = &items[i]
+			}
+		}
+		if page == nil {
+			t.Fatalf("override %q: missing page", tc.override)
+		}
+		if page.Label != tc.wantHTML {
+			t.Errorf("override %q: label=%q want %q", tc.override, page.Label, tc.wantHTML)
+		}
+		if page.LabelText != tc.wantText {
+			t.Errorf("override %q: label_text=%q want %q", tc.override, page.LabelText, tc.wantText)
+		}
+		if menu == nil || menu.Label != "Folder" {
+			t.Errorf("override %q: menu label should stay unchanged, got %+v", tc.override, menu)
+		}
 	}
 }
 

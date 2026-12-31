@@ -67,7 +67,7 @@ func (r *Registry) putCache(snap AppSnapshot) {
 
 func snapshotFromApp(a store.DockedApp) AppSnapshot {
 	snap := AppSnapshot{
-		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
+		ID: a.ID, Enabled: a.Enabled, NavLabelOverride: a.NavLabelOverride,
 		CategoryOverride: a.CategoryOverride, Healthy: a.Healthy, Stale: a.Stale,
 	}
 	if a.DiscoveryJSON != "" {
@@ -274,7 +274,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 
 	r.mu.Lock()
 	r.cache[id] = AppSnapshot{
-		ID: a.ID, Enabled: a.Enabled, NavPrefix: a.NavPrefix,
+		ID: a.ID, Enabled: a.Enabled, NavLabelOverride: a.NavLabelOverride,
 		CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: perms,
 		OpenAPI: openAPI, MCPTools: mcpTools, Healthy: ok, Stale: false,
 	}

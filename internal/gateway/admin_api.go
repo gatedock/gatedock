@@ -12,6 +12,7 @@ import (
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/iam"
+	"github.com/gatedock/gatedock/internal/navlabel"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
@@ -769,7 +770,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			ID               string `json:"id"`
 			BaseURL          string `json:"base_url"`
 			MetadataURL      string `json:"metadata_url"`
-			NavPrefix        string `json:"nav_prefix"`
+			NavLabelOverride string `json:"nav_label_override"`
 			CategoryOverride string `json:"category_override"`
 			Enabled          *bool  `json:"enabled"`
 		}
@@ -781,13 +782,18 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
+		override, err := navlabel.Normalize(body.NavLabelOverride)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
 		enabled := true
 		if body.Enabled != nil {
 			enabled = *body.Enabled
 		}
 		a := &store.DockedApp{
 			ID: body.ID, BaseURL: body.BaseURL, MetadataURL: strings.TrimSpace(body.MetadataURL),
-			NavPrefix:        body.NavPrefix,
+			NavLabelOverride: override,
 			CategoryOverride: body.CategoryOverride, Enabled: enabled,
 		}
 		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
@@ -849,7 +855,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			BaseURL          *string `json:"base_url"`
 			MetadataURL      *string `json:"metadata_url"`
-			NavPrefix        *string `json:"nav_prefix"`
+			NavLabelOverride *string `json:"nav_label_override"`
 			CategoryOverride *string `json:"category_override"`
 			Enabled          *bool   `json:"enabled"`
 		}
@@ -869,9 +875,14 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if body.NavPrefix != nil {
-			a.NavPrefix = *body.NavPrefix
-			changed = append(changed, "nav prefix")
+		if body.NavLabelOverride != nil {
+			override, err := navlabel.Normalize(*body.NavLabelOverride)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			a.NavLabelOverride = override
+			changed = append(changed, "nav link label override")
 		}
 		if body.CategoryOverride != nil {
 			a.CategoryOverride = *body.CategoryOverride

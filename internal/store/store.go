@@ -360,7 +360,7 @@ type DockedApp struct {
 	BaseURL          string     `json:"base_url"`
 	MetadataURL      string     `json:"metadata_url"`
 	MetadataETag     string     `json:"metadata_etag,omitempty"`
-	NavPrefix        string     `json:"nav_prefix"`
+	NavLabelOverride string     `json:"nav_label_override"`
 	CategoryOverride string     `json:"category_override"`
 	Core             bool       `json:"core"`
 	Enabled          bool       `json:"enabled"`

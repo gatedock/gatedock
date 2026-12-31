@@ -7,7 +7,7 @@ Status: **v0.6** · December 30, 2026 · v0.4 permission rules remain in force (
 - **Many-to-many navigation (Dec 22):** each Docked App contributes any number of Pages, each with a category; several Docked Apps can contribute Pages under the same category; GateDock merges them into one sidebar and filters per user. See §3.
 - **App-to-app capabilities (Dec 21, refined Dec 27):** Docked Apps declare `provides` and `requires`. The Web Console surfaces missing or unhealthy requirements. See §5.
 - **App-provided roles (Dec 21–22, refined Dec 27):** Docked Apps may advertise bundled roles through the top-level `roles` key as inline JSON. GateDock live-syncs them as immutable app-managed roles scoped to `<app-id>`. See §2.6 and §6.
-- **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's App ID. Optional `nav_prefix` and `category_override` on registration resolve menu collisions. See §1, §3.
+- **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's App ID. Optional `nav_label_override` and `category_override` on registration resolve menu collisions. See §1, §3.
 - **Nested sidebar (Dec 30):** `Category → Page`, with optional sub-menus declared by the `menu` navigation path. Docked Apps own their internal tabs, sub-views, and modals. See §3.
 - **User-pinned quick-access shortcuts (Dec 22):** in the Web Console top bar, stored per user. See §3.
 - **Full-bleed same-origin iframe for `server-rendered` apps (Dec 22):** legacy PHP/HTML/CSS/jQuery runs untouched. See §7.
@@ -41,7 +41,7 @@ The protocol favors **sensible defaults** that can be overridden. A Docked App c
    - the **Base URL** (for example `https://www.example.com/my_app`);
    - an optional **Metadata URL** (any same-origin URL, such as `https://legacy.example.edu/portal/gatedock-metadata.php`);
    - the **App ID** — a unique slug chosen at registration (e.g. `rc-east`);
-   - optional **`nav_prefix`** (e.g. `"RC East"` → `Phones` becomes `RC East — Phones`);
+   - optional **`nav_label_override`** (Nav Link Label Override). Empty leaves the metadata label unchanged. The value is a template: every `{label}` is replaced with the nav label from metadata, so `"RC East — {label}"` turns `Phones` into `RC East — Phones`. A template with no `{label}` replaces the label entirely. Basic HTML with inline styles is allowed, e.g. `{label}<sup style="color: red;">dev</sup>`;
    - optional **`category_override`** (e.g. force all its items under `"RingCentral (East)"`, or fix a `"Network"` vs. `"Networking"` mismatch).
 3. GateDock fetches the single metadata URL (§2), validates the document, applies defaults for omitted keys, shows a preview (name, default UI Mode, Pages, permissions, app-provided roles, `provides` / `requires`, packages), and the admin confirms.
 4. GateDock stores the last good documents in the inventory and wires routes and navigation under the App ID.
@@ -101,7 +101,7 @@ The same Docked App can be docked more than once. Example: an app that manages o
 - **GateDock owns the App ID.** The app's code never picks its public slug; the registration does. Two installs become `rc-east` and `rc-west`. The Docked App does not need to know that slug: wherever a permission should be scoped to the install, it writes `{app-id}`.
 - This automatically separates routes (`/apps/rc-east/`, `/apps/rc-west/`) and instance-scoped permission paths (`/Routes/rc-east/...` vs `/Routes/rc-west/...`, `/Extensions/rc-east/1001` vs `/Extensions/rc-west/1001`), so access to one account can be granted without the other.
 - Org-wide domain permissions omit the sentinel (e.g. `/Accounting/800101`, `/Floorplan/MainCampus/BellBuilding/1st`). Two different Docked Apps can share those grants, and an admin only grants them once.
-- **`nav_prefix` and `category_override`** are two optional text fields that resolve label/category collisions. Leave both blank for a single install and the app's own labels show as-is. No drag-and-drop nav editor and no general override system in v0.1 (admin category overrides are deferred as unnecessary complexity for now).
+- **`nav_label_override` and `category_override`** are two optional text fields that resolve label/category collisions. Leave both blank for a single install and the app's own labels show as-is. `nav_label_override` is a template: `{label}` is replaced by the metadata nav label, so admins can add a prefix, a suffix, or both. HTML is sanitized on save and again in the Console. No drag-and-drop nav editor and no general override system in v0.1 (admin category overrides are deferred as unnecessary complexity for now).
 - **Scripts and vendor secrets:** only the `rc-east` backend holds Account A's credentials. A script uses one GateDock token and points at `/apps/rc-east/api/...` or `/apps/rc-west/api/...`; GateDock enforces who may touch which account and logs every call centrally. The Docked App acts as an in-house facade that can normalize vendor APIs, add guardrails, and swap the vendor later without rewriting scripts.
 
 ### App Discovery refresh (locked in)
@@ -376,7 +376,7 @@ Example: a tiny calculator that inlines its short navigation and permission list
 }
 ```
 
-Registration-only fields (set by the admin in GateDock, not advertised by the app): `App ID`, Base URL, optional Metadata URL, `nav_prefix`, `category_override`.
+Registration-only fields (set by the admin in GateDock, not advertised by the app): `App ID`, Base URL, optional Metadata URL, `nav_label_override`, `category_override`.
 
 Validation: unknown fields are ignored (forward compatible); a missing `name` or an unknown `defaultUIMode` reject the refresh and keep the last good response. The error names the valid modes: `mounted`, `server-rendered`, and `api-only`. `navigation`, `permissions`, `roles`, and `openapi` must be inline. Omitted optional fields use the sensible defaults above, with no extra HTTP probe. Permission strings in navigation Page `requiredPermission`, app-provided role `permissions`, and catalog `path` values may contain the exact sentinel `{app-id}`. Any other `{...}` token or stray `{` / `}` rejects the refresh or catalog fetch. After expansion, a `/Routes/...` permission declared by the Docked App must resolve under `/Routes/<app-id>/...`; a path that would claim another instance's route namespace is rejected. `requiredPermission` may also be a domain path such as `/Accounting/*` or `/Extensions/{app-id}/*`.
 
@@ -609,7 +609,7 @@ Navigation is contributed by Docked Apps and is **many-to-many**, not one menu p
 How the sidebar is built:
 
 1. Collect every navigation Page from every Docked App instance in the inventory, including unhealthy instances. An instance whose `navigation` key is omitted contributes no sidebar Pages.
-2. Apply per-instance registration settings: prepend `nav_prefix` to labels if set; replace `category` with `category_override` if set.
+2. Apply per-instance registration settings: apply `nav_label_override` to Page labels if set; replace `category` with `category_override` if set. Sidebar links render the sanitized HTML label. Title attributes, window titles, iframe titles, and other plain-text contexts use the text-only rendering with tags stripped.
 3. Group Pages and sub-menus by `category` name. IPAM's `IP Networks` and `MAC Registration Pools` land under **Networking** next to F5's `Load Balancers`. Attach each Page or nested sub-menu whose `menu` path matches a declared sub-menu in that category. If the path matches nothing, keep the Page under the category and log a discovery warning.
 4. Sort Pages and sub-menus within a category or folder by `order`, then label; categories alphabetically unless an admin order is set.
 5. Filter per user: drop each Page unless the user holds a grant matching `/Routes/<id>/<page path>`. When `requiredPermission` is set, the user must also hold that grant. Then drop any sub-menu or category left with no visible Pages. `requiredPermission` is matched after `{app-id}` expansion (e.g. declared `/Extensions/{app-id}/*` on instance `rc-east` becomes `/Extensions/rc-east/*`). RBAC rules for Pages are unchanged: a sub-menu is not itself a grant.

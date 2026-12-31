@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Me, NavItem, Pin, Branding } from "../api";
 import { isAuthenticated, navItemKey, signInHref } from "../api";
+import { navItemText } from "../navLabel";
+import { NavLabel } from "./NavLabel";
 
 type TopBarProps = {
   me: Me;
@@ -45,7 +47,7 @@ export function TopBar({
     .slice(0, 2)
     .toUpperCase();
 
-  const sortedPins = [...pins].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+  const sortedPins = [...pins].sort((a, b) => a.order - b.order || navItemText(a).localeCompare(navItemText(b)));
   const orgTitle = (branding.org_title || "").trim() || "GateDock";
   const subtitle = (branding.subtitle || "").trim();
   const defaultMark =
@@ -73,6 +75,8 @@ export function TopBar({
           const navItem = navByKey.get(navItemKey(pin));
           const key = navItemKey(pin);
           const active = selectedKey === key;
+          const html = navItem?.label || pin.label;
+          const text = navItem ? navItemText(navItem) : navItemText(pin);
           return (
             <button
               key={key}
@@ -81,9 +85,9 @@ export function TopBar({
               onClick={() => {
                 if (navItem) onSelectPin(navItem);
               }}
-              title={pin.category ? `${pin.category} · ${pin.label}` : pin.label}
+              title={pin.category ? `${pin.category} · ${text}` : text}
             >
-              {pin.label}
+              <NavLabel html={html} />
             </button>
           );
         })}

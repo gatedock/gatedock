@@ -3,6 +3,8 @@ package discovery
 import (
 	"fmt"
 	"strings"
+
+	"github.com/gatedock/gatedock/internal/navlabel"
 )
 
 // NormalizeMenuPath trims a sub-menu navigation path and rejects empty segments.
@@ -52,8 +54,9 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 				cat = app.CategoryOverride
 			}
 			label := n.Label
-			if app.NavPrefix != "" && !n.IsMenu() {
-				label = app.NavPrefix + " — " + label
+			labelText := n.Label
+			if app.NavLabelOverride != "" && !n.IsMenu() {
+				label, labelText = navlabel.Apply(app.NavLabelOverride, n.Label)
 			}
 			menuPath := ""
 			if strings.TrimSpace(n.Menu) != "" {
@@ -73,7 +76,7 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 					continue
 				}
 				item := MergedNavItem{
-					AppID: app.ID, Category: cat, Label: n.Label, Menu: menuPath,
+					AppID: app.ID, Category: cat, Label: n.Label, LabelText: n.Label, Menu: menuPath,
 					Kind: "menu", Order: n.Order, Icon: n.Icon,
 					Tags: ResolvedNavTags(app.Doc, n),
 				}
@@ -94,7 +97,7 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 				module = effectiveScriptModule(app.Doc, n)
 			}
 			items = append(items, MergedNavItem{
-				AppID: app.ID, Category: cat, Label: label, Path: path,
+				AppID: app.ID, Category: cat, Label: label, LabelText: labelText, Path: path,
 				Href:               "/apps/" + app.ID + path,
 				Menu:               menuPath,
 				RequiredPermission: n.RequiredPermission,
@@ -120,7 +123,11 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 			continue
 		}
 		if _, ok := menus[menuKey(it.Category, it.Menu)]; !ok {
-			warnings = append(warnings, fmt.Sprintf("nav entry %s %q menu %q matches no sub-menu; falling back to category %q", it.AppID, it.Label, it.Menu, it.Category))
+			plain := it.LabelText
+			if plain == "" {
+				plain = it.Label
+			}
+			warnings = append(warnings, fmt.Sprintf("nav entry %s %q menu %q matches no sub-menu; falling back to category %q", it.AppID, plain, it.Menu, it.Category))
 			it.Menu = ""
 		}
 	}

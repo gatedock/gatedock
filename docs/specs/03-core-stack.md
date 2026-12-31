@@ -37,7 +37,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 ## Console
 
 - React + TypeScript + Vite. Thin Web Console: top bar with user-pinned quick-access shortcuts, unified sidebar (\`Category → Page\`, with optional \`menu\` sub-menus) built from every Docked App's nav items, user menu, session handling, viewport for the active Docked App. The left nav width is user-resizable.
-- **Merged navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_prefix\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
+- **Merged navigation:** the sidebar groups nav items by category across all Docked Apps (e.g. IPAM and F5 both under *Networking*), applies per-instance \`nav_label_override\` / \`category_override\`, and hides items and empty categories the user lacks permission for (RFC 02 §3).
 - \`mounted\` Docked Apps load as ESM bundles into the viewport.
 - \`server-rendered\` Docked Apps load in a full-bleed same-origin iframe (RFC 02 §7).
 - Docked Apps may ask the Console to open any Page in a modal overlay or floating window (\`openWindow\`). The Console owns the window chrome; see [\`docs/windows.md\`](../windows.md).
@@ -55,7 +55,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 
 | Data | Default | Later (optional) |
 |---|---|---|
-| Docked App inventory (App ID, Base URL, optional Metadata URL, \`nav_prefix\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
+| Docked App inventory (App ID, Base URL, optional Metadata URL, \`nav_label_override\`, \`category_override\`) + cached App Discovery (incl. nav, preset roles, dependencies) | SQLite | PostgreSQL or other SQL |
 | Users, groups, roles (custom + accepted presets), grants stored as a single normalized path string (no separate \`category\` or \`app_id\` column), token scopes as the same path strings, tokens (hashed, \`last_used_at\`) | SQLite | PostgreSQL or other SQL |
 | Sessions (opaque, DB-backed) | SQLite | PostgreSQL or other SQL |
 | User-pinned nav shortcuts | SQLite | PostgreSQL or other SQL |

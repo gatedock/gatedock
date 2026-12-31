@@ -342,7 +342,7 @@ export function App() {
       const next: Pin = {
         app_id: item.app_id,
         path: item.path,
-        label: item.label,
+        label: item.label_text || item.label,
         category: item.category,
         order: pins.length,
       };

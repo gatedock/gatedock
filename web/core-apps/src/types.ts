@@ -59,7 +59,7 @@ export type DockedApp = {
   base_url?: string;
   metadata_url?: string;
   metadata_etag?: string;
-  nav_prefix?: string;
+  nav_label_override?: string;
   discovery_json: string;
   last_discovery_at?: string;
   health_message?: string;

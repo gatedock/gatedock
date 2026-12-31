@@ -283,6 +283,7 @@
   font-size: 1.08rem;
   font-weight: 600;
   padding: 0;
+  margin: 0 0 0.65rem;
   color: var(--gd-slate);
 }
 
@@ -560,6 +561,8 @@
 }
 
 .gd-advanced {
+  display: grid;
+  gap: 0.65rem;
   flex: 1 1 100%;
   min-width: 16rem;
 }
@@ -567,11 +570,32 @@
 .gd-advanced summary {
   cursor: pointer;
   font-weight: 600;
-  margin-bottom: 0.4rem;
 }
 
 .gd-advanced .gd-field {
   max-width: 36rem;
+}
+
+/* Help text sits inside the previous field, so the next label needs extra air. */
+.gd-advanced .gd-field + .gd-field {
+  margin-top: 1rem;
+}
+
+.gd-field-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--gd-slate);
+}
+
+.gd-nav-label-preview {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+.gd-nav-label-preview-value {
+  font-weight: 600;
+  color: var(--gd-slate);
 }
 
 .gd-meta-facts {

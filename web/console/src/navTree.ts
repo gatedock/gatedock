@@ -1,4 +1,5 @@
 import { isNavMenu, type NavItem } from "./api";
+import { navItemText } from "./navLabel";
 
 export type NavNode =
   | { type: "page"; item: NavItem }
@@ -18,7 +19,7 @@ function parentMenuPath(path: string): string {
 function sortItems(items: NavItem[]): NavItem[] {
   return [...items].sort((a, b) => {
     if (a.order !== b.order) return a.order - b.order;
-    return a.label.localeCompare(b.label);
+    return navItemText(a).localeCompare(navItemText(b));
   });
 }
 

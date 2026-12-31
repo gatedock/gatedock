@@ -174,7 +174,7 @@ export function WindowManagerProvider({ nav, me, children }: ProviderProps) {
         id,
         routeKey: key,
         href: parsed.href,
-        title: page?.label || parsed.appId,
+        title: page?.labelText || page?.label || parsed.appId,
         size,
         modal,
         dirty: false,

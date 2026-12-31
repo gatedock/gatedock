@@ -62,7 +62,7 @@ export function Viewport({ selected, pageHref, nav, me }: ViewportProps) {
         me={me}
         chrome="viewport"
         iframeClassName="viewport-iframe"
-        iframeTitle={selected?.label || page.label}
+        iframeTitle={selected?.label_text || selected?.label || page.labelText || page.label}
         openWindow={openWindow}
       />
     </main>

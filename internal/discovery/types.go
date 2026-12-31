@@ -141,6 +141,7 @@ type MergedNavItem struct {
 	AppID              string   `json:"app_id"`
 	Category           string   `json:"category"`
 	Label              string   `json:"label"`
+	LabelText          string   `json:"label_text,omitempty"`
 	Path               string   `json:"path"`
 	Href               string   `json:"href"`
 	Menu               string   `json:"menu,omitempty"`
@@ -196,14 +197,21 @@ func lessNav(a, b MergedNavItem) bool {
 	if a.Order != b.Order {
 		return a.Order < b.Order
 	}
-	return a.Label < b.Label
+	aLabel, bLabel := a.LabelText, b.LabelText
+	if aLabel == "" {
+		aLabel = a.Label
+	}
+	if bLabel == "" {
+		bLabel = b.Label
+	}
+	return aLabel < bLabel
 }
 
 // AppSnapshot is cached discovery state for one Docked App instance.
 type AppSnapshot struct {
 	ID               string
 	Enabled          bool
-	NavPrefix        string
+	NavLabelOverride string
 	CategoryOverride string
 	Doc              *Document
 	Permissions      *PermissionsCatalog
