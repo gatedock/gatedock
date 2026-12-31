@@ -24,12 +24,15 @@ test.describe("UI Modes", () => {
     await expect(addDialog.getByLabel("Base URL")).toBeVisible();
     await expect(addDialog.getByRole("switch", { name: "Enabled" })).toHaveAttribute("aria-checked", "true");
     await expect(addDialog.getByPlaceholder(/\/\.well-known\/gatedock\/metadata\.json$/)).toBeHidden();
-    await expect(addDialog.getByLabel("Optional nav_prefix")).toBeHidden();
+    await expect(addDialog.getByLabel("Nav Link Label Override")).toBeHidden();
     await addDialog.getByLabel("Base URL").fill("https://app.example.com/portal");
     await addDialog.getByText("Advanced", { exact: true }).click();
     const metadata = addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
     await expect(metadata).toBeVisible();
-    await expect(addDialog.getByLabel("Optional nav_prefix")).toBeVisible();
+    await expect(addDialog.getByLabel("Nav Link Label Override")).toBeVisible();
+    await expect(
+      addDialog.getByText("Optional. {label} is replaced by the nav link's label, so you can add a prefix, a suffix, or both."),
+    ).toBeVisible();
     await expect(
       page.getByText("Optional. Leave empty to use the default metadata path. It can be any same-origin URL that returns gatedock metadata json."),
     ).toBeVisible();

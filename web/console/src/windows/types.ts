@@ -14,6 +14,7 @@ export type ResolvedPage = {
   appPath: string;
   href: string;
   label: string;
+  labelText?: string;
   uiMode: string;
   scriptModule?: string;
 };

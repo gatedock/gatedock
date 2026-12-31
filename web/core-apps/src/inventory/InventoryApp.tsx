@@ -13,6 +13,7 @@ import { prettyJSON, tokenizeJSON } from "./highlightJSON";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
+import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
 
 type MetadataView = {
   id: string;
@@ -27,7 +28,7 @@ type AppFormState = {
   id: string;
   baseURL: string;
   metadataURL: string;
-  navPrefix: string;
+  navLabelOverride: string;
   enabled: boolean;
 };
 
@@ -35,7 +36,7 @@ const emptyForm: AppFormState = {
   id: "sandbox",
   baseURL: "http://localhost:9090",
   metadataURL: "",
-  navPrefix: "",
+  navLabelOverride: "",
   enabled: true,
 };
 
@@ -154,10 +155,10 @@ export function InventoryApp() {
       id: app.id,
       baseURL: app.base_url || "",
       metadataURL: app.metadata_url || "",
-      navPrefix: app.nav_prefix || "",
+      navLabelOverride: app.nav_label_override || "",
       enabled: app.enabled !== false,
     });
-    setAdvancedOpen(Boolean(app.metadata_url?.trim() || app.nav_prefix?.trim()));
+    setAdvancedOpen(Boolean(app.metadata_url?.trim() || app.nav_label_override?.trim()));
     setFieldErrors({});
     setSaveFailed(false);
     setError(null);
@@ -238,7 +239,7 @@ export function InventoryApp() {
             id: form.id.trim(),
             base_url: form.baseURL.trim(),
             metadata_url: form.metadataURL.trim(),
-            nav_prefix: form.navPrefix || "",
+            nav_label_override: form.navLabelOverride || "",
             enabled: form.enabled,
           }),
         });
@@ -248,7 +249,7 @@ export function InventoryApp() {
           body: JSON.stringify({
             base_url: form.baseURL.trim(),
             metadata_url: form.metadataURL.trim(),
-            nav_prefix: form.navPrefix || "",
+            nav_label_override: form.navLabelOverride || "",
             enabled: form.enabled,
           }),
         });
@@ -547,11 +548,31 @@ export function InventoryApp() {
               placeholder={defaultMetadataPlaceholder(form.baseURL)}
             />
           </Field>
-          <Field label="Optional nav_prefix">
+          <Field
+            label="Nav Link Label Override"
+            hint={
+              <>
+                Optional. <code>{"{label}"}</code> is replaced by the nav link&apos;s label, so you can add a
+                prefix, a suffix, or both. Basic HTML with inline styles is allowed, e.g.{" "}
+                <code>{`{label}<sup style="color: red;">dev</sup>`}</code>.
+                <span className="gd-nav-label-preview">
+                  Preview:{" "}
+                  <span
+                    className="gd-nav-label-preview-value"
+                    dangerouslySetInnerHTML={{
+                      __html: applyNavLabelOverride(form.navLabelOverride, "Phones").html,
+                    }}
+                  />
+                </span>
+              </>
+            }
+          >
             <TextInput
-              value={form.navPrefix}
-              onChange={(e) => patchForm({ navPrefix: e.target.value })}
+              value={form.navLabelOverride}
+              onChange={(e) => patchForm({ navLabelOverride: e.target.value })}
               onKeyDown={onFormKeyDown}
+              placeholder={`{label}<sup style="color: red;">dev</sup>`}
+              maxLength={NAV_LABEL_MAX_LEN}
             />
           </Field>
         </details>

@@ -11,6 +11,7 @@ export type NavItem = {
   app_id: string;
   category: string;
   label: string;
+  label_text?: string;
   path: string;
   href: string;
   menu?: string;

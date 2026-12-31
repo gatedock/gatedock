@@ -2,6 +2,7 @@ import type { Me, NavItem } from "../api";
 import { embeddedHref } from "../api";
 import { resolvePage } from "../windows/resolve";
 import { MountedApp, type MountContext } from "./MountedApp";
+import { NavLabel } from "./NavLabel";
 
 type PageHostProps = {
   href: string;
@@ -61,7 +62,9 @@ export function PageHost({
   if (page.uiMode === "api-only") {
     const placeholder = (
       <div className="viewport-placeholder">
-        <h2>{page.label}</h2>
+        <h2>
+          <NavLabel html={page.label} />
+        </h2>
         <p>
           This Docked App uses UI Mode <strong>api-only</strong>. Use the Gateway API routes under{" "}
           <code style={{ color: "var(--gd-accent)" }}>{page.href}</code>.
@@ -76,7 +79,7 @@ export function PageHost({
     <iframe
       ref={onIframe}
       className={iframeClassName}
-      title={iframeTitle || page.label}
+      title={iframeTitle || page.labelText || page.label}
       src={src}
       allow="fullscreen"
     />

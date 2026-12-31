@@ -84,6 +84,7 @@ export function resolvePage(path: string, nav: NavItem[]): ResolvedPage | null {
     appPath: parsed.appPath,
     href: parsed.href,
     label: fallback?.label || parsed.appId,
+    labelText: fallback?.label_text || fallback?.label || parsed.appId,
     uiMode: fallback?.ui_mode || "server-rendered",
     scriptModule: fallback?.scriptModule,
   };

@@ -7,7 +7,7 @@ import type {
 
 type FieldProps = {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   error?: string;
   children: ReactNode;
 };

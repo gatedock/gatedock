@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Me } from "../api";
+import { NavLabel } from "./NavLabel";
 import type { OpenWindowOptions, WindowCloseResult } from "../windows/types";
 
 export type MountedModule = {
@@ -144,7 +145,9 @@ export function MountedApp({
 
   const body = error ? (
     <div className="viewport-placeholder">
-      <h2>{page.label}</h2>
+      <h2>
+        <NavLabel html={page.label} />
+      </h2>
       <p>Could not load mounted Docked App.</p>
       <p style={{ fontSize: "0.8125rem" }}>{error}</p>
     </div>

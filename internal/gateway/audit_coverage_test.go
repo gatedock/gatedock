@@ -148,7 +148,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "app.refresh", Method: http.MethodPost, Path: "/apps/inventory/api/apps/audit-cover-app/refresh", AppID: "inventory", Action: "app.refresh"},
 		{Name: "app.disable", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"enabled":false}`, AppID: "inventory", Action: "app.disable"},
 		{Name: "app.enable", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"enabled":true}`, AppID: "inventory", Action: "app.enable"},
-		{Name: "app.update", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"nav_prefix":"Calc"}`, AppID: "inventory", Action: "app.update"},
+		{Name: "app.update", Method: http.MethodPatch, Path: "/apps/inventory/api/apps/audit-cover-app", Body: `{"nav_label_override":"{label} Calc"}`, AppID: "inventory", Action: "app.update"},
 		{Name: "app.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/apps/audit-cover-app", AppID: "inventory", Action: "app.delete"},
 		{Name: "console.update", Method: http.MethodPatch, Path: "/apps/inventory/api/consoles/audit-ops", Body: `{"display_name":"Audit Ops 2"}`, AppID: "inventory", Action: "console.update"},
 		{Name: "console.delete", Method: http.MethodDelete, Path: "/apps/inventory/api/consoles/audit-ops", AppID: "inventory", Action: "console.delete"},
