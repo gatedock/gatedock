@@ -532,6 +532,7 @@ func (s *Server) auditRequest(r *http.Request, requestID, parentID string, id *a
 		LatencyMS: time.Since(start).Milliseconds(), AuditNote: audit.LimitNote(note), EventType: "request",
 		Channel: s.auditChannel(r, id),
 	}
+	e.Console = s.auditConsoleID(r, e.Channel)
 	if id != nil {
 		e.ActorUserID = id.UserID
 		e.ActorUsername = id.Username

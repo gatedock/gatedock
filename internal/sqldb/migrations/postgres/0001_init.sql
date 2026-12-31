@@ -152,13 +152,15 @@ CREATE TABLE IF NOT EXISTS audit_events (
   audit_note TEXT NOT NULL DEFAULT '',
   event_type TEXT NOT NULL DEFAULT 'request',
   detail_json TEXT NOT NULL DEFAULT '',
-  channel TEXT NOT NULL DEFAULT ''
+  channel TEXT NOT NULL DEFAULT '',
+  console TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_events(actor_user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_app ON audit_events(app_id);
 CREATE INDEX IF NOT EXISTS idx_audit_ts_id ON audit_events(timestamp, id);
 CREATE INDEX IF NOT EXISTS idx_audit_channel ON audit_events(channel);
+CREATE INDEX IF NOT EXISTS idx_audit_console ON audit_events(console);
 
 CREATE TABLE IF NOT EXISTS policy_meta (
   id INTEGER PRIMARY KEY CHECK (id = 1),

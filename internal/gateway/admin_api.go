@@ -1046,6 +1046,8 @@ func (s *Server) handleAdminAuditFacets(w http.ResponseWriter, r *http.Request) 
 		filter.EventType = ""
 	case "channel":
 		filter.Channel = ""
+	case "console":
+		filter.Console = ""
 	case "caller_type":
 		filter.CallerType = ""
 	}
@@ -1133,6 +1135,7 @@ func auditFilterFromRequest(r *http.Request, defaultLimit, maxLimit int) (store.
 		SourceIP:   firstNonEmpty(q.Get("source_ip"), q.Get("ip")),
 		CallerType: firstNonEmpty(q.Get("caller_type"), q.Get("principal_type")),
 		Channel:    q.Get("channel"),
+		Console:    q.Get("console"),
 	}
 	if filter.StatusClass == "" && isAuditStatusClass(filter.Status) {
 		filter.StatusClass = strings.ToLower(filter.Status)
@@ -1204,6 +1207,7 @@ var auditCSVColumnSet = map[string]func(store.AuditEvent) string{
 	"outcome":        func(e store.AuditEvent) string { return e.Outcome },
 	"audit_note":     func(e store.AuditEvent) string { return e.AuditNote },
 	"channel":        func(e store.AuditEvent) string { return e.Channel },
+	"console":        func(e store.AuditEvent) string { return e.Console },
 }
 
 var auditCSVHeaderNames = map[string]string{
@@ -1221,6 +1225,7 @@ var auditCSVHeaderNames = map[string]string{
 	"outcome":        "Outcome",
 	"audit_note":     "Note",
 	"channel":        "Channel",
+	"console":        "Console",
 }
 
 func auditCSVHeaders(columns []string) []string {
@@ -1237,7 +1242,7 @@ func auditCSVHeaders(columns []string) []string {
 
 func parseAuditCSVColumns(raw string) []string {
 	defaults := []string{
-		"timestamp", "actor_username", "caller_type", "channel", "source_ip", "app_id", "method", "path",
+		"timestamp", "actor_username", "caller_type", "channel", "console", "source_ip", "app_id", "method", "path",
 		"status", "outcome", "audit_note", "event_type", "token_id", "on_behalf_of",
 	}
 	if strings.TrimSpace(raw) == "" {

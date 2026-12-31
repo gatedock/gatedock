@@ -162,11 +162,13 @@ CREATE TABLE IF NOT EXISTS audit_events (
   event_type VARCHAR(32) NOT NULL DEFAULT 'request',
   detail_json TEXT NOT NULL,
   channel VARCHAR(128) NOT NULL DEFAULT '',
+  console VARCHAR(128) NOT NULL DEFAULT '',
   KEY idx_audit_ts (timestamp),
   KEY idx_audit_user (actor_user_id),
   KEY idx_audit_app (app_id),
   KEY idx_audit_ts_id (timestamp, id),
-  KEY idx_audit_channel (channel)
+  KEY idx_audit_channel (channel),
+  KEY idx_audit_console (console)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS policy_meta (

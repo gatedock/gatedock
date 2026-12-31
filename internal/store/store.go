@@ -177,22 +177,15 @@ const (
 
 // Audit channels describe how a request reached the Gateway.
 const (
-	ChannelWeb           = "web"
-	ChannelAPI           = "api"
-	ChannelApp           = "app"
-	ChannelMCP           = "mcp"
-	ChannelSystem        = "system"
-	ChannelConsolePrefix = "console:"
-	ChannelAllConsoles   = "console:"
+	ChannelWeb    = "web"
+	ChannelAPI    = "api"
+	ChannelApp    = "app"
+	ChannelMCP    = "mcp"
+	ChannelSystem = "system"
 )
 
-// ConsoleChannel returns the audit channel for a resolved Web Console id.
-func ConsoleChannel(id string) string {
-	if id == "" {
-		id = DefaultWebConsoleID
-	}
-	return ChannelConsolePrefix + id
-}
+// ConsoleDirect is the audit console value for web requests with no matched Web Console.
+const ConsoleDirect = "direct"
 
 // User is a GateDock account.
 type User struct {
@@ -505,6 +498,7 @@ type AuditEvent struct {
 	EventType       string    `json:"event_type"` // request | iam | auth
 	DetailJSON      string    `json:"detail_json,omitempty"`
 	Channel         string    `json:"channel"`
+	Console         string    `json:"console"`
 }
 
 // AuditFilter narrows audit queries.
@@ -528,7 +522,8 @@ type AuditFilter struct {
 	Username    string
 	SourceIP    string
 	CallerType  string // exact, or comma-separated values
-	Channel     string // exact, or console: / console:% for every console:* value
+	Channel     string
+	Console     string
 	// Unlimited skips the default LIMIT so CSV export can stream every match.
 	Unlimited bool
 }
@@ -536,7 +531,7 @@ type AuditFilter struct {
 // AuditFacetColumn maps a facets `field` query value to an audit_events column.
 func AuditFacetColumn(field string) (string, bool) {
 	switch field {
-	case "method", "app_id", "outcome", "event_type", "channel", "caller_type":
+	case "method", "app_id", "outcome", "event_type", "channel", "console", "caller_type":
 		return field, true
 	default:
 		return "", false

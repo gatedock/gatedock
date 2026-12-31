@@ -104,7 +104,7 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		Mux:          http.NewServeMux(),
 	}
 	if auditLog != nil {
-		auditLog.SetLoginChannel(s.channelForLoginReturn)
+		auditLog.SetLoginConsole(s.consoleForLoginReturn)
 	}
 	if s.OIDC.Enabled() {
 		if err := s.OIDC.Init(context.Background()); err != nil {
@@ -379,7 +379,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.Local.Enabled() {
-		s.Audit.Auth(r.Context(), "", "", "login.failed", r.Method, auth.ClientIP(r), map[string]string{
+		s.Audit.Auth(s.auditAuthContext(r), "", "", "login.failed", r.Method, auth.ClientIP(r), map[string]string{
 			"method": "local", "deny_reason": "local_disabled",
 		})
 		http.Error(w, `{"error":"local authentication is disabled"}`, http.StatusForbidden)
@@ -396,7 +396,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := auth.ClientIP(r)
 	if err := s.Local.LoginLocal(w, r, body.Username, body.Password); err != nil {
-		s.Audit.Auth(r.Context(), "", body.Username, "login.failed", r.Method, ip, map[string]string{
+		s.Audit.Auth(s.auditAuthContext(r), "", body.Username, "login.failed", r.Method, ip, map[string]string{
 			"method": "local", "deny_reason": "invalid_credentials",
 		})
 		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
@@ -407,7 +407,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		userID = u.ID
 	}
 	ret := SafeReturnPath(body.Return)
-	s.Audit.Auth(r.Context(), userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local", "return": ret})
+	loginCtx := audit.WithChannel(r.Context(), store.ChannelWeb)
+	loginCtx = audit.WithConsole(loginCtx, s.consoleForLoginReturn(ret))
+	s.Audit.Auth(loginCtx, userID, body.Username, "login", r.Method, ip, map[string]string{"method": "local", "return": ret})
 	clearLegacyReturnCookie(w, s.Cfg.CookieSecure)
 	writeJSON(w, map[string]string{"status": "ok", "redirect": ret})
 }
@@ -489,7 +491,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		userID, username = id.UserID, id.Username
 	}
 	s.Sessions.DestroySession(w, r)
-	s.Audit.Auth(r.Context(), userID, username, "logout", r.Method, ip, nil)
+	s.Audit.Auth(s.auditAuthContext(r), userID, username, "logout", r.Method, ip, nil)
 	// Local session only — no IdP SLO / RP-initiated logout. Console lands on /logged-out.
 	writeJSON(w, map[string]string{"status": "ok", "redirect": "/logged-out"})
 }

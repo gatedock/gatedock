@@ -464,12 +464,12 @@ func (s *DB) InsertAudit(ctx context.Context, e *store.AuditEvent) error {
 	}
 	args := []any{
 		fmtTime(e.Timestamp), e.RequestID, e.ParentRequestID, e.ActorUserID, e.ActorUsername, e.CallerType, e.TokenID,
-		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Outcome, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON, e.Channel,
+		e.OnBehalfOf, e.AppID, e.Method, e.Path, e.Status, e.Outcome, e.SourceIP, e.LatencyMS, e.AuditNote, e.EventType, e.DetailJSON, e.Channel, e.Console,
 	}
 	insert := `
 INSERT INTO audit_events (timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json, channel)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json, channel, console)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if !s.dialect.SupportsLastInsertID() {
 		var id int64
 		if err := s.queryRow(ctx, insert+` RETURNING id`, args...).Scan(&id); err != nil {
@@ -504,7 +504,7 @@ func auditStatusClassRange(class string) (min, max int, ok bool) {
 
 func auditSortColumn(sort string) string {
 	switch sort {
-	case "timestamp", "event_type", "actor_username", "caller_type", "channel", "app_id", "method", "path",
+	case "timestamp", "event_type", "actor_username", "caller_type", "channel", "console", "app_id", "method", "path",
 		"status", "outcome", "audit_note", "source_ip", "token_id", "on_behalf_of", "id":
 		return sort
 	default:
@@ -584,13 +584,12 @@ func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 		}
 	}
 	if channel := strings.TrimSpace(filter.Channel); channel != "" {
-		if channel == store.ChannelAllConsoles || channel == "console:%" || channel == "console:*" {
-			q += ` AND channel LIKE ?`
-			args = append(args, store.ChannelConsolePrefix+"%")
-		} else {
-			q += ` AND channel=?`
-			args = append(args, channel)
-		}
+		q += ` AND channel=?`
+		args = append(args, channel)
+	}
+	if console := strings.TrimSpace(filter.Console); console != "" {
+		q += ` AND console=?`
+		args = append(args, console)
 	}
 	// Timestamps are stored as UTC RFC 3339 text on every dialect, so the same
 	// string comparison used by retention also applies the time-range window.
@@ -631,7 +630,7 @@ func (s *DB) ListAudit(ctx context.Context, filter store.AuditFilter) ([]store.A
 		}
 	}
 	q := `SELECT id, timestamp, request_id, parent_request_id, actor_user_id, actor_username, caller_type, token_id,
-  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json, channel
+  on_behalf_of, app_id, method, path, status, outcome, source_ip, latency_ms, audit_note, event_type, detail_json, channel, console
 FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
 	if col != "id" {
 		q += `, id ` + dir
@@ -658,7 +657,7 @@ FROM audit_events` + where + ` ORDER BY ` + col + ` ` + dir
 		var e store.AuditEvent
 		var ts string
 		if err := rows.Scan(&e.ID, &ts, &e.RequestID, &e.ParentRequestID, &e.ActorUserID, &e.ActorUsername, &e.CallerType, &e.TokenID,
-			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Outcome, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON, &e.Channel); err != nil {
+			&e.OnBehalfOf, &e.AppID, &e.Method, &e.Path, &e.Status, &e.Outcome, &e.SourceIP, &e.LatencyMS, &e.AuditNote, &e.EventType, &e.DetailJSON, &e.Channel, &e.Console); err != nil {
 			return nil, err
 		}
 		e.Timestamp = parseTime(ts)

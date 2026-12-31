@@ -517,17 +517,11 @@ func expandDocument(doc *Document, appID string) error {
 		if err != nil {
 			return err
 		}
-		if err := validateDeclaredRoutePerm(exp, appID); err != nil {
-			return err
-		}
 		doc.Navigation[i].RequiredPermission = exp
 	}
 	for i := range doc.Permissions {
 		exp, err := ExpandAppID(doc.Permissions[i].Path, appID)
 		if err != nil {
-			return err
-		}
-		if err := validateDeclaredRoutePerm(exp, appID); err != nil {
 			return err
 		}
 		doc.Permissions[i].Path = exp
@@ -538,9 +532,6 @@ func expandDocument(doc *Document, appID string) error {
 			if err != nil {
 				return err
 			}
-			if err := validateDeclaredRoutePerm(exp, appID); err != nil {
-				return err
-			}
 			if strings.Contains(exp, "*") {
 				return errInvalidf("role %q permission %q must be a concrete leaf", doc.Roles[i].Slug, p)
 			}
@@ -548,17 +539,6 @@ func expandDocument(doc *Document, appID string) error {
 		}
 	}
 	return nil
-}
-
-func validateDeclaredRoutePerm(path, appID string) error {
-	if path == "" || !strings.HasPrefix(path, "/Routes/") {
-		return nil
-	}
-	prefix := "/Routes/" + appID
-	if path == prefix || strings.HasPrefix(path, prefix+"/") {
-		return nil
-	}
-	return errInvalidf("/Routes permission %q must resolve under /Routes/%s/...", path, appID)
 }
 
 func validateAdvertisedLeaves(leaves []PermissionLeaf, synthesized bool) error {

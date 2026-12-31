@@ -44,8 +44,8 @@ func TestAuditChannelConsoleWebAPIAndMCP(t *testing.T) {
 		t.Fatal("no session cookie")
 	}
 	loginEvent := latestAudit(t, st, store.AuditFilter{EventType: "auth", Path: "login", Limit: 5})
-	if loginEvent.Channel != store.ConsoleChannel("default") {
-		t.Fatalf("login channel=%q", loginEvent.Channel)
+	if loginEvent.Channel != store.ChannelWeb || loginEvent.Console != "default" {
+		t.Fatalf("login channel=%q console=%q", loginEvent.Channel, loginEvent.Console)
 	}
 
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
@@ -59,17 +59,8 @@ func TestAuditChannelConsoleWebAPIAndMCP(t *testing.T) {
 		t.Fatalf("pins: %d %s", pins.Code, pins.Body.String())
 	}
 	pinEvent := latestAudit(t, st, store.AuditFilter{AppID: "console", Path: "pins.update", Limit: 5})
-	if pinEvent.Channel != store.ConsoleChannel("ops") {
-		t.Fatalf("console pins channel=%q", pinEvent.Channel)
-	}
-
-	missing := doJSON(t, h, http.MethodPut, "/api/console/pins", cookie, `[{"app_id":"iam","path":"/","label":"IAM"}]`)
-	if missing.Code != 200 {
-		t.Fatalf("default pins: %d %s", missing.Code, missing.Body.String())
-	}
-	defaultPin := latestAudit(t, st, store.AuditFilter{AppID: "console", Path: "pins.update", Limit: 5})
-	if defaultPin.Channel != store.ConsoleChannel("default") {
-		t.Fatalf("missing console query channel=%q", defaultPin.Channel)
+	if pinEvent.Channel != store.ChannelWeb || pinEvent.Console != "default" {
+		t.Fatalf("console pins channel=%q console=%q", pinEvent.Channel, pinEvent.Console)
 	}
 
 	web := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?limit=1", cookie, "")
@@ -96,8 +87,8 @@ func TestAuditChannelConsoleWebAPIAndMCP(t *testing.T) {
 		t.Fatalf("pat proxy: %d %s", rr.Code, rr.Body.String())
 	}
 	apiEvent := latestAudit(t, st, store.AuditFilter{AppID: "channel-api", Limit: 10})
-	if apiEvent.Channel != store.ChannelAPI {
-		t.Fatalf("pat channel=%q", apiEvent.Channel)
+	if apiEvent.Channel != store.ChannelAPI || apiEvent.Console != "" {
+		t.Fatalf("pat channel=%q console=%q", apiEvent.Channel, apiEvent.Console)
 	}
 
 	mcp := postMCP(t, h, token, nil, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
@@ -115,12 +106,17 @@ func TestAuditChannelConsoleWebAPIAndMCP(t *testing.T) {
 		for _, e := range events {
 			if e.Channel == store.ChannelMCP {
 				found = true
+				if e.Console != "" {
+					t.Fatalf("mcp console=%q", e.Console)
+				}
 				break
 			}
 		}
 		if !found {
 			t.Fatalf("mcp channel missing; last=%+v", mcpEvent)
 		}
+	} else if mcpEvent.Console != "" {
+		t.Fatalf("mcp console=%q", mcpEvent.Console)
 	}
 }
 
@@ -134,8 +130,8 @@ func TestAuditChannelDefaultAppAndLoginReturn(t *testing.T) {
 		t.Fatalf("default app: %d %s", rr.Code, rr.Body.String())
 	}
 	event := latestAudit(t, st, store.AuditFilter{AppID: "legacy", Limit: 10})
-	if event.Channel != store.ConsoleChannel("desk") {
-		t.Fatalf("default app channel=%q path=%q", event.Channel, event.Path)
+	if event.Channel != store.ChannelWeb || event.Console != "desk" {
+		t.Fatalf("default app channel=%q console=%q path=%q", event.Channel, event.Console, event.Path)
 	}
 
 	loginRR := doJSON(t, h, http.MethodPost, "/api/auth/login", nil, `{"username":"admin","password":"admin","return":"/desk/reports"}`)
@@ -143,8 +139,84 @@ func TestAuditChannelDefaultAppAndLoginReturn(t *testing.T) {
 		t.Fatalf("login: %d %s", loginRR.Code, loginRR.Body.String())
 	}
 	loginEvent := latestAudit(t, st, store.AuditFilter{EventType: "auth", Path: "login", Limit: 5})
-	if loginEvent.Channel != store.ConsoleChannel("desk") {
-		t.Fatalf("login return channel=%q", loginEvent.Channel)
+	if loginEvent.Channel != store.ChannelWeb || loginEvent.Console != "desk" {
+		t.Fatalf("login return channel=%q console=%q", loginEvent.Channel, loginEvent.Console)
+	}
+}
+
+func TestAuditConsoleRefererAndDirect(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	cookie := login(t, h)
+
+	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/consoles", cookie,
+		`{"id":"ops","display_name":"Ops","prefix":"/ops","script_module":"/apps/inventory/ui/inventory.js"}`)
+	if create.Code != 200 {
+		t.Fatalf("create console: %d %s", create.Code, create.Body.String())
+	}
+
+	upstream := startNavFixture(t, "Console Fetch", "Console Fetch", "")
+	createApp := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", cookie,
+		`{"id":"console-fetch","base_url":"`+upstream.URL+`"}`)
+	if createApp.Code != 200 {
+		t.Fatalf("create app: %d %s", createApp.Code, createApp.Body.String())
+	}
+
+	fetch := func(referer string) store.AuditEvent {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/apps/console-fetch/api/ping", nil)
+		req.AddCookie(cookie)
+		if referer != "" {
+			req.Header.Set("Referer", referer)
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != 200 {
+			t.Fatalf("mounted fetch: %d %s", rr.Code, rr.Body.String())
+		}
+		return latestAudit(t, st, store.AuditFilter{AppID: "console-fetch", Limit: 10})
+	}
+
+	sameOrigin := fetch("https://example.com/ops/apps/console-fetch/")
+	if sameOrigin.Channel != store.ChannelWeb || sameOrigin.Console != "ops" {
+		t.Fatalf("same-origin referer channel=%q console=%q", sameOrigin.Channel, sameOrigin.Console)
+	}
+
+	crossOrigin := fetch("https://evil.example/ops/apps/console-fetch/")
+	if crossOrigin.Channel != store.ChannelWeb || crossOrigin.Console != store.ConsoleDirect {
+		t.Fatalf("cross-origin referer channel=%q console=%q", crossOrigin.Channel, crossOrigin.Console)
+	}
+
+	noReferer := fetch("")
+	if noReferer.Channel != store.ChannelWeb || noReferer.Console != store.ConsoleDirect {
+		t.Fatalf("no referer channel=%q console=%q", noReferer.Channel, noReferer.Console)
+	}
+
+	_, deskHandler, deskCookie, _, deskStore := setupDefaultAppConsole(t)
+	prefixed := defaultAppGET("/desk/download/report.csv", "")
+	prefixed.AddCookie(deskCookie)
+	prefixedRR := httptest.NewRecorder()
+	deskHandler.ServeHTTP(prefixedRR, prefixed)
+	if prefixedRR.Code != 200 {
+		t.Fatalf("prefixed path: %d %s", prefixedRR.Code, prefixedRR.Body.String())
+	}
+	prefixedEvent := latestAudit(t, deskStore, store.AuditFilter{AppID: "legacy", Limit: 10})
+	if prefixedEvent.Channel != store.ChannelWeb || prefixedEvent.Console != "desk" {
+		t.Fatalf("prefixed path channel=%q console=%q path=%q", prefixedEvent.Channel, prefixedEvent.Console, prefixedEvent.Path)
+	}
+
+	token, _ := mintPAT(t, h, cookie, `[{"path":"/Routes/console-fetch/*"}]`)
+	bearer := httptest.NewRequest(http.MethodGet, "/apps/console-fetch/api/ping", nil)
+	bearer.Header.Set("Authorization", "Bearer "+token)
+	bearer.Header.Set("Referer", "https://example.com/ops/")
+	bearerRR := httptest.NewRecorder()
+	h.ServeHTTP(bearerRR, bearer)
+	if bearerRR.Code != 200 {
+		t.Fatalf("bearer: %d %s", bearerRR.Code, bearerRR.Body.String())
+	}
+	bearerEvent := latestAudit(t, st, store.AuditFilter{AppID: "console-fetch", Limit: 10})
+	if bearerEvent.Channel != store.ChannelAPI || bearerEvent.Console != "" {
+		t.Fatalf("bearer channel=%q console=%q", bearerEvent.Channel, bearerEvent.Console)
 	}
 }
 
@@ -162,6 +234,9 @@ func TestAuditChannelSystemRotation(t *testing.T) {
 	for _, e := range events {
 		if e.Channel == store.ChannelSystem && (e.Path == "assertion.rotate" || e.Path == "assertion.prepublish" || e.Path == "assertion.retire") {
 			found = true
+			if e.Console != "" {
+				t.Fatalf("system console=%q", e.Console)
+			}
 			break
 		}
 	}
@@ -176,20 +251,20 @@ func TestAuditChannelAndCallerTypeFilters(t *testing.T) {
 	admin := login(t, h)
 	ctx := context.Background()
 	note := "channel-filter-" + time.Now().UTC().Format("150405.000000000")
-	insert := func(caller, channel, suffix string) {
+	insert := func(caller, channel, console, suffix string) {
 		t.Helper()
 		if err := st.InsertAudit(ctx, &store.AuditEvent{
 			Timestamp: time.Now().UTC(), ActorUsername: "admin", CallerType: caller,
-			Channel: channel, AppID: "demo", Method: "GET", Path: "/x",
+			Channel: channel, Console: console, AppID: "demo", Method: "GET", Path: "/x",
 			Status: 200, Outcome: "allow", AuditNote: note + suffix, EventType: "request",
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	insert(store.CallerUser, store.ChannelWeb, "-web")
-	insert(store.CallerPAT, store.ChannelAPI, "-api")
-	insert(store.CallerUser, store.ConsoleChannel("ops"), "-ops")
-	insert(store.CallerService, store.ConsoleChannel("default"), "-default")
+	insert(store.CallerUser, store.ChannelWeb, "ops", "-ops")
+	insert(store.CallerPAT, store.ChannelAPI, "", "-api")
+	insert(store.CallerUser, store.ChannelWeb, store.ConsoleDirect, "-direct")
+	insert(store.CallerService, store.ChannelWeb, "default", "-default")
 
 	user := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&caller_type=user,pat", admin, "")
 	if user.Code != 200 {
@@ -206,35 +281,35 @@ func TestAuditChannelAndCallerTypeFilters(t *testing.T) {
 		t.Fatalf("user+pat total=%d", userPage.Total)
 	}
 
-	allConsoles := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&channel=console:", admin, "")
-	if allConsoles.Code != 200 {
-		t.Fatalf("console filter: %d %s", allConsoles.Code, allConsoles.Body.String())
+	ops := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&console=ops", admin, "")
+	if ops.Code != 200 {
+		t.Fatalf("console filter: %d %s", ops.Code, ops.Body.String())
 	}
 	var consolePage struct {
 		Events []store.AuditEvent `json:"events"`
 		Total  int                `json:"total"`
 	}
-	if err := json.Unmarshal(allConsoles.Body.Bytes(), &consolePage); err != nil {
+	if err := json.Unmarshal(ops.Body.Bytes(), &consolePage); err != nil {
 		t.Fatal(err)
 	}
-	if consolePage.Total != 2 {
-		t.Fatalf("all consoles total=%d", consolePage.Total)
+	if consolePage.Total != 1 || consolePage.Events[0].Console != "ops" {
+		t.Fatalf("console=ops total=%d events=%+v", consolePage.Total, consolePage.Events)
 	}
 
-	one := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&channel=console:ops", admin, "")
-	var onePage struct {
+	web := doJSON(t, h, http.MethodGet, "/apps/audit/api/events?audit_note="+note+"&channel=web", admin, "")
+	var webPage struct {
 		Total int `json:"total"`
 	}
-	if err := json.Unmarshal(one.Body.Bytes(), &onePage); err != nil {
+	if err := json.Unmarshal(web.Body.Bytes(), &webPage); err != nil {
 		t.Fatal(err)
 	}
-	if onePage.Total != 1 {
-		t.Fatalf("console:ops total=%d", onePage.Total)
+	if webPage.Total != 3 {
+		t.Fatalf("channel=web total=%d", webPage.Total)
 	}
 
-	facets := doJSON(t, h, http.MethodGet, "/apps/audit/api/events/facets?field=channel&audit_note="+note, admin, "")
+	facets := doJSON(t, h, http.MethodGet, "/apps/audit/api/events/facets?field=console&audit_note="+note, admin, "")
 	if facets.Code != 200 {
-		t.Fatalf("channel facets: %d %s", facets.Code, facets.Body.String())
+		t.Fatalf("console facets: %d %s", facets.Code, facets.Body.String())
 	}
 	var facetBody struct {
 		Values []string `json:"values"`
@@ -242,8 +317,8 @@ func TestAuditChannelAndCallerTypeFilters(t *testing.T) {
 	if err := json.Unmarshal(facets.Body.Bytes(), &facetBody); err != nil {
 		t.Fatal(err)
 	}
-	if len(facetBody.Values) != 4 {
-		t.Fatalf("channel facets=%v", facetBody.Values)
+	if len(facetBody.Values) != 3 {
+		t.Fatalf("console facets=%v", facetBody.Values)
 	}
 
 	callerFacets := doJSON(t, h, http.MethodGet, "/apps/audit/api/events/facets?field=caller_type&audit_note="+note, admin, "")

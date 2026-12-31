@@ -3346,7 +3346,7 @@ function fieldForError(message, form) {
     if (looksBadPath(form.stylesheet)) return "stylesheet";
     return form.stylesheet.trim() && !form.script_module.trim() ? "stylesheet" : "script_module";
   }
-  if (text2.includes("id ")) return "id";
+  if (text2.includes("console id") || text2.includes("id ")) return "id";
   return "form";
 }
 function WebConsolesApp() {
@@ -3668,8 +3668,8 @@ function WebConsolesApp() {
         children: confirmDelete ? /* @__PURE__ */ jsx("p", { role: "alert", children: "Delete this Web Console? This cannot be undone." }) : /* @__PURE__ */ jsxs(Fragment, { children: [
           fieldErrors.form ? /* @__PURE__ */ jsx(ErrorState, { message: fieldErrors.form }) : null,
           /* @__PURE__ */ jsxs("fieldset", { className: "gd-form-section", children: [
-            /* @__PURE__ */ jsx("legend", { children: "Basics" }),
-            /* @__PURE__ */ jsx(Field, { label: "Id", hint: "Lowercase slug. The built-in id cannot change.", error: fieldErrors.id, children: /* @__PURE__ */ jsx(
+            /* @__PURE__ */ jsx("legend", { children: "General" }),
+            /* @__PURE__ */ jsx(Field, { label: "Console ID", hint: "Lowercase slug. The built-in Console ID cannot change.", error: fieldErrors.id, children: /* @__PURE__ */ jsx(
               TextInput,
               {
                 value: form.id,
@@ -3809,12 +3809,12 @@ function WebConsolesApp() {
             ] }) : null
           ] }),
           /* @__PURE__ */ jsxs("fieldset", { className: "gd-form-section", children: [
-            /* @__PURE__ */ jsx("legend", { children: "Navigation & legacy" }),
+            /* @__PURE__ */ jsx("legend", { children: "Backend" }),
             /* @__PURE__ */ jsx(
               Field,
               {
                 label: "Default Docked App",
-                hint: "Docked App that serves any path under this Web Console's prefix that isn't a Web Console page.",
+                hint: "Docked App that serves any path under this Web Console's prefix that isn't an /apps/ URL.",
                 error: fieldErrors.default_app,
                 children: /* @__PURE__ */ jsxs(
                   "select",

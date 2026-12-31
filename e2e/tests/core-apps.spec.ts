@@ -151,7 +151,7 @@ test.describe("Core Docked App UI flows", () => {
     const auditHeaders = (
       await page.locator("thead tr").first().locator("th").allTextContents()
     ).map((text) => text.replace(/⋮⋮/g, "").replace(/[↑↓]/g, "").trim());
-    expect(auditHeaders.slice(0, 5)).toEqual(["Time", "Channel", "Principal Type", "Principal", "IP"]);
+    expect(auditHeaders.slice(0, 6)).toEqual(["Time", "Channel", "Console", "Principal Type", "Principal", "IP"]);
     await expect(page.getByRole("columnheader", { name: /Reorder Type Type/ })).toHaveCount(0);
     await expect(page.getByRole("cell", { name: "admin", exact: true })).toHaveCount(1);
     await expect(page.locator(".gd-badge").filter({ hasText: "User" }).first()).toBeVisible();

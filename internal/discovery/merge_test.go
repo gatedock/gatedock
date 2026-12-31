@@ -322,8 +322,28 @@ func TestExpandRequiredPermissionAllowsDomainPaths(t *testing.T) {
 	if doc.Navigation[1].RequiredPermission != "/Extensions/billing/*" {
 		t.Fatalf("expanded requiredPermission=%q", doc.Navigation[1].RequiredPermission)
 	}
-	doc.Navigation[0].RequiredPermission = "/Routes/other/Admin"
-	if err := expandDocument(doc, "billing"); err == nil {
-		t.Fatal("foreign /Routes requiredPermission should be rejected")
+}
+
+func TestExpandAcceptsSuggestedForeignRoutesPermission(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{
+		"name":"Suggest",
+		"navigation":[{"category":"Demo","label":"Home","path":"/","requiredPermission":"/Routes/other-app/Foo"}],
+		"permissions":[{"path":"/Routes/other-app/Foo","label":"Other app"}],
+		"roles":[{"slug":"viewer","name":"Viewer","permissions":["/Routes/other-app/Foo"]}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := expandDocument(doc, "billing"); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Navigation[0].RequiredPermission != "/Routes/other-app/Foo" {
+		t.Fatalf("requiredPermission=%q", doc.Navigation[0].RequiredPermission)
+	}
+	if len(doc.Permissions) != 1 || doc.Permissions[0].Path != "/Routes/other-app/Foo" {
+		t.Fatalf("permissions=%+v", doc.Permissions)
+	}
+	if len(doc.Roles) != 1 || doc.Roles[0].Permissions[0] != "/Routes/other-app/Foo" {
+		t.Fatalf("roles=%+v", doc.Roles)
 	}
 }
