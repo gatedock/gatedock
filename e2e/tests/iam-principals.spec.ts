@@ -8,6 +8,8 @@ test.describe("IAM Principals", () => {
 
   test("filters by type and search, and lists apps", async ({ page }) => {
     await openIamPrincipals(page);
+    await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Principals" })).toBeVisible();
     await expect(page.getByLabel("Filter by type")).toBeVisible();
     await page.getByLabel("Filter by type").selectOption("user");
     await expect(page.getByRole("cell", { name: "admin", exact: true }).first()).toBeVisible();
@@ -35,8 +37,24 @@ test.describe("IAM Principals", () => {
 
     await page.getByRole("button", { name: "Add" }).click();
     const add = page.getByRole("dialog", { name: "Add principal" });
-    await expect(add.getByLabel("Principal type")).toBeVisible();
+    await expect(add.getByLabel("Principal type")).toHaveValue("");
     await expect(add.getByRole("option", { name: "App" })).toHaveCount(0);
+    await add.getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByLabel("Filter by type").selectOption("user");
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type")).toHaveValue("user");
+    await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Username")).toBeVisible();
+    await page.getByRole("dialog", { name: "Add principal" }).getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByLabel("Filter by type").selectOption("app");
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type")).toHaveValue("");
+    await page.getByRole("dialog", { name: "Add principal" }).getByRole("button", { name: "Cancel" }).click();
+    await page.getByLabel("Filter by type").selectOption("all");
+
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type")).toBeVisible();
 
     await add.getByLabel("Principal type").selectOption("user");
     await add.getByLabel("Username").fill(userName);

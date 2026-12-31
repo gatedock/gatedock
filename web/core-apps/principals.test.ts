@@ -4,7 +4,9 @@ import {
   catalogPaths,
   filterOptionLabels,
   filterPrincipals,
+  initialAddType,
   isCatalogPath,
+  PRINCIPALS_VIEW_LABEL,
 } from "./src/iam/principals.ts";
 import type { Principal } from "./src/types.ts";
 
@@ -43,6 +45,16 @@ test("catalogPaths keeps unique permission paths including wildcards", () => {
     ]),
     ["/*", "/Routes/iam/*", "/Accounting/800101"],
   );
+});
+
+test("Add preselects the current type filter except All and App", () => {
+  assert.equal(PRINCIPALS_VIEW_LABEL, "Principals");
+  assert.equal(initialAddType("user"), "user");
+  assert.equal(initialAddType("group"), "group");
+  assert.equal(initialAddType("role"), "role");
+  assert.equal(initialAddType("service_account"), "service_account");
+  assert.equal(initialAddType("all"), "");
+  assert.equal(initialAddType("app"), "");
 });
 
 test("apps stay in the principals list as grant-capable rows", () => {

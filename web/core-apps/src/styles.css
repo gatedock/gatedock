@@ -88,6 +88,10 @@
   align-items: center;
 }
 
+.gd-toolbar-end {
+  margin-left: auto;
+}
+
 .gd-row {
   display: flex;
   gap: 1rem;

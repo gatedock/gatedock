@@ -64,7 +64,7 @@ export function PrincipalsTab() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <Button variant="primary" onClick={() => setAdding(true)}>
+        <Button className="gd-toolbar-end" variant="primary" onClick={() => setAdding(true)}>
           Add
         </Button>
       </div>
@@ -100,6 +100,7 @@ export function PrincipalsTab() {
       )}
       <AddPrincipalDialog
         open={adding}
+        initialFilter={type}
         anchor={anchor}
         onClose={() => setAdding(false)}
         onCreated={(created) => {

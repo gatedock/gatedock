@@ -16,7 +16,7 @@ test.describe("Core Docked App UI flows", () => {
 
     try {
       await openNav(page, "Users & Permissions");
-      await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
       await page.getByLabel("Filter principals").fill(roleName);
       await page.getByRole("row", { name: new RegExp(roleName) }).first().click();
       const dialog = page.getByRole("dialog");

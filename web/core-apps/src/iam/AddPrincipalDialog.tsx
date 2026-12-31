@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog } from "@gatedock/ui";
 import { api } from "../api";
 import type { Principal } from "../types";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
-import { ADDABLE_TYPES } from "./principals";
+import { ADDABLE_TYPES, initialAddType } from "./principals";
 
 type AddableType = (typeof ADDABLE_TYPES)[number]["value"];
 
 type AddPrincipalDialogProps = {
   open: boolean;
+  initialFilter?: string;
   anchor: HTMLElement | null;
   onClose: () => void;
   onCreated: (created: Principal) => void;
@@ -27,7 +28,7 @@ function errorText(err: unknown): string {
   return raw;
 }
 
-export function AddPrincipalDialog({ open, anchor, onClose, onCreated }: AddPrincipalDialogProps) {
+export function AddPrincipalDialog({ open, initialFilter = "all", anchor, onClose, onCreated }: AddPrincipalDialogProps) {
   const [type, setType] = useState<AddableType | "">("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -40,7 +41,7 @@ export function AddPrincipalDialog({ open, anchor, onClose, onCreated }: AddPrin
   const [busy, setBusy] = useState(false);
 
   function reset() {
-    setType("");
+    setType(initialAddType(initialFilter));
     setUsername("");
     setEmail("");
     setDisplayName("");
@@ -51,6 +52,11 @@ export function AddPrincipalDialog({ open, anchor, onClose, onCreated }: AddPrin
     setError(null);
     setBusy(false);
   }
+
+  useEffect(() => {
+    if (!open) return;
+    setType(initialAddType(initialFilter));
+  }, [open, initialFilter]);
 
   function close() {
     reset();

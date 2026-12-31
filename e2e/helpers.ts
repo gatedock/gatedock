@@ -74,7 +74,7 @@ export async function showGridFilters(page: Page) {
 
 export async function openIamPrincipals(page: Page) {
   await openNav(page, "Users & Permissions");
-  await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
 }
 
 export async function filterPrincipals(page: Page, query: string) {

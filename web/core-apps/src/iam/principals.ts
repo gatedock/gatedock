@@ -15,6 +15,9 @@ export const ADDABLE_TYPES: { value: Exclude<PrincipalType, "app">; label: strin
   { value: "service_account", label: "Service Account" },
 ];
 
+/** Label of the first IAM view button. Change this one line when the name is decided. */
+export const PRINCIPALS_VIEW_LABEL = "Principals";
+
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -26,6 +29,14 @@ export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
 
 export function typeLabel(type: string): string {
   return PRINCIPAL_TYPE_LABEL[type] || type;
+}
+
+/** Type to pre-select in Add. All and App still ask the user to choose. */
+export function initialAddType(filter: string): Exclude<PrincipalType, "app"> | "" {
+  if (filter === "user" || filter === "group" || filter === "role" || filter === "service_account") {
+    return filter;
+  }
+  return "";
 }
 
 export function principalHaystack(row: Principal): string {

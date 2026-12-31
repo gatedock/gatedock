@@ -25,7 +25,7 @@ test.describe("default Console allow_anonymous false", () => {
   test("built-in roles are labelled and cannot be deleted", async ({ page }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     await page.goto("/apps/iam/");
-    await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
     await page.getByLabel("Filter by type").selectOption("role");
     await expect(page.getByRole("cell", { name: "system:anonymous" }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "system:authenticated" }).first()).toBeVisible();
@@ -142,6 +142,6 @@ test.describe("default Console allow_anonymous true", () => {
     await page.getByLabel("Password").fill(ADMIN.password);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/apps\/iam\/?/);
-    await expect(page.getByRole("heading", { name: "Principals" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
   });
 });
