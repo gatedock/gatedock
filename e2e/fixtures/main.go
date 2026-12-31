@@ -693,6 +693,12 @@ function mountHome(element, context, prefix) {
         <button type="button" data-open-forbidden>Open forbidden Page</button>
       </p>
       <p data-last-close hidden></p>
+      <p>
+        <label>Preference note <input data-pref-note></label>
+        <button type="button" data-pref-save>Save preference</button>
+        <button type="button" data-pref-clear>Clear preference</button>
+      </p>
+      <p>Saved preference: <strong data-pref-value></strong></p>
     </div>
   ` + "`" + `;
   const form = element.querySelector("form");
@@ -740,6 +746,27 @@ function mountHome(element, context, prefix) {
   });
   element.querySelector("[data-open-forbidden]").addEventListener("click", () => {
     open("/apps/iam/", { size: "medium" });
+  });
+  const prefValue = element.querySelector("[data-pref-value]");
+  const prefNote = element.querySelector("[data-pref-note]");
+  const showPref = (value) => {
+    prefValue.textContent = value == null || value === "" ? "(none)" : String(value);
+  };
+  if (context && context.preferences && typeof context.preferences.get === "function") {
+    Promise.resolve(context.preferences.get("note")).then(showPref).catch(() => showPref(null));
+  } else {
+    showPref(null);
+  }
+  element.querySelector("[data-pref-save]").addEventListener("click", () => {
+    if (!context || !context.preferences) return;
+    Promise.resolve(context.preferences.set("note", prefNote.value)).then(showPref);
+  });
+  element.querySelector("[data-pref-clear]").addEventListener("click", () => {
+    if (!context || !context.preferences) return;
+    Promise.resolve(context.preferences.delete("note")).then(() => {
+      prefNote.value = "";
+      showPref(null);
+    });
   });
 }
 

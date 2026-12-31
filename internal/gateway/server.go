@@ -171,8 +171,9 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/console/pins", s.requireConsole(s.handlePins))
 	s.Mux.HandleFunc("/api/console/branding", s.handleBranding)
 	s.Mux.HandleFunc("/api/console/branding/logo", s.handleBrandingLogo)
-	s.Mux.HandleFunc("/api/me/preferences", s.handlePreferencesRoute)
-	s.Mux.HandleFunc("/api/me/prefs/", s.requireAuth(s.handleMePrefs))
+	s.Mux.HandleFunc("/api/me/preferences", http.NotFound)
+	s.Mux.HandleFunc("/api/me/preferences/", s.requireAuth(s.handleMePreferences))
+	s.Mux.HandleFunc("/api/me/prefs/", http.NotFound)
 	s.Mux.HandleFunc("/api/me/tokens", s.requireAuth(s.handleMeTokens))
 	s.Mux.HandleFunc("/api/me/tokens/", s.requireAuth(s.handleMeToken))
 
@@ -274,14 +275,6 @@ func (s *Server) requireConsole(next http.HandlerFunc) http.HandlerFunc {
 		}
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 	}
-}
-
-func (s *Server) handlePreferencesRoute(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		s.requireConsole(s.handlePreferences)(w, r)
-		return
-	}
-	s.requireAuth(s.handlePreferences)(w, r)
 }
 
 func (s *Server) handleJWKS(w http.ResponseWriter, r *http.Request) {
@@ -750,64 +743,6 @@ func (s *Server) handleBrandingLogo(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	}
 	http.ServeContent(w, r, filepath.Base(cleaned), st.ModTime(), f)
-}
-
-func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
-	id := auth.FromContext(r.Context())
-	if id.CallerType == store.CallerService {
-		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
-		return
-	}
-	if iam.IsAnonymousCaller(id.CallerType) {
-		if r.Method == http.MethodGet {
-			writeJSON(w, map[string]any{"preferences": []store.UserPreference{}})
-			return
-		}
-		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-		return
-	}
-	switch r.Method {
-	case http.MethodGet:
-		namespace := r.URL.Query().Get("namespace")
-		prefs, err := s.Store.ListUserPreferences(r.Context(), id.UserID, namespace)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		writeJSON(w, map[string]any{"preferences": prefs})
-	case http.MethodPatch:
-		var body struct {
-			Namespace   string                     `json:"namespace"`
-			Preferences map[string]json.RawMessage `json:"preferences"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
-			return
-		}
-		if body.Namespace == "" || len(body.Preferences) == 0 {
-			http.Error(w, `{"error":"namespace and preferences required"}`, http.StatusBadRequest)
-			return
-		}
-		if err := s.Store.UpsertUserPreferences(r.Context(), id.UserID, body.Namespace, body.Preferences); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		keys := make([]string, 0, len(body.Preferences))
-		for k := range body.Preferences {
-			keys = append(keys, k)
-		}
-		s.auditConsole(r, "preferences.update", "updated preferences in namespace "+quotedAuditRef("", body.Namespace, ""), map[string]any{
-			"namespace": body.Namespace, "keys": keys,
-		})
-		prefs, err := s.Store.ListUserPreferences(r.Context(), id.UserID, body.Namespace)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		writeJSON(w, map[string]any{"preferences": prefs})
-	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-	}
 }
 
 func (s *Server) handleIAMCheck(w http.ResponseWriter, r *http.Request) {

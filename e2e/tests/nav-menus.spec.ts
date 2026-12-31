@@ -2,17 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, consoleNav, loginLocal } from "../helpers";
 
 async function resetConsoleNavPrefs(page: Page) {
-  const res = await page.request.patch("/api/me/preferences", {
-    data: {
-      namespace: "console",
-      preferences: {
-        sidebar_collapsed: false,
-        sidebar_width: 260,
-        sidebar_menus: [],
-      },
-    },
-  });
-  expect(res.ok(), `reset nav prefs: ${res.status()}`).toBeTruthy();
+  const prefs: Array<[string, unknown]> = [
+    ["sidebar_collapsed", false],
+    ["sidebar_width", 260],
+    ["sidebar_menus", []],
+  ];
+  for (const [key, value] of prefs) {
+    const res = await page.request.put(`/api/me/preferences/console/${key}`, { data: value });
+    expect(res.ok(), `reset nav pref ${key}: ${res.status()}`).toBeTruthy();
+  }
 }
 
 test.describe("Console nested navigation and resize", () => {
@@ -129,6 +127,15 @@ test.describe("Console nested navigation and resize", () => {
     const dragged = await page.locator(".sidebar-slot").evaluate((el) => el.getBoundingClientRect().width);
     expect(dragged).toBeGreaterThan(260);
     expect(dragged).toBeLessThanOrEqual(480);
+  });
+
+  test("collapsed sidebar state persists across reload", async ({ page }) => {
+    await page.getByRole("button", { name: "Collapse navigation" }).click();
+    await expect(page.locator(".sidebar-slot.collapsed")).toBeVisible();
+    await page.reload();
+    await expect(consoleNav(page)).toBeVisible();
+    await expect(page.locator(".sidebar-slot.collapsed")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand navigation" })).toBeVisible();
   });
 
   test("collapsed rail stays compact and the flyout opens at the chosen width", async ({ page }) => {

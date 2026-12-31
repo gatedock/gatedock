@@ -10,7 +10,7 @@ import {
   getPins,
   getPreferences,
   putPins,
-  patchPreferences,
+  putPreference,
   logout,
   isAuthenticated,
   signInHref,
@@ -381,7 +381,7 @@ export function App() {
   const persistPref = useCallback(
     (key: string, value: unknown) => {
       if (!isAuthenticated(me)) return;
-      void patchPreferences(PREF_NAMESPACE, { [key]: value }).catch((e) => {
+      void putPreference(PREF_NAMESPACE, key, value).catch((e) => {
         if (e instanceof ApiError && e.status === 401) return;
         setError(e instanceof Error ? e.message : "Failed to save preferences");
       });

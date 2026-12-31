@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Me } from "../api";
 import { NavLabel } from "./NavLabel";
+import { createPreferencesHelper, type PreferencesHelper } from "../preferences";
 import type { OpenWindowOptions, WindowCloseResult } from "../windows/types";
 
 export type MountedModule = {
@@ -23,6 +24,7 @@ export type MountContext = {
   setDirty: (dirty?: boolean) => void;
   setTitle: (title: string) => void;
   inWindow: boolean;
+  preferences: PreferencesHelper;
 };
 
 export type MountedPage = {
@@ -120,6 +122,7 @@ export function MountedApp({
           setDirty: (dirty) => ctxRef.current.setDirty?.(dirty),
           setTitle: (title) => ctxRef.current.setTitle?.(title),
           inWindow,
+          preferences: createPreferencesHelper(page.appId),
         };
         mod.mount(hostRef.current, ctx);
       } catch (e) {

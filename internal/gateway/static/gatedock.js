@@ -108,11 +108,80 @@
     postToConsole({ source: SOURCE, type: "escape" });
   });
 
+  var PREF_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+  function appIdFromPath() {
+    var match = window.location.pathname.match(/(?:^|\/)apps\/([^/]+)/);
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  function preferenceURL(key) {
+    var namespace = appIdFromPath();
+    if (!namespace) {
+      return Promise.reject(new Error("preferences require a Docked App path"));
+    }
+    if (!PREF_KEY_RE.test(namespace) || !PREF_KEY_RE.test(key)) {
+      return Promise.reject(new Error("invalid preference key"));
+    }
+    return Promise.resolve(
+      "/api/me/preferences/" + encodeURIComponent(namespace) + "/" + encodeURIComponent(key),
+    );
+  }
+
+  function preferenceGet(key) {
+    return preferenceURL(key).then(function (url) {
+      return fetch(url, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      }).then(function (res) {
+        if (res.status === 404) return undefined;
+        if (!res.ok) throw new Error("preference get failed: " + res.status);
+        return res.json().then(function (body) {
+          return body && body.value;
+        });
+      });
+    });
+  }
+
+  function preferenceSet(key, value) {
+    return preferenceURL(key).then(function (url) {
+      return fetch(url, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify(value),
+      }).then(function (res) {
+        if (!res.ok) throw new Error("preference set failed: " + res.status);
+        return res.json().then(function (body) {
+          return body && body.value;
+        });
+      });
+    });
+  }
+
+  function preferenceDelete(key) {
+    return preferenceURL(key).then(function (url) {
+      return fetch(url, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      }).then(function (res) {
+        if (res.status === 404) return;
+        if (!res.ok) throw new Error("preference delete failed: " + res.status);
+      });
+    });
+  }
+
   var api = {
     openWindow: openWindow,
     closeWindow: closeWindow,
     setDirty: setDirty,
     setTitle: setTitle,
+    preferences: {
+      get: preferenceGet,
+      set: preferenceSet,
+      delete: preferenceDelete,
+    },
   };
   window.gatedock = api;
 

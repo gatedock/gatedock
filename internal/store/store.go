@@ -102,11 +102,9 @@ type Store interface {
 
 	// User preferences (namespaced key/value JSON per user)
 	ListUserPreferences(ctx context.Context, userID, namespace string) ([]UserPreference, error)
-	UpsertUserPreferences(ctx context.Context, userID, namespace string, values map[string]json.RawMessage) error
-
-	// Per-user prefs (one JSON value per key; used by DataGrid layouts)
-	GetUserPref(ctx context.Context, userID, key string) (*UserPref, error)
-	PutUserPref(ctx context.Context, userID, key string, value json.RawMessage) error
+	GetUserPreference(ctx context.Context, userID, namespace, key string) (*UserPreference, error)
+	PutUserPreference(ctx context.Context, userID, namespace, key string, value json.RawMessage) error
+	DeleteUserPreference(ctx context.Context, userID, namespace, key string) error
 
 	// Audit
 	InsertAudit(ctx context.Context, e *AuditEvent) error
@@ -400,13 +398,6 @@ type Pin struct {
 // UserPreference is one namespaced key/value preference for a user.
 type UserPreference struct {
 	Namespace string          `json:"namespace"`
-	Key       string          `json:"key"`
-	Value     json.RawMessage `json:"value"`
-	UpdatedAt time.Time       `json:"updated_at"`
-}
-
-// UserPref is one per-user JSON preference value.
-type UserPref struct {
 	Key       string          `json:"key"`
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt time.Time       `json:"updated_at"`

@@ -20,6 +20,11 @@ export type GateDockContext = {
   setDirty?: (dirty?: boolean) => void;
   setTitle?: (title: string) => void;
   inWindow?: boolean;
+  preferences?: {
+    get: (key: string) => Promise<unknown>;
+    set: (key: string, value: unknown) => Promise<unknown>;
+    delete: (key: string) => Promise<void>;
+  };
 };
 
 type MountedInstance = {
