@@ -29,7 +29,7 @@ type Document struct {
 	Version          string           `json:"version,omitempty"`
 	DefaultUIMode    string           `json:"defaultUIMode"`
 	UIMode           string           `json:"uiMode,omitempty"` // deprecated alias kept for cached documents
-	Entry            string           `json:"entry,omitempty"`
+	ScriptModule     string           `json:"scriptModule,omitempty"`
 	Provides         []string         `json:"provides,omitempty"`
 	Requires         []Requirement    `json:"requires,omitempty"`
 	Packages         []Package        `json:"packages,omitempty"`
@@ -159,7 +159,7 @@ type MergedNavItem struct {
 	Order              int    `json:"order"`
 	Icon               string `json:"icon,omitempty"`
 	UIMode             string   `json:"ui_mode"`
-	Entry              string   `json:"entry,omitempty"`
+	ScriptModule       string   `json:"scriptModule,omitempty"`
 	Tags               []string `json:"tags,omitempty"`
 }
 

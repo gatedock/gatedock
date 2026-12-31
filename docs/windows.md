@@ -18,7 +18,7 @@ principals Page can also pop out or be opened as a deep link.
 Given a route such as `/apps/<id>/records/123`, the Console looks up that app's
 nav metadata and reuses the same Page renderer as the main content area:
 
-- **`mounted`**: load the app's ESM `entry` into the window container and pass
+- **`mounted`**: load the app's ESM `scriptModule` into the window container and pass
   `ctx`. The same module may be mounted more than once at the same time (main
   Page plus one or more windows). Keep state on the mount element, avoid global
   singletons, and clean up in `unmount()`.

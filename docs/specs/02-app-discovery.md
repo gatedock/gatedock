@@ -183,7 +183,7 @@ The default permission `/Routes/{app-id}/*` is the instance-wide route grant. It
 
 An app that wants sidebar Pages publishes `navigation` inline. An app that wants `mounted`, `api-only`, finer grants, or a dedicated health check overrides the matching field.
 
-`discoveryVersion` and `defaultUIMode` are optional. `entry` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning.
+`discoveryVersion` and `defaultUIMode` are optional. `scriptModule` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning.
 
 ### 2.1 `metadata.json`
 
@@ -205,7 +205,7 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | `roles` | no | Inline app-provided role list. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
 | `openapi` | no | Inline OpenAPI 3 object. Omitted key defaults to none with no extra HTTP probe |
 | `health` | no | Optional path string for a dedicated health check. Never inline JSON. Omitted means `metadata.json` `200 OK` |
-| `entry` | `mounted` only | URL of the React bundle to load into the Web Console |
+| `scriptModule` | `mounted` only | URL of the React bundle to load into the Web Console |
 | `mcp_url` | no | Optional Streamable HTTP MCP endpoint. GateDock fetches `tools/list` during discovery refresh, caches tools, and aggregates them under Gateway `POST /mcp` (RFC 04) |
 
 Root `requires` lists app-to-app capabilities. The Gateway always authorizes `/apps/<id>/<rest>` against a grant matching `/Routes/<id>/<rest>`.
@@ -260,7 +260,7 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
   "name": "IP Address Management",
   "version": "1.2.0",
   "defaultUIMode": "mounted",
-  "entry": "/ui/ipam.js",
+  "scriptModule": "/ui/ipam.js",
   "provides": ["ipam.allocate", "ipam.lookup"],
   "requires": [],
   "packages": {
@@ -313,7 +313,7 @@ Example: a VM deployment Docked App that requires IPAM.
   "name": "VM Deployment",
   "version": "0.3.0",
   "defaultUIMode": "mounted",
-  "entry": "/ui/vmdeploy.js",
+  "scriptModule": "/ui/vmdeploy.js",
   "provides": ["compute.vms"],
   "requires": [
     { "capability": "ipam.allocate", "optional": false, "reason": "Allocates an IP address for each new VM" }
@@ -336,7 +336,7 @@ Example: a phones Docked App docked twice as `rc-east` and `rc-west`. The app ne
   "name": "Phones",
   "version": "1.0.0",
   "defaultUIMode": "mounted",
-  "entry": "/ui/phones.js",
+  "scriptModule": "/ui/phones.js",
   "provides": ["phones.directory"],
   "requires": [],
   "navigation": [
@@ -359,7 +359,7 @@ Example: a tiny calculator that inlines its short navigation and permission list
   "name": "Calculator",
   "version": "0.1.0",
   "defaultUIMode": "mounted",
-  "entry": "/ui/calc.js",
+  "scriptModule": "/ui/calc.js",
   "navigation": [
     {
       "category": "Calculators",
@@ -724,7 +724,7 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data acce
 
 The UI Mode value is `mounted` because a mounted app is an ES module loaded with a browser `import()` that exports `mount(el, ctx)` and `unmount(el)`. The earlier name `federated` implied Webpack Module Federation, which GateDock does not use.
 
-- `entry` points to a JavaScript bundle (ESM) that exports `mount(element, context)` and `unmount(element)`.
+- `scriptModule` points to a JavaScript bundle (ESM) that exports `mount(element, context)` and `unmount(element)`.
 - `context` gives the mount prefix, current user identity, and a `navigate` helper. It does **not** carry grant lists; a mounted UI that needs permission details asks its backend or the IAM API.
 - The bundle is served through `/apps/<id>/` so it is same-origin and audited.
 - API calls go to `/apps/<id>/api/...` through the Gateway with the session cookie, so they stay bounded by the current user's permissions (RFC 01 Trust Model).
@@ -736,7 +736,7 @@ The UI Mode value is `mounted` because a mounted app is an ES module loaded with
 
 ## 10. Core Docked Apps
 
-IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `gatedock` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises `defaultUIMode: mounted` and an `entry` bundle served by GateDock at `/apps/<id>/ui/<id>.js`.
+IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `gatedock` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises `defaultUIMode: mounted` and a `scriptModule` bundle served by GateDock at `/apps/<id>/ui/<id>.js`.
 
 ## 11. OpenAPI Docs Orchestration
 

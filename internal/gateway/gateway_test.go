@@ -177,7 +177,7 @@ func TestLoginAndNav(t *testing.T) {
 			if it["ui_mode"] != "mounted" {
 				t.Fatalf("%s ui_mode=%v", id, it["ui_mode"])
 			}
-			if entry, _ := it["entry"].(string); entry == "" {
+			if entry, _ := it["scriptModule"].(string); entry == "" {
 				t.Fatalf("%s missing mounted entry", id)
 			}
 		}
@@ -477,7 +477,7 @@ func TestRBACInheritance(t *testing.T) {
 
 func TestDiscoveryMergeInRegistry(t *testing.T) {
 	items := discovery.MergeNav([]discovery.AppSnapshot{
-		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", Entry: "/ui/calc-react.js", Navigation: []discovery.NavItem{
+		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", ScriptModule: "/ui/calc-react.js", Navigation: []discovery.NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		}}},
 		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "server-rendered", Navigation: []discovery.NavItem{
@@ -487,7 +487,7 @@ func TestDiscoveryMergeInRegistry(t *testing.T) {
 	if len(items) != 2 {
 		t.Fatal(len(items))
 	}
-	if items[0].Entry == "" && items[0].AppID == "calc-react" {
+	if items[0].ScriptModule == "" && items[0].AppID == "calc-react" {
 		t.Fatal("expected mounted entry on nav item")
 	}
 }

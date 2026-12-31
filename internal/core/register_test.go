@@ -39,8 +39,8 @@ func TestRegisterMountedDiscovery(t *testing.T) {
 		if doc.DefaultUIMode != "mounted" {
 			t.Fatalf("%s defaultUIMode=%q", id, doc.DefaultUIMode)
 		}
-		if doc.Entry != "/ui/"+id+".js" {
-			t.Fatalf("%s entry=%q", id, doc.Entry)
+		if doc.ScriptModule != "/ui/"+id+".js" {
+			t.Fatalf("%s scriptModule=%q", id, doc.ScriptModule)
 		}
 	}
 }
@@ -66,8 +66,8 @@ func TestRegisterDevOverrideEntry(t *testing.T) {
 			t.Fatalf("%s discovery: %v", id, err)
 		}
 		want := "http://localhost:5175/src/" + id + "/entry.tsx"
-		if doc.Entry != want {
-			t.Fatalf("%s entry=%q, want %q", id, doc.Entry, want)
+		if doc.ScriptModule != want {
+			t.Fatalf("%s scriptModule=%q, want %q", id, doc.ScriptModule, want)
 		}
 	}
 }
@@ -91,8 +91,8 @@ func TestRegisterWithDevURLEmptyKeepsEmbeddedEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Entry != "/ui/iam.js" {
-		t.Fatalf("entry=%q, want embedded bundle path", doc.Entry)
+	if doc.ScriptModule != "/ui/iam.js" {
+		t.Fatalf("scriptModule=%q, want embedded bundle path", doc.ScriptModule)
 	}
 }
 

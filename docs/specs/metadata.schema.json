@@ -11,7 +11,7 @@
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string" },
     "defaultUIMode": { "enum": ["mounted", "server-rendered", "api-only"] },
-    "entry": { "type": "string" },
+    "scriptModule": { "type": "string" },
     "provides": {
       "type": "array",
       "items": { "type": "string" }

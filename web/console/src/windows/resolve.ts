@@ -42,7 +42,7 @@ function matchesNavHref(routePath: string, navHref: string): boolean {
 }
 
 /**
- * Resolve UI Mode and mounted entry from Console nav metadata.
+ * Resolve UI Mode and mounted scriptModule from Console nav metadata.
  * Routes that are not sidebar Pages still inherit the app's mode from any
  * nav item of that app. Unknown or unauthorized apps fall back to an iframe
  * so the Gateway 403/404 body can render inside the window.
@@ -85,7 +85,7 @@ export function resolvePage(path: string, nav: NavItem[]): ResolvedPage | null {
     href: parsed.href,
     label: fallback?.label || parsed.appId,
     uiMode: fallback?.ui_mode || "server-rendered",
-    entry: fallback?.entry,
+    scriptModule: fallback?.scriptModule,
   };
 }
 

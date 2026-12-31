@@ -259,7 +259,7 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"name":             "Mounted Fixture",
 			"version":          "0.1.0",
 			"defaultUIMode":    "mounted",
-			"entry":            "/ui/fixture-mounted.js",
+			"scriptModule":     "/ui/fixture-mounted.js",
 			"tags":             []string{"ops"},
 			"navigation": []map[string]any{
 				{

@@ -34,7 +34,7 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 			"name":          "IPAM",
 			"version":       "1.2.0",
 			"defaultUIMode": "mounted",
-			"entry":         "/ui/ipam.js",
+			"scriptModule":  "/ui/ipam.js",
 			"provides":      []string{"ipam.allocate"},
 			"requires":      []any{map[string]any{"capability": "dns.lookup", "optional": true}},
 			"packages":      map[string]string{"go": "1.23.0"},

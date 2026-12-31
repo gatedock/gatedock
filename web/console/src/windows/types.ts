@@ -15,7 +15,7 @@ export type ResolvedPage = {
   href: string;
   label: string;
   uiMode: string;
-  entry?: string;
+  scriptModule?: string;
 };
 
 export type ConsoleWindow = {

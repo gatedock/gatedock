@@ -19,7 +19,7 @@ export type NavItem = {
   order: number;
   icon?: string;
   ui_mode: "mounted" | "server-rendered" | "api-only" | string;
-  entry?: string;
+  scriptModule?: string;
 };
 
 export function isNavMenu(item: Pick<NavItem, "kind" | "path" | "menu">): boolean {

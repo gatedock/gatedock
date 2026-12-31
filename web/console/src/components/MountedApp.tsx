@@ -27,7 +27,7 @@ export type MountContext = {
 export type MountedPage = {
   appId: string;
   path: string;
-  entry?: string;
+  scriptModule?: string;
   label: string;
 };
 
@@ -43,18 +43,18 @@ type MountedAppProps = {
 };
 
 export function entryURL(page: MountedPage): string {
-  const entry = page.entry || "";
+  const scriptModule = page.scriptModule || "";
   // Absolute URLs are used for Vite HMR (Core Docked Apps :5175, and any
-  // mounted Docked App that advertises an absolute entry).
-  // Production Core Docked Apps keep a relative /ui/<id>.js entry.
-  if (entry.startsWith("http://") || entry.startsWith("https://")) {
-    return entry;
+  // mounted Docked App that advertises an absolute scriptModule).
+  // Production Core Docked Apps keep a relative /ui/<id>.js scriptModule.
+  if (scriptModule.startsWith("http://") || scriptModule.startsWith("https://")) {
+    return scriptModule;
   }
   const prefix = `/apps/${page.appId}`;
-  if (entry.startsWith("/")) {
-    return `${prefix}${entry}`;
+  if (scriptModule.startsWith("/")) {
+    return `${prefix}${scriptModule}`;
   }
-  return `${prefix}/${entry}`;
+  return `${prefix}/${scriptModule}`;
 }
 
 export function MountedApp({
@@ -87,7 +87,7 @@ export function MountedApp({
         mod = (await import(/* @vite-ignore */ url)) as MountedModule;
         if (cancelled || !hostRef.current) return;
         if (typeof mod.mount !== "function") {
-          throw new Error("Docked App entry does not export mount()");
+          throw new Error("Docked App scriptModule does not export mount()");
         }
         const ctx: MountContext = {
           mountPrefix: `/apps/${page.appId}`,
@@ -127,7 +127,7 @@ export function MountedApp({
         host.replaceChildren();
       }
     };
-  }, [page.appId, page.path, page.entry, page.label, me, inWindow]);
+  }, [page.appId, page.path, page.scriptModule, page.label, me, inWindow]);
 
   const body = error ? (
     <div className="viewport-placeholder">

@@ -95,8 +95,8 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 				Menu:               menuPath,
 				RequiredPermission: n.RequiredPermission,
 				Order:              n.Order, Icon: n.Icon, UIMode: mode,
-				Entry: app.Doc.Entry,
-				Tags:  ResolvedNavTags(app.Doc, n),
+				ScriptModule: app.Doc.ScriptModule,
+				Tags:         ResolvedNavTags(app.Doc, n),
 			})
 		}
 	}

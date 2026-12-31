@@ -8,7 +8,7 @@ import (
 func TestMergeNav(t *testing.T) {
 	react := &Document{
 		DefaultUIMode: "mounted",
-		Entry:         "/ui/calc-react.js",
+		ScriptModule:  "/ui/calc-react.js",
 		Navigation: []NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		},
@@ -34,8 +34,8 @@ func TestMergeNav(t *testing.T) {
 	}
 	found := false
 	for _, it := range items {
-		if it.AppID == "calc-react" && it.Entry != "/ui/calc-react.js" {
-			t.Fatalf("expected entry on mounted nav item, got %q", it.Entry)
+		if it.AppID == "calc-react" && it.ScriptModule != "/ui/calc-react.js" {
+			t.Fatalf("expected scriptModule on mounted nav item, got %q", it.ScriptModule)
 		}
 		if it.AppID == "calc-react-east" && it.Label == "East — React Calculator" {
 			found = true
@@ -68,7 +68,7 @@ func TestParseDocumentRejectsFederatedUIMode(t *testing.T) {
 }
 
 func TestParseDocumentAcceptsMountedUIMode(t *testing.T) {
-	doc, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"mounted","entry":"/ui/x.js"}`))
+	doc, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"mounted","scriptModule":"/ui/x.js"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ type rawMetadata struct {
 	Version          string          `json:"version"`
 	DefaultUIMode    string          `json:"defaultUIMode"`
 	UIMode           string          `json:"uiMode"`
-	Entry            string          `json:"entry"`
+	ScriptModule     string          `json:"scriptModule"`
 	Provides         json.RawMessage `json:"provides"`
 	Requires         json.RawMessage `json:"requires"`
 	Packages         json.RawMessage `json:"packages"`
@@ -91,7 +91,7 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 			Version:          raw.Version,
 			DefaultUIMode:    mode,
 			UIMode:           raw.UIMode,
-			Entry:            raw.Entry,
+			ScriptModule:     raw.ScriptModule,
 			Provides:         provides,
 			Requires:         requires,
 			Packages:         packages,
@@ -463,8 +463,8 @@ func applyInlineDefaults(doc *Document, appID string) error {
 	if err := validateRoles(doc.Roles); err != nil {
 		return err
 	}
-	if needsMountedEntry(doc) && strings.TrimSpace(doc.Entry) == "" {
-		return errInvalid("entry is required when the effective UI Mode is mounted")
+	if needsMountedEntry(doc) && strings.TrimSpace(doc.ScriptModule) == "" {
+		return errInvalid("scriptModule is required when the effective UI Mode is mounted")
 	}
 	return nil
 }
