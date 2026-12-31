@@ -21,6 +21,9 @@ export const PRINCIPALS_VIEW_LABEL = "Directory";
 /** Label of the permission catalog view button. */
 export const PERMISSIONS_VIEW_LABEL = "Permissions";
 
+/** Label of the assertion signing keys view button. */
+export const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
+
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },

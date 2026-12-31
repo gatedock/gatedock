@@ -16,6 +16,9 @@ test.describe("IAM Principals", () => {
     await page.getByLabel("Filter Directory").fill("");
     await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Directory" })).toBeVisible();
+    await page.getByRole("button", { name: "JWT Signing Keys", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "JWT Signing Keys", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Directory", exact: true }).click();
     await expect(page.getByLabel("Filter by type")).toBeVisible();
     await page.getByLabel("Filter by type").selectOption("user");
     await expect(page.getByRole("cell", { name: "admin", exact: true }).first()).toBeVisible();
