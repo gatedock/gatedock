@@ -29,7 +29,9 @@ test.describe("UI Modes", () => {
     const metadata = addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json");
     await expect(metadata).toBeVisible();
     await expect(addDialog.getByLabel("Optional nav_prefix")).toBeVisible();
-    await expect(page.getByText("It can be any same-origin URL, such as a PHP script.")).toBeVisible();
+    await expect(
+      page.getByText("Optional. Leave empty to use the default metadata path. It can be any same-origin URL that returns gatedock metadata json."),
+    ).toBeVisible();
     await addDialog.getByLabel("Base URL").fill("https://app.example.com/portal/");
     await expect(
       addDialog.getByPlaceholder("https://app.example.com/portal/.well-known/gatedock/metadata.json"),

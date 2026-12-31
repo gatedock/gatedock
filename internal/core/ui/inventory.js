@@ -691,7 +691,7 @@ function InventoryApp() {
                   Field,
                   {
                     label: "Metadata URL",
-                    hint: "Optional. Leave empty to use the default path. It can be any same-origin URL, such as a PHP script.",
+                    hint: "Optional. Leave empty to use the default metadata path. It can be any same-origin URL that returns gatedock metadata json.",
                     error: fieldErrors.metadataURL,
                     children: /* @__PURE__ */ jsx(
                       TextInput,
