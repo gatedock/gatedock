@@ -109,6 +109,20 @@ export function PrincipalsTab() {
               cell: (r) => <Badge>{typeLabel(r.type)}</Badge>,
             },
             { id: "name", header: "Name", value: (r) => r.display_name || r.name },
+            {
+              id: "description",
+              header: "Description",
+              value: (r) => r.description ?? "",
+              width: 220,
+              cell: (r) => {
+                const text = r.description ?? "";
+                return (
+                  <span className="gd-cell-clip" title={text || undefined}>
+                    {text}
+                  </span>
+                );
+              },
+            },
             { id: "id", header: "ID", value: "name" },
             {
               id: "status",

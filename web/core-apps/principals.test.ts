@@ -13,7 +13,7 @@ import type { Principal } from "./src/types.ts";
 const rows: Principal[] = [
   { type: "user", id: "u1", name: "admin", display_name: "Admin", email: "admin@example.test", status: "active" },
   { type: "group", id: "g1", name: "ops", display_name: "ops", description: "operators", status: "active" },
-  { type: "role", id: "r1", name: "helpdesk", display_name: "Helpdesk", status: "active" },
+  { type: "role", id: "r1", name: "helpdesk", display_name: "Helpdesk", description: "ticket desk", status: "active" },
   { type: "service_account", id: "s1", name: "billing-bot", display_name: "billing-bot", status: "active" },
   { type: "app", id: "iam", name: "iam", display_name: "iam", status: "active" },
 ];
@@ -31,6 +31,10 @@ test("filterPrincipals matches type and search text", () => {
   assert.deepEqual(
     filterPrincipals(rows, "group", "oper").map((r) => r.id),
     ["g1"],
+  );
+  assert.deepEqual(
+    filterPrincipals(rows, "all", "ticket desk").map((r) => r.id),
+    ["r1"],
   );
   assert.equal(filterPrincipals(rows, "app", "admin").length, 0);
 });

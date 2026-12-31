@@ -23,6 +23,25 @@ test.describe("IAM Principals", () => {
     await page.getByLabel("Filter by type").selectOption("user");
     await expect(page.getByRole("cell", { name: "admin", exact: true }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "App", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: /Description/ })).toBeVisible();
+
+    const runId = uniqueRunId();
+    const groupName = `prin-desc-${runId}`;
+    const description = `Directory description ${runId} with extra words that should stay on one line`;
+    const created = await page.request.post("/apps/iam/api/groups", {
+      data: { name: groupName, description },
+    });
+    expect(created.status()).toBe(200);
+    const group = await created.json();
+    try {
+      await page.getByLabel("Filter by type").selectOption("all");
+      await page.getByLabel("Filter Directory").fill(description);
+      const row = page.getByRole("row", { name: new RegExp(groupName) }).first();
+      await expect(row).toBeVisible();
+      await expect(row.getByTitle(description)).toBeVisible();
+    } finally {
+      await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
+    }
 
     await page.getByLabel("Filter by type").selectOption("app");
     await page.getByLabel("Filter Directory").fill("iam");
