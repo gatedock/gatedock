@@ -2,17 +2,19 @@ import { forwardRef, useLayoutEffect, useRef, type ButtonHTMLAttributes, type Re
 import { ensureGridStyles } from "./styles";
 
 export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "title" | "children"> & {
-  /** Accessible name. Also used as the tooltip. */
+  /** Accessible name. Also used as the tooltip unless `title` is set. */
   label: string;
+  /** Optional tooltip. Defaults to `label`. */
+  title?: string;
   children: ReactNode;
 };
 
 /**
- * Square icon button for grid row actions. `label` is both the accessible
- * name and the tooltip. Pass a Lucide icon as the child.
+ * Square icon button for grid row actions. `label` is the accessible name
+ * and the default tooltip. Pass a Lucide icon as the child.
  */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, className, children, type = "button", ...rest },
+  { label, title, className, children, type = "button", ...rest },
   ref,
 ) {
   const localRef = useRef<HTMLButtonElement | null>(null);
@@ -29,7 +31,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       }}
       type={type}
       className={classes}
-      title={label}
+      title={title ?? label}
       aria-label={label}
       {...rest}
     >

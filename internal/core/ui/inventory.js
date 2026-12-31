@@ -367,6 +367,13 @@ function healthLabel(app2) {
   if (app2.enabled === false) return "disabled";
   return app2.healthy ? "healthy" : "down";
 }
+const DISABLED_REFRESH_TITLE = "Enable this Docked App to refresh";
+function appIsEnabled(app2) {
+  return (app2 == null ? void 0 : app2.enabled) !== false;
+}
+function refreshMetadataTitle(enabled) {
+  return enabled === false ? DISABLED_REFRESH_TITLE : "Refresh metadata";
+}
 const emptyForm$1 = {
   id: "sandbox",
   baseURL: "http://localhost:9090",
@@ -499,6 +506,8 @@ function InventoryApp() {
     return () => cancelAnimationFrame(frame);
   }, [saveFailed, fieldErrors]);
   async function refreshOne(id) {
+    const app2 = apps.find((row) => row.id === id);
+    if (!appIsEnabled(app2)) return;
     setBusy(true);
     try {
       await api(`/apps/inventory/api/apps/${id}/refresh`, { method: "POST" });
@@ -513,6 +522,7 @@ function InventoryApp() {
     setBusy(true);
     try {
       for (const app2 of apps) {
+        if (!appIsEnabled(app2)) continue;
         try {
           await api(`/apps/inventory/api/apps/${app2.id}/refresh`, { method: "POST" });
         } catch {
@@ -624,6 +634,7 @@ function InventoryApp() {
   async function refreshMetadata() {
     var _a2;
     if (!viewId) return;
+    if (!appIsEnabled(apps.find((app2) => app2.id === viewId))) return;
     setBusy(true);
     setCopied(false);
     try {
@@ -651,6 +662,7 @@ function InventoryApp() {
   const metadataJSON = (metadata == null ? void 0 : metadata.document) == null ? "" : prettyJSON(metadata.document);
   const idLocked = editing !== null && editing !== "new";
   const formTitle = editing === "new" ? "Add Docked App" : "Edit Docked App";
+  const viewDisabled = viewId !== null && !appIsEnabled(apps.find((app2) => app2.id === viewId));
   return /* @__PURE__ */ jsxs("div", { className: "gd-app", ref: rootRef, children: [
     /* @__PURE__ */ jsx(PageHeader, { title: "Docked Apps" }),
     /* @__PURE__ */ jsxs(Panel, { children: [
@@ -716,7 +728,16 @@ function InventoryApp() {
                     children: /* @__PURE__ */ jsx(Lightbulb, { size: 16, "aria-hidden": "true" })
                   }
                 ),
-                /* @__PURE__ */ jsx(IconButton, { label: "Refresh metadata", disabled: busy, onClick: () => void refreshOne(a.id), children: /* @__PURE__ */ jsx(RefreshCw, { size: 16, "aria-hidden": "true" }) }),
+                /* @__PURE__ */ jsx(
+                  IconButton,
+                  {
+                    label: "Refresh metadata",
+                    title: refreshMetadataTitle(a.enabled),
+                    disabled: busy || !appIsEnabled(a),
+                    onClick: () => void refreshOne(a.id),
+                    children: /* @__PURE__ */ jsx(RefreshCw, { size: 16, "aria-hidden": "true" })
+                  }
+                ),
                 a.core ? null : /* @__PURE__ */ jsxs(Fragment, { children: [
                   /* @__PURE__ */ jsx(
                     IconButton,
@@ -855,7 +876,16 @@ function InventoryApp() {
         onClose: closeMetadata,
         footer: /* @__PURE__ */ jsxs(Fragment, { children: [
           /* @__PURE__ */ jsx(Button, { disabled: busy || (metadata == null ? void 0 : metadata.document) == null, onClick: () => void copyMetadata(), children: copied ? "Copied" : "Copy" }),
-          /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !viewId, onClick: () => void refreshMetadata(), children: "Refresh" })
+          /* @__PURE__ */ jsx(
+            Button,
+            {
+              variant: "primary",
+              disabled: busy || !viewId || viewDisabled,
+              title: viewDisabled ? DISABLED_REFRESH_TITLE : void 0,
+              onClick: () => void refreshMetadata(),
+              children: "Refresh"
+            }
+          )
         ] }),
         children: [
           metadataError ? /* @__PURE__ */ jsx(ErrorState, { message: metadataError }) : null,

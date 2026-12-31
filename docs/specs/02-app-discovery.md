@@ -114,6 +114,8 @@ App Discovery is **cached in GateDock** and refreshed:
 
 Each refresh re-reads the single metadata document. Omitted keys apply defaults with no extra HTTP probe. On each successful discovery or catalog ingest, GateDock expands `{app-id}` to the registered App ID, rejects any other brace token, and requires expanded `/Routes/...` permission paths to sit under `/Routes/<app-id>/...`. A successful refresh also live-syncs advertised app-provided roles for that instance (§2.6, §6). GateDock stores the last successful metadata document, the fetch time, and the response `ETag` when the Docked App sends one. App Inventory **View metadata** shows that stored document. Refresh in that dialog uses the same refresh path as the row action. Each poll still fetches the metadata document; the stored ETag is kept for display.
 
+A disabled Docked App is not contacted: startup, the background poll, and **Refresh Discovery** skip it, and a manual refresh returns `409`. The last stored metadata stays viewable. Re-enabling the app triggers an immediate refresh.
+
 ## 2. Self-contained metadata document
 
 The Docked App may report a suggested id, but the **App ID is assigned by GateDock at registration** and is what appears in URLs. Permission paths that need instance scoping use the sentinel `{app-id}`; GateDock expands it to that App ID. The Docked App does not embed the slug itself.

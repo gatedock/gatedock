@@ -113,6 +113,8 @@ func (r *Registry) RefreshAll(ctx context.Context) {
 	for _, a := range apps {
 		seen[a.ID] = struct{}{}
 		if !a.Enabled {
+			// Disabled Docked Apps stay in cache from the last stored document.
+			// Skip metadata, health, and MCP fetches until the app is enabled again.
 			r.putCache(snapshotFromApp(a))
 			continue
 		}
