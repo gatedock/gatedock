@@ -658,12 +658,12 @@ func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 		args = append(args, filter.Outcome)
 	}
 	if filter.Path != "" {
-		q += ` AND path LIKE ?`
-		args = append(args, "%"+filter.Path+"%")
+		q += ` AND path LIKE ?` + likeEscapeSQL
+		args = append(args, likeContains(filter.Path))
 	}
 	if filter.AuditNote != "" {
-		q += ` AND audit_note LIKE ?`
-		args = append(args, "%"+filter.AuditNote+"%")
+		q += ` AND audit_note LIKE ?` + likeEscapeSQL
+		args = append(args, likeContains(filter.AuditNote))
 	}
 	if filter.EventType != "" {
 		q += ` AND event_type=?`
@@ -675,23 +675,23 @@ func (s *DB) auditWhere(filter store.AuditFilter) (string, []any) {
 	}
 	if filter.Status != "" {
 		if s.dialect.Name() == "mysql" {
-			q += ` AND CAST(status AS CHAR) LIKE ?`
+			q += ` AND CAST(status AS CHAR) LIKE ?` + likeEscapeSQL
 		} else {
-			q += ` AND CAST(status AS TEXT) LIKE ?`
+			q += ` AND CAST(status AS TEXT) LIKE ?` + likeEscapeSQL
 		}
-		args = append(args, "%"+filter.Status+"%")
+		args = append(args, likeContains(filter.Status))
 	}
 	if min, max, ok := auditStatusClassRange(filter.StatusClass); ok {
 		q += ` AND status>=? AND status<=?`
 		args = append(args, min, max)
 	}
 	if filter.Username != "" {
-		q += ` AND actor_username LIKE ?`
-		args = append(args, "%"+filter.Username+"%")
+		q += ` AND actor_username LIKE ?` + likeEscapeSQL
+		args = append(args, likeContains(filter.Username))
 	}
 	if filter.SourceIP != "" {
-		q += ` AND source_ip LIKE ?`
-		args = append(args, "%"+filter.SourceIP+"%")
+		q += ` AND source_ip LIKE ?` + likeEscapeSQL
+		args = append(args, likeContains(filter.SourceIP))
 	}
 	if types := splitAuditCSV(filter.CallerType); len(types) == 1 {
 		q += ` AND caller_type=?`

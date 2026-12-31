@@ -135,6 +135,7 @@ Users ──► Groups ──► Roles ──► Permissions
 ```
 
 - **Groups** mirror org/people structure, so onboarding and offboarding follow the IdP. Groups are custom names created in the UI (or synced), with users added to them. A group may contain another group (nesting). A group does not hold a permission catalog of its own beyond direct grants used as one-off exceptions.
+- **Name rules** for groups and roles: trim, NFC, 512 characters, printable characters including backslash and quotes, no control or bidi/format characters, case-insensitive uniqueness per type, and a reserved `<app-id>:` prefix for app-provided roles. See [iam-names.md](../iam-names.md).
 - **Roles** are reusable job-function bundles. GateDock stores every role in its DB. There are two kinds.
 
 ### App-provided (bundled) roles

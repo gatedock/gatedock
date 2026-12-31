@@ -2,10 +2,13 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
+	"github.com/gatedock/gatedock/internal/audit"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
@@ -25,6 +28,7 @@ type SSOClaims struct {
 // Provisioner creates or updates users on first SSO login and syncs IdP-mapped groups.
 type Provisioner struct {
 	Store store.Store
+	Audit *audit.Logger
 }
 
 // UpsertFromSSO provisions a user from SSO claims and syncs IdP-mapped group membership.
@@ -121,7 +125,13 @@ func (p *Provisioner) syncGroups(ctx context.Context, userID string, wantNames [
 	}
 
 	for name := range wantSet {
-		if _, ok := currentMapped[name]; ok {
+		normalized, err := iam.NormalizePrincipalName(name)
+		if err != nil {
+			p.skipInvalidGroup(ctx, userID, name, err)
+			continue
+		}
+		name = normalized
+		if mappedGroupPresent(currentMapped, name) {
 			continue
 		}
 		group, err := p.ensureMappedGroup(ctx, name)
@@ -134,7 +144,7 @@ func (p *Provisioner) syncGroups(ctx context.Context, userID string, wantNames [
 	}
 
 	for name, g := range currentMapped {
-		if _, ok := wantSet[name]; ok {
+		if mappedWanted(wantSet, name) {
 			continue
 		}
 		if err := p.Store.RemoveUserFromGroup(ctx, userID, g.ID); err != nil {
@@ -144,7 +154,66 @@ func (p *Provisioner) syncGroups(ctx context.Context, userID string, wantNames [
 	return nil
 }
 
+func mappedGroupPresent(current map[string]store.Group, name string) bool {
+	if _, ok := current[name]; ok {
+		return true
+	}
+	for existing := range current {
+		if iam.NamesEqualFold(existing, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func mappedWanted(want map[string]struct{}, name string) bool {
+	if _, ok := want[name]; ok {
+		return true
+	}
+	for candidate := range want {
+		normalized, err := iam.NormalizePrincipalName(candidate)
+		if err != nil {
+			continue
+		}
+		if iam.NamesEqualFold(normalized, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Provisioner) skipInvalidGroup(ctx context.Context, userID, name string, cause error) {
+	encoded, _ := json.Marshal(name)
+	log.Printf("idp group sync skipped invalid name %s: %v", encoded, cause)
+	if p.Audit == nil {
+		return
+	}
+	username := ""
+	if user, err := p.Store.GetUser(ctx, userID); err == nil && user != nil {
+		username = user.Username
+	}
+	p.Audit.Control(ctx, audit.ControlEvent{
+		ActorUserID:   userID,
+		ActorUsername: username,
+		AppID:         audit.AppAuth,
+		Method:        "",
+		Action:        "group.sync.skip",
+		Note:          "skipped invalid IdP group name " + string(encoded),
+		EventType:     "iam",
+		Detail: map[string]string{
+			"group":  name,
+			"reason": cause.Error(),
+			"user":   username,
+		},
+	})
+}
+
 func (p *Provisioner) ensureMappedGroup(ctx context.Context, name string) (*store.Group, error) {
+	normalized, err := iam.NormalizePrincipalName(name)
+	if err != nil {
+		return nil, err
+	}
+	name = normalized
 	g, err := p.Store.GetGroupByName(ctx, name)
 	if err == nil {
 		if !g.IdPMapped {

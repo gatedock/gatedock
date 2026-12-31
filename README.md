@@ -257,6 +257,7 @@ Stack a dedicated WAF in front of the Gateway. See [docs/waf.md](docs/waf.md).
 - [Playwright end-to-end tests](docs/e2e.md)
 - [Web Consoles](docs/web-consoles.md)
 - [WAF in front of the Gateway](docs/waf.md)
+- [Group and role names](docs/iam-names.md)
 - [RFC 01 — Auth & IAM](docs/specs/01-auth-iam.md)
 - [RFC 02 — App Discovery](docs/specs/02-app-discovery.md)
 - [RFC 03 — Core Stack](docs/specs/03-core-stack.md)

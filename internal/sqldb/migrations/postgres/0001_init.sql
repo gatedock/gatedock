@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS principals (
   updated_at TEXT NOT NULL,
   UNIQUE (type, slug)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_principals_type_slug_ci ON principals(type, lower(slug));
 CREATE INDEX IF NOT EXISTS idx_principals_type ON principals(type);
 CREATE INDEX IF NOT EXISTS idx_principals_enabled ON principals(enabled);
 

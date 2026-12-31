@@ -78,12 +78,12 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	provisioner := &auth.Provisioner{Store: st}
 	auditLog := audit.New(audit.Options{
 		Store:  st,
 		File:   strings.TrimSpace(cfg.Audit.File),
 		Stdout: cfg.Audit.Stdout,
 	})
+	provisioner := &auth.Provisioner{Store: st, Audit: auditLog}
 	s := &Server{
 		Cfg: cfg, Store: st, IAM: iamSvc, Engine: engine, Sessions: sessions,
 		Local: &auth.LocalProvider{EnabledFlag: cfg.LocalAuth, Sessions: sessions},

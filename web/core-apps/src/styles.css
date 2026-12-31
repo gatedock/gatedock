@@ -292,6 +292,11 @@
   font-weight: 600;
 }
 
+.gd-field label {
+  display: grid;
+  gap: 0.2rem;
+}
+
 .gd-field input,
 .gd-field select,
 .gd-field textarea,

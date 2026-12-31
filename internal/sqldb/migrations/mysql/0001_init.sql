@@ -1,8 +1,9 @@
 CREATE TABLE IF NOT EXISTS principals (
   id VARCHAR(128) PRIMARY KEY,
   type VARCHAR(32) NOT NULL,
-  slug VARCHAR(128) NOT NULL,
-  display_name VARCHAR(255) NOT NULL DEFAULT '',
+  slug VARCHAR(640) NOT NULL,
+  slug_ci VARCHAR(640) GENERATED ALWAYS AS (LOWER(slug)) STORED,
+  display_name VARCHAR(512) NOT NULL DEFAULT '',
   email VARCHAR(255) NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
   managed_by VARCHAR(128) NULL,
@@ -11,6 +12,7 @@ CREATE TABLE IF NOT EXISTS principals (
   created_at VARCHAR(64) NOT NULL,
   updated_at VARCHAR(64) NOT NULL,
   UNIQUE KEY uniq_principals_type_slug (type, slug),
+  UNIQUE KEY uniq_principals_type_slug_ci (type, slug_ci),
   KEY idx_principals_type (type),
   KEY idx_principals_enabled (enabled)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

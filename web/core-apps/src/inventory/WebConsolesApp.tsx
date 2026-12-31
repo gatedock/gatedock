@@ -253,7 +253,7 @@ export function WebConsolesApp() {
       body.querySelector<HTMLElement>(".gd-field-error") ?? body.querySelector<HTMLElement>(".gd-error");
     error?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     if (!focusField || !error) return;
-    const field = error.closest("label")?.querySelector<HTMLElement>("input, select, textarea");
+    const field = error.closest(".gd-field")?.querySelector<HTMLElement>("input, select, textarea");
     field?.focus();
   }
 
