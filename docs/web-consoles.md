@@ -78,7 +78,7 @@ Inside a Web Console mounted at a prefix, Page URLs in the address bar keep that
 - `/` Web Console: `/apps/<id>/<rest>`
 - `/ops` Web Console: `/ops/apps/<id>/<rest>` such as `/ops/apps/calc/history`
 
-The built-in Web Console reads `window.gatedock.prefix` for nav links, `history` updates, reload, and back/forward. A document navigation to `<prefix>/apps/<id>/<rest>` serves that Web Console's HTML. The Web Console then loads the Page at the canonical `/apps/<id>/<rest>` route. Authorization stays `/Routes/<id>/<rest>`. App API, asset, iframe, and module requests keep using canonical `/apps/<id>/...`.
+The built-in Web Console reads `window.gatedock.prefix` for nav links, `history` updates, reload, and back/forward. A document navigation to `<prefix>/apps/<id>/<rest>` serves that Web Console's HTML. A top-level navigation to a canonical `/apps/<id>/...` URL also serves the Web Console when the path is a mounted Page, or when it is the app root and the app has any mounted Page. The Web Console then loads the Page at the canonical `/apps/<id>/<rest>` route, and a bare app root opens that app's first visible Page. Authorization stays `/Routes/<id>/<rest>`. App API, asset, iframe, and module requests keep using canonical `/apps/<id>/...`. Server-rendered Pages, `?embedded=1`, fetch/XHR, non-GET methods, api-only apps, and bearer/PAT callers still proxy straight through.
 
 A copied `/ops/apps/<id>/...` link opens in the `/ops` Web Console. Login redirects keep the prefixed return path, so sign-in returns to the same Web Console and Page.
 

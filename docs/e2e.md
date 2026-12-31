@@ -85,6 +85,7 @@ runs with `E2E_KEEP_IDPS=1`.
   `/apps/{iam,inventory,audit}/api/*`, self-only `/api/me/tokens`
 - UI Modes: mounted Core Docked Apps + `fixture-mounted`, `fixture-ssr` iframe,
   `fixture-api` via PAT and API Docs
+- Reloading a mounted Docked App Page URL keeps the Web Console with that Page selected
 - IAM Admin grant persistence, Explore Permissions list/search/overlay/deep link, and Audit Log Viewer notes (including IAM grant rows filtered by app id `iam`)
 - Console nav after reload: remove a Docked App, add a grant, revoke a grant
 - Console Page windows: modal overlay, two floating windows, drag, close with

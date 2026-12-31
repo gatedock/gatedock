@@ -73,3 +73,40 @@ func TestIsBrowserDocument(t *testing.T) {
 		t.Fatal("json-preferring accept must not be a browser document")
 	}
 }
+
+func TestIsTopLevelDocumentNav(t *testing.T) {
+	nav := httptest.NewRequest(http.MethodGet, "/apps/calc/", nil)
+	nav.Header.Set("Sec-Fetch-Mode", "navigate")
+	nav.Header.Set("Sec-Fetch-Dest", "document")
+	if !isTopLevelDocumentNav(nav) {
+		t.Fatal("navigate document should be a top-level navigation")
+	}
+
+	head := httptest.NewRequest(http.MethodHead, "/apps/calc/", nil)
+	head.Header.Set("Sec-Fetch-Mode", "navigate")
+	head.Header.Set("Sec-Fetch-Dest", "document")
+	if !isTopLevelDocumentNav(head) {
+		t.Fatal("HEAD document should be a top-level navigation")
+	}
+
+	html := httptest.NewRequest(http.MethodGet, "/apps/calc/", nil)
+	html.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+	if !isTopLevelDocumentNav(html) {
+		t.Fatal("html accept should be a top-level navigation when Sec-Fetch is absent")
+	}
+
+	iframe := httptest.NewRequest(http.MethodGet, "/apps/calc/", nil)
+	iframe.Header.Set("Sec-Fetch-Mode", "navigate")
+	iframe.Header.Set("Sec-Fetch-Dest", "iframe")
+	if isTopLevelDocumentNav(iframe) {
+		t.Fatal("iframe dest must not be a top-level navigation")
+	}
+
+	fetch := httptest.NewRequest(http.MethodGet, "/apps/calc/", nil)
+	fetch.Header.Set("Accept", "text/html")
+	fetch.Header.Set("Sec-Fetch-Mode", "cors")
+	fetch.Header.Set("Sec-Fetch-Dest", "empty")
+	if isTopLevelDocumentNav(fetch) {
+		t.Fatal("background fetch must not be a top-level navigation")
+	}
+}
