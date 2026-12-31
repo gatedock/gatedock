@@ -2,6 +2,17 @@
 
 Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill. `IconButton` is a square icon button whose `label` is both the accessible name and the tooltip.
 
+Row actions use `IconButton` with [Lucide](https://lucide.dev/icons/) icons. Import each icon by name from `lucide-react` so the bundle keeps only the icons it uses. React stays on the Console import map; Lucide must use that same React copy.
+
+```tsx
+import { IconButton } from "@gatedock/ui";
+import { Pencil } from "lucide-react";
+
+<IconButton label="Edit Docked App">
+  <Pencil size={16} aria-hidden="true" />
+</IconButton>
+```
+
 This package is **not** published to npm. The Gateway serves:
 
 - Runtime ESM: `/console/ui/v1/gatedock-ui.js` (`v1` is the compatibility line; breaking changes go to `v2`)

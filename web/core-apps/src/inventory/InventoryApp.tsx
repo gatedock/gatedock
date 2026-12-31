@@ -4,6 +4,7 @@ import type { DiscoveryDoc, DockedApp } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
+import { CircleAlert, Lightbulb, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
@@ -59,89 +60,6 @@ function errorText(err: unknown): string {
     /* plain text */
   }
   return trimmed || (err instanceof ApiError ? err.message : "Save failed");
-}
-
-function ViewMetadataIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M8 6h13" />
-      <path d="M8 12h13" />
-      <path d="M8 18h13" />
-      <path d="M3 6h.01" />
-      <path d="M3 12h.01" />
-      <path d="M3 18h.01" />
-    </svg>
-  );
-}
-
-function EditDockedAppIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  );
-}
-
-function RefreshMetadataIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-      <path d="M21 3v5h-5" />
-      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
-      <path d="M8 16H3v5" />
-    </svg>
-  );
-}
-
-function RemoveDockedAppIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 7h16" />
-      <path d="M9 7V5h6v2" />
-      <path d="M7 7l1 13h8l1-13" />
-    </svg>
-  );
 }
 
 function formatFetchedAt(value: string | null | undefined): string {
@@ -504,10 +422,10 @@ export function InventoryApp() {
                       disabled={busy}
                       onClick={(event) => void openMetadata(a.id, event.currentTarget)}
                     >
-                      <ViewMetadataIcon />
+                      <Lightbulb size={16} aria-hidden="true" />
                     </IconButton>
                     <IconButton label="Refresh metadata" disabled={busy} onClick={() => void refreshOne(a.id)}>
-                      <RefreshMetadataIcon />
+                      <RefreshCw size={16} aria-hidden="true" />
                     </IconButton>
                     {a.core ? null : (
                       <>
@@ -520,10 +438,10 @@ export function InventoryApp() {
                           disabled={busy}
                           onClick={() => startEdit(a)}
                         >
-                          <EditDockedAppIcon />
+                          <Pencil size={16} aria-hidden="true" />
                         </IconButton>
                         <IconButton label="Remove Docked App" disabled={busy} onClick={() => void removeApp(a.id)}>
-                          <RemoveDockedAppIcon />
+                          <Trash2 size={16} aria-hidden="true" />
                         </IconButton>
                       </>
                     )}
@@ -552,11 +470,7 @@ export function InventoryApp() {
               aria-live="assertive"
               onClick={() => revealSaveError(true)}
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                <path d="M8 4.2v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                <circle cx="8" cy="11.4" r="0.8" fill="currentColor" />
-              </svg>
+              <CircleAlert size={14} aria-hidden="true" />
               Couldn't save — see error above
             </button>
           ) : null

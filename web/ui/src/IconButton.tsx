@@ -9,7 +9,7 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ari
 
 /**
  * Square icon button for grid row actions. `label` is both the accessible
- * name and the tooltip. The glyph should be an inline SVG.
+ * name and the tooltip. Pass a Lucide icon as the child.
  */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { label, className, children, type = "button", ...rest },
