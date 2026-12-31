@@ -65,6 +65,8 @@ Sign in at [http://localhost:8080](http://localhost:8080) with **`admin` / `admi
 
 Tags: `edge` on `main`; semver (`1.2.3`, `1.2`, `1`) plus `latest` on `v*` releases.
 
+`:edge` can be rebuilt via Actions, Container, Run workflow on `main`.
+
 ## Quickstart (Docker Compose)
 
 ```bash
