@@ -267,19 +267,25 @@ test.describe("IAM app-provided and custom roles", () => {
     let idB = "";
     try {
       await openIamPrincipals(page);
-      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByRole("button", { name: "Add", exact: true }).click();
       let add = page.getByRole("dialog", { name: "Add principal" });
       await add.getByLabel("Principal type").selectOption("role");
       await add.getByLabel("Name").fill(nameA);
       await add.getByRole("button", { name: "Create" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+      let created = page.getByRole("dialog", { name: `Role ${nameA}` });
+      await expect(created).toBeVisible();
+      await created.getByRole("button", { name: "Close" }).last().click();
+      await expect(created).toHaveCount(0);
 
-      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByRole("button", { name: "Add", exact: true }).click();
       add = page.getByRole("dialog", { name: "Add principal" });
       await add.getByLabel("Principal type").selectOption("role");
       await add.getByLabel("Name").fill(nameB);
       await add.getByRole("button", { name: "Create" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+      created = page.getByRole("dialog", { name: `Role ${nameB}` });
+      await expect(created).toBeVisible();
+      await created.getByRole("button", { name: "Close" }).last().click();
+      await expect(created).toHaveCount(0);
 
       const roles = (await (await page.request.get("/apps/iam/api/roles")).json()) as Array<{
         id: string;

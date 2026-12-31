@@ -49,6 +49,9 @@ func jsonEscape(s string) string {
 func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		users, err := s.Store.ListUsers(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -68,6 +71,9 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, out)
 	case http.MethodPost:
+		if !s.requireIAM(w, r, iam.PermUsersCreate) {
+			return
+		}
 		var body struct {
 			Username    string `json:"username"`
 			Email       string `json:"email"`
@@ -107,7 +113,13 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 	userID := parts[0]
 	if len(parts) > 1 {
 		switch parts[1] {
+		case "password":
+			s.handleAdminUserPassword(w, r, userID)
+			return
 		case "grants":
+			if !s.requireDirectoryRead(w, r) {
+				return
+			}
 			grants, err := s.IAM.EffectiveGrants(r.Context(), userID)
 			if err != nil {
 				http.Error(w, err.Error(), 500)
@@ -121,6 +133,12 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					GroupID string `json:"group_id"`
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
+				if !s.requireIAMAny(w, r, s.groupMembersPerms(body.GroupID)...) {
+					return
+				}
+				if !s.requireHandOut(w, r, body.GroupID) {
+					return
+				}
 				if err := s.Store.AddUserToGroup(r.Context(), userID, body.GroupID); err != nil {
 					writeIAMError(w, err)
 					return
@@ -149,11 +167,18 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					http.Error(w, `{"error":"group_id required"}`, 400)
 					return
 				}
+				if !s.requireIAMAny(w, r, s.groupMembersPerms(groupID)...) {
+					return
+				}
 				if err := s.Store.RemoveUserFromGroup(r.Context(), userID, groupID); err != nil {
 					writeIAMError(w, err)
 					return
 				}
-				s.reloadPolicy(r.Context())
+				if !s.ensureGlobalAdminRemains(w, r, func() {
+					_ = s.Store.AddUserToGroup(r.Context(), userID, groupID)
+				}) {
+					return
+				}
 				user, _ := s.Store.GetUser(r.Context(), userID)
 				group, _ := s.Store.GetGroup(r.Context(), groupID)
 				userRef := userAuditRef(user)
@@ -170,6 +195,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, map[string]string{"status": "ok"})
 				return
 			}
+			if !s.requireDirectoryRead(w, r) {
+				return
+			}
 			groups, err := s.Store.ListUserGroups(r.Context(), userID)
 			if err != nil {
 				http.Error(w, err.Error(), 500)
@@ -179,10 +207,16 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 			return
 		case "roles":
 			if r.Method == http.MethodPost {
+				if !s.requireIAMAny(w, r, iam.PermUsersModifyRoles, iam.PermRolesModifyMembers) {
+					return
+				}
 				var body struct {
 					RoleID string `json:"role_id"`
 				}
 				_ = json.NewDecoder(r.Body).Decode(&body)
+				if !s.requireHandOut(w, r, body.RoleID) {
+					return
+				}
 				if err := s.Store.AssignRole(r.Context(), store.PrincipalUser, userID, body.RoleID); err != nil {
 					writeIAMError(w, err)
 					return
@@ -201,6 +235,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if r.Method == http.MethodDelete {
+				if !s.requireIAMAny(w, r, iam.PermUsersModifyRoles, iam.PermRolesModifyMembers) {
+					return
+				}
 				roleID := strings.TrimSpace(r.URL.Query().Get("role_id"))
 				if roleID == "" {
 					http.Error(w, `{"error":"role_id required"}`, 400)
@@ -210,7 +247,11 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					writeIAMError(w, err)
 					return
 				}
-				s.reloadPolicy(r.Context())
+				if !s.ensureGlobalAdminRemains(w, r, func() {
+					_ = s.Store.AssignRole(r.Context(), store.PrincipalUser, userID, roleID)
+				}) {
+					return
+				}
 				user, _ := s.Store.GetUser(r.Context(), userID)
 				role, _ := s.Store.GetRole(r.Context(), roleID)
 				userRef := userAuditRef(user)
@@ -221,6 +262,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 					"user_id": userID, "role_id": roleID,
 				})
 				writeJSON(w, map[string]string{"status": "ok"})
+				return
+			}
+			if !s.requireDirectoryRead(w, r) {
 				return
 			}
 			roles, err := s.Store.ListPrincipalRoles(r.Context(), store.PrincipalUser, userID)
@@ -234,6 +278,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		u, err := s.Store.GetUser(r.Context(), userID)
 		if err != nil {
 			http.Error(w, "not found", 404)
@@ -252,6 +299,29 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 			Enabled     *bool   `json:"enabled"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Email != nil || body.DisplayName != nil {
+			if !s.requireIAM(w, r, iam.PermUsersEdit) {
+				return
+			}
+		}
+		if body.Enabled != nil && *body.Enabled != u.Enabled {
+			if !s.requireIAM(w, r, iam.PermUsersDisable) {
+				return
+			}
+			if !*body.Enabled {
+				if s.refuseSelf(w, r, userID, "disable") {
+					return
+				}
+				if s.refuseLastGlobalAdmin(w, r, userID, "disable") {
+					return
+				}
+			}
+		}
+		if body.Email == nil && body.DisplayName == nil && body.Enabled == nil {
+			if !s.requireIAM(w, r, iam.PermUsersEdit) {
+				return
+			}
+		}
 		if body.Email != nil {
 			u.Email = *body.Email
 		}
@@ -277,14 +347,81 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 		}
 		s.auditIAM(r, "user.update", note, map[string]string{"user": u.Username, "user_id": u.ID})
 		writeJSON(w, u)
+	case http.MethodDelete:
+		if !s.requireIAM(w, r, iam.PermUsersDelete) {
+			return
+		}
+		if s.refuseSelf(w, r, userID, "delete") {
+			return
+		}
+		if s.refuseLastGlobalAdmin(w, r, userID, "delete") {
+			return
+		}
+		u, err := s.Store.GetUser(r.Context(), userID)
+		if err != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		if err := s.Store.DeleteUser(r.Context(), userID); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.Sessions.InvalidateUser(userID)
+		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "user.delete", "deleted "+userAuditRef(u), map[string]string{"user": u.Username, "user_id": u.ID})
+		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
 }
 
+func (s *Server) handleAdminUserPassword(w http.ResponseWriter, r *http.Request, userID string) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	if !s.requireIAM(w, r, iam.PermUsersResetPassword) {
+		return
+	}
+	u, err := s.Store.GetUser(r.Context(), userID)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	if !u.IsLocal {
+		s.denyIAMGuard(w, r, http.StatusBadRequest, "password reset is limited to local accounts", "reset-password-nonlocal")
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Password) == "" {
+		http.Error(w, `{"error":"password required"}`, 400)
+		return
+	}
+	hash, err := iam.HashPassword(body.Password)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := s.Store.SetUserPassword(r.Context(), userID, hash); err != nil {
+		writeIAMError(w, err)
+		return
+	}
+	_ = s.Store.DeleteUserSessions(r.Context(), userID)
+	s.Sessions.InvalidateUser(userID)
+	s.auditIAM(r, "user.reset_password", "reset password for "+userAuditRef(u), map[string]string{
+		"user": u.Username, "user_id": u.ID,
+	})
+	writeJSON(w, map[string]string{"status": "ok"})
+}
+
 func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		groups, err := s.Store.ListGroups(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -292,6 +429,9 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, groups)
 	case http.MethodPost:
+		if !s.requireIAM(w, r, iam.PermGroupsCreate) {
+			return
+		}
 		var body struct {
 			Name, Description string
 		}
@@ -333,8 +473,14 @@ func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		writeJSON(w, g)
 	case http.MethodPatch:
+		if !s.requireIAM(w, r, iam.PermGroupsEdit) {
+			return
+		}
 		var body struct {
 			Name        *string `json:"name"`
 			Description *string `json:"description"`
@@ -354,6 +500,12 @@ func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
 		s.auditIAM(r, "group.update", "updated "+groupAuditRef(g), map[string]string{"group": g.Name, "group_id": g.ID})
 		writeJSON(w, g)
 	case http.MethodDelete:
+		if !s.requireIAM(w, r, iam.PermGroupsDelete) {
+			return
+		}
+		if s.refuseIfGroupHoldsLastAdmin(w, r, gid, "delete") {
+			return
+		}
 		if err := s.Store.DeleteGroup(r.Context(), gid); err != nil {
 			writeIAMError(w, err)
 			return
@@ -369,6 +521,9 @@ func (s *Server) handleAdminGroup(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request, gid string) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireIAMAny(w, r, iam.PermDirectoryRead, iam.PermGroupsModifyMembers, iam.GroupModifyMembersPath(gid)) {
+			return
+		}
 		members, err := s.Store.ListGroupMembers(r.Context(), gid)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -379,12 +534,18 @@ func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request, gid 
 		}
 		writeJSON(w, members)
 	case http.MethodPost:
+		if !s.requireIAMAny(w, r, s.groupMembersPerms(gid)...) {
+			return
+		}
 		var body struct {
 			UserID string `json:"user_id"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if body.UserID == "" {
 			http.Error(w, `{"error":"user_id required"}`, 400)
+			return
+		}
+		if !s.requireHandOut(w, r, gid) {
 			return
 		}
 		if err := s.Store.AddUserToGroup(r.Context(), body.UserID, gid); err != nil {
@@ -407,6 +568,9 @@ func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request, gid 
 		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
+		if !s.requireIAMAny(w, r, s.groupMembersPerms(gid)...) {
+			return
+		}
 		userID := strings.TrimSpace(r.URL.Query().Get("user_id"))
 		if userID == "" {
 			http.Error(w, `{"error":"user_id required"}`, 400)
@@ -416,7 +580,11 @@ func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request, gid 
 			writeIAMError(w, err)
 			return
 		}
-		s.reloadPolicy(r.Context())
+		if !s.ensureGlobalAdminRemains(w, r, func() {
+			_ = s.Store.AddUserToGroup(r.Context(), userID, gid)
+		}) {
+			return
+		}
 		user, _ := s.Store.GetUser(r.Context(), userID)
 		group, _ := s.Store.GetGroup(r.Context(), gid)
 		userRef := userAuditRef(user)
@@ -439,6 +607,9 @@ func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request, gid 
 func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		roles, err := s.Store.ListRoles(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -446,6 +617,9 @@ func (s *Server) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, roles)
 	case http.MethodPost:
+		if !s.requireIAM(w, r, iam.PermRolesCreate) {
+			return
+		}
 		var body struct {
 			Name        string `json:"name"`
 			Label       string `json:"label"`
@@ -478,6 +652,9 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(path, "/")
 	rid := parts[0]
 	if len(parts) > 1 && parts[1] == "grants" {
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		grants, err := s.Store.ListPrincipalGrants(r.Context(), store.PrincipalRole, rid)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -496,6 +673,9 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		role, err := s.Store.GetRole(r.Context(), rid)
 		if err != nil {
 			http.Error(w, "not found", 404)
@@ -503,6 +683,9 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, role)
 	case http.MethodPatch:
+		if !s.requireIAM(w, r, iam.PermRolesEdit) {
+			return
+		}
 		role, err := s.Store.GetRole(r.Context(), rid)
 		if err != nil {
 			http.Error(w, "not found", 404)
@@ -541,6 +724,9 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 		})
 		writeJSON(w, role)
 	case http.MethodDelete:
+		if !s.requireIAM(w, r, iam.PermRolesDelete) {
+			return
+		}
 		role, err := s.Store.GetRole(r.Context(), rid)
 		if err != nil {
 			http.Error(w, "not found", 404)
@@ -568,6 +754,9 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		inherited, err := s.Store.ListPrincipalRoles(r.Context(), store.PrincipalRole, roleID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -578,6 +767,9 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 		}
 		writeJSON(w, inherited)
 	case http.MethodPost:
+		if !s.requireIAM(w, r, iam.PermRolesModifyMembers) {
+			return
+		}
 		if role.ManagedBy != "" && !iam.IsBuiltInRole(*role) {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
 			return
@@ -594,6 +786,9 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 			http.Error(w, "not found", 404)
 			return
 		}
+		if !s.requireHandOut(w, r, body.RoleID) {
+			return
+		}
 		if err := s.Store.AddRoleNesting(r.Context(), roleID, body.RoleID); err != nil {
 			writeIAMError(w, err)
 			return
@@ -604,6 +799,9 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
+		if !s.requireIAM(w, r, iam.PermRolesModifyMembers) {
+			return
+		}
 		if role.ManagedBy != "" && !iam.IsBuiltInRole(*role) {
 			writeIAMError(w, store.ImmutableRoleError{AppID: role.ManagedBy, Action: "edit inheritance of"})
 			return
@@ -638,6 +836,9 @@ func (s *Server) handleRoleInherits(w http.ResponseWriter, r *http.Request, role
 func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		principalID := r.URL.Query().Get("principal_id")
 		if r.URL.Query().Get("effective") == "1" && principalID != "" {
 			grants, err := s.IAM.EffectiveGrants(r.Context(), principalID)
@@ -681,6 +882,9 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"invalid permission path"}`, 400)
 			return
 		}
+		if !s.requireDelegatePath(w, r, path) {
+			return
+		}
 		g := &store.Grant{
 			ID: iam.NewGrantID(), PrincipalType: body.PrincipalType, PrincipalID: body.PrincipalID,
 			Path: path,
@@ -697,6 +901,9 @@ func (s *Server) handleAdminGrants(w http.ResponseWriter, r *http.Request) {
 		g, err := s.Store.GetGrant(r.Context(), gid)
 		if err != nil {
 			writeIAMError(w, err)
+			return
+		}
+		if !s.requireDelegatePath(w, r, g.Path) {
 			return
 		}
 		if err := s.Store.DeleteGrant(r.Context(), gid); err != nil {
@@ -717,8 +924,19 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		ownerType := r.URL.Query().Get("owner_type")
 		ownerID := r.URL.Query().Get("owner_id")
-		if ownerID == "" && ownerType == "user" {
-			ownerID = id.UserID
+		if s.iamAllows(id, iam.PermTokensRead) {
+			// Full token listing for auditors.
+		} else if ownerID == "" || ownerID == id.UserID {
+			if ownerID == "" && ownerType == "user" {
+				ownerID = id.UserID
+			}
+			if ownerID != id.UserID {
+				if !s.requireIAM(w, r, iam.PermTokensRead) {
+					return
+				}
+			}
+		} else if !s.requireIAMAny(w, r, iam.PermTokensRead, iam.PermServiceAccountsManageTokens) {
+			return
 		}
 		tokens, err := s.Store.ListTokens(r.Context(), store.TokenFilter{OwnerType: ownerType, OwnerID: ownerID})
 		if err != nil {
@@ -757,6 +975,13 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.OwnerID == "" {
 			body.OwnerID = id.UserID
+		}
+		if iam.NormalizeOwnerType(body.OwnerType) == store.PrincipalService {
+			if !s.requireIAM(w, r, iam.PermServiceAccountsManageTokens) {
+				return
+			}
+		} else if !s.requireIAM(w, r, "/IAM/*") {
+			return
 		}
 		raw, hash, prefix, err := iam.MintToken()
 		if err != nil {
@@ -807,6 +1032,9 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
 	tid := strings.TrimPrefix(r.URL.Path, "/api/tokens/")
 	if r.Method == http.MethodDelete {
+		if !s.requireIAM(w, r, iam.PermTokensRevoke) {
+			return
+		}
 		tok, err := s.Store.GetToken(r.Context(), tid)
 		if err != nil || tok == nil {
 			http.Error(w, "not found", 404)
@@ -830,6 +1058,9 @@ func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		list, err := s.Store.ListServiceAccounts(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -837,6 +1068,9 @@ func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, list)
 	case http.MethodPost:
+		if !s.requireIAM(w, r, iam.PermServiceAccountsCreate) {
+			return
+		}
 		var body struct{ Name, Description string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		sa := &store.ServiceAccount{ID: iam.NewServiceAccountID(), Name: body.Name, Description: body.Description, Enabled: true}
@@ -1429,6 +1663,9 @@ func parseAuditQueryTime(raw, name string) (time.Time, error) {
 }
 
 func (s *Server) handlePermissionsCatalog(w http.ResponseWriter, r *http.Request) {
+	if !s.requireDirectoryRead(w, r) {
+		return
+	}
 	// /api/permissions/{appID}[/{category}]
 	path := strings.TrimPrefix(r.URL.Path, "/api/permissions/")
 	parts := strings.Split(path, "/")

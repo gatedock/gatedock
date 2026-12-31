@@ -13,7 +13,7 @@ One validator applies on IAM create and rename, app-provided role sync, and IdP 
 5. Every other printable character is allowed, including backslash, quotes, and symbols such as `' " < > & ; $ { }`. LDAP distinguished names with escaped commas and URNs are valid.
 6. Names are unique per principal type, compared case-insensitively.
 7. The `<app-id>:` prefix is reserved for app-provided roles. Custom roles cannot use a name whose prefix matches an existing Docked App id or a reserved id (`iam`, `inventory`, `audit`, `apidocs`, `system`, `console`, `auth`, `mcp`).
-8. The built-in role names `Anonymous` and `Authenticated` stay reserved.
+8. The built-in role names `Anonymous`, `Authenticated`, and `Global Administrator` stay reserved.
 
 The IAM API returns `400` with a clear error when a name fails these rules. IAM Admin shows the rules on the Add and Edit dialogs.
 

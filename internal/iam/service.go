@@ -262,6 +262,9 @@ func ScopePaths(scopes []store.TokenScope) []string {
 func (s *Service) SeedAdmin(ctx context.Context, username, password string) (*store.User, error) {
 	existing, err := s.Store.GetUserByUsername(ctx, username)
 	if err == nil {
+		if err := s.Store.AssignRole(ctx, store.PrincipalUser, existing.ID, BuiltInGlobalAdminID); err != nil {
+			return nil, err
+		}
 		s.ReloadSnapshot(ctx)
 		return existing, nil
 	}
@@ -279,18 +282,10 @@ func (s *Service) SeedAdmin(ctx context.Context, username, password string) (*st
 	if err := s.Store.CreateUser(ctx, u); err != nil {
 		return nil, err
 	}
-	role := &store.Role{ID: NewRoleID(), Name: "GateDock_Admin", Label: "GateDock Administrator", Description: "Full access"}
-	if err := s.Store.CreateRole(ctx, role); err != nil {
+	// Replace the former mutable GateDock_Admin custom role with the built-in
+	// Global Administrator role, which holds /* and cannot be edited.
+	if err := s.Store.AssignRole(ctx, store.PrincipalUser, u.ID, BuiltInGlobalAdminID); err != nil {
 		return nil, err
-	}
-	if err := s.Store.AssignRole(ctx, store.PrincipalUser, u.ID, role.ID); err != nil {
-		return nil, err
-	}
-	for _, path := range []string{"/Routes/iam/*", "/Routes/inventory/*", "/Routes/audit/*", "/Routes/apidocs/*", "/Routes/*", "/*"} {
-		g := &store.Grant{ID: NewGrantID(), PrincipalID: role.ID, Path: path}
-		if err := s.Store.CreateGrant(ctx, g); err != nil {
-			return nil, err
-		}
 	}
 	s.ReloadSnapshot(ctx)
 	return u, nil

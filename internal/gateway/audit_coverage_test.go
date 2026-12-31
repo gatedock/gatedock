@@ -91,6 +91,24 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		t.Fatalf("seed service account: %d %s", saRR.Code, saRR.Body.String())
 	}
 
+	delUserRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/users", cookie,
+		`{"username":"audit-cover-del","email":"audit-cover-del@example.com","display_name":"Audit Cover Del","password":"cover-del-pw"}`)
+	if delUserRR.Code != 200 {
+		t.Fatalf("seed delete user: %d %s", delUserRR.Code, delUserRR.Body.String())
+	}
+	var delUser store.User
+	if err := json.Unmarshal(delUserRR.Body.Bytes(), &delUser); err != nil {
+		t.Fatal(err)
+	}
+	delSARR := doJSON(t, h, http.MethodPost, "/apps/iam/api/service-accounts", cookie, `{"Name":"audit-cover-del-sa","Description":"coverage"}`)
+	if delSARR.Code != 200 {
+		t.Fatalf("seed delete service account: %d %s", delSARR.Code, delSARR.Body.String())
+	}
+	var delSA store.ServiceAccount
+	if err := json.Unmarshal(delSARR.Body.Bytes(), &delSA); err != nil {
+		t.Fatal(err)
+	}
+
 	adminTokRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/tokens", cookie, `{"name":"audit-cover-admin-tok"}`)
 	if adminTokRR.Code != 200 {
 		t.Fatalf("seed admin token: %d %s", adminTokRR.Code, adminTokRR.Body.String())
@@ -156,6 +174,9 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 		{Name: "pins.update", Method: http.MethodPut, Path: "/api/console/pins", Body: `[{"app_id":"iam","path":"/","label":"IAM"}]`, AppID: "console", Action: "pins.update"},
 		{Name: "preferences.update", Method: http.MethodPut, Path: "/api/me/preferences/console/sidebar_collapsed", Body: `true`, AppID: "console", Action: "preferences.update"},
 		{Name: "assertion.rotate", Method: http.MethodPost, Path: "/apps/iam/api/assertion-keys/rotate", AppID: "iam", Action: "assertion.rotate"},
+		{Name: "user.reset_password", Method: http.MethodPost, Path: "/apps/iam/api/users/" + user.ID + "/password", Body: `{"password":"cover-reset-pw"}`, AppID: "iam", Action: "user.reset_password"},
+		{Name: "user.delete", Method: http.MethodDelete, Path: "/apps/iam/api/users/" + delUser.ID, AppID: "iam", Action: "user.delete"},
+		{Name: "service_account.delete", Method: http.MethodDelete, Path: "/apps/iam/api/service-accounts/" + delSA.ID, AppID: "iam", Action: "service_account.delete"},
 	}
 
 	// Seed calls above already exercised create routes; assert those first.
@@ -233,7 +254,7 @@ func TestMutatingRoutesEmitAuditNotes(t *testing.T) {
 	}
 
 	blob, _ := json.Marshal(all)
-	for _, leak := range []string{"cover-secret-pw", "inventory-secret-key", "rotated-secret-key", adminTok.Token, meTok.Token} {
+	for _, leak := range []string{"cover-secret-pw", "cover-del-pw", "cover-reset-pw", "inventory-secret-key", "rotated-secret-key", adminTok.Token, meTok.Token} {
 		if leak != "" && strings.Contains(string(blob), leak) {
 			t.Fatalf("audit log leaked secret %q", leak)
 		}

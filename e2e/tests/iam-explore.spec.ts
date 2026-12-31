@@ -65,7 +65,8 @@ test.describe("IAM Permissions", () => {
       await expect(page.getByRole("cell", { name: "/Routes/iam", exact: true })).toHaveCount(0);
 
       const holdersButton = page
-        .getByRole("row", { name: /\/Accounting\/800101/ })
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name: "/Accounting/800101", exact: true }) })
         .getByRole("button", { name: "Who has this permission" });
       await expect(holdersButton).toHaveAttribute("title", "Who has this permission");
       await holdersButton.click();

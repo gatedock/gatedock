@@ -13,6 +13,9 @@ func (s *Server) handlePermissionCatalog(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !s.requireDirectoryRead(w, r) {
+		return
+	}
 	leaves := s.collectPermissionLeaves(r)
 	writeJSON(w, map[string]any{
 		"permissions": iam.AssignableCatalog(leaves),
@@ -22,6 +25,9 @@ func (s *Server) handlePermissionCatalog(w http.ResponseWriter, r *http.Request)
 func (s *Server) handlePermissionHolders(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.requireDirectoryRead(w, r) {
 		return
 	}
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
@@ -74,6 +80,38 @@ func (s *Server) collectPermissionLeaves(r *http.Request) []iam.PermissionLeafIn
 		}
 		leaves = append(leaves, leavesFromCatalog(app.ID, cat)...)
 		leaves = append(leaves, pathDerivedRouteLeaves(discovery.AppSnapshot{ID: app.ID})...)
+	}
+	return s.appendIAMCatalogLeaves(r, leaves)
+}
+
+func (s *Server) appendIAMCatalogLeaves(r *http.Request, leaves []iam.PermissionLeafInput) []iam.PermissionLeafInput {
+	seen := map[string]bool{}
+	for _, leaf := range leaves {
+		seen[leaf.Path] = true
+	}
+	add := func(path string) {
+		if path == "" || seen[path] {
+			return
+		}
+		seen[path] = true
+		leaves = append(leaves, iam.PermissionLeafInput{Path: path, AppID: "iam"})
+	}
+	for _, path := range iam.BuiltInIAMPermissions() {
+		add(path)
+	}
+	base := append([]iam.PermissionLeafInput(nil), leaves...)
+	for _, leaf := range base {
+		if strings.HasPrefix(leaf.Path, iam.PermGrantsPrefix+"/") || leaf.Path == iam.PermGrantsPrefix {
+			continue
+		}
+		add(iam.GrantAdminPath(leaf.Path))
+	}
+	if s.Store != nil {
+		if groups, err := s.Store.ListGroups(r.Context()); err == nil {
+			for _, g := range groups {
+				add(iam.GroupModifyMembersPath(g.ID))
+			}
+		}
 	}
 	return leaves
 }

@@ -12,8 +12,13 @@ import { ManageGrantsDialog } from "./ManageGrantsDialog";
 import { principalKey } from "./manageGrants";
 import { PrincipalDialog } from "./PrincipalDialog";
 import { TYPE_FILTERS, filterPrincipals, principalEnabledLabel, typeLabel } from "./principals";
+import { canCreateAnyPrincipal, type IAMAccess } from "./access";
 
-export function PrincipalsTab() {
+type PrincipalsTabProps = {
+  access: IAMAccess;
+};
+
+export function PrincipalsTab({ access }: PrincipalsTabProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [rows, setRows] = useState<Principal[]>([]);
@@ -84,13 +89,17 @@ export function PrincipalsTab() {
               </button>
             </span>
           ) : null}
-          <Button disabled={selectedIds.length === 0} onClick={() => setManaging(true)}>
-            Manage Grants
-          </Button>
-          <Button variant="primary" onClick={() => setAdding(true)}>
-            <Plus size={16} aria-hidden="true" />
-            Add
-          </Button>
+          {access.permissions.directory_read ? (
+            <Button disabled={selectedIds.length === 0} onClick={() => setManaging(true)}>
+              Manage Grants
+            </Button>
+          ) : null}
+          {canCreateAnyPrincipal(access) ? (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus size={16} aria-hidden="true" />
+              Add
+            </Button>
+          ) : null}
         </div>
       </div>
       {error ? <ErrorState message={error} /> : null}
@@ -150,6 +159,7 @@ export function PrincipalsTab() {
       <AddPrincipalDialog
         open={adding}
         initialFilter={type}
+        access={access}
         anchor={anchor}
         onClose={() => setAdding(false)}
         onCreated={(created) => {
@@ -160,6 +170,7 @@ export function PrincipalsTab() {
       />
       <ManageGrantsDialog
         principals={managing ? selectedPrincipals : []}
+        access={access}
         anchor={anchor}
         onClose={() => setManaging(false)}
         onChanged={() => setReload((n) => n + 1)}
@@ -167,6 +178,7 @@ export function PrincipalsTab() {
       <PrincipalDialog
         principal={selected}
         principals={rows}
+        access={access}
         anchor={anchor}
         onClose={() => setSelected(null)}
         onChanged={() => setReload((n) => n + 1)}

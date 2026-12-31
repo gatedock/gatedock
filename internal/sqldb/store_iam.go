@@ -478,6 +478,20 @@ func (s *DB) DeleteGroup(ctx context.Context, id string) error {
 	})
 }
 
+func (s *DB) DeleteUser(ctx context.Context, id string) error {
+	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
+		res, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE id=? AND type=?`, id, store.PrincipalUser)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			return store.ErrNotFound
+		}
+		return nil
+	})
+}
+
 func (s *DB) AddUserToGroup(ctx context.Context, userID, groupID string) error {
 	source := store.EdgeSourceManual
 	if g, err := s.GetGroup(ctx, groupID); err == nil && g.IdPMapped {
@@ -971,22 +985,25 @@ func (s *DB) rejectBuiltInEdge(ctx context.Context, subjectID, inheritsFromID st
 	if err := s.rejectIfBuiltIn(ctx, inheritsFromID, "assign or inherit"); err != nil {
 		return err
 	}
-	subject, err := s.GetPrincipal(ctx, subjectID)
-	if err == store.ErrNotFound {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !iam.IsBuiltInPrincipal(*subject) {
-		return nil
-	}
 	target, err := s.GetPrincipal(ctx, inheritsFromID)
-	if err == store.ErrNotFound {
+	if err != nil && err != store.ErrNotFound {
+		return err
+	}
+	subject, subErr := s.GetPrincipal(ctx, subjectID)
+	if subErr != nil && subErr != store.ErrNotFound {
+		return subErr
+	}
+	if target != nil && iam.IsGlobalAdminPrincipal(*target) && subject != nil && subject.Type == store.PrincipalRole {
+		return store.BuiltInRoleError{Name: firstNonEmpty(target.DisplayName, target.Slug), Action: "inherit"}
+	}
+	if subject == nil || !iam.IsBuiltInPrincipal(*subject) {
 		return nil
 	}
-	if err != nil {
-		return err
+	if iam.IsGlobalAdminPrincipal(*subject) {
+		return store.BuiltInRoleError{Name: firstNonEmpty(subject.DisplayName, subject.Slug), Action: "edit inheritance of"}
+	}
+	if target == nil {
+		return nil
 	}
 	if target.Type != store.PrincipalRole {
 		return store.BuiltInRoleError{Name: firstNonEmpty(subject.DisplayName, subject.Slug), Action: "inherit a non-role principal"}
@@ -1002,7 +1019,21 @@ func (s *DB) rejectIfBuiltIn(ctx context.Context, principalID, action string) er
 	if err != nil {
 		return err
 	}
-	if iam.IsBuiltInPrincipal(*p) {
+	if iam.IsComputedBuiltInPrincipal(*p) {
+		return store.BuiltInRoleError{Name: firstNonEmpty(p.DisplayName, p.Slug), Action: action}
+	}
+	return nil
+}
+
+func (s *DB) rejectGlobalAdminGrant(ctx context.Context, principalID, action string) error {
+	p, err := s.GetPrincipal(ctx, principalID)
+	if err == store.ErrNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if iam.IsGlobalAdminPrincipal(*p) {
 		return store.BuiltInRoleError{Name: firstNonEmpty(p.DisplayName, p.Slug), Action: action}
 	}
 	return nil
@@ -1063,6 +1094,9 @@ func (s *DB) CreateGrant(ctx context.Context, g *store.Grant) error {
 	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "add grants to"); err != nil {
 		return err
 	}
+	if err := s.rejectGlobalAdminGrant(ctx, g.PrincipalID, "change grants on"); err != nil {
+		return err
+	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
 		var exp any
 		if g.ExpiresAt != nil {
@@ -1108,6 +1142,9 @@ func (s *DB) DeleteGrant(ctx context.Context, id string) error {
 		return err
 	}
 	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "remove grants from"); err != nil {
+		return err
+	}
+	if err := s.rejectGlobalAdminGrant(ctx, g.PrincipalID, "change grants on"); err != nil {
 		return err
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
@@ -1223,6 +1260,20 @@ FROM principals WHERE type=? ORDER BY slug`, store.PrincipalService)
 		})
 	}
 	return out, rows.Err()
+}
+
+func (s *DB) DeleteServiceAccount(ctx context.Context, id string) error {
+	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
+		res, err := s.txExec(ctx, tx, `DELETE FROM principals WHERE id=? AND type=?`, id, store.PrincipalService)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			return store.ErrNotFound
+		}
+		return nil
+	})
 }
 
 func (s *DB) UpdateServiceAccount(ctx context.Context, sa *store.ServiceAccount) error {

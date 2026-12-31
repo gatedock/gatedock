@@ -2,6 +2,7 @@ package sqldb
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -10,11 +11,28 @@ import (
 )
 
 func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
-	st, err := Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
+	st := openTestStore(t, ":memory:")
+	runBuiltInRolesSuite(t, st)
+}
+
+func TestBuiltInRolesSeededAndImmutablePostgres(t *testing.T) {
+	url := os.Getenv("GATEDOCK_TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("GATEDOCK_TEST_POSTGRES_URL not set")
 	}
-	t.Cleanup(func() { _ = st.Close() })
+	runBuiltInRolesSuite(t, openTestStore(t, url))
+}
+
+func TestBuiltInRolesSeededAndImmutableMySQL(t *testing.T) {
+	url := os.Getenv("GATEDOCK_TEST_MYSQL_URL")
+	if url == "" {
+		t.Skip("GATEDOCK_TEST_MYSQL_URL not set")
+	}
+	runBuiltInRolesSuite(t, openTestStore(t, url))
+}
+
+func runBuiltInRolesSuite(t *testing.T, st *DB) {
+	t.Helper()
 	ctx := context.Background()
 
 	roles, err := st.ListRoles(ctx)
@@ -32,6 +50,17 @@ func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
 	auth, ok := bySlug[iam.BuiltInAuthenticatedSlug]
 	if !ok || !auth.BuiltIn || auth.ID != iam.BuiltInAuthenticatedID || auth.Label != iam.BuiltInAuthenticatedLabel {
 		t.Fatalf("authenticated role: %+v", auth)
+	}
+	adminRole, ok := bySlug[iam.BuiltInGlobalAdminSlug]
+	if !ok || !adminRole.BuiltIn || adminRole.ID != iam.BuiltInGlobalAdminID || adminRole.Label != iam.BuiltInGlobalAdminLabel {
+		t.Fatalf("global admin role: %+v", adminRole)
+	}
+	adminGrants, err := st.ListPrincipalGrants(ctx, store.PrincipalRole, adminRole.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(adminGrants) != 1 || adminGrants[0].Path != "/*" {
+		t.Fatalf("global admin grants=%+v", adminGrants)
 	}
 
 	start, err := st.GetPolicyVersion(ctx)
@@ -60,14 +89,21 @@ func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	u := &store.User{ID: "u-builtin", Username: "pat", IsLocal: true, CreatedAt: now, UpdatedAt: now}
+	suffix := now.Format("150405.000000")
+	u := &store.User{ID: "u-builtin-" + suffix, Username: "pat-" + suffix, IsLocal: true, CreatedAt: now, UpdatedAt: now}
 	if err := st.CreateUser(ctx, u); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.AssignRole(ctx, store.PrincipalUser, u.ID, anon.ID); err == nil {
 		t.Fatal("expected built-in assignment to fail")
 	}
-	custom := &store.Role{ID: "rol_custom_builtin", Name: "helpdesk", Label: "Helpdesk", CreatedAt: now}
+	if err := st.AssignRole(ctx, store.PrincipalUser, u.ID, adminRole.ID); err != nil {
+		t.Fatalf("global admin assignment: %v", err)
+	}
+	if err := st.CreateGrant(ctx, &store.Grant{ID: "grt_ga_" + suffix, PrincipalID: adminRole.ID, Path: "/IAM/*"}); err == nil {
+		t.Fatal("expected global admin grant edit to fail")
+	}
+	custom := &store.Role{ID: "rol_custom_builtin_" + suffix, Name: "helpdesk-" + suffix, Label: "Helpdesk " + suffix, CreatedAt: now}
 	if err := st.CreateRole(ctx, custom); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +122,13 @@ func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(inherited) != 1 || inherited[0].ID != custom.ID {
+	foundCustom := false
+	for _, role := range inherited {
+		if role.ID == custom.ID {
+			foundCustom = true
+		}
+	}
+	if !foundCustom {
 		t.Fatalf("authenticated inherits=%+v", inherited)
 	}
 	if err := st.RemoveRoleNesting(ctx, auth.ID, custom.ID); err != nil {
@@ -115,8 +157,9 @@ func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
 		t.Fatalf("anonymous inherit app-provided: %v", err)
 	}
 
+	anonPath := "/Routes/fixture-ssr/Use-" + suffix
 	if err := st.CreateGrant(ctx, &store.Grant{
-		ID: "grt_anon", PrincipalID: anon.ID, Path: "/Routes/fixture-ssr/Use", CreatedAt: now,
+		ID: "grt_anon_" + suffix, PrincipalID: anon.ID, Path: anonPath, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("grant on Anonymous: %v", err)
 	}
@@ -124,7 +167,13 @@ func TestBuiltInRolesSeededAndImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(grants) != 1 || grants[0].Path != "/Routes/fixture-ssr/Use" {
+	foundAnon := false
+	for _, g := range grants {
+		if g.Path == anonPath {
+			foundAnon = true
+		}
+	}
+	if !foundAnon {
 		t.Fatalf("anonymous grants=%+v", grants)
 	}
 }

@@ -8,8 +8,9 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-// EnsureBuiltInRoles seeds Anonymous and Authenticated if missing and repairs
-// their immutable identity fields. Grants on those roles are left unchanged.
+// EnsureBuiltInRoles seeds Anonymous, Authenticated, and Global Administrator
+// if missing and repairs their immutable identity fields. Grants on Anonymous
+// and Authenticated are left unchanged. Global Administrator always holds /*.
 func (s *DB) EnsureBuiltInRoles(ctx context.Context) error {
 	changed := false
 	for _, spec := range iam.BuiltInRoles() {
@@ -21,10 +22,50 @@ func (s *DB) EnsureBuiltInRoles(ctx context.Context) error {
 			changed = true
 		}
 	}
-	if !changed {
+	grantChanged, err := s.ensureGlobalAdminGrant(ctx)
+	if err != nil {
+		return err
+	}
+	if !changed && !grantChanged {
 		return nil
 	}
 	return s.bumpPolicy(ctx, s.sqlDB)
+}
+
+func (s *DB) ensureGlobalAdminGrant(ctx context.Context) (bool, error) {
+	role, err := s.GetRole(ctx, iam.BuiltInGlobalAdminID)
+	if err == store.ErrNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	grants, err := s.ListPrincipalGrants(ctx, store.PrincipalRole, role.ID)
+	if err != nil {
+		return false, err
+	}
+	hasRoot := false
+	changed := false
+	for _, g := range grants {
+		if g.Path == "/*" {
+			hasRoot = true
+			continue
+		}
+		if _, err := s.exec(ctx, `DELETE FROM grants WHERE id=?`, g.ID); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if hasRoot {
+		return changed, nil
+	}
+	if _, err := s.exec(ctx, `
+INSERT INTO grants (id, principal_id, path, expires_at, created_by, note, created_at)
+VALUES (?, ?, ?, NULL, NULL, NULL, ?)`,
+		iam.NewGrantID(), role.ID, "/*", fmtTime(now())); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *DB) ensureBuiltInRole(ctx context.Context, spec iam.BuiltInRole) (inserted, repaired bool, err error) {

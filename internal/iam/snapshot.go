@@ -158,6 +158,19 @@ func (s *PolicySnapshot) AuthenticatedRoleID() string {
 	return id
 }
 
+// GlobalAdminRoleID returns the built-in Global Administrator role principal id, if seeded.
+func (s *PolicySnapshot) GlobalAdminRoleID() string {
+	if s == nil {
+		return ""
+	}
+	for _, p := range s.Principals {
+		if IsGlobalAdminPrincipal(p) {
+			return p.ID
+		}
+	}
+	return BuiltInGlobalAdminID
+}
+
 func (s *PolicySnapshot) principalActive(id string) bool {
 	if s == nil {
 		return false

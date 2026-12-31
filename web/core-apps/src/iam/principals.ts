@@ -29,7 +29,8 @@ export const PRINCIPAL_NAME_RULES =
   "1–512 characters. Letters, numbers, spaces, and printable symbols including \\ \" ' < > & are allowed. Control and invisible Unicode characters are not. Names are unique per type, ignoring case.";
 
 export const CUSTOM_ROLE_NAME_RULES =
-  PRINCIPAL_NAME_RULES + " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous and Authenticated.";
+  PRINCIPAL_NAME_RULES +
+  " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous, Authenticated, and Global Administrator.";
 
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
@@ -96,6 +97,14 @@ export function isCatalogPath(paths: string[], value: string): boolean {
 
 export function isBuiltInRole(row: { built_in?: boolean; managed_by?: string }): boolean {
   return Boolean(row.built_in || row.managed_by === "system");
+}
+
+export function isComputedBuiltInRole(row: { slug?: string; name?: string }): boolean {
+  return row.slug === "system:anonymous" || row.slug === "system:authenticated" || row.name === "anonymous" || row.name === "authenticated";
+}
+
+export function isGlobalAdminRole(row: { slug?: string; name?: string; id?: string }): boolean {
+  return row.slug === "system:global-admin" || row.name === "global-admin" || row.id === "rol_system_global_admin";
 }
 
 export function isManagedRole(row: { built_in?: boolean; managed_by?: string; type?: string }): boolean {

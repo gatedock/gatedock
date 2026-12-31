@@ -36,6 +36,9 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !s.requireDirectoryRead(w, r) {
+		return
+	}
 	ctx := r.Context()
 	out := make([]principalRow, 0)
 
@@ -158,14 +161,25 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		writeJSON(w, sa)
 	case http.MethodPatch:
+		if !s.requireIAM(w, r, iam.PermServiceAccountsEdit) {
+			return
+		}
 		var body struct {
 			Name        *string `json:"name"`
 			Description *string `json:"description"`
 			Enabled     *bool   `json:"enabled"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Enabled != nil && !*body.Enabled && sa.Enabled {
+			if s.refuseLastGlobalAdmin(w, r, id, "disable") {
+				return
+			}
+		}
 		if body.Name != nil {
 			sa.Name = strings.TrimSpace(*body.Name)
 		}
@@ -192,6 +206,22 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 			"service_account": sa.Name, "service_account_id": sa.ID,
 		})
 		writeJSON(w, sa)
+	case http.MethodDelete:
+		if !s.requireIAM(w, r, iam.PermServiceAccountsDelete) {
+			return
+		}
+		if s.refuseLastGlobalAdmin(w, r, id, "delete") {
+			return
+		}
+		if err := s.Store.DeleteServiceAccount(r.Context(), id); err != nil {
+			writeIAMError(w, err)
+			return
+		}
+		s.reloadPolicy(r.Context())
+		s.auditIAM(r, "service_account.delete", "deleted "+quotedAuditRef("service account", sa.Name, sa.ID), map[string]string{
+			"service_account": sa.Name, "service_account_id": sa.ID,
+		})
+		writeJSON(w, map[string]string{"status": "ok"})
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
@@ -200,6 +230,9 @@ func (s *Server) handleServiceAccount(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePrincipalRoles(w http.ResponseWriter, r *http.Request, principalType, principalID string) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		roles, err := s.Store.ListPrincipalRoles(r.Context(), principalType, principalID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -210,12 +243,18 @@ func (s *Server) handlePrincipalRoles(w http.ResponseWriter, r *http.Request, pr
 		}
 		writeJSON(w, roles)
 	case http.MethodPost:
+		if !s.requireIAMAny(w, r, s.roleModifyPerms(principalType)...) {
+			return
+		}
 		var body struct {
 			RoleID string `json:"role_id"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if body.RoleID == "" {
 			http.Error(w, `{"error":"role_id required"}`, 400)
+			return
+		}
+		if !s.requireHandOut(w, r, body.RoleID) {
 			return
 		}
 		if err := s.Store.AssignRole(r.Context(), principalType, principalID, body.RoleID); err != nil {
@@ -229,6 +268,9 @@ func (s *Server) handlePrincipalRoles(w http.ResponseWriter, r *http.Request, pr
 		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
+		if !s.requireIAMAny(w, r, s.roleModifyPerms(principalType)...) {
+			return
+		}
 		roleID := strings.TrimSpace(r.URL.Query().Get("role_id"))
 		if roleID == "" {
 			http.Error(w, `{"error":"role_id required"}`, 400)
@@ -238,7 +280,11 @@ func (s *Server) handlePrincipalRoles(w http.ResponseWriter, r *http.Request, pr
 			writeIAMError(w, err)
 			return
 		}
-		s.reloadPolicy(r.Context())
+		if !s.ensureGlobalAdminRemains(w, r, func() {
+			_ = s.Store.AssignRole(r.Context(), principalType, principalID, roleID)
+		}) {
+			return
+		}
 		role, _ := s.Store.GetRole(r.Context(), roleID)
 		s.auditIAM(r, "role.unassign", "unassigned "+roleAuditRef(role)+" from "+s.principalAuditRef(r.Context(), principalType, principalID), map[string]string{
 			"principal_type": principalType, "principal_id": principalID, "role_id": roleID,
@@ -280,6 +326,9 @@ func (s *Server) handleIAMApp(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePrincipalGroups(w http.ResponseWriter, r *http.Request, principalType, principalID string) {
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		groups, err := s.Store.ListUserGroups(r.Context(), principalID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -296,6 +345,12 @@ func (s *Server) handlePrincipalGroups(w http.ResponseWriter, r *http.Request, p
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if body.GroupID == "" {
 			http.Error(w, `{"error":"group_id required"}`, 400)
+			return
+		}
+		if !s.requireIAMAny(w, r, s.groupMembersPerms(body.GroupID)...) {
+			return
+		}
+		if !s.requireHandOut(w, r, body.GroupID) {
 			return
 		}
 		if err := s.Store.AddUserToGroup(r.Context(), principalID, body.GroupID); err != nil {
@@ -320,11 +375,18 @@ func (s *Server) handlePrincipalGroups(w http.ResponseWriter, r *http.Request, p
 			http.Error(w, `{"error":"group_id required"}`, 400)
 			return
 		}
+		if !s.requireIAMAny(w, r, s.groupMembersPerms(groupID)...) {
+			return
+		}
 		if err := s.Store.RemoveUserFromGroup(r.Context(), principalID, groupID); err != nil {
 			writeIAMError(w, err)
 			return
 		}
-		s.reloadPolicy(r.Context())
+		if !s.ensureGlobalAdminRemains(w, r, func() {
+			_ = s.Store.AddUserToGroup(r.Context(), principalID, groupID)
+		}) {
+			return
+		}
 		details := map[string]string{
 			"principal_type": principalType, "principal_id": principalID, "group_id": groupID,
 		}
@@ -349,6 +411,9 @@ func (s *Server) handleRoleMembers(w http.ResponseWriter, r *http.Request, roleI
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireDirectoryRead(w, r) {
+			return
+		}
 		assignees, err := s.Store.ListRoleAssignees(r.Context(), roleID)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -366,7 +431,10 @@ func (s *Server) handleRoleMembers(w http.ResponseWriter, r *http.Request, roleI
 		}
 		writeJSON(w, out)
 	case http.MethodPost:
-		if role.BuiltIn {
+		if !s.requireIAMAny(w, r, iam.PermRolesModifyMembers, iam.PermUsersModifyRoles, iam.PermGroupsModifyRoles) {
+			return
+		}
+		if iam.IsComputedBuiltInRole(*role) {
 			writeIAMError(w, store.BuiltInRoleError{Name: role.Label, Action: "assign"})
 			return
 		}
@@ -379,6 +447,9 @@ func (s *Server) handleRoleMembers(w http.ResponseWriter, r *http.Request, roleI
 			http.Error(w, `{"error":"principal_id required"}`, 400)
 			return
 		}
+		if !s.requireHandOut(w, r, roleID) {
+			return
+		}
 		if err := s.Store.AssignRole(r.Context(), body.PrincipalType, body.PrincipalID, roleID); err != nil {
 			writeIAMError(w, err)
 			return
@@ -389,6 +460,9 @@ func (s *Server) handleRoleMembers(w http.ResponseWriter, r *http.Request, roleI
 		})
 		writeJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
+		if !s.requireIAMAny(w, r, iam.PermRolesModifyMembers, iam.PermUsersModifyRoles, iam.PermGroupsModifyRoles) {
+			return
+		}
 		principalID := strings.TrimSpace(r.URL.Query().Get("principal_id"))
 		if principalID == "" {
 			http.Error(w, `{"error":"principal_id required"}`, 400)
@@ -398,7 +472,11 @@ func (s *Server) handleRoleMembers(w http.ResponseWriter, r *http.Request, roleI
 			writeIAMError(w, err)
 			return
 		}
-		s.reloadPolicy(r.Context())
+		if !s.ensureGlobalAdminRemains(w, r, func() {
+			_ = s.Store.AssignRole(r.Context(), "", principalID, roleID)
+		}) {
+			return
+		}
 		s.auditIAM(r, "role.unassign", "unassigned "+roleAuditRef(role)+" from "+s.principalAuditRef(r.Context(), "", principalID), map[string]string{
 			"principal_id": principalID, "role_id": roleID,
 		})

@@ -859,7 +859,7 @@ func (s *Server) handleIAMUsersAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // allowIAMQuery lets a signed-in caller inspect their own IAM state.
-// Querying another principal requires IAM admin access matching /Routes/iam/*.
+// Querying another principal requires /IAM/Directory/Read (or /IAM/* or /*).
 func (s *Server) allowIAMQuery(id *auth.Identity, principalID string) bool {
 	if id == nil {
 		return false
@@ -867,7 +867,7 @@ func (s *Server) allowIAMQuery(id *auth.Identity, principalID string) bool {
 	if principalID == "" || principalID == "me" || principalID == id.UserID {
 		return true
 	}
-	return s.identityAllows(id, "/Routes/iam/*")
+	return s.identityAllows(id, iam.PermDirectoryRead)
 }
 
 func (s *Server) consoleHandler() http.Handler {
