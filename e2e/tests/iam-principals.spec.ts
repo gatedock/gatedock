@@ -34,6 +34,8 @@ test.describe("IAM Principals", () => {
     expect(created.status()).toBe(200);
     const group = await created.json();
     try {
+      await page.reload();
+      await openIamPrincipals(page);
       await page.getByLabel("Filter by type").selectOption("all");
       await page.getByLabel("Filter Directory").fill(description);
       const row = page.getByRole("row", { name: new RegExp(groupName) }).first();
