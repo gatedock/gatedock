@@ -8,8 +8,8 @@ import (
 
 func TestMergeNav(t *testing.T) {
 	react := &Document{
-		DefaultUIMode: "mounted",
-		ScriptModule:  "/ui/calc-react.js",
+		DefaultUIMode:       "mounted",
+		DefaultScriptModule: "/ui/calc-react.js",
 		Navigation: []NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		},
@@ -47,6 +47,45 @@ func TestMergeNav(t *testing.T) {
 	}
 }
 
+func TestMergeNavResolvesPerPageScriptModule(t *testing.T) {
+	doc := &Document{
+		DefaultUIMode:       "server-rendered",
+		DefaultScriptModule: "/ui/default.js",
+		Navigation: []NavItem{
+			{Category: "Ops", Label: "Home", Path: "/", UIMode: "mounted", Order: 10},
+			{Category: "Ops", Label: "Other", Path: "/other", UIMode: "mounted", ScriptModule: "/ui/other.js", Order: 11},
+			{Category: "Ops", Label: "Legacy", Path: "/legacy", Order: 12},
+		},
+	}
+	items := MergeNav([]AppSnapshot{{ID: "ops", Enabled: true, Doc: doc}})
+	got := map[string]MergedNavItem{}
+	for _, it := range items {
+		got[it.Label] = it
+	}
+	if got["Home"].UIMode != "mounted" || got["Home"].ScriptModule != "/ui/default.js" {
+		t.Fatalf("home=%+v", got["Home"])
+	}
+	if got["Other"].UIMode != "mounted" || got["Other"].ScriptModule != "/ui/other.js" {
+		t.Fatalf("other=%+v", got["Other"])
+	}
+	if got["Legacy"].UIMode != "server-rendered" || got["Legacy"].ScriptModule != "" {
+		t.Fatalf("legacy=%+v", got["Legacy"])
+	}
+}
+
+func TestParseDocumentDropsMountedPageWithoutModule(t *testing.T) {
+	doc, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"mounted","navigation":[{"category":"Ops","label":"Home","path":"/"},{"category":"Ops","label":"Ready","path":"/ready","scriptModule":"/ui/ready.js"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Navigation) != 1 || doc.Navigation[0].Label != "Ready" || doc.Navigation[0].ScriptModule != "/ui/ready.js" {
+		t.Fatalf("navigation=%+v", doc.Navigation)
+	}
+	if doc.DefaultScriptModule != "" {
+		t.Fatalf("defaultScriptModule=%q", doc.DefaultScriptModule)
+	}
+}
+
 func TestParseDocumentRejectsUnknownUIMode(t *testing.T) {
 	_, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"weird"}`))
 	if err == nil {
@@ -69,7 +108,7 @@ func TestParseDocumentRejectsFederatedUIMode(t *testing.T) {
 }
 
 func TestParseDocumentAcceptsMountedUIMode(t *testing.T) {
-	doc, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"mounted","scriptModule":"/ui/x.js"}`))
+	doc, err := ParseDocument([]byte(`{"name":"x","defaultUIMode":"mounted","defaultScriptModule":"/ui/x.js"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +118,7 @@ func TestParseDocumentAcceptsMountedUIMode(t *testing.T) {
 }
 
 func TestParseDocumentIgnoresDeprecatedAliases(t *testing.T) {
-	doc, err := ParseDocument([]byte(`{"name":"x","uiMode":"mounted","scriptModule":"/ui/x.js","nav":[{"category":"Ops","label":"Home","path":"/"}]}`))
+	doc, err := ParseDocument([]byte(`{"name":"x","uiMode":"mounted","defaultScriptModule":"/ui/x.js","nav":[{"category":"Ops","label":"Home","path":"/"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}

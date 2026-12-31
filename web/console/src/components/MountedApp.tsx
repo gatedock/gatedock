@@ -42,11 +42,13 @@ type MountedAppProps = {
   setTitle?: MountContext["setTitle"];
 };
 
+const moduleCache = new Map<string, Promise<MountedModule>>();
+
 export function entryURL(page: MountedPage): string {
   const scriptModule = page.scriptModule || "";
   // Absolute URLs are used for Vite HMR (Core Docked Apps :5175, and any
-  // mounted Docked App that advertises an absolute scriptModule).
-  // Production Core Docked Apps keep a relative /ui/<id>.js scriptModule.
+  // mounted Docked App that advertises an absolute module URL).
+  // Production relative URLs resolve under /apps/<id>/.
   if (scriptModule.startsWith("http://") || scriptModule.startsWith("https://")) {
     return scriptModule;
   }
@@ -55,6 +57,17 @@ export function entryURL(page: MountedPage): string {
     return `${prefix}${scriptModule}`;
   }
   return `${prefix}/${scriptModule}`;
+}
+
+function loadMountedModule(url: string): Promise<MountedModule> {
+  const cached = moduleCache.get(url);
+  if (cached) return cached;
+  const pending = import(/* @vite-ignore */ url).then((mod) => mod as MountedModule);
+  moduleCache.set(url, pending);
+  pending.catch(() => {
+    moduleCache.delete(url);
+  });
+  return pending;
 }
 
 export function MountedApp({
@@ -84,7 +97,7 @@ export function MountedApp({
       setError(null);
       try {
         const url = entryURL(page);
-        mod = (await import(/* @vite-ignore */ url)) as MountedModule;
+        mod = await loadMountedModule(url);
         if (cancelled || !hostRef.current) return;
         if (typeof mod.mount !== "function") {
           throw new Error("Docked App scriptModule does not export mount()");

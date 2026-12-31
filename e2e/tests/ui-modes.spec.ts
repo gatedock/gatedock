@@ -184,6 +184,15 @@ test.describe("UI Modes", () => {
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.getByText("12 + 30 =")).toBeVisible();
     await expect(page.locator(".result strong")).toHaveText("42");
+
+    await openNav(page, "Other Module");
+    await expect(page.getByRole("heading", { name: "Other Module" })).toBeVisible();
+    await expect(page.locator("[data-page-path]")).toHaveText("/other");
+    await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toHaveCount(0);
+
+    await openNav(page, "Mounted Fixture");
+    await expect(page.getByRole("heading", { name: "Mounted Fixture" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Other Module" })).toHaveCount(0);
   });
 
   test("server-rendered fixture-ssr works inside its iframe", async ({ page }) => {

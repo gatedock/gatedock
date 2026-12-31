@@ -31,13 +31,13 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 	mux.HandleFunc("/.well-known/gatedock/metadata.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"ipam-1"`)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"name":          "IPAM",
-			"version":       "1.2.0",
-			"defaultUIMode": "mounted",
-			"scriptModule":  "/ui/ipam.js",
-			"provides":      []string{"ipam.allocate"},
-			"requires":      []any{map[string]any{"capability": "dns.lookup", "optional": true}},
-			"packages":      map[string]string{"go": "1.23.0"},
+			"name":                "IPAM",
+			"version":             "1.2.0",
+			"defaultUIMode":       "mounted",
+			"defaultScriptModule": "/ui/ipam.js",
+			"provides":            []string{"ipam.allocate"},
+			"requires":            []any{map[string]any{"capability": "dns.lookup", "optional": true}},
+			"packages":            map[string]string{"go": "1.23.0"},
 			"navigation": []map[string]any{
 				{"category": "Networking", "label": "IP Networks", "path": "/networks", "uiMode": "mounted"},
 			},
@@ -86,6 +86,12 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 	}
 	if stored["defaultUIMode"] != "mounted" {
 		t.Fatalf("stored defaultUIMode=%v", stored["defaultUIMode"])
+	}
+	if stored["defaultScriptModule"] != "/ui/ipam.js" {
+		t.Fatalf("stored defaultScriptModule=%v", stored["defaultScriptModule"])
+	}
+	if _, ok := stored["scriptModule"]; ok {
+		t.Fatalf("stored metadata still has top-level scriptModule: %s", got.DiscoveryJSON)
 	}
 	if _, ok := stored["nav"]; ok {
 		t.Fatalf("stored metadata still has nav: %s", got.DiscoveryJSON)

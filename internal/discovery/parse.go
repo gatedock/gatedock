@@ -15,26 +15,26 @@ type Metadata struct {
 }
 
 type rawMetadata struct {
-	DiscoveryVersion string          `json:"discoveryVersion"`
-	ID               string          `json:"id"`
-	Name             string          `json:"name"`
-	Version          string          `json:"version"`
-	DefaultUIMode    string          `json:"defaultUIMode"`
-	ScriptModule     string          `json:"scriptModule"`
-	Provides         json.RawMessage `json:"provides"`
-	Requires         json.RawMessage `json:"requires"`
-	Packages         json.RawMessage `json:"packages"`
-	Tags             json.RawMessage `json:"tags"`
-	Navigation       json.RawMessage `json:"navigation"`
-	Permissions      json.RawMessage `json:"permissions"`
-	Roles            json.RawMessage `json:"roles"`
-	OpenAPI          json.RawMessage `json:"openapi"`
-	Health           json.RawMessage `json:"health"`
-	Routes           json.RawMessage `json:"routes"` // ignored; kept so old metadata still loads
-	MCPURL           string          `json:"mcp_url"`
-	ManifestURL      string          `json:"manifestURL"`
-	RegisteredBase   string          `json:"registeredBase"`
-	HealthURL        string          `json:"healthURL"`
+	DiscoveryVersion    string          `json:"discoveryVersion"`
+	ID                  string          `json:"id"`
+	Name                string          `json:"name"`
+	Version             string          `json:"version"`
+	DefaultUIMode       string          `json:"defaultUIMode"`
+	DefaultScriptModule string          `json:"defaultScriptModule"`
+	Provides            json.RawMessage `json:"provides"`
+	Requires            json.RawMessage `json:"requires"`
+	Packages            json.RawMessage `json:"packages"`
+	Tags                json.RawMessage `json:"tags"`
+	Navigation          json.RawMessage `json:"navigation"`
+	Permissions         json.RawMessage `json:"permissions"`
+	Roles               json.RawMessage `json:"roles"`
+	OpenAPI             json.RawMessage `json:"openapi"`
+	Health              json.RawMessage `json:"health"`
+	Routes              json.RawMessage `json:"routes"` // ignored; kept so old metadata still loads
+	MCPURL              string          `json:"mcp_url"`
+	ManifestURL         string          `json:"manifestURL"`
+	RegisteredBase      string          `json:"registeredBase"`
+	HealthURL           string          `json:"healthURL"`
 }
 
 // ParseMetadata unmarshals metadata.json and validates field types.
@@ -80,21 +80,21 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 
 	meta := &Metadata{
 		Document: Document{
-			DiscoveryVersion: raw.DiscoveryVersion,
-			ID:               raw.ID,
-			Name:             strings.TrimSpace(raw.Name),
-			Version:          raw.Version,
-			DefaultUIMode:    mode,
-			ScriptModule:     raw.ScriptModule,
-			Provides:         provides,
-			Requires:         requires,
-			Packages:         packages,
-			Tags:             docTags,
-			MCPURL:           raw.MCPURL,
-			ManifestURL:      raw.ManifestURL,
-			RegisteredBase:   raw.RegisteredBase,
-			HealthURL:        raw.HealthURL,
-			Health:           healthPath,
+			DiscoveryVersion:    raw.DiscoveryVersion,
+			ID:                  raw.ID,
+			Name:                strings.TrimSpace(raw.Name),
+			Version:             raw.Version,
+			DefaultUIMode:       mode,
+			DefaultScriptModule: strings.TrimSpace(raw.DefaultScriptModule),
+			Provides:            provides,
+			Requires:            requires,
+			Packages:            packages,
+			Tags:                docTags,
+			MCPURL:              raw.MCPURL,
+			ManifestURL:         raw.ManifestURL,
+			RegisteredBase:      raw.RegisteredBase,
+			HealthURL:           raw.HealthURL,
+			Health:              healthPath,
 		},
 		HealthPath:     healthPath,
 		rawPermissions: raw.Permissions,
@@ -392,6 +392,28 @@ func validateNavigation(pages []NavItem) error {
 				return errInvalidf("navigation[%d]: %s", i, err.Error())
 			}
 		}
+		if strings.TrimSpace(p.ScriptModule) != "" {
+			if err := validateScriptModule(p.ScriptModule); err != nil {
+				return errInvalidf("navigation[%d]: %s", i, err.Error())
+			}
+		}
+	}
+	return nil
+}
+
+func validateScriptModule(raw string) error {
+	module := strings.TrimSpace(raw)
+	if module == "" {
+		return errInvalid("script module URL is empty")
+	}
+	if strings.HasPrefix(module, "//") || strings.Contains(module, "..") {
+		return errInvalidf("script module URL %q must resolve under the Docked App", raw)
+	}
+	if strings.HasPrefix(module, "http://") || strings.HasPrefix(module, "https://") {
+		return nil
+	}
+	if strings.Contains(module, "://") {
+		return errInvalidf("script module URL %q must be a relative path or an absolute http(s) URL", raw)
 	}
 	return nil
 }
@@ -433,14 +455,51 @@ func applyInlineDefaults(doc *Document, appID string) error {
 	if err := validateNavigation(doc.Navigation); err != nil {
 		return err
 	}
+	if strings.TrimSpace(doc.DefaultScriptModule) != "" {
+		if err := validateScriptModule(doc.DefaultScriptModule); err != nil {
+			return errInvalidf("defaultScriptModule: %s", err.Error())
+		}
+	}
 	applyNavTags(doc)
 	if err := validateRoles(doc.Roles); err != nil {
 		return err
 	}
-	if needsMountedEntry(doc) && strings.TrimSpace(doc.ScriptModule) == "" {
-		return errInvalid("scriptModule is required when the effective UI Mode is mounted")
-	}
+	doc.Navigation = dropMountedPagesWithoutModule(doc, appID)
 	return nil
+}
+
+func dropMountedPagesWithoutModule(doc *Document, appID string) []NavItem {
+	kept := make([]NavItem, 0, len(doc.Navigation))
+	for _, page := range doc.Navigation {
+		if page.IsMenu() || effectiveUIMode(doc, page) != UIModeMounted {
+			kept = append(kept, page)
+			continue
+		}
+		if strings.TrimSpace(effectiveScriptModule(doc, page)) != "" {
+			kept = append(kept, page)
+			continue
+		}
+		where := appID
+		if where == "" {
+			where = doc.Name
+		}
+		log.Printf("discovery: %s mounted page %q has neither scriptModule nor defaultScriptModule; dropping page", where, page.Label)
+	}
+	return kept
+}
+
+func effectiveUIMode(doc *Document, page NavItem) string {
+	if strings.TrimSpace(page.UIMode) != "" {
+		return page.UIMode
+	}
+	return doc.EffectiveUIMode()
+}
+
+func effectiveScriptModule(doc *Document, page NavItem) string {
+	if strings.TrimSpace(page.ScriptModule) != "" {
+		return strings.TrimSpace(page.ScriptModule)
+	}
+	return strings.TrimSpace(doc.DefaultScriptModule)
 }
 
 func defaultRouteGrant(appID string) string {
@@ -448,18 +507,6 @@ func defaultRouteGrant(appID string) string {
 		return "/Routes/{app-id}/*"
 	}
 	return "/Routes/" + appID + "/*"
-}
-
-func needsMountedEntry(doc *Document) bool {
-	if doc.EffectiveUIMode() == UIModeMounted {
-		return true
-	}
-	for _, p := range doc.Pages() {
-		if p.UIMode == UIModeMounted {
-			return true
-		}
-	}
-	return false
 }
 
 // ExpandAppID replaces the exact {app-id} sentinel and rejects any other brace token.

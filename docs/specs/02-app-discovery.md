@@ -183,7 +183,7 @@ The default permission `/Routes/{app-id}/*` is the instance-wide route grant. It
 
 An app that wants sidebar Pages publishes `navigation` inline. An app that wants `mounted`, `api-only`, finer grants, or a dedicated health check overrides the matching field.
 
-`discoveryVersion` and `defaultUIMode` are optional. `scriptModule` is required only when the effective UI Mode is `mounted`. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning.
+`discoveryVersion` and `defaultUIMode` are optional. A mounted Page loads `scriptModule` when the Page sets one, otherwise `defaultScriptModule`. Discovery drops a mounted Page that has neither module and logs a warning. An `api-only` app sets `defaultUIMode` to `"api-only"` and typically omits `navigation`. A leftover `routes` field is ignored with a log warning.
 
 ### 2.1 `metadata.json`
 
@@ -196,6 +196,7 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | `id` | no | Suggested slug only; GateDock assigns the App ID at registration |
 | `version` | no | Docked App version, shown in admin |
 | `defaultUIMode` | no | `mounted`, `server-rendered`, or `api-only`. Defaults to `server-rendered`. A navigation Page may override this with its own `uiMode` |
+| `defaultScriptModule` | mounted Pages | Default ESM module URL for mounted Pages. A Page may override this with its own `scriptModule`. A relative URL resolves under `/apps/<id>/` |
 | `provides` | no | Capabilities this Docked App offers to others (see §5) |
 | `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
@@ -205,7 +206,6 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | `roles` | no | Inline app-provided role list. Omitted key defaults to `[]` with no extra HTTP probe. See §2.6 |
 | `openapi` | no | Inline OpenAPI 3 object. Omitted key defaults to none with no extra HTTP probe |
 | `health` | no | Optional path string for a dedicated health check. Never inline JSON. Omitted means `metadata.json` `200 OK` |
-| `scriptModule` | `mounted` only | URL of the React bundle to load into the Web Console |
 | `mcp_url` | no | Optional Streamable HTTP MCP endpoint. GateDock fetches `tools/list` during discovery refresh, caches tools, and aggregates them under Gateway `POST /mcp` (RFC 04) |
 
 Root `requires` lists app-to-app capabilities. The Gateway always authorizes `/apps/<id>/<rest>` against a grant matching `/Routes/<id>/<rest>`.
@@ -260,7 +260,7 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
   "name": "IP Address Management",
   "version": "1.2.0",
   "defaultUIMode": "mounted",
-  "scriptModule": "/ui/ipam.js",
+  "defaultScriptModule": "/ui/ipam.js",
   "provides": ["ipam.allocate", "ipam.lookup"],
   "requires": [],
   "packages": {
@@ -313,7 +313,7 @@ Example: a VM deployment Docked App that requires IPAM.
   "name": "VM Deployment",
   "version": "0.3.0",
   "defaultUIMode": "mounted",
-  "scriptModule": "/ui/vmdeploy.js",
+  "defaultScriptModule": "/ui/vmdeploy.js",
   "provides": ["compute.vms"],
   "requires": [
     { "capability": "ipam.allocate", "optional": false, "reason": "Allocates an IP address for each new VM" }
@@ -336,7 +336,7 @@ Example: a phones Docked App docked twice as `rc-east` and `rc-west`. The app ne
   "name": "Phones",
   "version": "1.0.0",
   "defaultUIMode": "mounted",
-  "scriptModule": "/ui/phones.js",
+  "defaultScriptModule": "/ui/phones.js",
   "provides": ["phones.directory"],
   "requires": [],
   "navigation": [
@@ -359,7 +359,7 @@ Example: a tiny calculator that inlines its short navigation and permission list
   "name": "Calculator",
   "version": "0.1.0",
   "defaultUIMode": "mounted",
-  "scriptModule": "/ui/calc.js",
+  "defaultScriptModule": "/ui/calc.js",
   "navigation": [
     {
       "category": "Calculators",
@@ -380,7 +380,7 @@ Validation: unknown fields are ignored (forward compatible); a missing `name` or
 
 ### 2.2 `navigation`
 
-The `navigation` key returns the Docked App's sidebar Pages and optional sub-menus. If `navigation` is omitted, GateDock uses no navigation (sidebar) entries (`[]`) immediately, with no extra HTTP probe. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode`. When `uiMode` is omitted, the Page uses `defaultUIMode`. One Docked App can therefore mix `mounted` and `server-rendered` Pages.
+The `navigation` key returns the Docked App's sidebar Pages and optional sub-menus. If `navigation` is omitted, GateDock uses no navigation (sidebar) entries (`[]`) immediately, with no extra HTTP probe. Each advertised Page has `path`, `label`, `category`, `requiredPermission`, and optional per-Page `uiMode` and `scriptModule`. When `uiMode` is omitted, the Page uses `defaultUIMode`. When a mounted Page omits `scriptModule`, it uses `defaultScriptModule`. `path` is the only Page location field. One Docked App can therefore mix `mounted` and `server-rendered` Pages, and mounted Pages can load different modules.
 
 A navigation entry with `menu` and no `path` declares a **sub-menu**. The `menu` value is the sub-menu's navigation path, such as `Accounting` or `Accounting/Reports`. A Page (or nested sub-menu) attaches under that folder by setting `menu` to the same path. Several Docked Apps can declare or attach to the same sub-menu in a category, just as they share categories today. Entries without `menu` attach where they do today: directly under `category`.
 
@@ -392,6 +392,7 @@ A navigation entry with `menu` and no `path` declares a **sub-menu**. The `menu`
 | `menu` | sub-menus | Sub-menu navigation path. On a sub-menu entry this is the folder's own path. On a Page it is the path of the sub-menu the Page attaches to, e.g. `Accounting/Reports`. Nested paths use `/` between segments |
 | `requiredPermission` | no | Additional grant the user needs to see this Page, as a single path. The Gateway always also requires `/Routes/<id>/<page path>`. `requiredPermission` may be any permission path, including `/Accounting/*` or `/Extensions/{app-id}/*`. GateDock expands `{app-id}` on ingestion. Any `/Routes/...` value must resolve under `/Routes/<app-id>/...`. If omitted, the Page is shown when the user holds the page path grant |
 | `uiMode` | no | Per-Page UI Mode. Falls back to `defaultUIMode` |
+| `scriptModule` | no | Per-Page ESM module URL for a mounted Page. Falls back to `defaultScriptModule`. A relative URL resolves under `/apps/<id>/`. Ignored for `server-rendered` Pages, which use `path` only |
 | `order` | no | Sort order within the category or sub-menu (lower first); ties fall back to label |
 | `icon` | no | Lucide icon name for the sidebar (kebab-case or PascalCase), e.g. `network`, `calculator`, `shield`, `users`, `boxes`, `scroll-text`. Unrecognized names fall back to a generic icon; the category rail uses the first known icon in the category |
 | `tags` | no | Optional list of lowercase slug tags such as `ops` or `self-serv`. When omitted, the entry inherits top-level `tags` from `metadata.json`. An explicit list, including `[]`, overrides that default. Invalid tags are dropped with a discovery warning |
@@ -724,9 +725,9 @@ A legacy HTML/PHP/jQuery app keeps its language, framework, Pages, and data acce
 
 The UI Mode value is `mounted` because a mounted app is an ES module loaded with a browser `import()` that exports `mount(el, ctx)` and `unmount(el)`. The earlier name `federated` implied Webpack Module Federation, which GateDock does not use.
 
-- `scriptModule` points to a JavaScript bundle (ESM) that exports `mount(element, context)` and `unmount(element)`.
-- `context` gives the mount prefix, current user identity, and a `navigate` helper. It does **not** carry grant lists; a mounted UI that needs permission details asks its backend or the IAM API.
-- The bundle is served through `/apps/<id>/` so it is same-origin and audited.
+- A mounted Page loads `scriptModule` when set, otherwise `defaultScriptModule`. That URL points to a JavaScript bundle (ESM) that exports `mount(element, context)` and `unmount(element)`.
+- `context` gives the mount prefix, the Page `path`, current user identity, and a `navigate` helper. It does **not** carry grant lists; a mounted UI that needs permission details asks its backend or the IAM API.
+- A relative module URL is served through `/apps/<id>/` so it is same-origin and audited. The Web Console caches a loaded module by URL and calls `unmount` before mounting a different Page.
 - API calls go to `/apps/<id>/api/...` through the Gateway with the session cookie, so they stay bounded by the current user's permissions (RFC 01 Trust Model).
 - No shared runtime or build-time coupling with the Web Console beyond this small contract. Core Docked Apps additionally share the Web Console's React singleton through an import map; external mounted apps may bundle their own React.
 
@@ -736,7 +737,7 @@ The UI Mode value is `mounted` because a mounted app is an ES module loaded with
 
 ## 10. Core Docked Apps
 
-IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `gatedock` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises `defaultUIMode: mounted` and a `scriptModule` bundle served by GateDock at `/apps/<id>/ui/<id>.js`.
+IAM Admin, App Inventory, the Audit Log Viewer, and API Docs ship inside the `gatedock` binary and use this same App Discovery contract and GateDock REST API, so they appear in navigation and permissions like any other Docked App and can be disabled or replaced (RFC 03 §5). Each Core Docked App advertises `defaultUIMode: mounted` and a `defaultScriptModule` bundle served by GateDock at `/apps/<id>/ui/<id>.js`.
 
 ## 11. OpenAPI Docs Orchestration
 

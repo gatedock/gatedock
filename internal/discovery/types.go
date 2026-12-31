@@ -23,25 +23,25 @@ const (
 // Document is the resolved App Discovery document (RFC 02).
 // navigation, permissions, roles, and openapi are inline. Only Name is required on the wire.
 type Document struct {
-	DiscoveryVersion string           `json:"discoveryVersion,omitempty"`
-	ID               string           `json:"id,omitempty"`
-	Name             string           `json:"name"`
-	Version          string           `json:"version,omitempty"`
-	DefaultUIMode    string           `json:"defaultUIMode"`
-	ScriptModule     string           `json:"scriptModule,omitempty"`
-	Provides         []string         `json:"provides,omitempty"`
-	Requires         []Requirement    `json:"requires,omitempty"`
-	Packages         []Package        `json:"packages,omitempty"`
-	Tags             []string         `json:"tags,omitempty"`
-	Navigation       []NavItem        `json:"navigation"`
-	Health           string           `json:"health,omitempty"`
-	HealthURL        string           `json:"healthURL,omitempty"`
-	Permissions      []PermissionLeaf `json:"permissions,omitempty"`
-	Roles            []AppRole        `json:"roles"`
-	OpenAPI          json.RawMessage  `json:"openapi,omitempty"`
-	MCPURL           string           `json:"mcp_url,omitempty"`
-	ManifestURL      string           `json:"manifestURL,omitempty"`
-	RegisteredBase   string           `json:"registeredBase,omitempty"`
+	DiscoveryVersion    string           `json:"discoveryVersion,omitempty"`
+	ID                  string           `json:"id,omitempty"`
+	Name                string           `json:"name"`
+	Version             string           `json:"version,omitempty"`
+	DefaultUIMode       string           `json:"defaultUIMode"`
+	DefaultScriptModule string           `json:"defaultScriptModule,omitempty"`
+	Provides            []string         `json:"provides,omitempty"`
+	Requires            []Requirement    `json:"requires,omitempty"`
+	Packages            []Package        `json:"packages,omitempty"`
+	Tags                []string         `json:"tags,omitempty"`
+	Navigation          []NavItem        `json:"navigation"`
+	Health              string           `json:"health,omitempty"`
+	HealthURL           string           `json:"healthURL,omitempty"`
+	Permissions         []PermissionLeaf `json:"permissions,omitempty"`
+	Roles               []AppRole        `json:"roles"`
+	OpenAPI             json.RawMessage  `json:"openapi,omitempty"`
+	MCPURL              string           `json:"mcp_url,omitempty"`
+	ManifestURL         string           `json:"manifestURL,omitempty"`
+	RegisteredBase      string           `json:"registeredBase,omitempty"`
 }
 
 // EffectiveUIMode returns defaultUIMode, or server-rendered when it is empty.
@@ -71,6 +71,7 @@ type NavItem struct {
 	Menu               string   `json:"menu,omitempty"`
 	RequiredPermission string   `json:"requiredPermission,omitempty"`
 	UIMode             string   `json:"uiMode,omitempty"`
+	ScriptModule       string   `json:"scriptModule,omitempty"`
 	Order              int      `json:"order,omitempty"`
 	Icon               string   `json:"icon,omitempty"`
 	Tags               []string `json:"tags,omitempty"`

@@ -11,7 +11,7 @@
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string" },
     "defaultUIMode": { "enum": ["mounted", "server-rendered", "api-only"] },
-    "scriptModule": { "type": "string" },
+    "defaultScriptModule": { "type": "string" },
     "provides": {
       "type": "array",
       "items": { "type": "string" }
@@ -124,6 +124,7 @@
         "menu": { "type": "string" },
         "requiredPermission": { "type": "string" },
         "uiMode": { "enum": ["mounted", "server-rendered", "api-only"] },
+        "scriptModule": { "type": "string" },
         "order": { "type": "integer" },
         "icon": { "type": "string" },
         "tags": {

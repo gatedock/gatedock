@@ -49,6 +49,7 @@ func main() {
 	switch app.mode {
 	case "mounted":
 		mux.HandleFunc("/ui/fixture-mounted.js", app.mountedJS)
+		mux.HandleFunc("/ui/fixture-other.js", app.otherModuleJS)
 		mux.HandleFunc("/ui/ops-console.js", app.opsConsoleJS)
 		mux.HandleFunc("/api/add", app.addJSON)
 	case "server-rendered":
@@ -255,12 +256,12 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 	switch f.mode {
 	case "mounted":
 		writeJSON(w, map[string]any{
-			"discoveryVersion": "0.5",
-			"name":             "Mounted Fixture",
-			"version":          "0.1.0",
-			"defaultUIMode":    "mounted",
-			"scriptModule":     "/ui/fixture-mounted.js",
-			"tags":             []string{"ops"},
+			"discoveryVersion":    "0.5",
+			"name":                "Mounted Fixture",
+			"version":             "0.1.0",
+			"defaultUIMode":       "mounted",
+			"defaultScriptModule": "/ui/fixture-mounted.js",
+			"tags":                []string{"ops"},
 			"navigation": []map[string]any{
 				{
 					"category": "E2E Fixtures",
@@ -274,6 +275,13 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"path":               "/gated",
 					"requiredPermission": "/Accounting",
 					"order":              11,
+				},
+				{
+					"category":     "E2E Fixtures",
+					"label":        "Other Module",
+					"path":         "/other",
+					"scriptModule": "/ui/fixture-other.js",
+					"order":        12,
 				},
 				{
 					"category": "E2E Fixtures",
@@ -321,7 +329,9 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 				{"path": "/Routes/{app-id}/ledger", "label": "Ledger page"},
 				{"path": "/Routes/{app-id}/reports/monthly", "label": "Monthly Report page"},
 				{"path": "/Routes/{app-id}/orphan", "label": "Orphan Nested page"},
+				{"path": "/Routes/{app-id}/other", "label": "Other Module page"},
 				{"path": "/Routes/{app-id}/ui/fixture-mounted.js", "label": "Mounted Fixture UI"},
+				{"path": "/Routes/{app-id}/ui/fixture-other.js", "label": "Other Module UI"},
 				{"path": "/Routes/{app-id}/api/add", "label": "Add"},
 				{"path": "/Accounting", "label": "Accounting"},
 				{"path": "/Accounting/800101", "label": "Account 800101"},
@@ -385,6 +395,11 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 func (f *fixture) mountedJS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	_, _ = w.Write([]byte(mountedModule))
+}
+
+func (f *fixture) otherModuleJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write([]byte(otherModule))
 }
 
 func (f *fixture) opsConsoleJS(w http.ResponseWriter, r *http.Request) {
@@ -824,6 +839,15 @@ async function load() {
 load().catch((err) => {
   root.textContent = "Ops Console failed: " + err;
 });
+`
+
+const otherModule = `
+export function mount(element, context) {
+  element.innerHTML = "<h1>Other Module</h1><p data-page-path>" + (context && context.path ? context.path : "") + "</p>";
+}
+export function unmount(element) {
+  element.replaceChildren();
+}
 `
 
 func writeJSON(w http.ResponseWriter, v any) {

@@ -89,13 +89,17 @@ func mergeNav(apps []AppSnapshot) ([]MergedNavItem, []string) {
 			if mode == "" {
 				mode = defaultMode
 			}
+			module := ""
+			if mode == UIModeMounted {
+				module = effectiveScriptModule(app.Doc, n)
+			}
 			items = append(items, MergedNavItem{
 				AppID: app.ID, Category: cat, Label: label, Path: path,
 				Href:               "/apps/" + app.ID + path,
 				Menu:               menuPath,
 				RequiredPermission: n.RequiredPermission,
 				Order:              n.Order, Icon: n.Icon, UIMode: mode,
-				ScriptModule: app.Doc.ScriptModule,
+				ScriptModule: module,
 				Tags:         ResolvedNavTags(app.Doc, n),
 			})
 		}

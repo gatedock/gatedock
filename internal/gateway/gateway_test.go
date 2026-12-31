@@ -178,7 +178,7 @@ func TestLoginAndNav(t *testing.T) {
 				t.Fatalf("%s ui_mode=%v", id, it["ui_mode"])
 			}
 			if entry, _ := it["scriptModule"].(string); entry == "" {
-				t.Fatalf("%s missing mounted entry", id)
+				t.Fatalf("%s missing mounted scriptModule", id)
 			}
 		}
 	}
@@ -477,7 +477,7 @@ func TestRBACInheritance(t *testing.T) {
 
 func TestDiscoveryMergeInRegistry(t *testing.T) {
 	items := discovery.MergeNav([]discovery.AppSnapshot{
-		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", ScriptModule: "/ui/calc-react.js", Navigation: []discovery.NavItem{
+		{ID: "calc-react", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "mounted", DefaultScriptModule: "/ui/calc-react.js", Navigation: []discovery.NavItem{
 			{Category: "Calculators", Label: "React Calculator", Path: "/", Order: 10},
 		}}},
 		{ID: "calc-php", Enabled: true, Doc: &discovery.Document{DefaultUIMode: "server-rendered", Navigation: []discovery.NavItem{
