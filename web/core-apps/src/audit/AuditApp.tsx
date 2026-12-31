@@ -131,23 +131,19 @@ function channelFilterOptions(values: string[]): DataGridSelectOption[] {
   return options;
 }
 
-function formatConsole(consoleId: string | undefined, names: Record<string, string>): string {
+function formatConsole(consoleId: string | undefined): string {
   if (!consoleId) return "";
-  if (consoleId === "direct") return "direct";
-  return names[consoleId] || consoleId;
+  return consoleId;
 }
 
-function consoleFilterOptions(
-  values: string[],
-  names: Record<string, string>,
-): DataGridSelectOption[] {
+function consoleFilterOptions(values: string[]): DataGridSelectOption[] {
   const options: DataGridSelectOption[] = [];
   if (values.includes("direct")) {
     options.push({ value: "direct", label: "direct" });
   }
   for (const value of values) {
     if (value === "direct") continue;
-    options.push({ value, label: formatConsole(value, names) });
+    options.push({ value, label: value });
   }
   return options;
 }
@@ -241,7 +237,6 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
   const [grid, setGrid] = useState<GridQuery>(DEFAULT_GRID);
   const [error, setError] = useState<string | null>(null);
   const [appOptions, setAppOptions] = useState<string[]>(KNOWN_APP_IDS);
-  const [consoleNames, setConsoleNames] = useState<Record<string, string>>({});
 
   const gridRef = useRef<GridQuery>(DEFAULT_GRID);
   const eventsRef = useRef<AuditEvent[]>([]);
@@ -324,8 +319,8 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
     [loadFacetValues],
   );
   const loadConsoleOptions = useCallback(
-    async () => consoleFilterOptions(await loadFacetValues("console"), consoleNames),
-    [loadFacetValues, consoleNames],
+    async () => consoleFilterOptions(await loadFacetValues("console")),
+    [loadFacetValues],
   );
   const loadPrincipalTypeOptions = useCallback(
     async () => principalTypeFilterOptions(await loadFacetValues("caller_type")),
@@ -417,18 +412,6 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
       .catch(() => {
         if (!cancelled) setAppOptions([...KNOWN_APP_IDS].sort((a, b) => a.localeCompare(b)));
       });
-    api<{ id: string; display_name?: string }[]>("/apps/inventory/api/consoles")
-      .then((consoles) => {
-        if (cancelled) return;
-        const names: Record<string, string> = {};
-        for (const item of consoles ?? []) {
-          if (item.id) names[item.id] = item.display_name?.trim() || item.id;
-        }
-        setConsoleNames(names);
-      })
-      .catch(() => {
-        if (!cancelled) setConsoleNames({});
-      });
     return () => {
       cancelled = true;
     };
@@ -515,13 +498,13 @@ export function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }: { batchSize?: numbe
               id: "console",
               header: "Console",
               width: 180,
-              value: (e) => formatConsole(e.console, consoleNames),
+              value: (e) => formatConsole(e.console),
               filter: {
                 type: "select",
                 loadOptions: loadConsoleOptions,
-                optionsKey: `${facetKey(grid, "console")}|${Object.keys(consoleNames).sort().join(",")}`,
+                optionsKey: facetKey(grid, "console"),
               },
-              cell: (e) => formatConsole(e.console, consoleNames) || null,
+              cell: (e) => formatConsole(e.console) || null,
             },
             {
               id: "caller_type",

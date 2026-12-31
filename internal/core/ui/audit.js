@@ -159,19 +159,18 @@ function channelFilterOptions(values) {
   }
   return options;
 }
-function formatConsole(consoleId, names) {
+function formatConsole(consoleId) {
   if (!consoleId) return "";
-  if (consoleId === "direct") return "direct";
-  return names[consoleId] || consoleId;
+  return consoleId;
 }
-function consoleFilterOptions(values, names) {
+function consoleFilterOptions(values) {
   const options = [];
   if (values.includes("direct")) {
     options.push({ value: "direct", label: "direct" });
   }
   for (const value of values) {
     if (value === "direct") continue;
-    options.push({ value, label: formatConsole(value, names) });
+    options.push({ value, label: value });
   }
   return options;
 }
@@ -256,7 +255,6 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
   const [grid, setGrid] = useState(DEFAULT_GRID);
   const [error, setError] = useState(null);
   const [appOptions, setAppOptions] = useState(KNOWN_APP_IDS);
-  const [consoleNames, setConsoleNames] = useState({});
   const gridRef = useRef(DEFAULT_GRID);
   const eventsRef = useRef([]);
   const cursorRef = useRef("");
@@ -335,8 +333,8 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
     [loadFacetValues]
   );
   const loadConsoleOptions = useCallback(
-    async () => consoleFilterOptions(await loadFacetValues("console"), consoleNames),
-    [loadFacetValues, consoleNames]
+    async () => consoleFilterOptions(await loadFacetValues("console")),
+    [loadFacetValues]
   );
   const loadPrincipalTypeOptions = useCallback(
     async () => principalTypeFilterOptions(await loadFacetValues("caller_type")),
@@ -422,17 +420,6 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
       setAppOptions([...ids].sort((a, b) => a.localeCompare(b)));
     }).catch(() => {
       if (!cancelled) setAppOptions([...KNOWN_APP_IDS].sort((a, b) => a.localeCompare(b)));
-    });
-    api("/apps/inventory/api/consoles").then((consoles) => {
-      var _a;
-      if (cancelled) return;
-      const names = {};
-      for (const item of consoles ?? []) {
-        if (item.id) names[item.id] = ((_a = item.display_name) == null ? void 0 : _a.trim()) || item.id;
-      }
-      setConsoleNames(names);
-    }).catch(() => {
-      if (!cancelled) setConsoleNames({});
     });
     return () => {
       cancelled = true;
@@ -522,13 +509,13 @@ function AuditApp({ batchSize = DEFAULT_BATCH_SIZE }) {
               id: "console",
               header: "Console",
               width: 180,
-              value: (e) => formatConsole(e.console, consoleNames),
+              value: (e) => formatConsole(e.console),
               filter: {
                 type: "select",
                 loadOptions: loadConsoleOptions,
-                optionsKey: `${facetKey(grid, "console")}|${Object.keys(consoleNames).sort().join(",")}`
+                optionsKey: facetKey(grid, "console")
               },
-              cell: (e) => formatConsole(e.console, consoleNames) || null
+              cell: (e) => formatConsole(e.console) || null
             },
             {
               id: "caller_type",
