@@ -54,6 +54,13 @@ export type Grant = {
   category?: string;
 };
 
+export type ManagedRoleDelete = {
+  id: string;
+  slug: string;
+  name: string;
+  assignee_count: number;
+};
+
 export type DockedApp = {
   id: string;
   base_url?: string;
@@ -125,6 +132,7 @@ export type Principal = {
   email?: string;
   description?: string;
   status: string;
+  status_note?: string;
   managed_by?: string;
   built_in?: boolean;
   slug?: string;

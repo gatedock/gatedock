@@ -16,6 +16,73 @@ func TestAppRoleSyncAndImmutability(t *testing.T) {
 	runAppRoleSyncSuite(t, st)
 }
 
+func TestDeleteDockedAppRemovesManagedRolesGrantsAndEdges(t *testing.T) {
+	st := openTestStore(t, ":memory:")
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := st.CreateDockedApp(ctx, &store.DockedApp{ID: "books", BaseURL: "http://127.0.0.1:9", Enabled: true, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SyncAppRoles(ctx, "books", []store.AppProvidedRole{
+		{Slug: "viewer", Name: "Books Viewer", Permissions: []string{"/Routes/books"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := st.ListRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var managed store.Role
+	for _, r := range roles {
+		if r.Slug == "books:viewer" {
+			managed = r
+		}
+	}
+	if managed.ID == "" {
+		t.Fatal("missing managed role")
+	}
+	user := &store.User{ID: "u-del", Username: "del", Email: "del@x", DisplayName: "Del", IsLocal: true, PasswordHash: "hash", CreatedAt: now, UpdatedAt: now}
+	if err := st.CreateUser(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AssignRole(ctx, store.PrincipalUser, user.ID, managed.ID); err != nil {
+		t.Fatal(err)
+	}
+	custom := &store.Role{ID: "r-custom", Name: "helpdesk", Label: "Helpdesk", CreatedAt: now}
+	if err := st.CreateRole(ctx, custom); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddRoleNesting(ctx, custom.ID, managed.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.DeleteDockedApp(ctx, "books"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetRole(ctx, managed.ID); err == nil {
+		t.Fatal("managed role should be deleted with the app")
+	}
+	grants, err := st.ListGrants(ctx, store.GrantFilter{PrincipalID: managed.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(grants) != 0 {
+		t.Fatalf("managed role grants survived: %+v", grants)
+	}
+	edges, err := st.ListPrincipalEdges(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range edges {
+		if e.InheritsFromID == managed.ID || e.SubjectID == managed.ID {
+			t.Fatalf("edge survived app delete: %+v", e)
+		}
+	}
+	if _, err := st.GetRole(ctx, custom.ID); err != nil {
+		t.Fatal("custom role should stay")
+	}
+}
+
 func TestAppRoleSyncPostgres(t *testing.T) {
 	url := os.Getenv("GATEDOCK_TEST_POSTGRES_URL")
 	if url == "" {

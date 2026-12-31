@@ -68,7 +68,9 @@ func (e *Engine) Reload(ctx context.Context) error {
 	if v, err := e.Store.GetMeta(ctx, "instance"); err == nil {
 		settings["instance"] = v
 	}
-	snap := BuildSnapshot(version, principals, edges, grants, apps, settings, time.Now().UTC())
+	snapPrincipals := SnapshotPrincipals(principals, apps)
+	filtered := FilterInactiveManagedRoleGrants(grants, principals, apps)
+	snap := BuildSnapshot(version, snapPrincipals, edges, filtered, apps, settings, time.Now().UTC())
 	e.Holder.Store(snap)
 	e.mu.Lock()
 	e.lastVer = version

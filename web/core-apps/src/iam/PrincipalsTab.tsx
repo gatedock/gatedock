@@ -128,8 +128,12 @@ export function PrincipalsTab() {
               id: "status",
               header: "Status",
               value: "status",
-              filter: { type: "select", options: ["active", "disabled"] },
-              cell: (r) => <Badge tone={r.status === "disabled" ? "danger" : "success"}>{r.status}</Badge>,
+              filter: { type: "select", options: ["active", "disabled", "inactive"] },
+              cell: (r) => (
+                <Badge tone={r.status === "disabled" ? "danger" : r.status === "inactive" ? "warning" : "success"}>
+                  {r.status_note ? `${r.status} (${r.status_note})` : r.status}
+                </Badge>
+              ),
             },
           ]}
           rows={filtered}

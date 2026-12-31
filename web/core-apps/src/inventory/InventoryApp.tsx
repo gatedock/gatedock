@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api, ApiError } from "../api";
-import type { DiscoveryDoc, DockedApp } from "../types";
+import type { DiscoveryDoc, DockedApp, ManagedRoleDelete } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
@@ -14,6 +14,7 @@ import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
 import { healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
+import { alsoDeleteRoutesGrantsLabel, deleteAppQuery, managedRoleDeleteLabel } from "./deleteApp";
 
 type MetadataView = {
   id: string;
@@ -94,6 +95,7 @@ export function InventoryApp() {
   const addRef = useRef<HTMLButtonElement>(null);
   const editRefs = useRef(new Map<string, HTMLButtonElement>());
   const viewButtonRef = useRef<HTMLButtonElement | null>(null);
+  const removeRefs = useRef(new Map<string, HTMLButtonElement>());
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [apps, setApps] = useState<DockedApp[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +110,11 @@ export function InventoryApp() {
   const [metadata, setMetadata] = useState<MetadataView | null>(null);
   const [metadataError, setMetadataError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [routesGrantCount, setRoutesGrantCount] = useState(0);
+  const [managedRoles, setManagedRoles] = useState<ManagedRoleDelete[]>([]);
+  const [deleteGrants, setDeleteGrants] = useState(true);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const list = await api<DockedApp[]>("/apps/inventory/api/apps");
@@ -281,16 +288,46 @@ export function InventoryApp() {
     void saveForm();
   }
 
-  async function removeApp(id: string) {
-    if (!window.confirm("Remove?")) return;
-    setBusy(true);
+  async function openDelete(id: string, trigger: HTMLElement | null) {
+    setReturnFocus(trigger);
+    setDeleteError(null);
+    setDeleteGrants(true);
+    setRoutesGrantCount(0);
+    setManagedRoles([]);
+    setDeleteId(id);
     try {
-      await api(`/apps/inventory/api/apps/${id}`, { method: "DELETE" });
-      if (editing === id) closeForm();
-      if (viewId === id) closeMetadata();
+      const res = await api<{ managed_roles: ManagedRoleDelete[]; routes_grant_count: number }>(
+        `/apps/inventory/api/apps/${encodeURIComponent(id)}/delete-preview`,
+      );
+      setManagedRoles(res?.managed_roles ?? []);
+      setRoutesGrantCount(res?.routes_grant_count ?? 0);
+    } catch (e: unknown) {
+      setDeleteError(e instanceof Error ? e.message : "Failed to load delete preview for this Docked App");
+    }
+  }
+
+  function closeDelete() {
+    setDeleteId(null);
+    setRoutesGrantCount(0);
+    setManagedRoles([]);
+    setDeleteError(null);
+    setDeleteGrants(true);
+  }
+
+  async function confirmDelete() {
+    if (!deleteId) return;
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      await api(`/apps/inventory/api/apps/${encodeURIComponent(deleteId)}${deleteAppQuery(deleteGrants)}`, {
+        method: "DELETE",
+      });
+      if (editing === deleteId) closeForm();
+      if (viewId === deleteId) closeMetadata();
+      closeDelete();
       await load();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to remove Docked App");
+      setDeleteError(e instanceof Error ? e.message : "Failed to remove Docked App");
     } finally {
       setBusy(false);
     }
@@ -444,7 +481,15 @@ export function InventoryApp() {
                         >
                           <Pencil size={16} aria-hidden="true" />
                         </IconButton>
-                        <IconButton label="Remove Docked App" disabled={busy} onClick={() => void removeApp(a.id)}>
+                        <IconButton
+                          ref={(node) => {
+                            if (node) removeRefs.current.set(a.id, node);
+                            else removeRefs.current.delete(a.id);
+                          }}
+                          label="Remove Docked App"
+                          disabled={busy}
+                          onClick={(event) => void openDelete(a.id, event.currentTarget)}
+                        >
                           <Trash2 size={16} aria-hidden="true" />
                         </IconButton>
                       </>
@@ -568,6 +613,46 @@ export function InventoryApp() {
             />
           </Field>
         </details>
+      </Dialog>
+      <Dialog
+        open={deleteId !== null}
+        title={deleteId ? `Remove ${deleteId}` : "Remove Docked App"}
+        anchor={anchor}
+        returnFocus={deleteId ? (removeRefs.current.get(deleteId) ?? returnFocus) : returnFocus}
+        onClose={closeDelete}
+        footer={
+          <>
+            <Button disabled={busy} onClick={closeDelete}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={() => void confirmDelete()}>
+              Remove
+            </Button>
+          </>
+        }
+      >
+        {deleteError ? <ErrorState message={deleteError} /> : null}
+        <p>Remove Docked App {deleteId}? This stops proxying and drops it from inventory.</p>
+        {managedRoles.length > 0 ? (
+          <>
+            <p>These app-managed roles are removed with this app:</p>
+            <ul className="gd-delete-roles">
+              {managedRoles.map((role) => (
+                <li key={role.id}>{managedRoleDeleteLabel(role)}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {routesGrantCount > 0 ? (
+          <label>
+            <input
+              type="checkbox"
+              checked={deleteGrants}
+              onChange={(e) => setDeleteGrants(e.target.checked)}
+            />{" "}
+            {alsoDeleteRoutesGrantsLabel(deleteId ?? "", routesGrantCount)}
+          </label>
+        ) : null}
       </Dialog>
       <Dialog
         open={viewId !== null}

@@ -95,6 +95,12 @@ export function isManagedRole(row: { built_in?: boolean; managed_by?: string; ty
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
 
+export function principalStatusNote(row: { status?: string; status_note?: string }): string {
+  if (row.status_note) return row.status_note;
+  if (row.status === "inactive") return "app disabled";
+  return "";
+}
+
 export type PrincipalInfoFields = {
   email: string;
   displayName: string;

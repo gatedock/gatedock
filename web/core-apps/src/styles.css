@@ -477,6 +477,11 @@
   font-style: italic;
 }
 
+.gd-delete-roles {
+  margin: 0.5rem 0 0.75rem;
+  padding-left: 1.2rem;
+}
+
 .gd-tooltip {
   border-bottom: 1px dotted var(--gd-muted);
   cursor: help;

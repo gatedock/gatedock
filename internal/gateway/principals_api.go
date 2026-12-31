@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
@@ -16,6 +17,7 @@ type principalRow struct {
 	Email       string `json:"email,omitempty"`
 	Description string `json:"description,omitempty"`
 	Status      string `json:"status"`
+	StatusNote  string `json:"status_note,omitempty"`
 	ManagedBy   string `json:"managed_by,omitempty"`
 	BuiltIn     bool   `json:"built_in,omitempty"`
 	Slug        string `json:"slug,omitempty"`
@@ -70,15 +72,26 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	apps, err := s.Store.ListDockedApps(ctx)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
 	for _, role := range roles {
 		name := role.Slug
 		if name == "" {
 			name = role.Name
 		}
+		status := store.PrincipalActive
+		statusNote := ""
+		if !role.BuiltIn && iam.AppDisabled(apps, role.ManagedBy) {
+			status = iam.RoleStatusInactive
+			statusNote = iam.RoleNoteAppDisabled
+		}
 		out = append(out, principalRow{
 			Type: store.PrincipalRole, ID: role.ID, Name: name,
 			DisplayName: firstNonEmpty(role.Label, role.Name, name),
-			Description: role.Description, Status: store.PrincipalActive,
+			Description: role.Description, Status: status, StatusNote: statusNote,
 			ManagedBy: role.ManagedBy, BuiltIn: role.BuiltIn, Slug: role.Slug, Label: role.Label,
 		})
 	}
@@ -99,19 +112,16 @@ func (s *Server) handleAdminPrincipals(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	apps, err := s.Store.ListDockedApps(ctx)
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
 	for _, app := range apps {
 		status := store.PrincipalActive
+		statusNote := ""
 		if !app.Enabled {
-			status = store.PrincipalDisabled
+			status = iam.RoleStatusInactive
+			statusNote = iam.RoleNoteAppDisabled
 		}
 		out = append(out, principalRow{
 			Type: store.PrincipalApp, ID: app.ID, Name: app.ID, DisplayName: app.ID,
-			Description: app.BaseURL, Status: status,
+			Description: app.BaseURL, Status: status, StatusNote: statusNote,
 		})
 	}
 

@@ -9,6 +9,7 @@ import {
   isCatalogPath,
   principalInfoChanged,
   principalInfoSnapshot,
+  principalStatusNote,
   PRINCIPALS_VIEW_LABEL,
 } from "./src/iam/principals.ts";
 import type { Principal } from "./src/types.ts";
@@ -62,6 +63,12 @@ test("Add preselects the current type filter except All and App", () => {
   assert.equal(initialAddType("service_account"), "service_account");
   assert.equal(initialAddType("all"), "");
   assert.equal(initialAddType("app"), "");
+});
+
+test("principalStatusNote labels inactive app-managed roles", () => {
+  assert.equal(principalStatusNote({ status: "inactive", status_note: "app disabled" }), "app disabled");
+  assert.equal(principalStatusNote({ status: "inactive" }), "app disabled");
+  assert.equal(principalStatusNote({ status: "active" }), "");
 });
 
 test("apps stay in the principals list as grant-capable rows", () => {

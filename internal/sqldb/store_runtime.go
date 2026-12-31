@@ -322,11 +322,10 @@ func (s *DB) DeleteDockedApp(ctx context.Context, id string) error {
 	})
 }
 
-func appPrincipalStatus(enabled bool) string {
-	if enabled {
-		return store.PrincipalActive
-	}
-	return store.PrincipalDisabled
+func appPrincipalStatus() string {
+	// Disable is computed at snapshot time from docked_apps.enabled.
+	// The stored App principal stays active so re-enabling needs no status flip.
+	return store.PrincipalActive
 }
 
 func (s *DB) upsertAppPrincipalTx(ctx context.Context, tx *sqlx.Tx, a *store.DockedApp) error {
@@ -335,7 +334,7 @@ func (s *DB) upsertAppPrincipalTx(ctx context.Context, tx *sqlx.Tx, a *store.Doc
 	}
 	var typ string
 	err := tx.QueryRowContext(ctx, s.rebind(`SELECT type FROM principals WHERE id=?`), a.ID).Scan(&typ)
-	status := appPrincipalStatus(a.Enabled)
+	status := appPrincipalStatus()
 	ts := fmtTime(now())
 	created := fmtTime(a.CreatedAt)
 	if created == "" {
@@ -410,7 +409,7 @@ func (s *DB) appPrincipalNeedsUpsertTx(ctx context.Context, tx *sqlx.Tx, a *stor
 	if desc.Valid {
 		gotDesc = desc.String
 	}
-	if slug != a.ID || display != a.ID || status != appPrincipalStatus(a.Enabled) || gotDesc != wantDesc {
+	if slug != a.ID || display != a.ID || status != appPrincipalStatus() || gotDesc != wantDesc {
 		return true, nil
 	}
 	return false, nil

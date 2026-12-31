@@ -146,6 +146,8 @@ A Docked App may declare bundled roles through the optional top-level `roles` ke
 - **Scoped by App ID** so two Docked Apps declaring `"Admin"` or `"Viewer"` never collide. GateDock records `managed_by: <app-id>` and a scoped identifier `<app-id>:<roleId>` alongside the display name. Example: instance `voip` advertising roleId `admin` becomes `voip:admin` with display name `VoIP Admin`. Instance `ipam` advertising roleId `viewer` becomes `ipam:viewer`. Two installs of the same app stay separate (`rc-east:admin` vs `rc-west:admin`).
 - Advertised `permissions` use the same `{app-id}` sentinel rules as the permission catalog. GateDock expands the sentinel on ingestion, so `voip:admin` stores resolved paths such as `/Routes/voip/Admin`.
 - An app-provided role may be assigned directly to a user, a group, or a service account, and a custom role may inherit it.
+- While the providing Docked App is disabled, its app-managed roles are inactive: PolicySnapshot excludes their grants, and IAM Admin marks the roles inactive (`app disabled`). Direct grants on other principals are unchanged. Re-enabling restores the roles automatically. Deleting the app removes those roles, their grants, and assignments or inheritance edges that point at them.
+- While a Docked App is disabled, its App principal is also inactive in PolicySnapshot. Direct grants on that principal and grants it inherits through memberships are excluded, so the app's PAT authorizes nothing. IAM Admin marks the App principal inactive (`app disabled`). Stored principal status stays active, and re-enabling restores access.
 
 ### Custom roles
 
@@ -191,7 +193,10 @@ Each Docked App owns its permission tree and publishes it over HTTP `GET`, so th
 - Route leaves in the catalog use `/Routes/{app-id}/...`. A simple app may advertise one concrete route leaf covering its whole UI; the IAM Admin UI still offers `/Routes/<app-id>/*`. Instance-scoped domain leaves use `{app-id}` in the path (e.g. `/Extensions/{app-id}/1001`). Org-wide domain leaves omit the sentinel (e.g. `/Accounting/800101`).
 - GateDock expands `{app-id}` on catalog ingestion and rejects any other brace token. Catalog leaves, including `/Routes/...` paths for another App ID, are only catalog entries and grant nothing until an admin assigns them.
 - GateDock caches catalogs and refreshes them with App Discovery (startup, periodic poll, manual Refresh). Every leaf is listed inline in `metadata.json`.
-- Grants that point at nodes that no longer exist are kept but flagged as orphaned, not silently deleted.
+- Grants that point at nodes that no longer exist are kept, not silently deleted.
+- Disabling a Docked App does not change direct grants on other principals. That app's app-managed roles and its own App principal become inactive in PolicySnapshot, so the app's PAT authorizes nothing until the app is re-enabled.
+- Deleting a Docked App always removes its app-managed roles, their grants, and memberships or inheritance edges that point at them. The delete confirmation lists those roles and how many principals are assigned to or inherit them.
+- The delete confirmation also offers **Also delete N grants under /Routes/\<app-id\>/**, checked by default. That option removes direct grants whose path is exactly `/Routes/<app-id>` or starts with `/Routes/<app-id>/`. `/Routes/ipam` does not match `/Routes/ipam2`. Domain grants such as `/Accounting/800101` and wildcards such as `/*` or `/Accounting/*` stay.
 - After GateDock collects the concrete leaves and expands sentinels, the IAM Admin UI builds the directory tree and offers `/*` at every branch (§5). Multiple Docked Apps may contribute leaves under the same top-level segment; the UI merges them into one tree and may tag which Docked App instance(s) registered each leaf. An org-wide leaf such as `/Accounting/800101` appears once even when two apps registered it.
 
 Example catalog response as declared by an Accounting Docked App (sentinel still present):

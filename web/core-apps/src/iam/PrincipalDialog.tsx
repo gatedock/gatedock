@@ -474,6 +474,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
                   App ID: <code>{principal.id}</code>
                 </p>
                 <p className="gd-muted">{principal.description || "Docked App"}</p>
+                {principal.status === "inactive" || principal.status_note ? (
+                  <Badge tone="warning">{principal.status_note || "app disabled"}</Badge>
+                ) : null}
                 <p>
                   <a href="/apps/inventory/">Open App Inventory</a>
                 </p>
@@ -519,6 +522,9 @@ export function PrincipalDialog({ principal, principals, anchor, onClose, onChan
               <>
                 {builtIn ? <Badge>built-in</Badge> : null}
                 {managed ? <Badge tone="warning">managed by {principal.managed_by}</Badge> : null}
+                {principal.status === "inactive" || principal.status_note ? (
+                  <Badge tone="warning">{principal.status_note || "app disabled"}</Badge>
+                ) : null}
                 {builtIn ? (
                   <p className="gd-muted">
                     This built-in role cannot be renamed, deleted, assigned, or inherited by another role.

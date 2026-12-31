@@ -936,6 +936,10 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		s.handleAdminAppMetadata(w, r, appID)
 		return
 	}
+	if len(parts) > 1 && parts[1] == "delete-preview" {
+		s.handleAdminAppDeletePreview(w, r, appID)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
@@ -1008,12 +1012,24 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "cannot delete core Docked App", 400)
 			return
 		}
+		if deleteGrantsRequested(r) {
+			if err := s.deleteRoutesGrants(r, appID); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+		}
+		cleanup, err := s.managedRoleCleanup(r.Context(), appID)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 		if err := s.Store.DeleteDockedApp(r.Context(), appID); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
 		s.Registry.Remove(appID)
 		s.reloadPolicy(r.Context())
+		s.auditManagedRoleCleanup(r, cleanup)
 		s.auditInventory(r, "app.delete", "removed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		writeJSON(w, map[string]string{"status": "ok"})
 	default:
