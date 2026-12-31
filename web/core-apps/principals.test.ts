@@ -48,7 +48,7 @@ test("catalogPaths keeps unique permission paths including wildcards", () => {
 });
 
 test("Add preselects the current type filter except All and App", () => {
-  assert.equal(PRINCIPALS_VIEW_LABEL, "Principals");
+  assert.equal(PRINCIPALS_VIEW_LABEL, "Directory");
   assert.equal(initialAddType("user"), "user");
   assert.equal(initialAddType("group"), "group");
   assert.equal(initialAddType("role"), "role");

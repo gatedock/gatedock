@@ -33,7 +33,7 @@ test.describe("IAM app-provided and custom roles", () => {
 
       await openIamPrincipals(page);
       await page.getByLabel("Filter by type").selectOption("role");
-      await page.getByLabel("Filter principals").fill("fixture-mounted:viewer");
+      await page.getByLabel("Filter Directory").fill("fixture-mounted:viewer");
       await expect(page.getByRole("cell", { name: "fixture-mounted:viewer" }).first()).toBeVisible();
       await page.getByRole("row", { name: /fixture-mounted:viewer/ }).click();
       const managed = page.getByRole("dialog");
@@ -165,7 +165,7 @@ test.describe("IAM app-provided and custom roles", () => {
 
       await openIamPrincipals(page);
       await page.getByLabel("Filter by type").selectOption("role");
-      await page.getByLabel("Filter principals").fill("system:authenticated");
+      await page.getByLabel("Filter Directory").fill("system:authenticated");
       await page.getByRole("row", { name: /system:authenticated/ }).click();
       const dialog = page.getByRole("dialog");
       const inherited = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
@@ -221,7 +221,7 @@ test.describe("IAM app-provided and custom roles", () => {
 
       await openIamPrincipals(page);
       await page.getByLabel("Filter by type").selectOption("role");
-      await page.getByLabel("Filter principals").fill("system:anonymous");
+      await page.getByLabel("Filter Directory").fill("system:anonymous");
       await page.getByRole("row", { name: /system:anonymous/ }).click();
       const dialog = page.getByRole("dialog");
       const inherited = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
@@ -288,7 +288,7 @@ test.describe("IAM app-provided and custom roles", () => {
       idA = roles.find((r) => r.name === nameA)?.id ?? "";
       idB = roles.find((r) => r.name === nameB)?.id ?? "";
 
-      await page.getByLabel("Filter principals").fill(nameA);
+      await page.getByLabel("Filter Directory").fill(nameA);
       await page.getByRole("row", { name: new RegExp(nameA) }).first().click();
       let inherited = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
@@ -298,7 +298,7 @@ test.describe("IAM app-provided and custom roles", () => {
       await expect(inherited.getByRole("cell", { name: nameB }).first()).toBeVisible();
       await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
-      await page.getByLabel("Filter principals").fill(nameB);
+      await page.getByLabel("Filter Directory").fill(nameB);
       await page.getByRole("row", { name: new RegExp(nameB) }).first().click();
       inherited = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Inherited roles" }) });
       await inherited.getByRole("combobox", { name: "Add inherited role" }).click();
@@ -317,7 +317,7 @@ test.describe("IAM app-provided and custom roles", () => {
   }) => {
     await openIamPrincipals(page);
     await page.getByLabel("Filter by type").selectOption("role");
-    await page.getByLabel("Filter principals").fill("fixture-mounted:viewer");
+    await page.getByLabel("Filter Directory").fill("fixture-mounted:viewer");
     await page.getByRole("row", { name: /fixture-mounted:viewer/ }).click();
     const managed = page.getByRole("dialog");
     await expect(managed.getByText("Grants on this role are managed by fixture-mounted")).toBeVisible();
@@ -325,7 +325,7 @@ test.describe("IAM app-provided and custom roles", () => {
     await managed.getByRole("button", { name: "Close" }).last().click();
 
     await page.getByLabel("Filter by type").selectOption("user");
-    await page.getByLabel("Filter principals").fill("admin");
+    await page.getByLabel("Filter Directory").fill("admin");
     await page.getByRole("row", { name: /admin/ }).first().click();
     await expect(page.getByRole("dialog").getByRole("combobox", { name: "Add New" })).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();

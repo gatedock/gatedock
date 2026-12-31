@@ -71,7 +71,7 @@ const ADDABLE_TYPES = [
   { value: "role", label: "Role" },
   { value: "service_account", label: "Service Account" }
 ];
-const PRINCIPALS_VIEW_LABEL = "Principals";
+const PRINCIPALS_VIEW_LABEL = "Directory";
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -1055,7 +1055,7 @@ function PrincipalsTab() {
       setError(null);
       setSelected((cur) => cur ? next.find((p) => p.id === cur.id && p.type === cur.type) ?? cur : null);
     }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load principals");
+      if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load Directory");
     });
     return () => {
       cancelled = true;
@@ -1072,8 +1072,8 @@ function PrincipalsTab() {
       /* @__PURE__ */ jsx(
         "input",
         {
-          "aria-label": "Filter principals",
-          placeholder: "Filter principals",
+          "aria-label": "Filter Directory",
+          placeholder: "Filter Directory",
           value: query,
           onChange: (e) => setQuery(e.target.value)
         }
@@ -1081,11 +1081,11 @@ function PrincipalsTab() {
       /* @__PURE__ */ jsx(Button, { className: "gd-toolbar-end", variant: "primary", onClick: () => setAdding(true), children: "Add" })
     ] }),
     error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
-    filtered.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No principals match this filter." }) : /* @__PURE__ */ jsx(
+    filtered.length === 0 && !error ? /* @__PURE__ */ jsx(EmptyState, { children: "No Directory entries match this filter." }) : /* @__PURE__ */ jsx(
       DataGrid,
       {
         gridId: "iam.principals",
-        exportCsv: { filename: "iam-principals.csv" },
+        exportCsv: { filename: "iam-directory.csv" },
         columns: [
           {
             id: "type",

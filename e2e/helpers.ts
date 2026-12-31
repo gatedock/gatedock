@@ -78,7 +78,7 @@ export async function openIamPrincipals(page: Page) {
 }
 
 export async function filterPrincipals(page: Page, query: string) {
-  await page.getByLabel("Filter principals").fill(query);
+  await page.getByLabel("Filter Directory").fill(query);
 }
 
 export async function openPrincipalRow(page: Page, name: string | RegExp) {

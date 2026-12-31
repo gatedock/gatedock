@@ -15,8 +15,8 @@ export const ADDABLE_TYPES: { value: Exclude<PrincipalType, "app">; label: strin
   { value: "service_account", label: "Service Account" },
 ];
 
-/** Label of the first IAM view button. Change this one line when the name is decided. */
-export const PRINCIPALS_VIEW_LABEL = "Principals";
+/** Label of the first IAM view button. */
+export const PRINCIPALS_VIEW_LABEL = "Directory";
 
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },

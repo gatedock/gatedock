@@ -9,14 +9,14 @@ test.describe("IAM Principals", () => {
   test("filters by type and search, and lists apps", async ({ page }) => {
     await openIamPrincipals(page);
     await expect(page.getByRole("heading", { name: "Users & Permissions" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Principals" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Directory" })).toBeVisible();
     await expect(page.getByLabel("Filter by type")).toBeVisible();
     await page.getByLabel("Filter by type").selectOption("user");
     await expect(page.getByRole("cell", { name: "admin", exact: true }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "App", exact: true })).toHaveCount(0);
 
     await page.getByLabel("Filter by type").selectOption("app");
-    await page.getByLabel("Filter principals").fill("iam");
+    await page.getByLabel("Filter Directory").fill("iam");
     await expect(page.getByRole("row", { name: /iam/ }).first()).toBeVisible();
     await page.getByRole("row", { name: /iam/ }).first().click();
     const dialog = page.getByRole("dialog");
@@ -85,13 +85,13 @@ test.describe("IAM Principals", () => {
     await expect(page.getByRole("dialog").getByLabel("Name")).toHaveValue(saName);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
-    await page.getByLabel("Filter principals").fill(userName);
+    await page.getByLabel("Filter Directory").fill(userName);
     await expect(page.getByRole("row", { name: new RegExp(userName) }).first()).toBeVisible();
-    await page.getByLabel("Filter principals").fill(groupName);
+    await page.getByLabel("Filter Directory").fill(groupName);
     await expect(page.getByRole("row", { name: new RegExp(groupName) }).first()).toBeVisible();
-    await page.getByLabel("Filter principals").fill(roleName);
+    await page.getByLabel("Filter Directory").fill(roleName);
     await expect(page.getByRole("row", { name: new RegExp(roleName) }).first()).toBeVisible();
-    await page.getByLabel("Filter principals").fill(saName);
+    await page.getByLabel("Filter Directory").fill(saName);
     await expect(page.getByRole("row", { name: new RegExp(saName) }).first()).toBeVisible();
   });
 
@@ -117,7 +117,7 @@ test.describe("IAM Principals", () => {
 
     try {
       await openIamPrincipals(page);
-      await page.getByLabel("Filter principals").fill(userName);
+      await page.getByLabel("Filter Directory").fill(userName);
       await page.getByRole("row", { name: new RegExp(userName) }).first().click();
       const dialog = page.getByRole("dialog");
       const grants = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Grants" }) });
@@ -164,7 +164,7 @@ test.describe("IAM Principals", () => {
     try {
       await openIamPrincipals(page);
       await page.getByLabel("Filter by type").selectOption("app");
-      await page.getByLabel("Filter principals").fill("iam");
+      await page.getByLabel("Filter Directory").fill("iam");
       await page.getByRole("row", { name: /iam/ }).first().click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("link", { name: "Open App Inventory" })).toBeVisible();
