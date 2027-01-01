@@ -13,19 +13,32 @@
     "defaultScriptModule": { "type": "string" },
     "provides": {
       "type": "array",
-      "items": { "type": "string" }
-    },
-    "requires": {
-      "type": "array",
+      "description": "Capability types this Docked App provides. Any number of Docked Apps may provide the same type. Docking or enabling an additional provider succeeds and returns warnings that name the overlapping types and existing providers. Choosing among providers for Gateway-routed capabilities is left to #148 and #155.",
       "items": {
         "oneOf": [
           { "type": "string" },
           {
             "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "type": "string" },
+              "metadata": true
+            }
+          }
+        ]
+      }
+    },
+    "requires": {
+      "type": "array",
+      "description": "Hard dependencies on capability types. A require is met when at least one enabled, healthy provider of that type exists.",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "required": ["capability"],
             "properties": {
               "capability": { "type": "string" },
-              "app": { "type": "string" },
-              "optional": { "type": "boolean" },
               "reason": { "type": "string" }
             }
           }

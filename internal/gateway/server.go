@@ -183,6 +183,8 @@ func (s *Server) routes() {
 
 	s.Mux.HandleFunc("/api/openapi", s.requireAuth(s.handleOpenAPI))
 	s.Mux.HandleFunc("/api/openapi/", s.requireAuth(s.handleOpenAPI))
+	s.Mux.HandleFunc("/api/capabilities/", s.requireAuth(s.handleCapabilityLookup))
+	s.Mux.HandleFunc("/api/metadata", s.requireAuth(s.handleMetadataScan))
 
 	// Auth is resolved inside handleApps / handleMCP so deny reasons (incl. token_revoked) are audited.
 	s.Mux.HandleFunc("/apps/", s.handleApps)

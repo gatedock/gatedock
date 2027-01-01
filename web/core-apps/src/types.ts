@@ -61,6 +61,16 @@ export type ManagedRoleDelete = {
   assignee_count: number;
 };
 
+export type CapabilityProvide = {
+  type: string;
+  metadata?: unknown;
+};
+
+export type CapabilityRequire = {
+  capability: string;
+  reason?: string;
+};
+
 export type DockedApp = {
   id: string;
   base_url?: string;
@@ -78,6 +88,12 @@ export type DockedApp = {
   provides_json?: string;
   requires_json?: string;
   packages_json?: string;
+  provides?: Array<string | CapabilityProvide>;
+  requires?: Array<string | CapabilityRequire>;
+  dependents?: string[];
+  last_provider_dependents?: string[];
+  degraded?: boolean;
+  degraded_reason?: string;
 };
 
 export type DiscoveryDoc = {

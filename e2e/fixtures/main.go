@@ -25,6 +25,8 @@ func main() {
 	appID := flag.String("app-id", "", "Docked App ID")
 	audience := flag.String("audience", "", "Registered base URL used in assertion aud")
 	issuers := flag.String("issuers", "http://localhost:8080,http://localhost:8081", "Comma-separated trusted Gateway issuers")
+	provides := flag.String("provides", "", "Comma-separated capability types this fixture provides")
+	requires := flag.String("requires", "", "Comma-separated capability types this fixture hard-requires")
 	flag.Parse()
 
 	app := &fixture{
@@ -32,6 +34,8 @@ func main() {
 		appID:    *appID,
 		audience: assertion.NormalizeBaseURL(*audience),
 		issuers:  splitCSV(*issuers),
+		provides: splitCSV(*provides),
+		requires: splitCSV(*requires),
 		jwks:     map[string]cachedJWKS{},
 	}
 	if err := app.validate(); err != nil {
@@ -73,6 +77,8 @@ type fixture struct {
 	appID    string
 	audience string
 	issuers  []string
+	provides []string
+	requires []string
 	mu       sync.Mutex
 	jwks     map[string]cachedJWKS
 }
@@ -253,9 +259,10 @@ func (f *fixture) badMetadata(w http.ResponseWriter, r *http.Request) {
 
 func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", `"fixture-`+f.mode+`"`)
+	var doc map[string]any
 	switch f.mode {
 	case "mounted":
-		writeJSON(w, map[string]any{
+		doc = map[string]any{
 			"name":                "Mounted Fixture",
 			"version":             "0.1.0",
 			"defaultUIMode":       "mounted",
@@ -347,9 +354,9 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"/Routes/{app-id}/api/add",
 				}},
 			},
-		})
+		}
 	case "server-rendered":
-		writeJSON(w, map[string]any{
+		doc = map[string]any{
 			"name":          "SSR Fixture",
 			"version":       "0.1.0",
 			"defaultUIMode": "server-rendered",
@@ -363,10 +370,19 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 			"roles": []map[string]any{{
 				"roleId": "user", "name": "Fixture User", "permissions": []string{"/Routes/{app-id}"},
 			}},
-		})
+		}
 	case "api-only":
-		writeJSON(w, map[string]any{
-			"name":          "Fixture API",
+		name := "Fixture API"
+		switch f.appID {
+		case "fixture-store":
+			name = "Fixture Object Store"
+		case "fixture-store-b":
+			name = "Fixture Object Store B"
+		case "fixture-files":
+			name = "Fixture Files"
+		}
+		doc = map[string]any{
+			"name":          name,
 			"version":       "0.1.0",
 			"defaultUIMode": "api-only",
 			"permissions": []string{
@@ -382,8 +398,26 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 					"/Routes/{app-id}/healthz",
 				},
 			}},
-		})
+		}
 	}
+	if len(f.provides) > 0 {
+		provides := make([]any, 0, len(f.provides))
+		for _, typ := range f.provides {
+			if typ == "object-store" {
+				provides = append(provides, map[string]any{
+					"type":     typ,
+					"metadata": map[string]any{"region": "e2e"},
+				})
+				continue
+			}
+			provides = append(provides, typ)
+		}
+		doc["provides"] = provides
+	}
+	if len(f.requires) > 0 {
+		doc["requires"] = f.requires
+	}
+	writeJSON(w, doc)
 }
 
 func (f *fixture) mountedJS(w http.ResponseWriter, r *http.Request) {

@@ -28,7 +28,7 @@ type Document struct {
 	Version             string           `json:"version,omitempty"`
 	DefaultUIMode       string           `json:"defaultUIMode"`
 	DefaultScriptModule string           `json:"defaultScriptModule,omitempty"`
-	Provides            []string         `json:"provides,omitempty"`
+	Provides            []Capability     `json:"provides,omitempty"`
 	Requires            []Requirement    `json:"requires,omitempty"`
 	Packages            []Package        `json:"packages,omitempty"`
 	Tags                []string         `json:"tags,omitempty"`
@@ -111,14 +111,6 @@ func (r *AppRole) UnmarshalJSON(data []byte) error {
 	r.Description = raw.Description
 	r.Permissions = raw.Permissions
 	return nil
-}
-
-// Requirement is one app-to-app dependency.
-type Requirement struct {
-	Capability string `json:"capability,omitempty"`
-	App        string `json:"app,omitempty"`
-	Optional   bool   `json:"optional,omitempty"`
-	Reason     string `json:"reason,omitempty"`
 }
 
 // Package is one runtime or library inventory entry.
@@ -278,6 +270,7 @@ type AppSnapshot struct {
 	// MCPTools is the cached tools/list payload from mcp_url (local names, unprefixed).
 	MCPTools []MCPTool
 	Healthy  bool
+	Degraded bool
 }
 
 // CatalogFromLeaves builds the IAM Admin catalog from v0.5 permission leaves.

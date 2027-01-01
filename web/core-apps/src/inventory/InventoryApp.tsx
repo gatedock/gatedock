@@ -12,7 +12,7 @@ import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
 import { displayMetadataDocument } from "./rewriteCoreMetadata";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
-import { healthLabel } from "./health";
+import { formatDependents, formatProvides, formatRequires, healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
 import { alsoDeleteRoutesGrantsLabel, deleteAppQuery, managedRoleDeleteLabel } from "./deleteApp";
@@ -116,6 +116,8 @@ export function InventoryApp() {
   const [managedRoles, setManagedRoles] = useState<ManagedRoleDelete[]>([]);
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [disableWarn, setDisableWarn] = useState<string[] | null>(null);
+  const [overlapWarn, setOverlapWarn] = useState<Array<{ type: string; providers: string[] }> | null>(null);
 
   const load = useCallback(async () => {
     const list = await api<DockedApp[]>("/apps/inventory/api/apps");
@@ -228,13 +230,54 @@ export function InventoryApp() {
     }
   }
 
-  async function saveForm() {
+  async function saveForm(skipDisableWarn = false, skipOverlapWarn = false) {
     const errors = appFormErrors(form);
     if (!appFormValid(form)) {
       setFieldErrors(errors);
       setSaveFailed(true);
       if (errors.metadataURL) setAdvancedOpen(true);
       return;
+    }
+    if (!skipDisableWarn && editing && editing !== "new" && !form.enabled) {
+      const current = apps.find((app) => app.id === editing);
+      if (current && current.enabled !== false && (current.last_provider_dependents?.length ?? 0) > 0) {
+        setDisableWarn(current.last_provider_dependents ?? []);
+        return;
+      }
+    }
+    const current = editing && editing !== "new" ? apps.find((app) => app.id === editing) : undefined;
+    const dockingEnabled = editing === "new" && form.enabled;
+    const enabling = Boolean(editing && editing !== "new" && form.enabled && current?.enabled === false);
+    if (!skipOverlapWarn && (dockingEnabled || enabling)) {
+      setBusy(true);
+      setFieldErrors({});
+      setSaveFailed(false);
+      try {
+        const preview = await api<{ warnings?: Array<{ type: string; providers: string[] }> }>(
+          "/apps/inventory/api/apps/preview",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              id: form.id.trim(),
+              base_url: form.baseURL.trim(),
+              metadata_url: form.metadataURL.trim(),
+              enabled: true,
+            }),
+          },
+        );
+        const warnings = preview.warnings ?? [];
+        if (warnings.length > 0) {
+          setOverlapWarn(warnings);
+          return;
+        }
+      } catch (e: unknown) {
+        const message = errorText(e);
+        setFieldErrors({ form: message });
+        setSaveFailed(true);
+        return;
+      } finally {
+        setBusy(false);
+      }
     }
     setBusy(true);
     setFieldErrors({});
@@ -442,12 +485,32 @@ export function InventoryApp() {
                 id: "health",
                 header: "Health",
                 value: (a) => healthLabel(a),
-                filter: { type: "select", options: ["healthy", "down", "disabled"] },
+                filter: { type: "select", options: ["healthy", "degraded", "down", "disabled"] },
                 cell: (a) => {
                   const label = healthLabel(a);
-                  const tone = label === "disabled" ? "neutral" : label === "healthy" ? "success" : "danger";
-                  return <Badge tone={tone}>{label}</Badge>;
+                  const tone =
+                    label === "disabled" ? "neutral" : label === "healthy" ? "success" : label === "degraded" ? "warning" : "danger";
+                  return (
+                    <Badge tone={tone}>
+                      <span title={a.degraded_reason || undefined}>{label}</span>
+                    </Badge>
+                  );
                 },
+              },
+              {
+                id: "provides",
+                header: "Provides",
+                value: (a) => formatProvides(a),
+              },
+              {
+                id: "requires",
+                header: "Requires",
+                value: (a) => formatRequires(a),
+              },
+              {
+                id: "dependents",
+                header: "Dependents",
+                value: (a) => formatDependents(a),
               },
               { id: "core", header: "Core", value: (a) => (a.core ? "yes" : "no") },
               {
@@ -571,6 +634,11 @@ export function InventoryApp() {
             Enabled
           </button>
           <span className="gd-field-hint">Disabled Docked Apps stay in the inventory and drop out of navigation.</span>
+          {editing && editing !== "new" && apps.find((app) => app.id === editing)?.degraded ? (
+            <p className="gd-field-hint" role="status">
+              Degraded: {apps.find((app) => app.id === editing)?.degraded_reason}
+            </p>
+          ) : null}
         </fieldset>
         <details
           className="gd-advanced"
@@ -618,6 +686,72 @@ export function InventoryApp() {
             />
           </Field>
         </details>
+      </Dialog>
+      <Dialog
+        open={overlapWarn !== null}
+        title={editing === "new" ? "Additional provider" : `Enable ${editing ?? "Docked App"}`}
+        anchor={anchor}
+        returnFocus={returnFocus}
+        onClose={() => setOverlapWarn(null)}
+        footer={
+          <>
+            <Button disabled={busy} onClick={() => setOverlapWarn(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => {
+                setOverlapWarn(null);
+                void saveForm(true, true);
+              }}
+            >
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {editing === "new" ? "This Docked App provides" : "Enabling this Docked App provides"} capability
+          types that other enabled Docked Apps already provide:
+        </p>
+        <ul>
+          {(overlapWarn ?? []).map((warning) => (
+            <li key={warning.type}>
+              {warning.type}: {warning.providers.join(", ")}
+            </li>
+          ))}
+        </ul>
+      </Dialog>
+      <Dialog
+        open={disableWarn !== null}
+        title={editing ? `Disable ${editing}` : "Disable Docked App"}
+        anchor={anchor}
+        returnFocus={returnFocus}
+        onClose={() => setDisableWarn(null)}
+        footer={
+          <>
+            <Button disabled={busy} onClick={() => setDisableWarn(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => {
+                setDisableWarn(null);
+                void saveForm(true);
+              }}
+            >
+              Disable
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Disabling this provider will degrade Docked Apps that hard-require its capabilities:{" "}
+          {(disableWarn ?? []).join(", ")}. Those apps stay registered, and their routes return 503 until a
+          provider is available again.
+        </p>
       </Dialog>
       <Dialog
         open={deleteId !== null}
