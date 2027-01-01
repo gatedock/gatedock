@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import { TokenDeleteButton, TokenListCard, TokenShownOnce, tokenStatus } from "@gatedock/ui";
+import {
+  TokenButton,
+  TokenCreateForm,
+  TokenDeleteButton,
+  TokenListCard,
+  TokenShownOnce,
+  tokenStatus,
+} from "@gatedock/ui";
 import { api } from "../api";
 import type { MintedToken, Principal, Token } from "../types";
-import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
-import { TokenCreateForm } from "./TokenCreateForm";
 import type { IAMAccess } from "./access";
 
 type PrincipalTokensSectionProps = {
@@ -117,15 +122,19 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
       {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
       {canCreate && !creating ? (
         <div>
-          <Button variant="primary" disabled={busy} onClick={() => setCreating(true)}>
+          <TokenButton variant="primary" disabled={busy} onClick={() => setCreating(true)}>
             Create token
-          </Button>
+          </TokenButton>
         </div>
       ) : null}
       {creating ? (
         <TokenCreateForm
-          principalType={ownerType}
           busy={busy}
+          helper={
+            ownerType === "app"
+              ? "This token always has the same permissions as this app."
+              : "This token always has the same permissions as this service account."
+          }
           onCancel={() => setCreating(false)}
           onCreate={createToken}
         />
@@ -149,7 +158,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
                 actions={
                   access.permissions.tokens_revoke ? (
                     active ? (
-                      <Button
+                      <TokenButton
                         disabled={busy}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -157,7 +166,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
                         }}
                       >
                         Revoke
-                      </Button>
+                      </TokenButton>
                     ) : (
                       <TokenDeleteButton
                         name={token.name}

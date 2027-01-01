@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { TokenDeleteButton, TokenListCard, tokenStatus } from "@gatedock/ui";
+import { TokenButton, TokenDeleteButton, TokenListCard, tokenStatus } from "@gatedock/ui";
 import { api } from "../api";
 import type { Token } from "../types";
-import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Select } from "../shared/Field";
@@ -141,9 +140,9 @@ export function TokensTab({ access }: TokensTabProps) {
                 actions={
                   access.permissions.tokens_revoke ? (
                     active ? (
-                      <Button disabled={busy} onClick={() => void revoke(token.id)}>
+                      <TokenButton disabled={busy} onClick={() => void revoke(token.id)}>
                         Revoke
-                      </Button>
+                      </TokenButton>
                     ) : (
                       <TokenDeleteButton name={token.name} disabled={busy} onClick={() => void remove(token.id)} />
                     )

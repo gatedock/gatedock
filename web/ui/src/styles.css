@@ -762,6 +762,114 @@
   cursor: not-allowed;
 }
 
+.gd-token-btn {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.gd-token-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.gd-token-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gd-token-btn-primary {
+  background: #0ea5e9;
+  color: #fff;
+  border-color: #0ea5e9;
+}
+
+.gd-token-btn-primary:hover:not(:disabled) {
+  background: #0284c7;
+  border-color: #0284c7;
+}
+
+.gd-token-form {
+  display: grid;
+  gap: 0.75rem;
+  margin: 12px 0 16px;
+}
+
+.gd-token-field,
+.gd-token-field label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.gd-token-field input,
+.gd-token-field select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+  color: #0f172a;
+  background: #fff;
+}
+
+.gd-token-field-hint,
+.gd-token-form-note {
+  color: #64748b;
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+
+.gd-token-form-note {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.gd-token-form-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.gd-token-scopes {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gd-token-scopes legend {
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.gd-token-scope-list {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.gd-token-scope-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
 @media (max-width: 640px) {
   .gd-token-card-desc {
     max-width: 100%;

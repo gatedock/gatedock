@@ -409,66 +409,6 @@ a.nav-page-link {
   color: #b91c1c;
 }
 
-.account-token-form {
-  display: grid;
-  gap: 10px;
-  margin: 12px 0 16px;
-  padding: 12px;
-  border: 1px solid var(--gd-content-border);
-  border-radius: 8px;
-}
-
-.account-token-form label,
-.account-token-form legend {
-  display: grid;
-  gap: 4px;
-  font-size: 0.8125rem;
-}
-
-.account-token-form input[type="text"],
-.account-token-form input[type="number"],
-.account-token-form input:not([type]),
-.account-token-form select {
-  padding: 6px 8px;
-  border: 1px solid var(--gd-content-border);
-  border-radius: 6px;
-}
-
-.account-scope-list {
-  display: grid;
-  gap: 4px;
-  max-height: 180px;
-  overflow: auto;
-}
-
-.account-scope-item {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-}
-
-.account-token-form-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.account-btn {
-  border: 1px solid var(--gd-content-border);
-  background: #fff;
-  border-radius: 6px;
-  padding: 6px 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.account-btn.primary {
-  background: var(--gd-accent);
-  border-color: var(--gd-accent);
-  color: #fff;
-}
-
 /* Sidebar slot reserves layout width; flyout overlays content when collapsed. */
 .sidebar-slot {
   flex-shrink: 0;
