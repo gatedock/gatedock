@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TokenShownOnce } from "@gatedock/ui";
+import { TokenListCard, TokenShownOnce } from "@gatedock/ui";
 import { api } from "../api";
 import type { MintedToken, Principal, Token } from "../types";
 import { Button } from "../shared/Button";
@@ -119,48 +119,33 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
       {tokens.length === 0 ? (
         <EmptyState>No tokens for this principal.</EmptyState>
       ) : (
-        <div className="gd-scroll-table">
-          <table className="gd-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Prefix</th>
-                <th>Created</th>
-                <th>Expires</th>
-                <th>Status</th>
-                <th> </th>
-              </tr>
-            </thead>
-            <tbody>
-              {tokens.map((token) => (
-                <tr key={token.id}>
-                  <td>{token.name}</td>
-                  <td>{token.description || "—"}</td>
-                  <td>
-                    <code>{token.prefix}</code>
-                  </td>
-                  <td>{token.created_at}</td>
-                  <td>{token.expires_at || "Never"}</td>
-                  <td>{token.revoked_at ? "Revoked" : "Active"}</td>
-                  <td>
-                    {access.permissions.tokens_revoke && !token.revoked_at ? (
-                      <Button
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void revoke(token.id);
-                        }}
-                      >
-                        Revoke
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="gd-token-list">
+          {tokens.map((token) => (
+            <TokenListCard
+              key={token.id}
+              name={token.name}
+              description={token.description}
+              prefix={token.prefix}
+              createdAt={token.created_at}
+              expiresAt={token.expires_at}
+              lastUsedAt={token.last_used_at}
+              revokedAt={token.revoked_at}
+              actions={
+                access.permissions.tokens_revoke && !token.revoked_at ? (
+                  <Button
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void revoke(token.id);
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                ) : null
+              }
+            />
+          ))}
+        </ul>
       )}
     </section>
   );

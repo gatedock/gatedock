@@ -394,8 +394,10 @@ test.describe("IAM Principals", () => {
       await expect(saTokenField).toHaveAttribute("readonly", "");
       await tokens.getByRole("button", { name: "Copy token" }).click();
       await expect(tokens.getByText("Copied")).toBeVisible();
-      await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
-      await expect(tokens.getByRole("row", { name: new RegExp(tokenName) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
+      const saCard = tokens.locator(".gd-token-card").filter({ hasText: tokenName });
+      await expect(saCard.getByText(tokenName, { exact: true })).toBeVisible();
+      await expect(saCard.getByText("Never expires")).toBeVisible();
+      await expect(saCard.getByText(/Created /)).toBeVisible();
     } finally {
       await page.request.delete(`/apps/iam/api/service-accounts/${encodeURIComponent(sa.id)}`);
     }
@@ -431,7 +433,9 @@ test.describe("IAM Principals", () => {
     await expect(appTokenField).toHaveAttribute("readonly", "");
     await tokens.getByRole("button", { name: "Copy token" }).click();
     await expect(tokens.getByText("Copied")).toBeVisible();
-    await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
-    await expect(tokens.getByRole("row", { name: new RegExp(tokenName) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
+    const appCard = tokens.locator(".gd-token-card").filter({ hasText: tokenName });
+    await expect(appCard.getByText(tokenName, { exact: true })).toBeVisible();
+    await expect(appCard.getByText("Never expires")).toBeVisible();
+    await expect(appCard.getByText(/Created /)).toBeVisible();
   });
 });

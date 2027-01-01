@@ -34,18 +34,19 @@ test.describe("Account Settings personal access tokens", () => {
     expect(minted.length).toBeGreaterThan(0);
     await dialog.getByRole("button", { name: "Copy token" }).click();
     await expect(dialog.getByText("Copied")).toBeVisible();
-    const row = dialog.getByRole("row", { name: new RegExp(name) });
-    await expect(row.getByRole("cell", { name, exact: true })).toBeVisible();
-    await expect(row.getByText("e2e account settings token")).toBeVisible();
-    await expect(row.getByRole("cell", { name: "Never", exact: true })).toBeVisible();
+    const card = dialog.locator(".gd-token-card").filter({ hasText: name });
+    await expect(card.getByText(name, { exact: true })).toBeVisible();
+    await expect(card.getByText("e2e account settings token")).toBeVisible();
+    await expect(card.getByText("Never expires")).toBeVisible();
+    await expect(card.getByText(/Created /)).toBeVisible();
 
-    await row.getByRole("button", { name: "Revoke" }).click();
-    await expect(row.getByText("Revoked")).toBeVisible();
-    await expect(row.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+    await card.getByRole("button", { name: "Revoke" }).click();
+    await expect(card.getByText("Revoked")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 
     page.once("dialog", (d) => d.accept());
-    await row.getByRole("button", { name: `Delete ${name}` }).click();
-    await expect(dialog.getByRole("cell", { name, exact: true })).toHaveCount(0);
+    await card.getByRole("button", { name: `Delete ${name}` }).click();
+    await expect(dialog.locator(".gd-token-card").filter({ hasText: name })).toHaveCount(0);
   });
 
   test("restricted user can open Account Settings without a create button", async ({ page, browser }) => {

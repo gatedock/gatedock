@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Token } from "../types";
 import { Button } from "../shared/Button";
-import { DataGrid } from "@gatedock/ui";
+import { DataGrid, RelativeTime, tokenStatus } from "@gatedock/ui";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import type { IAMAccess } from "./access";
@@ -53,13 +53,28 @@ export function TokensTab({ access }: TokensTabProps) {
             { id: "name", header: "Name", value: "name" },
             { id: "description", header: "Description", value: (t) => t.description || "" },
             { id: "prefix", header: "Prefix", value: "prefix" },
-            { id: "created", header: "Created", value: "created_at" },
-            { id: "expires", header: "Expires", value: (t) => t.expires_at || "Never" },
-            { id: "last_used", header: "Last used", value: (t) => t.last_used_at || "" },
+            {
+              id: "created",
+              header: "Created",
+              value: "created_at",
+              cell: (t) => <RelativeTime value={t.created_at} />,
+            },
+            {
+              id: "expires",
+              header: "Expires",
+              value: (t) => t.expires_at || "Never",
+              cell: (t) => (t.expires_at ? <RelativeTime value={t.expires_at} /> : "Never expires"),
+            },
+            {
+              id: "last_used",
+              header: "Last used",
+              value: (t) => t.last_used_at || "",
+              cell: (t) => <RelativeTime value={t.last_used_at} />,
+            },
             {
               id: "status",
               header: "Status",
-              value: (t) => (t.revoked_at ? "Revoked" : "Active"),
+              value: (t) => tokenStatus(t),
             },
             {
               id: "actions",

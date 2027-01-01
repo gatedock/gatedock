@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { KeyRound, Trash2, X } from "lucide-react";
-import { TokenShownOnce } from "@gatedock/ui";
+import { TokenListCard, TokenShownOnce } from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
@@ -26,18 +26,6 @@ function initialsOf(me: Me): string {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-}
-
-function formatWhen(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
-}
-
-function formatExpires(value?: string | null): string {
-  if (!value) return "Never";
-  return formatWhen(value);
 }
 
 type ExpiryChoice = "1" | "7" | "30" | "365" | "never" | "custom";
@@ -284,54 +272,41 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
           {tokens.length === 0 ? (
             <p className="account-settings-readonly">No personal access tokens yet.</p>
           ) : (
-            <div className="account-token-table-wrap">
-              <table className="account-token-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Description</th>
-                    <th>Prefix</th>
-                    <th>Created</th>
-                    <th>Expires</th>
-                    <th>Status</th>
-                    <th> </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tokens.map((token) => {
-                    const revoked = Boolean(token.revoked_at);
-                    return (
-                      <tr key={token.id}>
-                        <td>{token.name}</td>
-                        <td>{token.description || "—"}</td>
-                        <td>
-                          <code>{token.prefix}</code>
-                        </td>
-                        <td>{formatWhen(token.created_at)}</td>
-                        <td>{formatExpires(token.expires_at)}</td>
-                        <td>{revoked ? "Revoked" : "Active"}</td>
-                        <td className="account-token-actions">
-                          {!revoked ? (
-                            <button type="button" className="account-btn" disabled={busy} onClick={() => void revoke(token.id)}>
-                              Revoke
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="account-btn danger"
-                            disabled={busy}
-                            aria-label={`Delete ${token.name}`}
-                            onClick={() => void remove(token.id)}
-                          >
-                            <Trash2 size={14} aria-hidden /> Delete
+            <ul className="gd-token-list">
+              {tokens.map((token) => {
+                const revoked = Boolean(token.revoked_at);
+                return (
+                  <TokenListCard
+                    key={token.id}
+                    name={token.name}
+                    description={token.description}
+                    prefix={token.prefix}
+                    createdAt={token.created_at}
+                    expiresAt={token.expires_at}
+                    lastUsedAt={token.last_used_at}
+                    revokedAt={token.revoked_at}
+                    actions={
+                      <>
+                        {!revoked ? (
+                          <button type="button" className="account-btn" disabled={busy} onClick={() => void revoke(token.id)}>
+                            Revoke
                           </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="account-btn danger"
+                          disabled={busy}
+                          aria-label={`Delete ${token.name}`}
+                          onClick={() => void remove(token.id)}
+                        >
+                          <Trash2 size={14} aria-hidden /> Delete
+                        </button>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </ul>
           )}
         </section>
       </div>

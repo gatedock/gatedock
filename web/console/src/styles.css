@@ -429,8 +429,7 @@ a.nav-page-link {
   gap: 8px;
 }
 
-.account-token-form-actions,
-.account-token-actions {
+.account-token-form-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -454,26 +453,6 @@ a.nav-page-link {
 
 .account-btn.danger {
   color: #b91c1c;
-}
-
-.account-token-table-wrap {
-  overflow-x: auto;
-  margin-top: 12px;
-}
-
-.account-token-table {
-  width: 100%;
-  min-width: 640px;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-}
-
-.account-token-table th,
-.account-token-table td {
-  text-align: left;
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--gd-content-border);
-  vertical-align: top;
 }
 
 /* Sidebar slot reserves layout width; flyout overlays content when collapsed. */

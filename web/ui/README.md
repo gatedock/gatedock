@@ -1,6 +1,6 @@
 # @gatedock/ui
 
-Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill. `IconButton` is a square icon button whose `label` is both the accessible name and the tooltip. `TokenShownOnce` is the highlighted panel that shows a newly minted token once, with a monospace read-only field and a **Copy token** button.
+Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill. `IconButton` is a square icon button whose `label` is both the accessible name and the tooltip. `TokenShownOnce` is the highlighted panel that shows a newly minted token once, with a monospace read-only field and a **Copy token** button. `TokenListCard` is the compact two-row token card. `formatRelativeTime` formats timestamps with `Intl.RelativeTimeFormat`.
 
 Row actions use `IconButton` with [Lucide](https://lucide.dev/icons/) icons. Import each icon by name from `lucide-react` so the bundle keeps only the icons it uses. React stays on the Console import map; Lucide must use that same React copy.
 

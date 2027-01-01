@@ -14,7 +14,9 @@ Create takes a name, a description, and an expiry. The name cannot be changed la
 
 After create, Account Settings shows the raw token once in a highlighted panel. The value is in a monospace read-only field with a **Copy token** button. The panel says: "Copy this token now. You won't be able to see it again."
 
-The create form's **Expires in** select offers 1 day, 7 days, 30 days, 365 days, Never, and Custom…. The default is 30 days. Custom… asks for **Custom expiry days** of at least 1. Never stores a NULL `expires_at`. Token lists show **Never** in the Expires column for those tokens.
+The create form's **Expires in** select offers 1 day, 7 days, 30 days, 365 days, Never, and Custom…. The default is 30 days. Custom… asks for **Custom expiry days** of at least 1. Never stores a NULL `expires_at`. Token lists show **Never expires** for those tokens.
+
+Account Settings and the principal Tokens sections list tokens as compact two-row cards. The first row shows the name, description, prefix, status, and actions. The second row shows relative times such as **Created just now · Never expires**. Hover a relative time to see the exact local timestamp.
 
 ## Expiry
 
@@ -37,7 +39,7 @@ The create form does not offer a scope picker. Helper text states that the token
 - **Revoke** marks the token unusable and keeps the row, including `revoked_at`. Audit action: `token.revoke`.
 - **Delete** removes the token row. A deleted token cannot be listed or restored. Audit action: `token.delete`. Personal access tokens can be deleted by their owner. IAM Admin revoke uses `/IAM/Tokens/Revoke`.
 
-IAM Admin **All tokens** can revoke with `/IAM/Tokens/Revoke`. It never creates tokens.
+IAM Admin **All tokens** stays a table and can revoke with `/IAM/Tokens/Revoke`. It never creates tokens. Created, Expires, and Last used use the same relative times, with the exact local timestamp in the tooltip.
 
 ## Permissions
 
