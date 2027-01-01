@@ -13,7 +13,7 @@
     "defaultScriptModule": { "type": "string" },
     "provides": {
       "type": "array",
-      "description": "Capability types this Docked App provides. Several Docked Apps may provide the same type, except Gateway-fronted types such as user-context, which allow only one enabled provider.",
+      "description": "Capability types this Docked App provides. Any number of Docked Apps may provide the same type. Choosing among providers for Gateway-routed capabilities is left to #148 and #155.",
       "items": {
         "oneOf": [
           { "type": "string" },

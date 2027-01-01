@@ -13,22 +13,6 @@ import (
 // PermMetadataRead lets a caller scan enabled Docked App metadata.
 const PermMetadataRead = "/Gateway/Metadata/Read"
 
-// exclusiveCapabilityTypes are capability types the Gateway itself fronts with
-// fixed routes. Only one enabled provider is allowed for each. Docked Apps
-// cannot add types to this list. Seeded with user-context for issue #148.
-var exclusiveCapabilityTypes = map[string]bool{
-	"user-context": true,
-}
-
-// ExclusiveCapabilityTypes returns a copy of the Gateway-fronted exclusive types.
-func ExclusiveCapabilityTypes() map[string]bool {
-	out := make(map[string]bool, len(exclusiveCapabilityTypes))
-	for typ := range exclusiveCapabilityTypes {
-		out[typ] = true
-	}
-	return out
-}
-
 type inventoryApp struct {
 	store.DockedApp
 	Provides               []discovery.Capability  `json:"provides"`
@@ -207,14 +191,6 @@ func appHasCapability(st discovery.AppCapabilityState, typ string) bool {
 		}
 	}
 	return false
-}
-
-func (s *Server) providerConflictIfEnabling(appID string, enabled bool) error {
-	if !enabled || s.Registry == nil {
-		return nil
-	}
-	provides, _ := providesRequiresFromApp(store.DockedApp{ID: appID}, s.Registry)
-	return discovery.EnabledProviderConflict(s.capabilityStates(), appID, provides, exclusiveCapabilityTypes)
 }
 
 // unmetHardRequireMessage is the dock/enable error when a hard require is unmet.

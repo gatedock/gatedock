@@ -193,49 +193,6 @@ type AppCapabilityState struct {
 	Requires []Requirement
 }
 
-// ProviderConflictError is returned when enabling a second provider for a
-// Gateway-fronted capability type that allows only one enabled provider.
-type ProviderConflictError struct {
-	Type     string
-	Existing string
-	AppID    string
-}
-
-func (e ProviderConflictError) Error() string {
-	return fmt.Sprintf("capability %q is already provided by enabled Docked App %q; disable that provider before enabling %q", e.Type, e.Existing, e.AppID)
-}
-
-// EnabledProviderConflict reports whether appID providing types would collide
-// with another enabled Docked App for a type in exclusive.
-func EnabledProviderConflict(apps []AppCapabilityState, appID string, provides []Capability, exclusive map[string]bool) error {
-	if len(exclusive) == 0 {
-		return nil
-	}
-	enabled := map[string]string{}
-	for _, app := range apps {
-		if !app.Enabled || app.ID == appID {
-			continue
-		}
-		for _, c := range app.Provides {
-			if c.Type == "" || !exclusive[c.Type] {
-				continue
-			}
-			if _, ok := enabled[c.Type]; !ok {
-				enabled[c.Type] = app.ID
-			}
-		}
-	}
-	for _, c := range provides {
-		if !exclusive[c.Type] {
-			continue
-		}
-		if other, ok := enabled[c.Type]; ok {
-			return ProviderConflictError{Type: c.Type, Existing: other, AppID: appID}
-		}
-	}
-	return nil
-}
-
 // ProviderMatch is one enabled provider of a capability type.
 type ProviderMatch struct {
 	App AppCapabilityState

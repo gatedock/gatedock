@@ -1137,17 +1137,6 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		refreshErr := s.Registry.RefreshOne(r.Context(), a.ID)
-		if refreshErr != nil {
-			var conflict discovery.ProviderConflictError
-			if errors.As(refreshErr, &conflict) {
-				a.Enabled = false
-				_ = s.Store.UpdateDockedApp(r.Context(), a)
-				_ = s.Registry.RefreshOne(r.Context(), a.ID)
-				s.reloadPolicy(r.Context())
-				http.Error(w, `{"error":"`+jsonEscape(conflict.Error())+`"}`, http.StatusConflict)
-				return
-			}
-		}
 		if enabled && refreshErr == nil {
 			if msg := s.unmetHardRequireMessage(a.ID); msg != "" {
 				_ = s.Store.DeleteDockedApp(r.Context(), a.ID)
@@ -1181,11 +1170,6 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.Registry.RefreshOne(r.Context(), appID); err != nil {
-			var conflict discovery.ProviderConflictError
-			if errors.As(err, &conflict) {
-				http.Error(w, `{"error":"`+jsonEscape(conflict.Error())+`"}`, http.StatusConflict)
-				return
-			}
 			http.Error(w, err.Error(), 502)
 			return
 		}
@@ -1259,12 +1243,6 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			changed = append(changed, "category override")
 		}
 		if body.Enabled != nil {
-			if *body.Enabled && !a.Enabled {
-				if err := s.providerConflictIfEnabling(a.ID, true); err != nil {
-					http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusConflict)
-					return
-				}
-			}
 			a.Enabled = *body.Enabled
 		}
 		if err := s.Store.UpdateDockedApp(r.Context(), a); err != nil {
@@ -1272,17 +1250,6 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		refreshErr := s.Registry.RefreshOne(r.Context(), a.ID)
-		if refreshErr != nil {
-			var conflict discovery.ProviderConflictError
-			if errors.As(refreshErr, &conflict) {
-				a.Enabled = false
-				_ = s.Store.UpdateDockedApp(r.Context(), a)
-				_ = s.Registry.RefreshOne(r.Context(), a.ID)
-				s.reloadPolicy(r.Context())
-				http.Error(w, `{"error":"`+jsonEscape(conflict.Error())+`"}`, http.StatusConflict)
-				return
-			}
-		}
 		enabling := body.Enabled != nil && *body.Enabled && !wasEnabled
 		if enabling && a.Enabled && refreshErr == nil {
 			if msg := s.unmetHardRequireMessage(a.ID); msg != "" {

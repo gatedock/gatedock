@@ -97,7 +97,7 @@ func TestCapabilityLookupAndMetadataScanPermission(t *testing.T) {
 	}
 }
 
-func TestMultipleProvidersLookupDependentsAndExclusiveType(t *testing.T) {
+func TestMultipleProvidersLookupAndDependents(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
@@ -172,21 +172,19 @@ func TestMultipleProvidersLookupDependentsAndExclusiveType(t *testing.T) {
 	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"context-a","base_url":"`+ctxA.URL+`"}`); rr.Code != 200 {
 		t.Fatalf("create context a: %d %s", rr.Code, rr.Body.String())
 	}
-	conflict := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"context-b","base_url":"`+ctxB.URL+`"}`)
-	if conflict.Code != http.StatusConflict {
-		t.Fatalf("second exclusive provider: %d %s", conflict.Code, conflict.Body.String())
+	secondContext := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"context-b","base_url":"`+ctxB.URL+`"}`)
+	if secondContext.Code != 200 {
+		t.Fatalf("second user-context provider: %d %s", secondContext.Code, secondContext.Body.String())
 	}
-	if !strings.Contains(conflict.Body.String(), "user-context") {
-		t.Fatalf("exclusive conflict error=%s", conflict.Body.String())
+	lookup = doJSON(t, h, http.MethodGet, "/api/capabilities/user-context", admin, "")
+	if lookup.Code != 200 {
+		t.Fatalf("user-context lookup: %d %s", lookup.Code, lookup.Body.String())
 	}
-	list = doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
-	if err := json.Unmarshal(list.Body.Bytes(), &apps); err != nil {
+	if err := json.Unmarshal(lookup.Body.Bytes(), &found); err != nil {
 		t.Fatal(err)
 	}
-	for _, app := range apps {
-		if app.ID == "context-b" && app.Enabled {
-			t.Fatal("conflicting exclusive provider stayed enabled")
-		}
+	if len(found.Providers) != 2 || found.Providers[0].ID != "context-a" || found.Providers[1].ID != "context-b" {
+		t.Fatalf("user-context lookup body=%s", lookup.Body.String())
 	}
 }
 

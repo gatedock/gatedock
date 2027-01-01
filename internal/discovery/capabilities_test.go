@@ -156,22 +156,14 @@ func TestMultipleProvidersStayHealthyUntilLastHealthyProviderIsGone(t *testing.T
 	}
 }
 
-func TestEnabledProviderConflictOnlyForExclusiveTypes(t *testing.T) {
-	exclusive := map[string]bool{"user-context": true}
+func TestLookupReturnsEveryEnabledProviderOfAType(t *testing.T) {
 	apps := []AppCapabilityState{
-		{ID: "store", Enabled: true, Provides: []Capability{{Type: "object-store"}}},
-		{ID: "store-b", Enabled: false, Provides: []Capability{{Type: "object-store"}}},
-		{ID: "context", Enabled: true, Provides: []Capability{{Type: "user-context"}}},
-		{ID: "context-b", Enabled: false, Provides: []Capability{{Type: "user-context"}}},
+		{ID: "context-a", Enabled: true, Healthy: true, Provides: []Capability{{Type: "user-context"}}},
+		{ID: "context-b", Enabled: true, Healthy: true, Provides: []Capability{{Type: "user-context"}}},
+		{ID: "context-off", Enabled: false, Healthy: true, Provides: []Capability{{Type: "user-context"}}},
 	}
-	if err := EnabledProviderConflict(apps, "store-b", []Capability{{Type: "object-store"}}, exclusive); err != nil {
-		t.Fatalf("shared type should allow a second provider: %v", err)
-	}
-	if err := EnabledProviderConflict(apps, "context-b", []Capability{{Type: "user-context"}}, exclusive); err == nil {
-		t.Fatal("expected exclusive type conflict")
-	}
-	apps[2].Enabled = false
-	if err := EnabledProviderConflict(apps, "context-b", []Capability{{Type: "user-context"}}, exclusive); err != nil {
-		t.Fatal(err)
+	matches := LookupProviders(apps, "user-context")
+	if len(matches) != 2 || matches[0].App.ID != "context-a" || matches[1].App.ID != "context-b" {
+		t.Fatalf("lookup=%+v", matches)
 	}
 }

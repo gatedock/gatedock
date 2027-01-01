@@ -19,11 +19,8 @@ type Registry struct {
 	Client *Client
 	// AfterRefresh is called after a successful discovery refresh and role sync.
 	AfterRefresh func()
-	// ExclusiveTypes are capability types that allow only one enabled provider.
-	// The Gateway sets this list; Docked Apps cannot opt into it.
-	ExclusiveTypes map[string]bool
-	mu             sync.RWMutex
-	cache          map[string]AppSnapshot
+	mu           sync.RWMutex
+	cache        map[string]AppSnapshot
 }
 
 // NewRegistry creates an empty registry.
@@ -117,10 +114,6 @@ func (r *Registry) recomputeDegraded() {
 		snap.Degraded = degraded
 		r.cache[id] = snap
 	}
-}
-
-func (r *Registry) providerConflict(appID string, provides []Capability) error {
-	return EnabledProviderConflict(r.CapabilityStates(), appID, provides, r.ExclusiveTypes)
 }
 
 func snapshotFromApp(a store.DockedApp) AppSnapshot {
@@ -266,11 +259,6 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		// Core apps are served in-process; discovery JSON is already set.
 		snap := snapshotFromApp(*a)
 		snap.Healthy = true
-		if snap.Doc != nil {
-			if err := r.providerConflict(id, snap.Doc.Provides); err != nil {
-				return err
-			}
-		}
 		r.putCache(snap)
 		a.Healthy = true
 		a.HealthFailures = 0
@@ -333,11 +321,6 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		}
 	}
 
-	var conflict error
-	if doc != nil {
-		conflict = r.providerConflict(id, doc.Provides)
-	}
-
 	now := time.Now().UTC()
 	a.LastDiscoveryAt = &now
 	a.Healthy = true
@@ -376,7 +359,7 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	if err := r.syncAppRoles(ctx, id, doc); err != nil {
 		return err
 	}
-	return conflict
+	return nil
 }
 
 // HealthDownAfterFailures is the consecutive metadata-fetch failures required

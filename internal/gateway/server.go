@@ -117,7 +117,6 @@ func New(cfg config.Config, st store.Store, consoleFS fs.FS) (*Server, error) {
 		}
 	}
 	s.Registry.AfterRefresh = func() { s.reloadPolicy(context.Background()) }
-	s.Registry.ExclusiveTypes = ExclusiveCapabilityTypes()
 	s.Registry.Client.Signer = signer
 	signer.SetEventHandler(func(action, note string, detail any) {
 		if s.Audit == nil {
