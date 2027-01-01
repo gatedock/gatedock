@@ -39,6 +39,8 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(form.getByText("This token never expires. Revoke it when it's no longer needed.")).toBeVisible();
     await form.getByLabel("Name").fill(name);
     await form.getByLabel("Description").fill("e2e account settings token");
+    const scopePath = (await form.locator(".gd-token-scope-item code").first().innerText()).trim();
+    await form.locator(".gd-token-scope-item input").first().check();
     await form.getByRole("button", { name: "Create token" }).click();
     const shownOnce = dialog.locator(".gd-token-once");
     await expect(shownOnce).toBeVisible();
@@ -60,6 +62,7 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.getByText(/Created /)).toBeVisible();
     await expect(card.getByText("Never used")).toBeVisible();
     await expect(card.locator(".gd-token-card-principal")).toHaveCount(0);
+    await expect(card.locator(".gd-token-card-scope").filter({ hasText: scopePath })).toBeVisible();
     await expect(card.getByRole("button", { name: "Revoke" })).toBeVisible();
     await expect(card.getByRole("button", { name: `Delete ${name}` })).toHaveCount(0);
 

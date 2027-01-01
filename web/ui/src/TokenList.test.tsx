@@ -41,4 +41,26 @@ describe("TokenList", () => {
     expect(onDelete).toHaveBeenCalledWith("tok_1");
     confirm.mockRestore();
   });
+
+  it("shows PAT scopes only when asked and only for user tokens", () => {
+    const { rerender } = render(
+      <TokenList
+        tokens={[{ ...active, owner_type: "user", scopes: ["/IAM/Tokens/CreateSelf"] }]}
+        showScopes
+        onRevoke={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("/IAM/Tokens/CreateSelf")).toHaveClass("gd-token-card-scope");
+
+    rerender(
+      <TokenList
+        tokens={[{ ...active, owner_type: "service_account", scopes: ["/IAM/Tokens/CreateSelf"] }]}
+        showScopes
+        onRevoke={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("/IAM/Tokens/CreateSelf")).not.toBeInTheDocument();
+  });
 });

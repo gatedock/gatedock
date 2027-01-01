@@ -402,6 +402,7 @@ test.describe("IAM Principals", () => {
       await expect(saCard.getByText(/Created /)).toBeVisible();
       await expect(saCard.getByText("Never used")).toBeVisible();
       await expect(saCard.locator(".gd-token-card-principal")).toHaveCount(0);
+      await expect(saCard.locator(".gd-token-card-scopes")).toHaveCount(0);
       await expect(saCard.getByRole("button", { name: "Revoke" })).toBeVisible();
       await expect(saCard.getByRole("button", { name: `Delete ${tokenName}` })).toHaveCount(0);
       await saCard.getByRole("button", { name: "Revoke" }).click();
@@ -506,6 +507,7 @@ test.describe("IAM Principals", () => {
     await expect(appCard.getByText(/Created /)).toBeVisible();
     await expect(appCard.getByText("Never used")).toBeVisible();
     await expect(appCard.locator(".gd-token-card-principal")).toHaveCount(0);
+    await expect(appCard.locator(".gd-token-card-scopes")).toHaveCount(0);
     await expect(appCard.getByRole("button", { name: "Revoke" })).toBeVisible();
     await expect(appCard.getByRole("button", { name: `Delete ${tokenName}` })).toHaveCount(0);
   });

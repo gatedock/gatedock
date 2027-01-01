@@ -43,4 +43,28 @@ describe("TokenListCard", () => {
     expect(screen.getByText("Service Account")).toHaveClass("gd-token-card-principal-type");
     expect(screen.getByText("deploy-bot")).toHaveClass("gd-token-card-principal-name");
   });
+
+  it("shows selected scopes as wrapping chips when asked", () => {
+    render(
+      <ul>
+        <TokenListCard
+          name="laptop"
+          prefix="gd_abcd"
+          createdAt={new Date().toISOString()}
+          scopes={["/IAM/Tokens/CreateSelf", "/Routes/calc-api/*"]}
+        />
+      </ul>,
+    );
+    expect(screen.getByText("/IAM/Tokens/CreateSelf")).toHaveClass("gd-token-card-scope");
+    expect(screen.getByText("/Routes/calc-api/*")).toHaveClass("gd-token-card-scope");
+  });
+
+  it("hides scopes when the card is not asked to show them", () => {
+    render(
+      <ul>
+        <TokenListCard name="ci-token" prefix="gd_abcd" createdAt={new Date().toISOString()} />
+      </ul>,
+    );
+    expect(screen.queryByText("/IAM/Tokens/CreateSelf")).not.toBeInTheDocument();
+  });
 });

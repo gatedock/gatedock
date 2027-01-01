@@ -2104,6 +2104,7 @@ function TokensTab({ access }) {
         busy,
         canAct: access.permissions.tokens_revoke,
         showPrincipal: true,
+        showScopes: true,
         principalType: (token) => typeLabel$1(token.owner_type || ""),
         onRevoke: (id) => void revoke(id),
         onDelete: (id) => void remove(id)

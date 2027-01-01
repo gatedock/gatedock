@@ -125,6 +125,7 @@ export function TokensTab({ access }: TokensTabProps) {
           busy={busy}
           canAct={access.permissions.tokens_revoke}
           showPrincipal
+          showScopes
           principalType={(token) => typeLabel(token.owner_type || "")}
           onRevoke={(id) => void revoke(id)}
           onDelete={(id) => void remove(id)}

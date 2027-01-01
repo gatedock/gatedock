@@ -167,6 +167,7 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
           <TokenList
             tokens={tokens}
             busy={busy}
+            showScopes
             empty={<p className="account-settings-readonly">No personal access tokens yet.</p>}
             onRevoke={(id) => void revoke(id)}
             onDelete={(id) => void remove(id)}

@@ -17,6 +17,7 @@ export type TokenListItem = {
   owner_type?: string;
   owner_name?: string;
   owner_id?: string;
+  scopes?: string[];
 };
 
 export type TokenListProps = {
@@ -24,6 +25,7 @@ export type TokenListProps = {
   busy?: boolean;
   canAct?: boolean;
   showPrincipal?: boolean;
+  showScopes?: boolean;
   principalType?: (token: TokenListItem) => string;
   empty?: ReactNode;
   onRevoke: (id: string) => void | Promise<void>;
@@ -36,6 +38,7 @@ export function TokenList({
   busy = false,
   canAct = true,
   showPrincipal = false,
+  showScopes = false,
   principalType,
   empty,
   onRevoke,
@@ -65,6 +68,7 @@ export function TokenList({
             showPrincipal={showPrincipal}
             principalType={principalType ? principalType(token) : token.owner_type}
             principalName={token.owner_name || token.owner_id}
+            scopes={showScopes && (!token.owner_type || token.owner_type === "user") ? token.scopes : undefined}
             actions={
               canAct ? (
                 active ? (

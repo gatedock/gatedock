@@ -19,6 +19,7 @@ export type TokenListCardProps = {
   showPrincipal?: boolean;
   principalType?: string;
   principalName?: string;
+  scopes?: readonly string[];
   actions?: ReactNode;
 };
 
@@ -34,6 +35,7 @@ export function TokenListCard({
   showPrincipal = false,
   principalType,
   principalName,
+  scopes,
   actions,
 }: TokenListCardProps) {
   const ref = useRef<HTMLLIElement>(null);
@@ -85,6 +87,15 @@ export function TokenListCard({
           <span>Never used</span>
         )}
       </p>
+      {scopes && scopes.length > 0 ? (
+        <ul className="gd-token-card-scopes">
+          {scopes.map((scope) => (
+            <li key={scope}>
+              <code className="gd-token-card-scope">{scope}</code>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }
