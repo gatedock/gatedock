@@ -39,7 +39,9 @@ func clearLegacyReturnCookie(w http.ResponseWriter, secure bool) {
 
 const (
 	loginReasonExpired        = "expired"
-	loginReasonExpiredMessage = "Your session expired. Sign in to continue where you left off."
+	loginReasonExpiredMessage = "Your session expired."
+	loginContinueLocalMessage = "Sign in to continue where you left off."
+	loginContinueSSOMessage   = "Sign in with your organization's account to continue."
 )
 
 // loginReasonMessage maps a login reason code to fixed page text. Unknown
@@ -51,6 +53,20 @@ func loginReasonMessage(code string) string {
 	default:
 		return ""
 	}
+}
+
+// loginContinueMessage is the muted follow-up under the expired-session alert.
+// Local sign-in keeps the original continue wording. SSO-only deployments render
+// the login page and ask the user to pick a provider; there is no IdP redirect
+// and no client-side auto-redirect, so the redirecting copy is unused.
+func loginContinueMessage(localEnabled, ssoEnabled bool) string {
+	if localEnabled {
+		return loginContinueLocalMessage
+	}
+	if ssoEnabled {
+		return loginContinueSSOMessage
+	}
+	return ""
 }
 
 func loginURL(returnPath string) string {

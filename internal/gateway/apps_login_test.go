@@ -54,7 +54,7 @@ func TestAppsBrowserNavigationRedirectsToLogin(t *testing.T) {
 	if loginPage.Code != 200 {
 		t.Fatalf("login page: %d", loginPage.Code)
 	}
-	if strings.Contains(loginPage.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+	if strings.Contains(loginPage.Body.String(), "Your session expired.") || strings.Contains(loginPage.Body.String(), "Sign in to continue where you left off.") {
 		t.Fatal("missing session must not show the expired message")
 	}
 
@@ -114,8 +114,18 @@ func TestAppsStaleSessionCookieRedirectsAndClears(t *testing.T) {
 	if loginPage.Code != 200 {
 		t.Fatalf("login page: %d", loginPage.Code)
 	}
-	if !strings.Contains(loginPage.Body.String(), "Your session expired. Sign in to continue where you left off.") {
-		t.Fatalf("expired login page missing message: %s", loginPage.Body.String())
+	body := loginPage.Body.String()
+	if !strings.Contains(body, "Your session expired.") {
+		t.Fatalf("expired login page missing alert: %s", body)
+	}
+	if !strings.Contains(body, "Sign in to continue where you left off.") {
+		t.Fatalf("expired login page missing local continue hint: %s", body)
+	}
+	if strings.Contains(body, "Your session expired. Sign in to continue where you left off.") {
+		t.Fatal("expired alert must not include the continue hint")
+	}
+	if strings.Contains(body, "Sign in with your organization's account to continue.") {
+		t.Fatal("local sign-in must not show the SSO continue hint")
 	}
 }
 
@@ -128,7 +138,7 @@ func TestLoginPageMapsReasonCodesAndRejectsInjection(t *testing.T) {
 	if ok.Code != 200 {
 		t.Fatalf("expired login: %d", ok.Code)
 	}
-	if !strings.Contains(ok.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+	if !strings.Contains(ok.Body.String(), "Your session expired.") || !strings.Contains(ok.Body.String(), "Sign in to continue where you left off.") {
 		t.Fatalf("mapped message missing: %s", ok.Body.String())
 	}
 
@@ -141,13 +151,13 @@ func TestLoginPageMapsReasonCodesAndRejectsInjection(t *testing.T) {
 	if strings.Contains(body, "<script>alert(1)</script>") || strings.Contains(body, "alert(1)") {
 		t.Fatalf("arbitrary reason text rendered: %s", body)
 	}
-	if strings.Contains(body, "Your session expired. Sign in to continue where you left off.") {
+	if strings.Contains(body, "Your session expired.") || strings.Contains(body, "Sign in to continue where you left off.") {
 		t.Fatal("unknown reason must not show the expired message")
 	}
 
 	plain := httptest.NewRecorder()
 	h.ServeHTTP(plain, httptest.NewRequest(http.MethodGet, "/login", nil))
-	if strings.Contains(plain.Body.String(), "Your session expired. Sign in to continue where you left off.") {
+	if strings.Contains(plain.Body.String(), "Your session expired.") || strings.Contains(plain.Body.String(), "Sign in to continue where you left off.") {
 		t.Fatal("plain login must not show the expired message")
 	}
 }

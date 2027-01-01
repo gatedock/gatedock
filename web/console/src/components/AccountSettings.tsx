@@ -145,8 +145,14 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
       >
         <header className="account-settings-header">
           <h2 id="account-settings-title">Account Settings</h2>
-          <button type="button" className="account-settings-close" aria-label="Close Account Settings" onClick={onClose}>
-            <X size={18} aria-hidden />
+          <button
+            type="button"
+            className="account-settings-close"
+            aria-label="Close"
+            title="Close"
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden />
           </button>
         </header>
 

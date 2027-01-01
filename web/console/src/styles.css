@@ -331,11 +331,29 @@ a.nav-page-link {
 }
 
 .account-settings-close {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
   border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--gd-content-muted);
-  padding: 4px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.account-settings-close:hover {
+  background: #f1f5f9;
+  color: var(--gd-content-text);
+}
+
+.account-settings-close:focus-visible {
+  outline: 2px solid var(--gd-accent);
+  outline-offset: 1px;
 }
 
 .account-settings-profile {

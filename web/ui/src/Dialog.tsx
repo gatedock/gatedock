@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { DialogCloseButton } from "./DialogCloseButton";
 import { gridOverlayRoot } from "./overlay";
 import { ensureGridStyles } from "./styles";
 
@@ -107,9 +108,7 @@ export function Dialog({
       >
         <div className="gd-grid-dialog-header">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="gd-btn" aria-label="Close" onClick={onClose}>
-            Close
-          </button>
+          <DialogCloseButton onClick={onClose} />
         </div>
         <div className="gd-grid-dialog-body">{children}</div>
         {footer || footerError ? (
