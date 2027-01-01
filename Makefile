@@ -13,7 +13,7 @@ build: embed
 ui:
 	cd web/ui && npm install && npm run build
 
-console:
+console: ui
 	cd web/console && npm install && npm run build
 
 core-apps: ui

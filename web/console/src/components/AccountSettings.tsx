@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { KeyRound, Trash2, X } from "lucide-react";
+import { TokenShownOnce } from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
@@ -195,12 +196,7 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
             </p>
           ) : null}
 
-          {shownOnce ? (
-            <div className="account-token-once" role="status">
-              <strong>Token (shown once):</strong> <code>{shownOnce}</code>
-              <p>Store this token now. It will not be shown again.</p>
-            </div>
-          ) : null}
+          {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
 
           {creating ? (
             <form

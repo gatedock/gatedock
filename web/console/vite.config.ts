@@ -32,6 +32,7 @@ const REACT_EXTERNALS = [
   "react-dom/client",
   "react/jsx-runtime",
   "react/jsx-dev-runtime",
+  "@gatedock/ui",
 ];
 
 const IMPORT_MAP = {

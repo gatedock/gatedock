@@ -387,7 +387,13 @@ test.describe("IAM Principals", () => {
       await tokens.getByLabel("Name").fill(tokenName);
       await tokens.getByLabel("Description").fill("e2e service account token");
       await tokens.getByRole("button", { name: "Create token" }).click();
-      await expect(tokens.getByText("Token (shown once):")).toBeVisible();
+      await expect(tokens.getByText("Token (shown once)")).toBeVisible();
+      await expect(tokens.getByText("Copy this token now. You won't be able to see it again.")).toBeVisible();
+      const saTokenField = tokens.getByRole("textbox", { name: "Token" });
+      await expect(saTokenField).toBeVisible();
+      await expect(saTokenField).toHaveAttribute("readonly", "");
+      await tokens.getByRole("button", { name: "Copy token" }).click();
+      await expect(tokens.getByText("Copied")).toBeVisible();
       await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
       await expect(tokens.getByRole("row", { name: new RegExp(tokenName) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
     } finally {
@@ -418,7 +424,13 @@ test.describe("IAM Principals", () => {
     await tokens.getByLabel("Name").fill(tokenName);
     await tokens.getByLabel("Description").fill("e2e app token");
     await tokens.getByRole("button", { name: "Create token" }).click();
-    await expect(tokens.getByText("Token (shown once):")).toBeVisible();
+    await expect(tokens.getByText("Token (shown once)")).toBeVisible();
+    await expect(tokens.getByText("Copy this token now. You won't be able to see it again.")).toBeVisible();
+    const appTokenField = tokens.getByRole("textbox", { name: "Token" });
+    await expect(appTokenField).toBeVisible();
+    await expect(appTokenField).toHaveAttribute("readonly", "");
+    await tokens.getByRole("button", { name: "Copy token" }).click();
+    await expect(tokens.getByText("Copied")).toBeVisible();
     await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
     await expect(tokens.getByRole("row", { name: new RegExp(tokenName) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
   });

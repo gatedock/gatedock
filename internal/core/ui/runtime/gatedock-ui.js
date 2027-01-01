@@ -1,6 +1,6 @@
 import { jsxs, Fragment, jsx } from "react/jsx-runtime";
 import * as React from "react";
-import React__default, { useRef, useMemo, useLayoutEffect, useEffect, useCallback, useState, createContext, memo as memo$2, useReducer, useContext, useId, forwardRef } from "react";
+import React__default, { useRef, useMemo, useLayoutEffect, useEffect, useCallback, useState, createContext, memo as memo$2, useReducer, useContext, useId, forwardRef, createElement } from "react";
 import { unstable_batchedUpdates, createPortal, flushSync } from "react-dom";
 function useCombinedRefs() {
   for (var _len = arguments.length, refs = new Array(_len), _key = 0; _key < _len; _key++) {
@@ -3567,7 +3567,7 @@ const disabledTransition = /* @__PURE__ */ CSS$1.Transition.toString({
   duration: 0,
   easing: "linear"
 });
-const defaultAttributes = {
+const defaultAttributes$1 = {
   roleDescription: "sortable"
 };
 function useDerivedTransform(_ref) {
@@ -3671,7 +3671,7 @@ function useSortable(_ref) {
     id,
     data,
     attributes: {
-      ...defaultAttributes,
+      ...defaultAttributes$1,
       ...userDefinedAttributes
     },
     disabled: disabled.draggable
@@ -9865,7 +9865,7 @@ async function saveGridLayout(gridId, layout) {
   } catch {
   }
 }
-const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid td:has(> input[type="checkbox"]),\n.gd-grid th:has(input[type="checkbox"]) {\n  width: 2.25rem;\n  text-align: center;\n  vertical-align: middle;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.gd-grid-date-indicator {\n  flex: 0 0 auto;\n  align-self: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #7dd3fc;\n  border-radius: 4px;\n  background: #e0f2fe;\n  color: #0369a1;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 60;\n  width: 18rem;\n  max-width: calc(100vw - 16px);\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n/* Beat `.gd-grid .gd-btn` padding. That rule is more specific than `.gd-icon-btn`,\n   so a 28px square kept 12px side padding and crushed the SVG to a sliver. */\n.gd-icon-btn,\n.gd-grid .gd-btn.gd-icon-btn,\n.gd-grid-toolbar .gd-btn.gd-icon-btn {\n  box-sizing: border-box;\n  width: 2rem;\n  height: 2rem;\n  min-width: 2rem;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  line-height: 0;\n  vertical-align: middle;\n}\n\n.gd-icon-btn svg,\n.gd-grid .gd-btn.gd-icon-btn svg {\n  display: block;\n  width: 16px;\n  height: 16px;\n  flex: 0 0 auto;\n  overflow: visible;\n}\n\n.gd-row-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.3rem;\n}\n\n.gd-grid-chooser {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.28rem;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #64748b;\n  font: inherit;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n  cursor: pointer;\n  transition:\n    background-color 160ms ease,\n    color 160ms ease,\n    border-color 160ms ease,\n    box-shadow 160ms ease;\n}\n\n.gd-grid-chip[aria-pressed="true"] {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-grid-chip[aria-disabled="true"] {\n  cursor: not-allowed;\n  opacity: 0.72;\n}\n\n.gd-grid-chip:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: 2px;\n}\n\n.gd-grid-chip-check {\n  flex: 0 0 auto;\n}\n\n.gd-grid-chip[aria-pressed="false"] .gd-grid-chip-check {\n  visibility: hidden;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-grid-chip {\n    transition: none;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table thead tr:first-child th:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: -2px;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n\n.gd-grid-dialog-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 70;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(15, 23, 42, 0.35);\n}\n\n.gd-grid-dialog {\n  width: min(22rem, calc(100vw - 2rem));\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 8px;\n  background: #fff;\n  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);\n  display: grid;\n  gap: 0.65rem;\n}\n\n.gd-grid-dialog.wide {\n  width: min(36rem, calc(100vw - 2rem));\n  max-height: min(42rem, calc(100vh - 2rem));\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.gd-grid-dialog.large {\n  width: min(72rem, calc(100vw - 2rem));\n  height: min(90vh, calc(100vh - 2rem));\n  max-height: calc(100vh - 2rem);\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.gd-grid-dialog-body {\n  display: grid;\n  gap: 0.65rem;\n  min-height: 0;\n  min-width: 0;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.gd-grid-dialog.large .gd-grid-dialog-body {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n}\n\n.gd-grid-dialog-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 0.75rem;\n}\n\n.gd-grid-dialog h2 {\n  margin: 0;\n  font-size: 0.95rem;\n}\n\n.gd-grid-dialog label {\n  display: grid;\n  gap: 0.25rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-grid-dialog input:not([type="checkbox"]),\n.gd-grid-dialog select,\n.gd-grid-dialog textarea {\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 100%;\n  font: inherit;\n  font-weight: 400;\n  padding: 0.35rem 0.45rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n}\n\n.gd-grid-dialog label.gd-check {\n  display: flex;\n  align-items: center;\n  gap: 0.4rem;\n}\n\n.gd-grid-dialog input[type="checkbox"] {\n  width: auto;\n  margin: 0;\n}\n\n.gd-grid-dialog textarea {\n  min-height: 4.5rem;\n  resize: vertical;\n}\n\n.gd-grid-dialog-error {\n  margin: 0;\n  color: #b91c1c;\n  font-size: 0.8rem;\n}\n\n.gd-grid-dialog-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 0.5rem;\n  flex-shrink: 0;\n}\n\n.gd-grid-dialog-actions.has-error {\n  justify-content: space-between;\n}\n\n.gd-grid-dialog-action-buttons {\n  display: flex;\n  justify-content: flex-end;\n  gap: 0.5rem;\n  margin-left: auto;\n}\n\n.gd-grid-dialog-footer-error-slot {\n  min-width: 0;\n  margin-right: auto;\n}\n\n.gd-grid-dialog-footer-error {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.3rem;\n  max-width: 100%;\n  padding: 0;\n  border: 0;\n  background: transparent;\n  color: #b91c1c;\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  line-height: 1.3;\n  text-align: left;\n  cursor: pointer;\n}\n\n.gd-grid-dialog-footer-error svg {\n  flex: 0 0 auto;\n}\n';
+const css = '.gd-grid {\n  display: grid;\n  gap: 0.5rem;\n  position: relative;\n}\n\n.gd-grid td:has(> input[type="checkbox"]),\n.gd-grid th:has(input[type="checkbox"]) {\n  width: 2.25rem;\n  text-align: center;\n  vertical-align: middle;\n}\n\n.gd-grid-header {\n  display: flex;\n  gap: 0.5rem;\n  align-items: flex-start;\n  justify-content: space-between;\n}\n\n.gd-grid-toolbar {\n  display: flex;\n  gap: 0.5rem;\n  flex-wrap: wrap;\n  align-items: center;\n  min-width: 0;\n  flex: 1;\n}\n\n.gd-sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.gd-grid-date-indicator {\n  flex: 0 0 auto;\n  align-self: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #7dd3fc;\n  border-radius: 4px;\n  background: #e0f2fe;\n  color: #0369a1;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n}\n\n.gd-grid-menu {\n  position: fixed;\n  z-index: 60;\n  width: 18rem;\n  max-width: calc(100vw - 16px);\n  padding: 0.3rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\n}\n\n.gd-grid-menu [role="menuitem"] {\n  display: block;\n  width: 100%;\n  text-align: left;\n  border: 0;\n  background: transparent;\n  padding: 0.4rem 0.55rem;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.8125rem;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid-menu [role="menuitem"]:hover,\n.gd-grid-menu [role="menuitem"]:focus {\n  background: #f1f5f9;\n  outline: none;\n}\n\n.gd-grid-toolbar .gd-btn,\n.gd-grid .gd-btn {\n  font: inherit;\n  font-size: 0.875rem;\n  font-weight: 600;\n  padding: 0.45rem 0.75rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  cursor: pointer;\n}\n\n.gd-grid .gd-btn.active,\n.gd-grid .gd-btn.active:hover:not(:disabled) {\n  background: #0f172a;\n  color: #fff;\n  border-color: #0f172a;\n}\n\n/* Beat `.gd-grid .gd-btn` padding. That rule is more specific than `.gd-icon-btn`,\n   so a 28px square kept 12px side padding and crushed the SVG to a sliver. */\n.gd-icon-btn,\n.gd-grid .gd-btn.gd-icon-btn,\n.gd-grid-toolbar .gd-btn.gd-icon-btn {\n  box-sizing: border-box;\n  width: 2rem;\n  height: 2rem;\n  min-width: 2rem;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  line-height: 0;\n  vertical-align: middle;\n}\n\n.gd-icon-btn svg,\n.gd-grid .gd-btn.gd-icon-btn svg {\n  display: block;\n  width: 16px;\n  height: 16px;\n  flex: 0 0 auto;\n  overflow: visible;\n}\n\n.gd-row-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.3rem;\n}\n\n.gd-grid-chooser {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.35rem;\n  padding: 0.4rem 0.55rem 0.55rem;\n}\n\n.gd-grid-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.28rem;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #64748b;\n  font: inherit;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  line-height: 1.2;\n  white-space: nowrap;\n  cursor: pointer;\n  transition:\n    background-color 160ms ease,\n    color 160ms ease,\n    border-color 160ms ease,\n    box-shadow 160ms ease;\n}\n\n.gd-grid-chip[aria-pressed="true"] {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-grid-chip[aria-disabled="true"] {\n  cursor: not-allowed;\n  opacity: 0.72;\n}\n\n.gd-grid-chip:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: 2px;\n}\n\n.gd-grid-chip-check {\n  flex: 0 0 auto;\n}\n\n.gd-grid-chip[aria-pressed="false"] .gd-grid-chip-check {\n  visibility: hidden;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .gd-grid-chip {\n    transition: none;\n  }\n}\n\n.gd-table-wrap {\n  overflow: auto;\n  max-height: 70vh;\n}\n\n.gd-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font-size: 0.875rem;\n}\n\n.gd-table th,\n.gd-table td {\n  text-align: left;\n  border-bottom: 1px solid #e2e8f0;\n  vertical-align: top;\n}\n\n.gd-grid-comfortable .gd-table th,\n.gd-grid-comfortable .gd-table td {\n  padding: 0.5rem;\n}\n\n.gd-grid-compact .gd-table th,\n.gd-grid-compact .gd-table td {\n  padding: 0.25rem 0.4rem;\n}\n\n.gd-grid-compact .gd-table td {\n  white-space: nowrap;\n}\n\n.gd-table thead {\n  background: #fff;\n}\n\n.gd-table th {\n  font-size: 0.75rem;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: #64748b;\n  position: sticky;\n  top: 0;\n  z-index: 3;\n  background: #fff;\n  white-space: nowrap;\n  user-select: none;\n}\n\n.gd-table thead tr:first-child th:focus-visible {\n  outline: 2px solid #0ea5e9;\n  outline-offset: -2px;\n}\n\n.gd-table th.gd-grid-sortable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable {\n  cursor: pointer;\n}\n\n.gd-table tbody tr.clickable:hover {\n  background: #f8fafc;\n}\n\n.gd-table tbody tr.gd-selected {\n  background: #e0f2fe;\n}\n\n.gd-grid-drag {\n  border: 0;\n  background: transparent;\n  cursor: grab;\n  padding: 0 0.25rem 0 0;\n  color: #94a3b8;\n  font: inherit;\n}\n\n.gd-grid-resizer {\n  position: absolute;\n  right: 0;\n  top: 0;\n  height: 100%;\n  width: 6px;\n  cursor: col-resize;\n  user-select: none;\n  touch-action: none;\n}\n\n.gd-grid-filter-row th {\n  text-transform: none;\n  letter-spacing: 0;\n  font-weight: 400;\n  top: var(--gd-grid-header-row-height, 2rem);\n  z-index: 3;\n}\n\n.gd-grid-filter {\n  position: relative;\n  display: block;\n}\n\n.gd-grid-filter-icon {\n  position: absolute;\n  left: 0.35rem;\n  top: 50%;\n  transform: translateY(-50%);\n  color: #94a3b8;\n  pointer-events: none;\n}\n\n.gd-grid-filter-row input,\n.gd-grid-filter-row select {\n  width: 100%;\n  padding: 0.25rem 0.4rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  font: inherit;\n  font-size: 0.75rem;\n  background: #fff;\n}\n\n.gd-grid-filter-row input {\n  padding-left: 1.35rem;\n}\n\n.gd-grid-status,\n.gd-grid-status-row td {\n  font-size: 0.8125rem;\n  color: #64748b;\n}\n\n.gd-grid-status-row td {\n  padding: 0.5rem 0.75rem;\n}\n\n.gd-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0.12rem 0.42rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  background: #f1f5f9;\n  color: #334155;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.72rem;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  line-height: 1;\n  white-space: nowrap;\n}\n\n.gd-badge-success {\n  border-color: #86efac;\n  background: #dcfce7;\n  color: #15803d;\n}\n\n.gd-badge-danger {\n  border-color: #fca5a5;\n  background: #fee2e2;\n  color: #b91c1c;\n}\n\n.gd-badge-warning {\n  border-color: #fdba74;\n  background: #ffedd5;\n  color: #c2410c;\n}\n\n.gd-badge-info {\n  border-color: #7dd3fc;\n  background: #e0f2fe;\n  color: #0369a1;\n}\n\n.gd-badge-neutral {\n  border-color: #e2e8f0;\n  background: #f1f5f9;\n  color: #334155;\n}\n\n.gd-grid-empty-row td {\n  padding: 1rem 0.75rem;\n}\n\n.gd-grid-empty {\n  display: flex;\n  gap: 0.75rem;\n  align-items: center;\n  flex-wrap: wrap;\n  color: #64748b;\n}\n\n.gd-grid-dialog-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 70;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(15, 23, 42, 0.35);\n}\n\n.gd-grid-dialog {\n  width: min(22rem, calc(100vw - 2rem));\n  padding: 1rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 8px;\n  background: #fff;\n  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);\n  display: grid;\n  gap: 0.65rem;\n}\n\n.gd-grid-dialog.wide {\n  width: min(36rem, calc(100vw - 2rem));\n  max-height: min(42rem, calc(100vh - 2rem));\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.gd-grid-dialog.large {\n  width: min(72rem, calc(100vw - 2rem));\n  height: min(90vh, calc(100vh - 2rem));\n  max-height: calc(100vh - 2rem);\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.gd-grid-dialog-body {\n  display: grid;\n  gap: 0.65rem;\n  min-height: 0;\n  min-width: 0;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.gd-grid-dialog.large .gd-grid-dialog-body {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n}\n\n.gd-grid-dialog-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 0.75rem;\n}\n\n.gd-grid-dialog h2 {\n  margin: 0;\n  font-size: 0.95rem;\n}\n\n.gd-grid-dialog label {\n  display: grid;\n  gap: 0.25rem;\n  font-size: 0.8rem;\n  font-weight: 600;\n}\n\n.gd-grid-dialog input:not([type="checkbox"]),\n.gd-grid-dialog select,\n.gd-grid-dialog textarea {\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 100%;\n  font: inherit;\n  font-weight: 400;\n  padding: 0.35rem 0.45rem;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n}\n\n.gd-grid-dialog label.gd-check {\n  display: flex;\n  align-items: center;\n  gap: 0.4rem;\n}\n\n.gd-grid-dialog input[type="checkbox"] {\n  width: auto;\n  margin: 0;\n}\n\n.gd-grid-dialog textarea {\n  min-height: 4.5rem;\n  resize: vertical;\n}\n\n.gd-grid-dialog-error {\n  margin: 0;\n  color: #b91c1c;\n  font-size: 0.8rem;\n}\n\n.gd-grid-dialog-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 0.5rem;\n  flex-shrink: 0;\n}\n\n.gd-grid-dialog-actions.has-error {\n  justify-content: space-between;\n}\n\n.gd-grid-dialog-action-buttons {\n  display: flex;\n  justify-content: flex-end;\n  gap: 0.5rem;\n  margin-left: auto;\n}\n\n.gd-grid-dialog-footer-error-slot {\n  min-width: 0;\n  margin-right: auto;\n}\n\n.gd-grid-dialog-footer-error {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.3rem;\n  max-width: 100%;\n  padding: 0;\n  border: 0;\n  background: transparent;\n  color: #b91c1c;\n  font: inherit;\n  font-size: 0.75rem;\n  font-weight: 600;\n  line-height: 1.3;\n  text-align: left;\n  cursor: pointer;\n}\n\n.gd-grid-dialog-footer-error svg {\n  flex: 0 0 auto;\n}\n\n.gd-token-once {\n  margin: 12px 0;\n  padding: 12px 14px;\n  border: 2px solid #0284c7;\n  border-radius: 8px;\n  background: #f0f9ff;\n  color: #0f172a;\n}\n\n.gd-token-once-title {\n  margin: 0 0 8px;\n  font-size: 0.875rem;\n  font-weight: 700;\n}\n\n.gd-token-once-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.gd-token-once-value {\n  flex: 1 1 auto;\n  min-width: 0;\n  box-sizing: border-box;\n  padding: 8px 10px;\n  border: 1px solid #7dd3fc;\n  border-radius: 6px;\n  background: #fff;\n  color: #0f172a;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;\n  font-size: 0.8125rem;\n  line-height: 1.4;\n}\n\n.gd-token-once .gd-btn.gd-icon-btn {\n  flex: 0 0 auto;\n  border: 1px solid #7dd3fc;\n  border-radius: 6px;\n  background: #fff;\n  color: #0369a1;\n}\n\n.gd-token-once .gd-btn.gd-icon-btn:hover:not(:disabled) {\n  background: #e0f2fe;\n  border-color: #0284c7;\n}\n\n.gd-token-once-copied {\n  flex: 0 0 auto;\n  color: #0369a1;\n  font-size: 0.8125rem;\n  font-weight: 600;\n}\n\n.gd-token-once-note {\n  margin: 8px 0 0;\n  color: #0c4a6e;\n  font-size: 0.8125rem;\n}\n';
 const STYLE_ATTR = "data-gatedock-ui";
 function ensureGridStyles(host) {
   if (!host) return;
@@ -11080,6 +11080,164 @@ const IconButton = forwardRef(function IconButton2({ label, title, className, ch
     }
   );
 });
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const toKebabCase = (string) => string.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+const toCamelCase = (string) => string.replace(
+  /^([A-Z])|[\s-_]+(\w)/g,
+  (match, p1, p2) => p2 ? p2.toUpperCase() : p1.toLowerCase()
+);
+const toPascalCase = (string) => {
+  const camelCase = toCamelCase(string);
+  return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
+};
+const mergeClasses = (...classes) => classes.filter((className, index, array) => {
+  return Boolean(className) && className.trim() !== "" && array.indexOf(className) === index;
+}).join(" ").trim();
+const hasA11yProp = (props) => {
+  for (const prop in props) {
+    if (prop.startsWith("aria-") || prop === "role" || prop === "title") {
+      return true;
+    }
+  }
+};
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+var defaultAttributes = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round"
+};
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Icon = forwardRef(
+  ({
+    color = "currentColor",
+    size = 24,
+    strokeWidth = 2,
+    absoluteStrokeWidth,
+    className = "",
+    children,
+    iconNode,
+    ...rest
+  }, ref) => createElement(
+    "svg",
+    {
+      ref,
+      ...defaultAttributes,
+      width: size,
+      height: size,
+      stroke: color,
+      strokeWidth: absoluteStrokeWidth ? Number(strokeWidth) * 24 / Number(size) : strokeWidth,
+      className: mergeClasses("lucide", className),
+      ...!children && !hasA11yProp(rest) && { "aria-hidden": "true" },
+      ...rest
+    },
+    [
+      ...iconNode.map(([tag, attrs]) => createElement(tag, attrs)),
+      ...Array.isArray(children) ? children : [children]
+    ]
+  )
+);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const createLucideIcon = (iconName, iconNode) => {
+  const Component = forwardRef(
+    ({ className, ...props }, ref) => createElement(Icon, {
+      ref,
+      iconNode,
+      className: mergeClasses(
+        `lucide-${toKebabCase(toPascalCase(iconName))}`,
+        `lucide-${iconName}`,
+        className
+      ),
+      ...props
+    })
+  );
+  Component.displayName = toPascalCase(iconName);
+  return Component;
+};
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1 = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
+const Check = createLucideIcon("check", __iconNode$1);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode = [
+  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
+];
+const Copy = createLucideIcon("copy", __iconNode);
+const COPIED_MS = 2e3;
+function TokenShownOnce({ token }) {
+  const rootRef = useRef(null);
+  const [copied, setCopied] = useState(false);
+  useLayoutEffect(() => {
+    ensureGridStyles(rootRef.current);
+  }, []);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  async function copyToken() {
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return /* @__PURE__ */ jsxs("div", { ref: rootRef, className: "gd-token-once", role: "status", children: [
+    /* @__PURE__ */ jsx("p", { className: "gd-token-once-title", children: "Token (shown once)" }),
+    /* @__PURE__ */ jsxs("div", { className: "gd-token-once-row", children: [
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          className: "gd-token-once-value",
+          value: token,
+          readOnly: true,
+          spellCheck: false,
+          "aria-label": "Token",
+          onFocus: (event) => event.currentTarget.select()
+        }
+      ),
+      /* @__PURE__ */ jsx(IconButton, { label: "Copy token", onClick: () => void copyToken(), children: copied ? /* @__PURE__ */ jsx(Check, { size: 16, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Copy, { size: 16, "aria-hidden": "true" }) }),
+      copied ? /* @__PURE__ */ jsx("span", { className: "gd-token-once-copied", children: "Copied" }) : null
+    ] }),
+    /* @__PURE__ */ jsx("p", { className: "gd-token-once-note", children: "Copy this token now. You won't be able to see it again." })
+  ] });
+}
 export {
   Badge,
   DEFAULT_BATCH_SIZE,
@@ -11088,6 +11246,7 @@ export {
   DataGrid,
   Dialog,
   IconButton,
+  TokenShownOnce,
   buildCsv,
   cellCsvValue,
   dateFilterBounds,

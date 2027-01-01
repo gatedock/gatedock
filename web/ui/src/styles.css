@@ -546,3 +546,64 @@
 .gd-grid-dialog-footer-error svg {
   flex: 0 0 auto;
 }
+
+.gd-token-once {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 2px solid #0284c7;
+  border-radius: 8px;
+  background: #f0f9ff;
+  color: #0f172a;
+}
+
+.gd-token-once-title {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.gd-token-once-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gd-token-once-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #7dd3fc;
+  border-radius: 6px;
+  background: #fff;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.gd-token-once .gd-btn.gd-icon-btn {
+  flex: 0 0 auto;
+  border: 1px solid #7dd3fc;
+  border-radius: 6px;
+  background: #fff;
+  color: #0369a1;
+}
+
+.gd-token-once .gd-btn.gd-icon-btn:hover:not(:disabled) {
+  background: #e0f2fe;
+  border-color: #0284c7;
+}
+
+.gd-token-once-copied {
+  flex: 0 0 auto;
+  color: #0369a1;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.gd-token-once-note {
+  margin: 8px 0 0;
+  color: #0c4a6e;
+  font-size: 0.8125rem;
+}

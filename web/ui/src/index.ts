@@ -5,6 +5,8 @@ export { Badge, httpMethodTone, httpStatusTone } from "./Badge";
 export type { BadgeProps, BadgeTone } from "./Badge";
 export { IconButton } from "./IconButton";
 export type { IconButtonProps } from "./IconButton";
+export { TokenShownOnce } from "./TokenShownOnce";
+export type { TokenShownOnceProps } from "./TokenShownOnce";
 export { buildCsv, cellCsvValue } from "./csv";
 export {
   defaultLayout,

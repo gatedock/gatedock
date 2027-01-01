@@ -25,12 +25,20 @@ test.describe("Account Settings personal access tokens", () => {
     await dialog.getByLabel("Name").fill(name);
     await dialog.getByLabel("Description").fill("e2e account settings token");
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog.getByText("Token (shown once):")).toBeVisible();
-    await expect(dialog.getByRole("cell", { name, exact: true })).toBeVisible();
-    await expect(dialog.getByText("e2e account settings token")).toBeVisible();
-    await expect(dialog.getByRole("row", { name: new RegExp(name) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
-
+    await expect(dialog.getByText("Token (shown once)")).toBeVisible();
+    await expect(dialog.getByText("Copy this token now. You won't be able to see it again.")).toBeVisible();
+    const tokenField = dialog.getByRole("textbox", { name: "Token" });
+    await expect(tokenField).toBeVisible();
+    await expect(tokenField).toHaveAttribute("readonly", "");
+    const minted = await tokenField.inputValue();
+    expect(minted.length).toBeGreaterThan(0);
+    await dialog.getByRole("button", { name: "Copy token" }).click();
+    await expect(dialog.getByText("Copied")).toBeVisible();
     const row = dialog.getByRole("row", { name: new RegExp(name) });
+    await expect(row.getByRole("cell", { name, exact: true })).toBeVisible();
+    await expect(row.getByText("e2e account settings token")).toBeVisible();
+    await expect(row.getByRole("cell", { name: "Never", exact: true })).toBeVisible();
+
     await row.getByRole("button", { name: "Revoke" }).click();
     await expect(row.getByText("Revoked")).toBeVisible();
     await expect(row.getByRole("button", { name: "Revoke" })).toHaveCount(0);

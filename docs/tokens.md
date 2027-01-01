@@ -12,6 +12,8 @@ The **Personal access tokens** section lists that user's tokens, including revok
 
 Create takes a name, a description, and an expiry. The name cannot be changed later. There is no rename API. Scopes are optional and limited to the user's own effective permissions. An unscoped personal access token uses the owner's current grants. A scoped token is the intersection of those grants and the token scopes, evaluated at request time.
 
+After create, Account Settings shows the raw token once in a highlighted panel. The value is in a monospace read-only field with a **Copy token** button. The panel says: "Copy this token now. You won't be able to see it again."
+
 The create form's **Expires in** select offers 1 day, 7 days, 30 days, 365 days, Never, and Custom…. The default is 30 days. Custom… asks for **Custom expiry days** of at least 1. Never stores a NULL `expires_at`. Token lists show **Never** in the Expires column for those tokens.
 
 ## Expiry
@@ -28,7 +30,7 @@ These tokens have no per-token scopes. They always carry exactly the principal's
 
 Creating a service account or app token with a non-empty `scopes` field is rejected with HTTP 400. Empty or omitted `scopes` is accepted. Existing rows that still store `scopes_json` are treated as inherit: stored scopes are ignored.
 
-The create form does not offer a scope picker. Helper text states that the token always has the same permissions as the service account or app. The same **Expires in** select is used here, including Never.
+The create form does not offer a scope picker. Helper text states that the token always has the same permissions as the service account or app. The same **Expires in** select is used here, including Never. After create, the same shown-once panel and **Copy token** button appear in the principal Tokens section.
 
 ## Revoke and delete
 

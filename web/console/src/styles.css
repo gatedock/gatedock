@@ -391,14 +391,6 @@ a.nav-page-link {
   color: #b91c1c;
 }
 
-.account-token-once {
-  margin: 12px 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #ecfeff;
-  border: 1px solid #a5f3fc;
-}
-
 .account-token-form {
   display: grid;
   gap: 10px;

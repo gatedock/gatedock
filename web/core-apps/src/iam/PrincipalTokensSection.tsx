@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TokenShownOnce } from "@gatedock/ui";
 import { api } from "../api";
 import type { MintedToken, Principal, Token } from "../types";
 import { Button } from "../shared/Button";
@@ -99,11 +100,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
     <section className="gd-stack">
       <h3>Tokens</h3>
       {error ? <p className="gd-muted">{error}</p> : null}
-      {shownOnce ? (
-        <p>
-          Token (shown once): <code>{shownOnce}</code>
-        </p>
-      ) : null}
+      {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
       {canCreate && !creating ? (
         <div>
           <Button variant="primary" disabled={busy} onClick={() => setCreating(true)}>

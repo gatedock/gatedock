@@ -92,7 +92,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: web/console/package-lock.json
+          cache-dependency-path: |
+            web/ui/package-lock.json
+            web/console/package-lock.json
+
+      - name: Build UI package
+        working-directory: web/ui
+        run: npm ci && npm run build
 
       - name: Install
         run: npm ci
