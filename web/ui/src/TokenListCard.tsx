@@ -4,6 +4,7 @@ import {
   formatExactTimestamp,
   formatExpiryPhrase,
   formatLastUsedPhrase,
+  formatScopesChangedPhrase,
   tokenStatus,
 } from "./formatRelativeTime";
 import { ensureGridStyles } from "./styles";
@@ -20,6 +21,7 @@ export type TokenListCardProps = {
   principalType?: string;
   principalName?: string;
   scopes?: readonly string[];
+  scopesUpdatedAt?: string | null;
   actions?: ReactNode;
 };
 
@@ -36,6 +38,7 @@ export function TokenListCard({
   principalType,
   principalName,
   scopes,
+  scopesUpdatedAt,
   actions,
 }: TokenListCardProps) {
   const ref = useRef<HTMLLIElement>(null);
@@ -46,6 +49,7 @@ export function TokenListCard({
   const createdTitle = formatExactTimestamp(createdAt);
   const expiresTitle = expiresAt ? formatExactTimestamp(expiresAt) : undefined;
   const lastUsedTitle = lastUsedAt ? formatExactTimestamp(lastUsedAt) : undefined;
+  const scopesChangedTitle = scopesUpdatedAt ? formatExactTimestamp(scopesUpdatedAt) : undefined;
 
   return (
     <li ref={ref} className="gd-token-card">
@@ -95,6 +99,13 @@ export function TokenListCard({
             </li>
           ))}
         </ul>
+      ) : null}
+      {scopesUpdatedAt ? (
+        <p className="gd-token-card-scopes-changed">
+          <time dateTime={scopesUpdatedAt} title={scopesChangedTitle}>
+            {formatScopesChangedPhrase(scopesUpdatedAt)}
+          </time>
+        </p>
       ) : null}
     </li>
   );

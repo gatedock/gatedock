@@ -81,6 +81,7 @@ type Store interface {
 	RevokeToken(ctx context.Context, id string) error
 	DeleteToken(ctx context.Context, id string) error
 	TouchToken(ctx context.Context, id string, lastUsed time.Time) error
+	UpdateTokenScopes(ctx context.Context, id, scopesJSON string, updatedAt time.Time) error
 
 	// Docked Apps inventory
 	CreateDockedApp(ctx context.Context, a *DockedApp) error
@@ -311,20 +312,21 @@ type Session struct {
 
 // APIToken is a hashed PAT or service token.
 type APIToken struct {
-	ID          string
-	Name        string
-	Description string
-	TokenHash   string
-	Prefix      string
-	PrincipalID string
-	OwnerType   string // user | service_account | app (legacy: service)
-	OwnerID     string
-	ScopesJSON  string // JSON array of wildcard path strings; empty/NULL = unscoped
-	ExpiresAt   *time.Time
-	RevokedAt   *time.Time
-	LastUsedAt  *time.Time
-	CreatedAt   time.Time
-	CreatedBy   string
+	ID              string
+	Name            string
+	Description     string
+	TokenHash       string
+	Prefix          string
+	PrincipalID     string
+	OwnerType       string // user | service_account | app (legacy: service)
+	OwnerID         string
+	ScopesJSON      string // JSON array of wildcard path strings; empty/NULL = unscoped
+	ScopesUpdatedAt *time.Time
+	ExpiresAt       *time.Time
+	RevokedAt       *time.Time
+	LastUsedAt      *time.Time
+	CreatedAt       time.Time
+	CreatedBy       string
 }
 
 // TokenFilter narrows token queries.

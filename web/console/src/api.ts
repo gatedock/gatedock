@@ -15,6 +15,7 @@ export type PersonalToken = {
   description?: string;
   prefix: string;
   scopes?: string[];
+  scopes_updated_at?: string | null;
   expires_at?: string | null;
   last_used_at?: string | null;
   created_at: string;
@@ -288,6 +289,20 @@ export function deleteMyToken(id: string): Promise<{ status: string }> {
   return request<{ status: string }>(`/api/me/tokens/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export function updateMyTokenScopes(id: string, scopes: string[]): Promise<PersonalToken> {
+  return request<PersonalToken>(`/api/me/tokens/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ scopes: scopes.map((path) => ({ path })) }),
+  });
+}
+
+export function listMyScopeOptions(): Promise<{ permissions: string[]; effective: string[] }> {
+  return request<{ permissions: string[]; effective: string[] }>("/api/me/scope-options").then((res) => ({
+    permissions: res?.permissions ?? [],
+    effective: res?.effective ?? [],
+  }));
 }
 
 export function getNav(): Promise<NavItem[]> {

@@ -176,6 +176,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/me/prefs/", http.NotFound)
 	s.Mux.HandleFunc("/api/me/tokens", s.requireAuth(s.handleMeTokens))
 	s.Mux.HandleFunc("/api/me/tokens/", s.requireAuth(s.handleMeToken))
+	s.Mux.HandleFunc("/api/me/scope-options", s.requireAuth(s.handleMeScopeOptions))
 
 	s.Mux.HandleFunc("/api/iam/check", s.requireAuth(s.handleIAMCheck))
 	s.Mux.HandleFunc("/api/iam/explain", s.requireAuth(s.handleIAMExplain))

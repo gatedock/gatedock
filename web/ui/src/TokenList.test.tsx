@@ -63,4 +63,20 @@ describe("TokenList", () => {
     );
     expect(screen.queryByText("/IAM/Tokens/CreateSelf")).not.toBeInTheDocument();
   });
+
+  it("shows Edit scopes only for an active user PAT when asked", async () => {
+    const user = userEvent.setup();
+    const onEditScopes = vi.fn();
+    render(
+      <TokenList
+        tokens={[{ ...active, owner_type: "user", scopes: ["/IAM/Tokens/CreateSelf"] }]}
+        showScopes
+        onRevoke={vi.fn()}
+        onDelete={vi.fn()}
+        onEditScopes={onEditScopes}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Edit scopes" }));
+    expect(onEditScopes).toHaveBeenCalled();
+  });
 });

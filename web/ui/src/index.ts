@@ -19,6 +19,10 @@ export { TokenCreate } from "./TokenCreate";
 export type { TokenCreateBody, TokenCreateKind, TokenCreateProps } from "./TokenCreate";
 export { TokenList } from "./TokenList";
 export type { TokenListItem, TokenListProps } from "./TokenList";
+export { ManageGrantsDialog } from "./ManageGrantsDialog";
+export type { ManageGrantsAccess, ManageGrantsDialogProps, ManageGrantsPrincipal } from "./ManageGrantsDialog";
+export { FilterCombobox } from "./FilterCombobox";
+export type { ComboboxOption } from "./FilterCombobox";
 export { RelativeTime } from "./RelativeTime";
 export type { RelativeTimeProps } from "./RelativeTime";
 export {
@@ -26,6 +30,7 @@ export {
   formatExactTimestamp,
   formatExpiryPhrase,
   formatLastUsedPhrase,
+  formatScopesChangedPhrase,
   formatRelativeTime,
   formatTokenMetaLine,
   tokenStatus,

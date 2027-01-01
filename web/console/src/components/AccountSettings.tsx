@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { KeyRound, X } from "lucide-react";
-import { TokenCreate, TokenList, type TokenCreateBody } from "@gatedock/ui";
+import { ManageGrantsDialog, TokenCreate, TokenList, type TokenCreateBody, type TokenListItem } from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
+  listMyScopeOptions,
   listMyTokens,
   revokeMyToken,
+  updateMyTokenScopes,
   type Me,
   type PersonalToken,
 } from "../api";
@@ -40,9 +42,12 @@ function errorText(err: unknown): string {
 }
 
 export function AccountSettings({ me, onClose }: AccountSettingsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [tokens, setTokens] = useState<PersonalToken[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scopeChoices, setScopeChoices] = useState<string[]>([]);
+  const [editing, setEditing] = useState<PersonalToken | null>(null);
   const canCreate = Boolean(me.tokens_create_self);
   const effective = me.effective ?? [];
 
@@ -53,9 +58,12 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
 
   useEffect(() => {
     load().catch((e: unknown) => setError(errorText(e)));
+    listMyScopeOptions()
+      .then((res) => setScopeChoices(res.permissions))
+      .catch(() => setScopeChoices([]));
   }, []);
 
-  const scopeChoices = useMemo(() => {
+  const liveGrants = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const path of effective) {
@@ -63,7 +71,7 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
       seen.add(path);
       out.push(path);
     }
-    return out.sort((a, b) => a.localeCompare(b));
+    return out;
   }, [effective]);
 
   async function createToken(body: TokenCreateBody) {
@@ -110,9 +118,26 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
     }
   }
 
+  async function saveScopes(next: string[]) {
+    if (!editing) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await updateMyTokenScopes(editing.id, next);
+      await load();
+      setEditing((current) => (current ? { ...current, scopes: next } : current));
+    } catch (e: unknown) {
+      setError(errorText(e));
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="account-settings-backdrop" role="presentation" onClick={onClose}>
       <div
+        ref={rootRef}
         className="account-settings"
         role="dialog"
         aria-modal="true"
@@ -162,7 +187,13 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
             </p>
           ) : null}
 
-          <TokenCreate kind="user" canCreate={canCreate} scopeChoices={scopeChoices} onCreate={createToken} />
+          <TokenCreate
+            kind="user"
+            canCreate={canCreate}
+            scopeChoices={scopeChoices}
+            effectiveGrants={liveGrants}
+            onCreate={createToken}
+          />
 
           <TokenList
             tokens={tokens}
@@ -171,8 +202,23 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
             empty={<p className="account-settings-readonly">No personal access tokens yet.</p>}
             onRevoke={(id) => void revoke(id)}
             onDelete={(id) => void remove(id)}
+            onEditScopes={(token: TokenListItem) => {
+              const match = tokens.find((row) => row.id === token.id);
+              if (match) setEditing(match);
+            }}
           />
         </section>
+        <ManageGrantsDialog
+          mode="scopes"
+          scopesOpen={Boolean(editing)}
+          scopeSubject={editing?.name}
+          scopes={editing?.scopes ?? []}
+          scopeOptions={scopeChoices}
+          effectiveGrants={liveGrants}
+          anchor={rootRef.current}
+          onClose={() => setEditing(null)}
+          onScopesChange={saveScopes}
+        />
       </div>
     </div>
   );

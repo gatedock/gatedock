@@ -69,6 +69,10 @@ func (s *Server) handleMeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !tokenOwnedByUser(tok, id.UserID) {
+		if r.Method == http.MethodPatch && len(parts) == 1 {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
 		s.denyTokenIAM(w, r, "token is not owned by caller")
 		return
 	}
@@ -84,9 +88,12 @@ func (s *Server) handleMeToken(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method != http.MethodDelete {
+	switch r.Method {
+	case http.MethodPatch:
+		s.updateOwnedTokenScopes(w, r, tok)
+	case http.MethodDelete:
+		s.deleteOwnedToken(w, r, tok)
+	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
 	}
-	s.deleteOwnedToken(w, r, tok)
 }

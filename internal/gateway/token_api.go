@@ -37,8 +37,9 @@ func tokenListJSON(tokens []store.APIToken, ownerNames map[string]string) []map[
 		out = append(out, map[string]any{
 			"id": x.ID, "name": x.Name, "description": x.Description, "prefix": x.Prefix,
 			"owner_type": x.OwnerType, "owner_id": x.OwnerID, "owner_name": ownerName,
-			"scopes":     iam.ScopePaths(scopes),
-			"expires_at": x.ExpiresAt, "last_used_at": x.LastUsedAt, "created_at": x.CreatedAt,
+			"scopes":            iam.ScopePaths(scopes),
+			"scopes_updated_at": x.ScopesUpdatedAt,
+			"expires_at":        x.ExpiresAt, "last_used_at": x.LastUsedAt, "created_at": x.CreatedAt,
 			"revoked_at": x.RevokedAt,
 		})
 	}
@@ -274,4 +275,122 @@ func tokenOwnedByUser(tok *store.APIToken, userID string) bool {
 		return false
 	}
 	return tok.OwnerType == "" || tok.OwnerType == store.PrincipalUser || tok.OwnerType == "user"
+}
+
+type tokenScopesBody struct {
+	Scopes []store.TokenScope `json:"scopes"`
+}
+
+func (s *Server) updateOwnedTokenScopes(w http.ResponseWriter, r *http.Request, tok *store.APIToken) {
+	id := auth.FromContext(r.Context())
+	if id == nil {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	if tok.OwnerType != "" && tok.OwnerType != store.PrincipalUser && tok.OwnerType != "user" {
+		http.Error(w, `{"error":"service account and app tokens inherit principal permissions and do not accept scopes"}`, http.StatusBadRequest)
+		return
+	}
+	if tok.RevokedAt != nil {
+		http.Error(w, `{"error":"revoked tokens cannot change scopes"}`, http.StatusBadRequest)
+		return
+	}
+	if tok.ExpiresAt != nil && !tok.ExpiresAt.After(time.Now().UTC()) {
+		http.Error(w, `{"error":"expired tokens cannot change scopes"}`, http.StatusBadRequest)
+		return
+	}
+	var body tokenScopesBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if body.Scopes == nil {
+		http.Error(w, `{"error":"scopes required"}`, http.StatusBadRequest)
+		return
+	}
+	paths := iam.ScopePaths(body.Scopes)
+	for _, p := range paths {
+		if err := iam.ValidateResolvedPath(p); err != nil {
+			http.Error(w, `{"error":"invalid token scope path"}`, http.StatusBadRequest)
+			return
+		}
+		if !s.ownerAllowsScope(id.UserID, p) {
+			s.denyTokenIAM(w, r, "token scope exceeds owner permissions:"+p)
+			return
+		}
+	}
+	oldScopes, _ := iam.ParseScopesJSON(tok.ScopesJSON)
+	oldPaths := iam.ScopePaths(oldScopes)
+	if oldPaths == nil {
+		oldPaths = []string{}
+	}
+	if paths == nil {
+		paths = []string{}
+	}
+	scopesJSON := ""
+	if len(paths) > 0 {
+		b, _ := json.Marshal(paths)
+		scopesJSON = string(b)
+	}
+	updatedAt := time.Now().UTC()
+	if err := s.Store.UpdateTokenScopes(r.Context(), tok.ID, scopesJSON, updatedAt); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	s.reloadPolicy(r.Context())
+	oldJSON, _ := json.Marshal(oldPaths)
+	newJSON, _ := json.Marshal(paths)
+	s.auditIAM(r, "token.scopes_update", "updated scopes on "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
+		"token_id": tok.ID, "name": tok.Name, "old_scopes": string(oldJSON), "new_scopes": string(newJSON),
+	})
+	writeJSON(w, map[string]any{
+		"id": tok.ID, "name": tok.Name, "scopes": paths, "scopes_updated_at": updatedAt,
+	})
+}
+
+func (s *Server) handleMeScopeOptions(w http.ResponseWriter, r *http.Request) {
+	id := auth.FromContext(r.Context())
+	if id == nil {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	if id.CallerType == store.CallerService {
+		s.denyTokenIAM(w, r, "service callers cannot manage personal tokens")
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	snap := s.snapshot()
+	seen := map[string]bool{}
+	var paths []string
+	add := func(path string) {
+		path = strings.TrimSpace(path)
+		if path == "" || seen[path] {
+			return
+		}
+		if snap == nil || !snap.Allows(id.UserID, path) {
+			return
+		}
+		seen[path] = true
+		paths = append(paths, path)
+	}
+	for _, perm := range iam.AssignableCatalog(s.collectPermissionLeaves(r)) {
+		add(perm.Path)
+	}
+	effective := []string{}
+	if snap != nil {
+		for _, g := range snap.EffectiveGrants(id.UserID) {
+			if g.Path == "" {
+				continue
+			}
+			effective = append(effective, g.Path)
+			add(g.Path)
+		}
+	}
+	if paths == nil {
+		paths = []string{}
+	}
+	writeJSON(w, map[string]any{"permissions": paths, "effective": effective})
 }

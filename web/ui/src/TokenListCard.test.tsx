@@ -59,6 +59,20 @@ describe("TokenListCard", () => {
     expect(screen.getByText("/Routes/calc-api/*")).toHaveClass("gd-token-card-scope");
   });
 
+  it("shows when scopes last changed", () => {
+    render(
+      <ul>
+        <TokenListCard
+          name="laptop"
+          prefix="gd_abcd"
+          createdAt={new Date().toISOString()}
+          scopesUpdatedAt={new Date().toISOString()}
+        />
+      </ul>,
+    );
+    expect(screen.getByText(/Scopes changed just now/)).toBeInTheDocument();
+  });
+
   it("hides scopes when the card is not asked to show them", () => {
     render(
       <ul>

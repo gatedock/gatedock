@@ -7,12 +7,26 @@ describe("TokenCreate", () => {
   it("shows the scopes selector for a user PAT and the shown-once panel after create", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn().mockResolvedValue("gd_pat_example");
-    render(<TokenCreate kind="user" scopeChoices={["/IAM/Tokens/CreateSelf"]} onCreate={onCreate} />);
+    render(
+      <TokenCreate
+        kind="user"
+        scopeChoices={["/IAM/Tokens/CreateSelf", "/Routes/iam/*"]}
+        effectiveGrants={["/IAM/Tokens/CreateSelf"]}
+        onCreate={onCreate}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Create token" }));
     expect(screen.getByText("Scopes")).toBeInTheDocument();
     expect(screen.queryByText("This token always has the same permissions as this service account.")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Manage scopes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Manage scopes" });
+    await user.click(dialog.querySelector('[aria-label="Add New"]') as HTMLElement);
+    expect(await screen.findByRole("option", { name: "/IAM/Tokens/CreateSelf" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "/Routes/iam/*" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "/IAM/Tokens/CreateSelf" }));
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(dialog.querySelector(".gd-grid-dialog-action-buttons button") as HTMLElement);
     await user.type(screen.getByLabelText("Name"), "laptop");
     await user.click(screen.getByRole("button", { name: "Create token" }));
 

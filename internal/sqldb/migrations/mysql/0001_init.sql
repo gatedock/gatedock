@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   token_prefix VARCHAR(64) NOT NULL,
   token_hash VARCHAR(128) NOT NULL,
   scopes_json TEXT NULL,
+  scopes_updated_at VARCHAR(64) NULL,
   expires_at VARCHAR(64) NULL,
   revoked_at VARCHAR(64) NULL,
   last_used_at VARCHAR(64) NULL,

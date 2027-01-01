@@ -18,6 +18,7 @@ export type TokenListItem = {
   owner_name?: string;
   owner_id?: string;
   scopes?: string[];
+  scopes_updated_at?: string | null;
 };
 
 export type TokenListProps = {
@@ -30,7 +31,12 @@ export type TokenListProps = {
   empty?: ReactNode;
   onRevoke: (id: string) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
+  onEditScopes?: (token: TokenListItem) => void;
 };
+
+function isUserPAT(token: TokenListItem): boolean {
+  return !token.owner_type || token.owner_type === "user";
+}
 
 /** Shared token card list with Revoke, then Delete. */
 export function TokenList({
@@ -43,6 +49,7 @@ export function TokenList({
   empty,
   onRevoke,
   onDelete,
+  onEditScopes,
 }: TokenListProps) {
   const ref = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
@@ -55,6 +62,7 @@ export function TokenList({
     <ul ref={ref} className="gd-token-list">
       {tokens.map((token) => {
         const active = tokenStatus(token) === "Active";
+        const userPAT = isUserPAT(token);
         return (
           <TokenListCard
             key={token.id}
@@ -68,19 +76,33 @@ export function TokenList({
             showPrincipal={showPrincipal}
             principalType={principalType ? principalType(token) : token.owner_type}
             principalName={token.owner_name || token.owner_id}
-            scopes={showScopes && (!token.owner_type || token.owner_type === "user") ? token.scopes : undefined}
+            scopes={showScopes && userPAT ? token.scopes : undefined}
+            scopesUpdatedAt={showScopes && userPAT ? token.scopes_updated_at : undefined}
             actions={
               canAct ? (
                 active ? (
-                  <TokenButton
-                    disabled={busy}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void onRevoke(token.id);
-                    }}
-                  >
-                    Revoke
-                  </TokenButton>
+                  <>
+                    {onEditScopes && userPAT ? (
+                      <TokenButton
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditScopes(token);
+                        }}
+                      >
+                        Edit scopes
+                      </TokenButton>
+                    ) : null}
+                    <TokenButton
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onRevoke(token.id);
+                      }}
+                    >
+                      Revoke
+                    </TokenButton>
+                  </>
                 ) : (
                   <TokenDeleteButton
                     name={token.name}

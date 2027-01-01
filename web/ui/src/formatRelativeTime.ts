@@ -76,6 +76,10 @@ export function formatLastUsedPhrase(lastUsedAt?: string | null, now: Date = new
   return `Last used ${formatRelativeTime(lastUsedAt, now)}`;
 }
 
+export function formatScopesChangedPhrase(scopesUpdatedAt: string, now: Date = new Date()): string {
+  return `Scopes changed ${formatRelativeTime(scopesUpdatedAt, now)}`;
+}
+
 export function formatTokenMetaLine(
   token: {
     created_at: string;

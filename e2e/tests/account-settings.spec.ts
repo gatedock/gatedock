@@ -39,8 +39,18 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(form.getByText("This token never expires. Revoke it when it's no longer needed.")).toBeVisible();
     await form.getByLabel("Name").fill(name);
     await form.getByLabel("Description").fill("e2e account settings token");
-    const scopePath = (await form.locator(".gd-token-scope-item code").first().innerText()).trim();
-    await form.locator(".gd-token-scope-item input").first().check();
+    await form.getByRole("button", { name: "Manage scopes" }).click();
+    const scopesDialog = page.getByRole("dialog", { name: "Manage scopes" });
+    await expect(scopesDialog).toBeVisible();
+    await scopesDialog.getByRole("combobox", { name: "Add New" }).click();
+    const createOptions = page.getByRole("listbox", { name: "Add New options" });
+    await expect(createOptions).toBeVisible();
+    const scopePath = (await createOptions.getByRole("option").first().innerText()).trim();
+    await createOptions.getByRole("option", { name: scopePath, exact: true }).click();
+    await scopesDialog.getByRole("button", { name: "Add" }).click();
+    await expect(scopesDialog.getByText(scopePath)).toBeVisible();
+    await scopesDialog.locator(".gd-grid-dialog-action-buttons").getByRole("button", { name: "Close" }).click();
+    await expect(form.locator(".gd-token-card-scope").filter({ hasText: scopePath })).toBeVisible();
     await form.getByRole("button", { name: "Create token" }).click();
     const shownOnce = dialog.locator(".gd-token-once");
     await expect(shownOnce).toBeVisible();
@@ -63,8 +73,23 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.getByText("Never used")).toBeVisible();
     await expect(card.locator(".gd-token-card-principal")).toHaveCount(0);
     await expect(card.locator(".gd-token-card-scope").filter({ hasText: scopePath })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Edit scopes" })).toBeVisible();
     await expect(card.getByRole("button", { name: "Revoke" })).toBeVisible();
     await expect(card.getByRole("button", { name: `Delete ${name}` })).toHaveCount(0);
+
+    await card.getByRole("button", { name: "Edit scopes" }).click();
+    const editDialog = page.getByRole("dialog", { name: "Manage scopes" });
+    await expect(editDialog).toBeVisible();
+    await editDialog.getByRole("combobox", { name: "Add New" }).click();
+    const editOptions = page.getByRole("listbox", { name: "Add New options" });
+    await expect(editOptions).toBeVisible();
+    const extraScope = (await editOptions.getByRole("option").first().innerText()).trim();
+    await editOptions.getByRole("option", { name: extraScope, exact: true }).click();
+    await editDialog.getByRole("button", { name: "Add" }).click();
+    await expect(editDialog.getByText(extraScope)).toBeVisible();
+    await editDialog.locator(".gd-grid-dialog-action-buttons").getByRole("button", { name: "Close" }).click();
+    await expect(card.locator(".gd-token-card-scope").filter({ hasText: extraScope })).toBeVisible();
+    await expect(card.getByText(/Scopes changed /)).toBeVisible();
 
     await card.getByRole("button", { name: "Revoke" }).click();
     await expect(card.getByText("Revoked")).toBeVisible();
