@@ -11594,10 +11594,19 @@ function FilterCombobox({
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState(null);
   const inputRef = useRef(null);
+  const blurTimer = useRef(null);
   const selected = options.find((opt) => opt.id === value);
   useEffect(() => {
     if (!value) setQuery("");
   }, [value]);
+  useEffect(() => {
+    return () => {
+      if (blurTimer.current != null) {
+        window.clearTimeout(blurTimer.current);
+        blurTimer.current = null;
+      }
+    };
+  }, []);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return options;
@@ -11679,7 +11688,11 @@ function FilterCombobox({
             onChange("");
           },
           onBlur: () => {
-            window.setTimeout(() => setOpen(false), 120);
+            if (blurTimer.current != null) window.clearTimeout(blurTimer.current);
+            blurTimer.current = window.setTimeout(() => {
+              blurTimer.current = null;
+              setOpen(false);
+            }, 120);
           }
         }
       )
