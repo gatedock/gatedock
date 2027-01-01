@@ -406,6 +406,9 @@ test.describe("IAM Principals", () => {
       await expect(saCard.getByRole("button", { name: "Revoke token" })).toBeVisible();
       await expect(saCard.getByRole("button", { name: "Delete token" })).toBeVisible();
       await saCard.getByRole("button", { name: "Revoke token" }).click();
+      const revokeDialog = page.getByRole("dialog", { name: "Revoke token?" });
+      await expect(revokeDialog.getByText(`${tokenName} stops working immediately. This can't be undone.`)).toBeVisible();
+      await revokeDialog.getByRole("button", { name: "Revoke", exact: true }).click();
       await expect(saCard.getByText("Revoked")).toBeVisible();
       page.once("dialog", (d) => {
         expect(d.message()).toBe("Delete this token? It cannot be recovered.");
@@ -457,6 +460,9 @@ test.describe("IAM Principals", () => {
       await page.getByLabel("Search tokens").fill(saName);
       await expect(card.getByText(tokenName, { exact: true })).toBeVisible();
       await card.getByRole("button", { name: "Revoke token" }).click();
+      const revokeDialog = page.getByRole("dialog", { name: "Revoke token?" });
+      await expect(revokeDialog.getByText(`${tokenName} stops working immediately. This can't be undone.`)).toBeVisible();
+      await revokeDialog.getByRole("button", { name: "Revoke", exact: true }).click();
       await expect(card.getByText("Revoked")).toBeVisible();
       page.once("dialog", (d) => {
         expect(d.message()).toBe("Delete this token? It cannot be recovered.");

@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Ban, Pencil, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { tokenStatus } from "./formatRelativeTime";
 import { IconButton } from "./IconButton";
 import { ensureGridStyles } from "./styles";
@@ -67,6 +68,7 @@ export function TokenList({
   onEditScopes,
 }: TokenListProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [revokeTarget, setRevokeTarget] = useState<TokenListItem | null>(null);
   useLayoutEffect(() => {
     ensureGridStyles(ref.current);
   }, []);
@@ -114,7 +116,7 @@ export function TokenList({
                       disabled={busy}
                       onClick={(e) => {
                         e.stopPropagation();
-                        void onRevoke(token.id);
+                        setRevokeTarget(token);
                       }}
                     >
                       <Ban size={16} aria-hidden="true" />
@@ -142,10 +144,8 @@ export function TokenList({
       </ul>
     );
 
-  if (!heading && !createPanel) return list;
-
   return (
-    <div ref={ref} className="gd-token-section">
+    <div ref={ref} className={heading || createPanel ? "gd-token-section" : undefined}>
       {heading ? (
         <div className="gd-token-list-head">
           <h3 className="gd-token-list-heading">{heading}</h3>
@@ -159,6 +159,21 @@ export function TokenList({
       {headerNote}
       {createPanel}
       {list}
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        title="Revoke token?"
+        body={revokeTarget ? `${revokeTarget.name} stops working immediately. This can't be undone.` : ""}
+        confirmLabel="Revoke"
+        anchor={ref.current}
+        busy={busy}
+        onCancel={() => setRevokeTarget(null)}
+        onConfirm={() => {
+          if (!revokeTarget) return;
+          const id = revokeTarget.id;
+          setRevokeTarget(null);
+          void onRevoke(id);
+        }}
+      />
     </div>
   );
 }

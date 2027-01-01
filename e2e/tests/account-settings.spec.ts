@@ -101,6 +101,10 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.getByText(/Scopes changed /)).toBeVisible();
 
     await card.getByRole("button", { name: "Revoke token" }).click();
+    const revokeDialog = page.getByRole("dialog", { name: "Revoke token?" });
+    await expect(revokeDialog).toBeVisible();
+    await expect(revokeDialog.getByText(`${name} stops working immediately. This can't be undone.`)).toBeVisible();
+    await revokeDialog.getByRole("button", { name: "Revoke", exact: true }).click();
     await expect(card.getByText("Revoked")).toBeVisible();
     await expect(card.getByRole("button", { name: "Revoke token" })).toHaveCount(0);
 

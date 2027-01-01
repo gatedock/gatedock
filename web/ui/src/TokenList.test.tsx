@@ -20,6 +20,29 @@ describe("TokenList", () => {
     expect(screen.getByRole("button", { name: "Delete token" })).toHaveAttribute("title", "Delete token");
   });
 
+  it("asks for confirmation before revoking", async () => {
+    const user = userEvent.setup();
+    const onRevoke = vi.fn();
+    render(<TokenList tokens={[active]} onRevoke={onRevoke} onDelete={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Revoke token" }));
+    const dialog = await screen.findByRole("dialog", { name: "Revoke token?" });
+    expect(dialog).toHaveTextContent("ci stops working immediately. This can't be undone.");
+    await user.click(dialog.querySelector(".gd-grid-dialog-action-buttons button:last-child") as HTMLElement);
+    expect(onRevoke).toHaveBeenCalledWith("tok_1");
+  });
+
+  it("does not revoke when the confirmation is cancelled", async () => {
+    const user = userEvent.setup();
+    const onRevoke = vi.fn();
+    render(<TokenList tokens={[active]} onRevoke={onRevoke} onDelete={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Revoke token" }));
+    const dialog = await screen.findByRole("dialog", { name: "Revoke token?" });
+    await user.click(dialog.querySelector(".gd-grid-dialog-action-buttons button") as HTMLElement);
+    expect(onRevoke).not.toHaveBeenCalled();
+  });
+
   it("asks the same delete confirmation before calling onDelete", async () => {
     const user = userEvent.setup();
     const onDelete = vi.fn();
