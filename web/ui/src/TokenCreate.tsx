@@ -15,7 +15,8 @@ export type TokenCreateBody = {
 
 export type TokenCreateProps = {
   kind: TokenCreateKind;
-  canCreate?: boolean;
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
   scopeChoices?: readonly string[];
   effectiveGrants?: readonly string[];
   onCreate: (body: TokenCreateBody) => Promise<string>;
@@ -27,16 +28,16 @@ function permissionNote(kind: TokenCreateKind): string | null {
   return null;
 }
 
-/** Shared create-token flow: button, form, and the shown-once result panel. */
+/** Shared create-token form and the shown-once result panel. The list header owns the create button. */
 export function TokenCreate({
   kind,
-  canCreate = true,
+  creating,
+  onCreatingChange,
   scopeChoices = [],
   effectiveGrants = [],
   onCreate,
 }: TokenCreateProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shownOnce, setShownOnce] = useState<string | null>(null);
   const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
@@ -52,7 +53,7 @@ export function TokenCreate({
         scopes: kind === "user" ? selectedScopes : [],
       });
       setShownOnce(token);
-      setCreating(false);
+      onCreatingChange(false);
       setSelectedScopes([]);
       setScopesOpen(false);
     } catch {
@@ -65,19 +66,12 @@ export function TokenCreate({
   return (
     <div ref={rootRef} className="gd-token-create">
       {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
-      {canCreate && !creating ? (
-        <div>
-          <TokenButton variant="primary" disabled={busy} onClick={() => setCreating(true)}>
-            Create token
-          </TokenButton>
-        </div>
-      ) : null}
       {creating ? (
         <TokenCreateForm
           busy={busy}
           helper={note}
           onCancel={() => {
-            setCreating(false);
+            onCreatingChange(false);
             setSelectedScopes([]);
             setScopesOpen(false);
           }}

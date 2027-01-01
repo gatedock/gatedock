@@ -36,6 +36,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
   const [tokens, setTokens] = useState<Token[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
   const canList = canListFor(principal, access);
   const canCreate = canCreateFor(principal, access);
   const ownerType = principal.type === "app" ? "app" : "service_account";
@@ -50,6 +51,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
 
   useEffect(() => {
     setError(null);
+    setCreating(false);
     load().catch((e: unknown) => setError(errorText(e)));
   }, [principal.id, principal.type, canList]);
 
@@ -104,13 +106,23 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
 
   return (
     <section className="gd-stack">
-      <h3>Tokens</h3>
       {error ? <p className="gd-muted">{error}</p> : null}
-      <TokenCreate key={principal.id} kind={ownerType} canCreate={canCreate} onCreate={createToken} />
       <TokenList
         tokens={tokens}
         busy={busy}
         canAct={access.permissions.tokens_revoke}
+        heading="Tokens"
+        canCreate={canCreate && !creating}
+        onCreate={() => setCreating(true)}
+        createPanel={
+          <TokenCreate
+            key={principal.id}
+            kind={ownerType}
+            creating={creating}
+            onCreatingChange={setCreating}
+            onCreate={createToken}
+          />
+        }
         empty={<EmptyState>No tokens for this principal.</EmptyState>}
         onRevoke={(id) => void revoke(id)}
         onDelete={(id) => void remove(id)}

@@ -10,13 +10,14 @@ describe("TokenCreate", () => {
     render(
       <TokenCreate
         kind="user"
+        creating
+        onCreatingChange={() => undefined}
         scopeChoices={["/IAM/Tokens/CreateSelf", "/Routes/iam/*"]}
         effectiveGrants={["/IAM/Tokens/CreateSelf"]}
         onCreate={onCreate}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Create token" }));
     expect(screen.getByText("Scopes")).toBeInTheDocument();
     expect(screen.queryByText("This token always has the same permissions as this service account.")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Manage scopes" }));
@@ -40,11 +41,16 @@ describe("TokenCreate", () => {
     expect(screen.getByRole("textbox", { name: "Token" })).toHaveValue("gd_pat_example");
   });
 
-  it("shows the inherit line for a service account and hides scopes", async () => {
-    const user = userEvent.setup();
-    render(<TokenCreate kind="service_account" onCreate={async () => "gd_sa_example"} />);
+  it("shows the inherit line for a service account and hides scopes", () => {
+    render(
+      <TokenCreate
+        kind="service_account"
+        creating
+        onCreatingChange={() => undefined}
+        onCreate={async () => "gd_sa_example"}
+      />,
+    );
 
-    await user.click(screen.getByRole("button", { name: "Create token" }));
     expect(screen.getByText("This token always has the same permissions as this service account.")).toBeInTheDocument();
     expect(screen.queryByText("Scopes")).not.toBeInTheDocument();
   });

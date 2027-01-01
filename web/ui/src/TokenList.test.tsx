@@ -79,4 +79,39 @@ describe("TokenList", () => {
     await user.click(screen.getByRole("button", { name: "Edit scopes" }));
     expect(onEditScopes).toHaveBeenCalled();
   });
+
+  it("puts a Create token icon button on the heading row", async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn();
+    render(
+      <TokenList
+        tokens={[]}
+        heading="Tokens"
+        canCreate
+        onCreate={onCreate}
+        empty={<p>None</p>}
+        onRevoke={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Create token" });
+    expect(button).toHaveAttribute("title", "Create token");
+    expect(button).toHaveClass("gd-icon-btn");
+    expect(screen.getByRole("heading", { name: "Tokens" })).toBeInTheDocument();
+    await user.click(button);
+    expect(onCreate).toHaveBeenCalled();
+  });
+
+  it("hides the create button when create is not allowed", () => {
+    render(
+      <TokenList
+        tokens={[active]}
+        heading="Tokens"
+        onRevoke={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Create token" })).not.toBeInTheDocument();
+  });
 });

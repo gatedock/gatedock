@@ -56,6 +56,7 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
   const [busy, setBusy] = useState(false);
   const [scopeChoices, setScopeChoices] = useState<string[]>([]);
   const [editing, setEditing] = useState<PersonalToken | null>(null);
+  const [creating, setCreating] = useState(false);
   const canCreate = Boolean(me.tokens_create_self);
   const effective = me.effective ?? [];
 
@@ -179,35 +180,41 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
         </section>
 
         <section className="account-settings-tokens">
-          <div className="account-settings-tokens-head">
-            <h3>
-              <KeyRound size={16} aria-hidden /> Personal access tokens
-            </h3>
-            {!canCreate ? (
-              <p className="account-settings-readonly">
-                Creating a personal access token requires /IAM/Tokens/CreateSelf.
-              </p>
-            ) : null}
-          </div>
-
-          {error ? (
-            <p className="account-settings-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          <TokenCreate
-            kind="user"
-            canCreate={canCreate}
-            scopeChoices={scopeChoices}
-            effectiveGrants={liveGrants}
-            onCreate={createToken}
-          />
-
           <TokenList
             tokens={tokens}
             busy={busy}
             showScopes
+            heading={
+              <>
+                <KeyRound size={16} aria-hidden /> Personal access tokens
+              </>
+            }
+            headerNote={
+              <>
+                {!canCreate ? (
+                  <p className="account-settings-readonly">
+                    Creating a personal access token requires /IAM/Tokens/CreateSelf.
+                  </p>
+                ) : null}
+                {error ? (
+                  <p className="account-settings-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </>
+            }
+            canCreate={canCreate && !creating}
+            onCreate={() => setCreating(true)}
+            createPanel={
+              <TokenCreate
+                kind="user"
+                creating={creating}
+                onCreatingChange={setCreating}
+                scopeChoices={scopeChoices}
+                effectiveGrants={liveGrants}
+                onCreate={createToken}
+              />
+            }
             empty={<p className="account-settings-readonly">No personal access tokens yet.</p>}
             onRevoke={(id) => void revoke(id)}
             onDelete={(id) => void remove(id)}

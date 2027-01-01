@@ -389,14 +389,6 @@ a.nav-page-link {
   margin-top: 18px;
 }
 
-.account-settings-tokens-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
 .account-settings-tokens h3 {
   display: flex;
   align-items: center;
