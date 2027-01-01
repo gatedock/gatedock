@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KeyRound, X } from "lucide-react";
-import { ManageGrantsDialog, TokenCreate, TokenList, type TokenCreateBody, type TokenListItem } from "@gatedock/ui";
+import {
+  ManageGrantsDialog,
+  TokenCreate,
+  TokenList,
+  tokenScopePaths,
+  uncoveredScopePaths,
+  type TokenCreateBody,
+  type TokenListItem,
+} from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
@@ -124,8 +132,9 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
     setError(null);
     try {
       await updateMyTokenScopes(editing.id, next);
-      await load();
-      setEditing((current) => (current ? { ...current, scopes: next } : current));
+      const list = await listMyTokens();
+      setTokens(list);
+      setEditing((current) => (current ? list.find((row) => row.id === current.id) ?? null : current));
     } catch (e: unknown) {
       setError(errorText(e));
       throw e;
@@ -212,7 +221,8 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
           mode="scopes"
           scopesOpen={Boolean(editing)}
           scopeSubject={editing?.name}
-          scopes={editing?.scopes ?? []}
+          scopes={tokenScopePaths(editing?.scopes)}
+          uncoveredScopes={uncoveredScopePaths(editing?.scopes)}
           scopeOptions={scopeChoices}
           effectiveGrants={liveGrants}
           anchor={rootRef.current}

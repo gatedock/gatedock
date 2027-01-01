@@ -5,6 +5,7 @@ import { FilterCombobox } from "./FilterCombobox";
 import { IconButton } from "./IconButton";
 import { canDelegateGrant, coveredByGrants } from "./matchPath";
 import { ensureGridStyles } from "./styles";
+import { UNCOVERED_SCOPE_NOTE } from "./tokenScopes";
 
 export type ManageGrantsPrincipal = {
   type: string;
@@ -31,6 +32,7 @@ export type ManageGrantsDialogProps = {
   scopesOpen?: boolean;
   scopeSubject?: string;
   scopes?: readonly string[];
+  uncoveredScopes?: readonly string[];
   scopeOptions?: readonly string[];
   effectiveGrants?: readonly string[];
   onScopesChange?: (scopes: string[]) => void | Promise<void>;
@@ -178,6 +180,7 @@ export function ManageGrantsDialog({
   scopesOpen = false,
   scopeSubject = "",
   scopes = [],
+  uncoveredScopes = [],
   scopeOptions,
   effectiveGrants = [],
   onScopesChange,
@@ -275,16 +278,18 @@ export function ManageGrantsDialog({
     return new Set(direct.filter((row) => row.count === total).map((row) => row.path));
   }, [direct, principals.length, scopesMode]);
 
+  const uncovered = useMemo(() => new Set(uncoveredScopes), [uncoveredScopes]);
+
   const grantOptions = useMemo(() => {
     if (scopesMode) {
       return catalog
-        .filter((path) => !heldByAll.has(path) && coveredByGrants(path, liveGrants))
+        .filter((path) => !heldByAll.has(path) && !uncovered.has(path) && coveredByGrants(path, liveGrants))
         .map((path) => ({ id: path, label: path }));
     }
     return catalog
       .filter((path) => !heldByAll.has(path) && canDelegateGrant(access, path))
       .map((path) => ({ id: path, label: path }));
-  }, [catalog, heldByAll, access, scopesMode, liveGrants]);
+  }, [catalog, heldByAll, access, scopesMode, liveGrants, uncovered]);
 
   async function addGrant() {
     if (!choice) return;
@@ -441,23 +446,29 @@ export function ManageGrantsDialog({
                   </td>
                 </tr>
               ) : null}
-              {visibleDirect.map((row) => (
-                <tr key={row.path}>
-                  <td>{row.path}</td>
-                  {scopesMode ? null : <td>{single ? "direct" : `${row.count} of ${principals.length}`}</td>}
-                  <td>
-                    {scopesMode || (editable.length > 0 && canDelegateGrant(access, row.path)) ? (
-                      <IconButton
-                        label={removeLabel(row.path)}
-                        disabled={busy}
-                        onClick={() => void removeGrant(row)}
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </IconButton>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
+              {visibleDirect.map((row) => {
+                const stale = scopesMode && uncovered.has(row.path);
+                return (
+                  <tr key={row.path} className={stale ? "gd-scope-uncovered" : undefined}>
+                    <td>
+                      {row.path}
+                      {stale ? <div className="gd-scope-uncovered-note">{UNCOVERED_SCOPE_NOTE}</div> : null}
+                    </td>
+                    {scopesMode ? null : <td>{single ? "direct" : `${row.count} of ${principals.length}`}</td>}
+                    <td>
+                      {scopesMode || (editable.length > 0 && canDelegateGrant(access, row.path)) ? (
+                        <IconButton
+                          label={removeLabel(row.path)}
+                          disabled={busy}
+                          onClick={() => void removeGrant(row)}
+                        >
+                          <X size={16} aria-hidden="true" />
+                        </IconButton>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
               {visibleInherited.map((row) => (
                 <tr key={`inh:${row.path}`} className="gd-inherited">
                   <td>{row.path}</td>
@@ -483,7 +494,11 @@ export function ManageGrantsDialog({
             </button>
           </div>
         ) : scopesMode ? (
-          <p className="gd-muted">You have no effective permissions to scope.</p>
+          <p className="gd-muted">
+            {liveGrants.length === 0
+              ? "You have no effective permissions to scope."
+              : "No more permissions to add."}
+          </p>
         ) : editable.length === 0 ? (
           <p className="gd-muted">
             {principals.every((row) => isManagedRole(row))

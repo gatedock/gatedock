@@ -73,6 +73,22 @@ describe("TokenListCard", () => {
     expect(screen.getByText(/Scopes changed just now/)).toBeInTheDocument();
   });
 
+  it("marks an uncovered scope chip in red with the no-effect tooltip", () => {
+    render(
+      <ul>
+        <TokenListCard
+          name="laptop"
+          prefix="gd_abcd"
+          createdAt={new Date().toISOString()}
+          scopes={[{ path: "/Routes/calc-api/api/add", covered: false }]}
+        />
+      </ul>,
+    );
+    const chip = screen.getByText("/Routes/calc-api/api/add");
+    expect(chip).toHaveClass("gd-token-card-scope-uncovered");
+    expect(chip).toHaveAttribute("title", "You no longer have this permission, so this scope has no effect.");
+  });
+
   it("hides scopes when the card is not asked to show them", () => {
     render(
       <ul>

@@ -19,6 +19,8 @@ export { TokenCreate } from "./TokenCreate";
 export type { TokenCreateBody, TokenCreateKind, TokenCreateProps } from "./TokenCreate";
 export { TokenList } from "./TokenList";
 export type { TokenListItem, TokenListProps } from "./TokenList";
+export { UNCOVERED_SCOPE_NOTE, tokenScopeCovered, tokenScopePath, tokenScopePaths, uncoveredScopePaths } from "./tokenScopes";
+export type { TokenScopeInput, TokenScopeView } from "./tokenScopes";
 export { ManageGrantsDialog } from "./ManageGrantsDialog";
 export type { ManageGrantsAccess, ManageGrantsDialogProps, ManageGrantsPrincipal } from "./ManageGrantsDialog";
 export { FilterCombobox } from "./FilterCombobox";

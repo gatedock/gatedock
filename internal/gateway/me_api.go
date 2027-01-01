@@ -29,7 +29,7 @@ func (s *Server) handleMeTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		writeJSON(w, tokenListJSON(tokens, s.tokenOwnerNames(r)))
+		writeJSON(w, s.tokenListJSON(tokens, s.tokenOwnerNames(r)))
 	case http.MethodPost:
 		if !s.requireTokenCreate(w, r, store.PrincipalUser, id.UserID) {
 			return

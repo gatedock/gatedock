@@ -8,6 +8,12 @@ import {
   tokenStatus,
 } from "./formatRelativeTime";
 import { ensureGridStyles } from "./styles";
+import {
+  UNCOVERED_SCOPE_NOTE,
+  tokenScopeCovered,
+  tokenScopePath,
+  type TokenScopeInput,
+} from "./tokenScopes";
 
 export type TokenListCardProps = {
   name: string;
@@ -20,7 +26,7 @@ export type TokenListCardProps = {
   showPrincipal?: boolean;
   principalType?: string;
   principalName?: string;
-  scopes?: readonly string[];
+  scopes?: readonly TokenScopeInput[];
   scopesUpdatedAt?: string | null;
   actions?: ReactNode;
 };
@@ -93,11 +99,20 @@ export function TokenListCard({
       </p>
       {scopes && scopes.length > 0 ? (
         <ul className="gd-token-card-scopes">
-          {scopes.map((scope) => (
-            <li key={scope}>
-              <code className="gd-token-card-scope">{scope}</code>
-            </li>
-          ))}
+          {scopes.map((scope) => {
+            const path = tokenScopePath(scope);
+            const covered = tokenScopeCovered(scope);
+            return (
+              <li key={path}>
+                <code
+                  className={covered ? "gd-token-card-scope" : "gd-token-card-scope gd-token-card-scope-uncovered"}
+                  title={covered ? undefined : UNCOVERED_SCOPE_NOTE}
+                >
+                  {path}
+                </code>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {scopesUpdatedAt ? (

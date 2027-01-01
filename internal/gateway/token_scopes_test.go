@@ -38,14 +38,17 @@ func TestPatchOwnTokenScopes(t *testing.T) {
 		t.Fatalf("happy path: %d %s", rr.Code, rr.Body.String())
 	}
 	var updated struct {
-		ID              string     `json:"id"`
-		Scopes          []string   `json:"scopes"`
+		ID     string `json:"id"`
+		Scopes []struct {
+			Path    string `json:"path"`
+			Covered bool   `json:"covered"`
+		} `json:"scopes"`
 		ScopesUpdatedAt *time.Time `json:"scopes_updated_at"`
 	}
 	if err := json.Unmarshal(rr.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if updated.ID != minted.ID || len(updated.Scopes) != 1 || updated.Scopes[0] != "/Routes/calc-api/api/add" {
+	if updated.ID != minted.ID || len(updated.Scopes) != 1 || updated.Scopes[0].Path != "/Routes/calc-api/api/add" || !updated.Scopes[0].Covered {
 		t.Fatalf("updated=%+v", updated)
 	}
 	if updated.ScopesUpdatedAt == nil {
@@ -77,6 +80,14 @@ func TestPatchOwnTokenScopes(t *testing.T) {
 	}
 	if len(tokens) != 1 || tokens[0]["scopes_updated_at"] == nil {
 		t.Fatalf("list missing scopes_updated_at: %+v", tokens)
+	}
+	listedScopes, _ := tokens[0]["scopes"].([]any)
+	if len(listedScopes) != 1 {
+		t.Fatalf("list scopes=%+v", tokens[0]["scopes"])
+	}
+	listedScope, _ := listedScopes[0].(map[string]any)
+	if listedScope["path"] != "/Routes/calc-api/api/add" || listedScope["covered"] != true {
+		t.Fatalf("list scope coverage=%+v", listedScope)
 	}
 
 	events, err := st.ListAudit(context.Background(), store.AuditFilter{Limit: 100})
@@ -130,5 +141,86 @@ func TestPatchOwnTokenScopes(t *testing.T) {
 	foreign := doJSON(t, h, http.MethodPatch, "/api/me/tokens/"+otherMinted.ID, cookie, `{"scopes":[{"path":"/IAM/Tokens/CreateSelf"}]}`)
 	if foreign.Code != http.StatusNotFound {
 		t.Fatalf("another user's token: want 404, got %d %s", foreign.Code, foreign.Body.String())
+	}
+}
+
+func TestPatchKeepsUncoveredExistingScope(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+
+	user := seedLocalUser(t, st, "scope-stale", "scope-stale-pw")
+	grantPaths(t, st, user.ID, iam.PermTokensCreateSelf, "/Routes/calc-api/*")
+	reloadPolicy(t, srv)
+	cookie := loginAs(t, h, "scope-stale", "scope-stale-pw")
+
+	created := doJSON(t, h, http.MethodPost, "/api/me/tokens", cookie, `{"name":"stale","scopes":[{"path":"/Routes/calc-api/api/add"}]}`)
+	if created.Code != 200 {
+		t.Fatalf("mint: %d %s", created.Code, created.Body.String())
+	}
+	var minted struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &minted); err != nil {
+		t.Fatal(err)
+	}
+
+	grants, err := st.ListPrincipalGrants(context.Background(), store.PrincipalUser, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, grant := range grants {
+		if grant.Path == "/Routes/calc-api/*" {
+			if err := st.DeleteGrant(context.Background(), grant.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	reloadPolicy(t, srv)
+
+	listed := doJSON(t, h, http.MethodGet, "/api/me/tokens", cookie, "")
+	if listed.Code != 200 {
+		t.Fatalf("list: %d %s", listed.Code, listed.Body.String())
+	}
+	var tokens []struct {
+		ID     string `json:"id"`
+		Scopes []struct {
+			Path    string `json:"path"`
+			Covered bool   `json:"covered"`
+		} `json:"scopes"`
+	}
+	if err := json.Unmarshal(listed.Body.Bytes(), &tokens); err != nil {
+		t.Fatal(err)
+	}
+	if len(tokens) != 1 || len(tokens[0].Scopes) != 1 || tokens[0].Scopes[0].Path != "/Routes/calc-api/api/add" || tokens[0].Scopes[0].Covered {
+		t.Fatalf("expected uncovered scope, got %+v", tokens)
+	}
+
+	kept := doJSON(t, h, http.MethodPatch, "/api/me/tokens/"+minted.ID, cookie, `{"scopes":[{"path":"/Routes/calc-api/api/add"},{"path":"/IAM/Tokens/CreateSelf"}]}`)
+	if kept.Code != 200 {
+		t.Fatalf("keep uncovered scope: %d %s", kept.Code, kept.Body.String())
+	}
+	var updated struct {
+		Scopes []struct {
+			Path    string `json:"path"`
+			Covered bool   `json:"covered"`
+		} `json:"scopes"`
+	}
+	if err := json.Unmarshal(kept.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Scopes) != 2 {
+		t.Fatalf("kept scopes=%+v", updated.Scopes)
+	}
+	covered := map[string]bool{}
+	for _, scope := range updated.Scopes {
+		covered[scope.Path] = scope.Covered
+	}
+	if covered["/Routes/calc-api/api/add"] || !covered["/IAM/Tokens/CreateSelf"] {
+		t.Fatalf("coverage after keep=%+v", updated.Scopes)
+	}
+
+	added := doJSON(t, h, http.MethodPatch, "/api/me/tokens/"+minted.ID, cookie, `{"scopes":[{"path":"/Routes/calc-api/api/add"},{"path":"/IAM/Tokens/CreateSelf"},{"path":"/Routes/iam/*"}]}`)
+	if added.Code != http.StatusForbidden {
+		t.Fatalf("newly added uncovered scope: want 403, got %d %s", added.Code, added.Body.String())
 	}
 }

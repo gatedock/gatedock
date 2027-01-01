@@ -940,7 +940,7 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		writeJSON(w, tokenListJSON(tokens, s.tokenOwnerNames(r)))
+		writeJSON(w, s.tokenListJSON(tokens, s.tokenOwnerNames(r)))
 	case http.MethodPost:
 		var body tokenCreateBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

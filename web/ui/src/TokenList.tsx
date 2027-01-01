@@ -4,6 +4,7 @@ import { ensureGridStyles } from "./styles";
 import { TokenButton } from "./TokenButton";
 import { TokenDeleteButton } from "./TokenDeleteButton";
 import { TokenListCard } from "./TokenListCard";
+import type { TokenScopeInput } from "./tokenScopes";
 
 export type TokenListItem = {
   id: string;
@@ -17,7 +18,7 @@ export type TokenListItem = {
   owner_type?: string;
   owner_name?: string;
   owner_id?: string;
-  scopes?: string[];
+  scopes?: TokenScopeInput[];
   scopes_updated_at?: string | null;
 };
 

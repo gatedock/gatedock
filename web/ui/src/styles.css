@@ -760,6 +760,24 @@
   padding: 1px 7px;
 }
 
+.gd-token-card-scope-uncovered {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.gd-scope-uncovered td {
+  color: #991b1b;
+  background: #fef2f2;
+}
+
+.gd-scope-uncovered-note {
+  margin-top: 0.2rem;
+  color: #991b1b;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
 .gd-token-delete {
   display: inline-flex;
   align-items: center;

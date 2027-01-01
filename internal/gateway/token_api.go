@@ -26,10 +26,26 @@ type tokenCreateBody struct {
 	ExpiresIn   *int               `json:"expires_in_days"`
 }
 
-func tokenListJSON(tokens []store.APIToken, ownerNames map[string]string) []map[string]any {
+func (s *Server) tokenScopeCoverage(ownerID, scopesJSON string) []map[string]any {
+	scopes, _ := iam.ParseScopesJSON(scopesJSON)
+	paths := iam.ScopePaths(scopes)
+	out := make([]map[string]any, 0, len(paths))
+	for _, path := range paths {
+		out = append(out, map[string]any{
+			"path":    path,
+			"covered": s.ownerAllowsScope(ownerID, path),
+		})
+	}
+	return out
+}
+
+func (s *Server) tokenListJSON(tokens []store.APIToken, ownerNames map[string]string) []map[string]any {
 	out := make([]map[string]any, 0, len(tokens))
 	for _, x := range tokens {
-		scopes, _ := iam.ParseScopesJSON(x.ScopesJSON)
+		ownerID := x.OwnerID
+		if ownerID == "" {
+			ownerID = x.PrincipalID
+		}
 		ownerName := ownerNames[x.OwnerID]
 		if ownerName == "" {
 			ownerName = ownerNames[x.PrincipalID]
@@ -37,7 +53,7 @@ func tokenListJSON(tokens []store.APIToken, ownerNames map[string]string) []map[
 		out = append(out, map[string]any{
 			"id": x.ID, "name": x.Name, "description": x.Description, "prefix": x.Prefix,
 			"owner_type": x.OwnerType, "owner_id": x.OwnerID, "owner_name": ownerName,
-			"scopes":            iam.ScopePaths(scopes),
+			"scopes":            s.tokenScopeCoverage(ownerID, x.ScopesJSON),
 			"scopes_updated_at": x.ScopesUpdatedAt,
 			"expires_at":        x.ExpiresAt, "last_used_at": x.LastUsedAt, "created_at": x.CreatedAt,
 			"revoked_at": x.RevokedAt,
@@ -309,20 +325,26 @@ func (s *Server) updateOwnedTokenScopes(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	paths := iam.ScopePaths(body.Scopes)
+	oldScopes, _ := iam.ParseScopesJSON(tok.ScopesJSON)
+	oldPaths := iam.ScopePaths(oldScopes)
+	if oldPaths == nil {
+		oldPaths = []string{}
+	}
+	already := map[string]bool{}
+	for _, p := range oldPaths {
+		already[p] = true
+	}
 	for _, p := range paths {
 		if err := iam.ValidateResolvedPath(p); err != nil {
 			http.Error(w, `{"error":"invalid token scope path"}`, http.StatusBadRequest)
 			return
 		}
-		if !s.ownerAllowsScope(id.UserID, p) {
+		// Keep an already-present scope even if the owner no longer covers it.
+		// Reject only a newly added scope the caller's live grants do not cover.
+		if !already[p] && !s.ownerAllowsScope(id.UserID, p) {
 			s.denyTokenIAM(w, r, "token scope exceeds owner permissions:"+p)
 			return
 		}
-	}
-	oldScopes, _ := iam.ParseScopesJSON(tok.ScopesJSON)
-	oldPaths := iam.ScopePaths(oldScopes)
-	if oldPaths == nil {
-		oldPaths = []string{}
 	}
 	if paths == nil {
 		paths = []string{}
@@ -343,8 +365,13 @@ func (s *Server) updateOwnedTokenScopes(w http.ResponseWriter, r *http.Request, 
 	s.auditIAM(r, "token.scopes_update", "updated scopes on "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
 		"token_id": tok.ID, "name": tok.Name, "old_scopes": string(oldJSON), "new_scopes": string(newJSON),
 	})
+	scopesJSONOut := ""
+	if len(paths) > 0 {
+		b, _ := json.Marshal(paths)
+		scopesJSONOut = string(b)
+	}
 	writeJSON(w, map[string]any{
-		"id": tok.ID, "name": tok.Name, "scopes": paths, "scopes_updated_at": updatedAt,
+		"id": tok.ID, "name": tok.Name, "scopes": s.tokenScopeCoverage(tok.OwnerID, scopesJSONOut), "scopes_updated_at": updatedAt,
 	})
 }
 

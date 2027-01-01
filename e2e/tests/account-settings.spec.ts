@@ -103,6 +103,61 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(dialog.locator(".gd-token-card").filter({ hasText: name })).toHaveCount(0);
   });
 
+  test("uncovered PAT scopes are highlighted and can stay on save", async ({ page, browser }) => {
+    await loginLocal(page, ADMIN.username, ADMIN.password);
+    const runId = uniqueRunId();
+    const username = `pat-stale-${runId}`;
+    const password = `pw-${runId}`;
+    const tokenName = `stale-pat-${runId}`;
+    const user = await createLocalUser(page.request, username, password);
+    await grantPath(page.request, user.id, "/IAM/Tokens/CreateSelf");
+    const routeGrant = await grantPath(page.request, user.id, "/Routes/fixture-api/*");
+
+    const limited = await browser.newContext();
+    const limitedPage = await limited.newPage();
+    try {
+      await loginLocal(limitedPage, username, password);
+      const minted = await limitedPage.request.post("/api/me/tokens", {
+        data: { name: tokenName, scopes: [{ path: "/Routes/fixture-api/*" }] },
+      });
+      expect(minted.status(), `mint stale PAT: ${minted.status()}`).toBe(200);
+
+      const revoked = await page.request.delete(`/apps/iam/api/grants?id=${encodeURIComponent(routeGrant.id)}`);
+      expect(revoked.status(), `revoke fixture-api grant: ${revoked.status()}`).toBe(200);
+
+      await limitedPage.reload();
+      await limitedPage.locator(".user-menu-trigger").click();
+      await limitedPage.getByRole("menuitem", { name: "Account Settings" }).click();
+      const dialog = limitedPage.getByRole("dialog", { name: "Account Settings" });
+      const card = dialog.locator(".gd-token-card").filter({ hasText: tokenName });
+      const chip = card.locator(".gd-token-card-scope").filter({ hasText: "/Routes/fixture-api/*" });
+      await expect(chip).toHaveClass(/gd-token-card-scope-uncovered/);
+      await expect(chip).toHaveAttribute("title", "You no longer have this permission, so this scope has no effect.");
+
+      await card.getByRole("button", { name: "Edit scopes" }).click();
+      const editDialog = limitedPage.getByRole("dialog", { name: "Manage scopes" });
+      const row = editDialog.locator("tr").filter({ hasText: "/Routes/fixture-api/*" });
+      await expect(row).toHaveClass(/gd-scope-uncovered/);
+      await expect(editDialog.getByText("You no longer have this permission, so this scope has no effect.")).toBeVisible();
+      await expect(editDialog.getByRole("button", { name: "Remove scope /Routes/fixture-api/*" })).toBeVisible();
+
+      await editDialog.getByRole("combobox", { name: "Add New" }).click();
+      const options = limitedPage.getByRole("listbox", { name: "Add New options" });
+      await expect(options).toBeVisible();
+      await expect(options.getByRole("option", { name: "/Routes/fixture-api/*" })).toHaveCount(0);
+      await options.getByRole("option", { name: "/IAM/Tokens/CreateSelf", exact: true }).click();
+      await editDialog.getByRole("button", { name: "Add" }).click();
+      await expect(editDialog.getByText("/IAM/Tokens/CreateSelf")).toBeVisible();
+      await expect(editDialog.getByText("/Routes/fixture-api/*")).toBeVisible();
+      await editDialog.locator(".gd-grid-dialog-action-buttons").getByRole("button", { name: "Close" }).click();
+      await expect(card.locator(".gd-token-card-scope-uncovered").filter({ hasText: "/Routes/fixture-api/*" })).toBeVisible();
+      await expect(card.locator(".gd-token-card-scope").filter({ hasText: "/IAM/Tokens/CreateSelf" })).toBeVisible();
+    } finally {
+      await limited.close();
+      await page.request.delete(`/apps/iam/api/users/${encodeURIComponent(user.id)}`);
+    }
+  });
+
   test("restricted user can open Account Settings without a create button", async ({ page, browser }) => {
     await loginLocal(page, ADMIN.username, ADMIN.password);
     const limited = await browser.newContext();

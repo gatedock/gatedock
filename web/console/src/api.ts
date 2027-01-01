@@ -9,12 +9,17 @@ export type Me = {
   effective?: string[];
 };
 
+export type PersonalTokenScope = {
+  path: string;
+  covered?: boolean;
+};
+
 export type PersonalToken = {
   id: string;
   name: string;
   description?: string;
   prefix: string;
-  scopes?: string[];
+  scopes?: PersonalTokenScope[];
   scopes_updated_at?: string | null;
   expires_at?: string | null;
   last_used_at?: string | null;
