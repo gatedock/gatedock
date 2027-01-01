@@ -117,6 +117,7 @@ export function InventoryApp() {
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [disableWarn, setDisableWarn] = useState<string[] | null>(null);
+  const [overlapWarn, setOverlapWarn] = useState<Array<{ type: string; providers: string[] }> | null>(null);
 
   const load = useCallback(async () => {
     const list = await api<DockedApp[]>("/apps/inventory/api/apps");
@@ -229,7 +230,7 @@ export function InventoryApp() {
     }
   }
 
-  async function saveForm(skipDisableWarn = false) {
+  async function saveForm(skipDisableWarn = false, skipOverlapWarn = false) {
     const errors = appFormErrors(form);
     if (!appFormValid(form)) {
       setFieldErrors(errors);
@@ -242,6 +243,40 @@ export function InventoryApp() {
       if (current && current.enabled !== false && (current.last_provider_dependents?.length ?? 0) > 0) {
         setDisableWarn(current.last_provider_dependents ?? []);
         return;
+      }
+    }
+    const current = editing && editing !== "new" ? apps.find((app) => app.id === editing) : undefined;
+    const dockingEnabled = editing === "new" && form.enabled;
+    const enabling = Boolean(editing && editing !== "new" && form.enabled && current?.enabled === false);
+    if (!skipOverlapWarn && (dockingEnabled || enabling)) {
+      setBusy(true);
+      setFieldErrors({});
+      setSaveFailed(false);
+      try {
+        const preview = await api<{ warnings?: Array<{ type: string; providers: string[] }> }>(
+          "/apps/inventory/api/apps/preview",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              id: form.id.trim(),
+              base_url: form.baseURL.trim(),
+              metadata_url: form.metadataURL.trim(),
+              enabled: true,
+            }),
+          },
+        );
+        const warnings = preview.warnings ?? [];
+        if (warnings.length > 0) {
+          setOverlapWarn(warnings);
+          return;
+        }
+      } catch (e: unknown) {
+        const message = errorText(e);
+        setFieldErrors({ form: message });
+        setSaveFailed(true);
+        return;
+      } finally {
+        setBusy(false);
       }
     }
     setBusy(true);
@@ -651,6 +686,42 @@ export function InventoryApp() {
             />
           </Field>
         </details>
+      </Dialog>
+      <Dialog
+        open={overlapWarn !== null}
+        title={editing === "new" ? "Additional provider" : `Enable ${editing ?? "Docked App"}`}
+        anchor={anchor}
+        returnFocus={returnFocus}
+        onClose={() => setOverlapWarn(null)}
+        footer={
+          <>
+            <Button disabled={busy} onClick={() => setOverlapWarn(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => {
+                setOverlapWarn(null);
+                void saveForm(true, true);
+              }}
+            >
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {editing === "new" ? "This Docked App provides" : "Enabling this Docked App provides"} capability
+          types that other enabled Docked Apps already provide:
+        </p>
+        <ul>
+          {(overlapWarn ?? []).map((warning) => (
+            <li key={warning.type}>
+              {warning.type}: {warning.providers.join(", ")}
+            </li>
+          ))}
+        </ul>
       </Dialog>
       <Dialog
         open={disableWarn !== null}

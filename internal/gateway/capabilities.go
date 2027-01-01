@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -191,6 +193,35 @@ func appHasCapability(st discovery.AppCapabilityState, typ string) bool {
 		}
 	}
 	return false
+}
+
+func (s *Server) providerOverlaps(appID string, provides []discovery.Capability) []discovery.ProviderOverlap {
+	overlaps := discovery.ProviderOverlaps(s.capabilityStates(), appID, provides)
+	if overlaps == nil {
+		return []discovery.ProviderOverlap{}
+	}
+	return overlaps
+}
+
+func (s *Server) previewProviderOverlaps(ctx context.Context, appID, baseURL, metadataURL string, enabled bool) ([]discovery.Capability, []discovery.ProviderOverlap, error) {
+	if !enabled {
+		return []discovery.Capability{}, []discovery.ProviderOverlap{}, nil
+	}
+	if s.Registry == nil || s.Registry.Client == nil {
+		return nil, nil, fmt.Errorf("discovery client unavailable")
+	}
+	resolved, err := s.Registry.Client.Discover(ctx, baseURL, metadataURL, appID, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	provides := []discovery.Capability{}
+	if resolved != nil && resolved.Doc != nil {
+		provides = resolved.Doc.Provides
+		if provides == nil {
+			provides = []discovery.Capability{}
+		}
+	}
+	return provides, s.providerOverlaps(appID, provides), nil
 }
 
 // unmetHardRequireMessage is the dock/enable error when a hard require is unmet.

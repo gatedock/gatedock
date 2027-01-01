@@ -31,4 +31,30 @@ test.describe("App Inventory capabilities", () => {
     await expect(warn).toHaveCount(0);
     await edit.getByRole("button", { name: "Cancel" }).click();
   });
+
+  test("asks for confirmation before docking a second provider and cancel docks nothing", async ({ page }) => {
+    await openNav(page, "Docked Apps");
+    await expect(page.getByRole("heading", { name: "Docked Apps" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Add Docked App" }).click();
+    const add = page.getByRole("dialog", { name: "Add Docked App" });
+    await add.getByRole("textbox", { name: "App ID" }).fill("fixture-store-b");
+    await add.getByLabel("Base URL").fill("http://127.0.0.1:8096");
+    await add.getByRole("button", { name: "Save" }).click();
+
+    const confirm = page.getByRole("dialog", { name: "Additional provider" });
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByText("object-store")).toBeVisible();
+    await expect(confirm.getByText("fixture-store")).toBeVisible();
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "fixture-store-b", exact: true })).toHaveCount(0);
+
+    await add.getByRole("button", { name: "Save" }).click();
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("cell", { name: "fixture-store-b", exact: true })).toBeVisible();
+
+    await page.request.delete("/apps/inventory/api/apps/fixture-store-b");
+  });
 });

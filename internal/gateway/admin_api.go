@@ -1149,10 +1149,66 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 		s.reloadPolicy(r.Context())
 		s.auditInventory(r, "app.create", "registered Docked App "+quotedAuditRef("", a.ID, ""), map[string]string{"app": a.ID})
 		a2, _ := s.Store.GetDockedApp(r.Context(), a.ID)
-		writeJSON(w, a2)
+		warnings := []discovery.ProviderOverlap{}
+		if enabled && a2 != nil {
+			provides, _ := providesRequiresFromApp(*a2, s.Registry)
+			warnings = s.providerOverlaps(a2.ID, provides)
+		}
+		writeJSON(w, struct {
+			*store.DockedApp
+			Warnings []discovery.ProviderOverlap `json:"warnings"`
+		}{a2, warnings})
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
+}
+
+func (s *Server) handleAdminAppPreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		ID          string `json:"id"`
+		BaseURL     string `json:"base_url"`
+		MetadataURL string `json:"metadata_url"`
+		Enabled     *bool  `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.ID) == "" {
+		http.Error(w, "id required", 400)
+		return
+	}
+	enabled := true
+	if body.Enabled != nil {
+		enabled = *body.Enabled
+	}
+	baseURL := strings.TrimSpace(body.BaseURL)
+	metadataURL := strings.TrimSpace(body.MetadataURL)
+	if baseURL == "" {
+		existing, err := s.Store.GetDockedApp(r.Context(), body.ID)
+		if err != nil || existing == nil {
+			http.Error(w, "base_url required", 400)
+			return
+		}
+		baseURL = existing.BaseURL
+		if metadataURL == "" {
+			metadataURL = existing.MetadataURL
+		}
+	}
+	if _, err := discovery.ResolveMetadataURL(baseURL, metadataURL); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	provides, warnings, err := s.previewProviderOverlaps(r.Context(), body.ID, baseURL, metadataURL, enabled)
+	if err != nil {
+		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, map[string]any{
+		"id":       body.ID,
+		"provides": provides,
+		"warnings": warnings,
+	})
 }
 
 func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
@@ -1264,8 +1320,18 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 		s.reloadPolicy(r.Context())
 		action, note := inventoryPatchAudit(a.ID, body.Enabled, changed)
 		s.auditInventory(r, action, note, map[string]string{"app": a.ID})
+		warnings := []discovery.ProviderOverlap{}
+		if enabling {
+			if stored, err := s.Store.GetDockedApp(r.Context(), a.ID); err == nil && stored != nil && stored.Enabled {
+				provides, _ := providesRequiresFromApp(*stored, s.Registry)
+				warnings = s.providerOverlaps(stored.ID, provides)
+			}
+		}
 		if stored, err := s.Store.GetDockedApp(r.Context(), a.ID); err == nil && stored != nil {
-			writeJSON(w, s.enrichInventoryApp(*stored))
+			writeJSON(w, struct {
+				inventoryApp
+				Warnings []discovery.ProviderOverlap `json:"warnings"`
+			}{s.enrichInventoryApp(*stored), warnings})
 			return
 		}
 		writeJSON(w, a)

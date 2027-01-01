@@ -156,6 +156,25 @@ func TestMultipleProvidersStayHealthyUntilLastHealthyProviderIsGone(t *testing.T
 	}
 }
 
+func TestProviderOverlapsListsOtherEnabledProviders(t *testing.T) {
+	apps := []AppCapabilityState{
+		{ID: "store-a", Enabled: true, Provides: []Capability{{Type: "object-store"}}},
+		{ID: "store-b", Enabled: true, Provides: []Capability{{Type: "object-store"}}},
+		{ID: "store-off", Enabled: false, Provides: []Capability{{Type: "object-store"}}},
+		{ID: "files", Enabled: true, Provides: []Capability{{Type: "files"}}},
+	}
+	got := ProviderOverlaps(apps, "store-c", []Capability{{Type: "object-store"}, {Type: "files"}})
+	if len(got) != 2 || got[0].Type != "files" || got[1].Type != "object-store" {
+		t.Fatalf("overlaps=%+v", got)
+	}
+	if len(got[1].Providers) != 2 || got[1].Providers[0] != "store-a" || got[1].Providers[1] != "store-b" {
+		t.Fatalf("object-store providers=%v", got[1].Providers)
+	}
+	if none := ProviderOverlaps(apps, "store-a", []Capability{{Type: "object-store"}}); len(none) != 1 || none[0].Providers[0] != "store-b" {
+		t.Fatalf("self should be excluded: %+v", none)
+	}
+}
+
 func TestLookupReturnsEveryEnabledProviderOfAType(t *testing.T) {
 	apps := []AppCapabilityState{
 		{ID: "context-a", Enabled: true, Healthy: true, Provides: []Capability{{Type: "user-context"}}},

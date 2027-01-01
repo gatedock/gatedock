@@ -376,6 +376,8 @@ func (f *fixture) metadata(w http.ResponseWriter, r *http.Request) {
 		switch f.appID {
 		case "fixture-store":
 			name = "Fixture Object Store"
+		case "fixture-store-b":
+			name = "Fixture Object Store B"
 		case "fixture-files":
 			name = "Fixture Files"
 		}

@@ -193,6 +193,41 @@ type AppCapabilityState struct {
 	Requires []Requirement
 }
 
+// ProviderOverlap names a capability type and the other enabled Docked Apps
+// that already provide it.
+type ProviderOverlap struct {
+	Type      string   `json:"type"`
+	Providers []string `json:"providers"`
+}
+
+// ProviderOverlaps returns capability types in provides that another enabled
+// Docked App already provides. The app itself is excluded.
+func ProviderOverlaps(apps []AppCapabilityState, appID string, provides []Capability) []ProviderOverlap {
+	byType := map[string][]string{}
+	for _, app := range apps {
+		if !app.Enabled || app.ID == appID {
+			continue
+		}
+		for _, c := range app.Provides {
+			if c.Type == "" {
+				continue
+			}
+			byType[c.Type] = append(byType[c.Type], app.ID)
+		}
+	}
+	var out []ProviderOverlap
+	for _, typ := range CapabilityTypes(provides) {
+		providers := byType[typ]
+		if len(providers) == 0 {
+			continue
+		}
+		sort.Strings(providers)
+		out = append(out, ProviderOverlap{Type: typ, Providers: providers})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Type < out[j].Type })
+	return out
+}
+
 // ProviderMatch is one enabled provider of a capability type.
 type ProviderMatch struct {
 	App AppCapabilityState

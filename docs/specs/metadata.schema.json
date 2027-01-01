@@ -13,7 +13,7 @@
     "defaultScriptModule": { "type": "string" },
     "provides": {
       "type": "array",
-      "description": "Capability types this Docked App provides. Any number of Docked Apps may provide the same type. Choosing among providers for Gateway-routed capabilities is left to #148 and #155.",
+      "description": "Capability types this Docked App provides. Any number of Docked Apps may provide the same type. Docking or enabling an additional provider succeeds and returns warnings that name the overlapping types and existing providers. Choosing among providers for Gateway-routed capabilities is left to #148 and #155.",
       "items": {
         "oneOf": [
           { "type": "string" },

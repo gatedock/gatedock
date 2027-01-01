@@ -118,6 +118,19 @@ func TestMultipleProvidersLookupAndDependents(t *testing.T) {
 	if second.Code != 200 {
 		t.Fatalf("second shared provider: %d %s", second.Code, second.Body.String())
 	}
+	var created struct {
+		ID       string `json:"id"`
+		Warnings []struct {
+			Type      string   `json:"type"`
+			Providers []string `json:"providers"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(second.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.ID != "store-b" || len(created.Warnings) != 1 || created.Warnings[0].Type != "object-store" || len(created.Warnings[0].Providers) != 1 || created.Warnings[0].Providers[0] != "store-a" {
+		t.Fatalf("second provider warnings=%s", second.Body.String())
+	}
 
 	lookup := doJSON(t, h, http.MethodGet, "/api/capabilities/object-store", admin, "")
 	if lookup.Code != 200 {
@@ -185,6 +198,76 @@ func TestMultipleProvidersLookupAndDependents(t *testing.T) {
 	}
 	if len(found.Providers) != 2 || found.Providers[0].ID != "context-a" || found.Providers[1].ID != "context-b" {
 		t.Fatalf("user-context lookup body=%s", lookup.Body.String())
+	}
+}
+
+func TestEnableReturnsOverlapWarnings(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	a := metadataServer(t, map[string]any{"name": "Store A", "provides": []string{"object-store"}})
+	b := metadataServer(t, map[string]any{"name": "Store B", "provides": []string{"object-store"}})
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-a","base_url":"`+a.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create a: %d %s", rr.Code, rr.Body.String())
+	}
+	createdOff := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-b","base_url":"`+b.URL+`","enabled":false}`)
+	if createdOff.Code != 200 {
+		t.Fatalf("create disabled b: %d %s", createdOff.Code, createdOff.Body.String())
+	}
+	var disabled struct {
+		Warnings []any `json:"warnings"`
+	}
+	if err := json.Unmarshal(createdOff.Body.Bytes(), &disabled); err != nil {
+		t.Fatal(err)
+	}
+	if len(disabled.Warnings) != 0 {
+		t.Fatalf("disabled dock should not warn: %s", createdOff.Body.String())
+	}
+
+	preview := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps/preview", admin, `{"id":"store-b","enabled":true}`)
+	if preview.Code != 200 {
+		t.Fatalf("preview: %d %s", preview.Code, preview.Body.String())
+	}
+	var previewBody struct {
+		Warnings []struct {
+			Type      string   `json:"type"`
+			Providers []string `json:"providers"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(preview.Body.Bytes(), &previewBody); err != nil {
+		t.Fatal(err)
+	}
+	if len(previewBody.Warnings) != 1 || previewBody.Warnings[0].Type != "object-store" || previewBody.Warnings[0].Providers[0] != "store-a" {
+		t.Fatalf("preview warnings=%s", preview.Body.String())
+	}
+	list := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/store-b", admin, "")
+	var still struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &still); err != nil {
+		t.Fatal(err)
+	}
+	if still.Enabled {
+		t.Fatal("preview enabled the app")
+	}
+
+	enable := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/store-b", admin, `{"enabled":true}`)
+	if enable.Code != 200 {
+		t.Fatalf("enable: %d %s", enable.Code, enable.Body.String())
+	}
+	var enabled struct {
+		Enabled  bool `json:"enabled"`
+		Warnings []struct {
+			Type      string   `json:"type"`
+			Providers []string `json:"providers"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(enable.Body.Bytes(), &enabled); err != nil {
+		t.Fatal(err)
+	}
+	if !enabled.Enabled || len(enabled.Warnings) != 1 || enabled.Warnings[0].Type != "object-store" || enabled.Warnings[0].Providers[0] != "store-a" {
+		t.Fatalf("enable warnings=%s", enable.Body.String())
 	}
 }
 

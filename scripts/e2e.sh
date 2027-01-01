@@ -84,6 +84,7 @@ cleanup() {
   stop_pidfile "$PID_DIR/fixture-ssr.pid"
   stop_pidfile "$PID_DIR/fixture-api.pid"
   stop_pidfile "$PID_DIR/fixture-store.pid"
+  stop_pidfile "$PID_DIR/fixture-store-b.pid"
   stop_pidfile "$PID_DIR/fixture-files.pid"
   sweep_e2e_stack
   sweep_dev_stack
@@ -117,6 +118,8 @@ require_e2e_app_ports_free() {
     "scripts/e2e.sh starts fixture-store on :8094." \
     8095 "E2E fixture-files" \
     "scripts/e2e.sh starts fixture-files on :8095." \
+    8096 "E2E fixture-store-b" \
+    "scripts/e2e.sh starts fixture-store-b on :8096." \
     || rc=1
   return "$rc"
 }
@@ -160,6 +163,7 @@ stop_pidfile "$PID_DIR/fixture-mounted.pid"
 stop_pidfile "$PID_DIR/fixture-ssr.pid"
 stop_pidfile "$PID_DIR/fixture-api.pid"
 stop_pidfile "$PID_DIR/fixture-store.pid"
+stop_pidfile "$PID_DIR/fixture-store-b.pid"
 stop_pidfile "$PID_DIR/fixture-files.pid"
 sweep_e2e_stack
 sweep_dev_stack
@@ -206,6 +210,11 @@ echo $! >"$PID_DIR/fixture-api.pid"
   --provides object-store \
   >"$LOG_DIR/fixture-store.log" 2>&1 &
 echo $! >"$PID_DIR/fixture-store.pid"
+./bin/e2e-fixture --mode api-only --listen :8096 --app-id fixture-store-b \
+  --audience http://127.0.0.1:8096 --issuers "$BASE_URL,http://localhost:8081" \
+  --provides object-store \
+  >"$LOG_DIR/fixture-store-b.log" 2>&1 &
+echo $! >"$PID_DIR/fixture-store-b.pid"
 ./bin/e2e-fixture --mode api-only --listen :8095 --app-id fixture-files \
   --audience http://127.0.0.1:8095 --issuers "$BASE_URL,http://localhost:8081" \
   --requires object-store \
@@ -227,6 +236,9 @@ echo "fixture-store is ready"
 wait_http_for_pid "http://127.0.0.1:8095/healthz" "fixture-files" \
   "$(cat "$PID_DIR/fixture-files.pid")" 8095 60 1
 echo "fixture-files is ready"
+wait_http_for_pid "http://127.0.0.1:8096/healthz" "fixture-store-b" \
+  "$(cat "$PID_DIR/fixture-store-b.pid")" 8096 60 1
+echo "fixture-store-b is ready"
 
 echo "Starting GateDock…"
 rm -f "$RUN_DIR/gatedock.db" "$RUN_DIR/gatedock.db-shm" "$RUN_DIR/gatedock.db-wal"

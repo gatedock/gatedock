@@ -2839,6 +2839,7 @@ function InventoryApp() {
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState(null);
   const [disableWarn, setDisableWarn] = useState(null);
+  const [overlapWarn, setOverlapWarn] = useState(null);
   const load = useCallback(async () => {
     const list = await api("/apps/inventory/api/apps");
     setApps(list ?? []);
@@ -2939,7 +2940,7 @@ function InventoryApp() {
       setBusy(false);
     }
   }
-  async function saveForm(skipDisableWarn = false) {
+  async function saveForm(skipDisableWarn = false, skipOverlapWarn = false) {
     var _a2;
     const errors = appFormErrors(form);
     if (!appFormValid(form)) {
@@ -2949,10 +2950,44 @@ function InventoryApp() {
       return;
     }
     if (!skipDisableWarn && editing && editing !== "new" && !form.enabled) {
-      const current = apps.find((app2) => app2.id === editing);
-      if (current && current.enabled !== false && (((_a2 = current.last_provider_dependents) == null ? void 0 : _a2.length) ?? 0) > 0) {
-        setDisableWarn(current.last_provider_dependents ?? []);
+      const current2 = apps.find((app2) => app2.id === editing);
+      if (current2 && current2.enabled !== false && (((_a2 = current2.last_provider_dependents) == null ? void 0 : _a2.length) ?? 0) > 0) {
+        setDisableWarn(current2.last_provider_dependents ?? []);
         return;
+      }
+    }
+    const current = editing && editing !== "new" ? apps.find((app2) => app2.id === editing) : void 0;
+    const dockingEnabled = editing === "new" && form.enabled;
+    const enabling = Boolean(editing && editing !== "new" && form.enabled && (current == null ? void 0 : current.enabled) === false);
+    if (!skipOverlapWarn && (dockingEnabled || enabling)) {
+      setBusy(true);
+      setFieldErrors({});
+      setSaveFailed(false);
+      try {
+        const preview = await api(
+          "/apps/inventory/api/apps/preview",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              id: form.id.trim(),
+              base_url: form.baseURL.trim(),
+              metadata_url: form.metadataURL.trim(),
+              enabled: true
+            })
+          }
+        );
+        const warnings = preview.warnings ?? [];
+        if (warnings.length > 0) {
+          setOverlapWarn(warnings);
+          return;
+        }
+      } catch (e) {
+        const message = errorText$1(e);
+        setFieldErrors({ form: message });
+        setSaveFailed(true);
+        return;
+      } finally {
+        setBusy(false);
       }
     }
     setBusy(true);
@@ -3360,6 +3395,42 @@ function InventoryApp() {
               ]
             }
           )
+        ]
+      }
+    ),
+    /* @__PURE__ */ jsxs(
+      Dialog,
+      {
+        open: overlapWarn !== null,
+        title: editing === "new" ? "Additional provider" : `Enable ${editing ?? "Docked App"}`,
+        anchor,
+        returnFocus,
+        onClose: () => setOverlapWarn(null),
+        footer: /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => setOverlapWarn(null), children: "Cancel" }),
+          /* @__PURE__ */ jsx(
+            Button,
+            {
+              variant: "primary",
+              disabled: busy,
+              onClick: () => {
+                setOverlapWarn(null);
+                void saveForm(true, true);
+              },
+              children: "Confirm"
+            }
+          )
+        ] }),
+        children: [
+          /* @__PURE__ */ jsxs("p", { children: [
+            editing === "new" ? "This Docked App provides" : "Enabling this Docked App provides",
+            " capability types that other enabled Docked Apps already provide:"
+          ] }),
+          /* @__PURE__ */ jsx("ul", { children: (overlapWarn ?? []).map((warning) => /* @__PURE__ */ jsxs("li", { children: [
+            warning.type,
+            ": ",
+            warning.providers.join(", ")
+          ] }, warning.type)) })
         ]
       }
     ),
