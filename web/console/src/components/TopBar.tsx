@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Menu } from "lucide-react";
 import type { Me, NavItem, Pin, Branding } from "../api";
 import { isAuthenticated, navItemKey, signInHref } from "../api";
 import { navItemText } from "../navLabel";
@@ -14,6 +15,7 @@ type TopBarProps = {
   onOpenSidebar: () => void;
   onSelectPin: (item: NavItem) => void;
   onLogout: () => void;
+  onOpenAccountSettings: () => void;
 };
 
 export function TopBar({
@@ -25,6 +27,7 @@ export function TopBar({
   onOpenSidebar,
   onSelectPin,
   onLogout,
+  onOpenAccountSettings,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -60,7 +63,7 @@ export function TopBar({
   return (
     <header className="topbar">
       <button type="button" className="topbar-menu-btn" aria-label="Open navigation" onClick={onOpenSidebar}>
-        <MenuIcon />
+        <Menu size={20} aria-hidden />
       </button>
 
       <div className="topbar-brand">
@@ -120,6 +123,18 @@ export function TopBar({
                 <button
                   type="button"
                   role="menuitem"
+                  className="user-menu-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenAccountSettings();
+                  }}
+                >
+                  Account Settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="user-menu-signout"
                   onClick={() => {
                     setMenuOpen(false);
                     onLogout();
@@ -137,13 +152,5 @@ export function TopBar({
         )}
       </div>
     </header>
-  );
-}
-
-function MenuIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </svg>
   );
 }

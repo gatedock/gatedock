@@ -477,6 +477,13 @@
   color: var(--gd-muted);
 }
 
+.gd-scope-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
 .gd-inherited {
   opacity: 0.55;
   font-style: italic;

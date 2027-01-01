@@ -149,12 +149,22 @@ export type RoleMember = {
 export type Token = {
   id: string;
   name: string;
+  description?: string;
   prefix: string;
+  owner_type?: string;
+  owner_id?: string;
+  scopes?: string[];
   created_at: string;
+  expires_at?: string | null;
+  last_used_at?: string | null;
+  revoked_at?: string | null;
 };
 
 export type MintedToken = {
+  id: string;
+  name: string;
   token: string;
+  prefix?: string;
 };
 
 export type AuditEvent = {

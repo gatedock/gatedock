@@ -39,7 +39,7 @@ Every one of these calls is linked in the central audit log (see §6, §9).
 | Caller | Credential at the Gateway | How it gets there |
 |---|---|---|
 | Person in a browser (Web Console + iframes) | Opaque, DB-backed GateDock session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) | Gateway runs the OIDC or SAML login (or local login, if enabled) and creates a `sessions` row |
-| Person's script / CLI | Personal Access Token (PAT), `Authorization: Bearer gd_…` | Created by the user in the Web Console, scoped, with an expiry |
+| Person's script / CLI | Personal Access Token (PAT), `Authorization: Bearer gd_…` | Created by the user in Web Console Account Settings, scoped, with an expiry |
 | Automation / service | Service Token, same bearer format, owned by a service account | Created in IAM Admin for that workflow, assigned its own Roles/Permissions |
 | Another Docked App, user-initiated | Delegated OBO token | Gateway issues a short-lived token bound to the originating user and the target Docked App (see §6) |
 | Another Docked App, background workflow | Service Token issued to that workflow's service account | Created in IAM Admin, scoped to the target Docked App's API routes (see §6) |
@@ -320,7 +320,7 @@ POST /api/iam/check   { "userId": …, "path": "/Accounting/800101" }  → { "al
 POST /api/iam/check   { "userId": …, "path": "/Extensions/{app-id}/1001" }  → GateDock expands {app-id} from the calling Docked App, then checks
 ```
 
-The IAM API is reachable by signed-in callers and is itself audited. A caller may query only their own identity (`me` or their `userId`) unless they have `/IAM/Directory/Read` (or `/IAM/*` or `/*`). Request paths follow the braces rule in §2: the only allowed brace token is `{app-id}`. URL templates such as `{userId}` in the IAM API route itself are unrelated to permission paths. Core Docked App admin APIs live under `/apps/iam/api/*`, `/apps/inventory/api/*`, and `/apps/audit/api/*` and inherit Gateway `/Routes/<app-id>/*` enforcement. Signed-in users manage their own PATs at `/api/me/tokens`.
+The IAM API is reachable by signed-in callers and is itself audited. A caller may query only their own identity (`me` or their `userId`) unless they have `/IAM/Directory/Read` (or `/IAM/*` or `/*`). Request paths follow the braces rule in §2: the only allowed brace token is `{app-id}`. URL templates such as `{userId}` in the IAM API route itself are unrelated to permission paths. Core Docked App admin APIs live under `/apps/iam/api/*`, `/apps/inventory/api/*`, and `/apps/audit/api/*` and inherit Gateway `/Routes/<app-id>/*` enforcement. Signed-in users manage their own PATs at `/api/me/tokens`. Creating a PAT for yourself requires `/IAM/Tokens/CreateSelf`. Creating a PAT for another user or an App principal requires `/IAM/Tokens/Create`. Service account tokens require `/IAM/ServiceAccounts/ManageTokens`.
 
 ## 9. Central SIEM-ready audit log
 

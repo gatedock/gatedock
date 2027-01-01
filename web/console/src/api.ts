@@ -5,6 +5,25 @@ export type Me = {
   display_name: string;
   caller_type: string;
   authenticated?: boolean;
+  tokens_create_self?: boolean;
+  effective?: string[];
+};
+
+export type PersonalToken = {
+  id: string;
+  name: string;
+  description?: string;
+  prefix: string;
+  scopes?: string[];
+  expires_at?: string | null;
+  last_used_at?: string | null;
+  created_at: string;
+  revoked_at?: string | null;
+};
+
+export type MintedPersonalToken = PersonalToken & {
+  token: string;
+  warning?: string;
 };
 
 export type NavItem = {
@@ -241,6 +260,34 @@ function withConsole(path: string): string {
 
 export function getMe(): Promise<Me> {
   return request<Me>(withConsole("/api/console/me"));
+}
+
+export function listMyTokens(): Promise<PersonalToken[]> {
+  return request<PersonalToken[]>("/api/me/tokens").then((tokens) => tokens ?? []);
+}
+
+export function createMyToken(body: {
+  name: string;
+  description: string;
+  scopes?: { path: string }[];
+  expires_in_days?: number;
+}): Promise<MintedPersonalToken> {
+  return request<MintedPersonalToken>("/api/me/tokens", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function revokeMyToken(id: string): Promise<{ status: string }> {
+  return request<{ status: string }>(`/api/me/tokens/${encodeURIComponent(id)}/revoke`, {
+    method: "POST",
+  });
+}
+
+export function deleteMyToken(id: string): Promise<{ status: string }> {
+  return request<{ status: string }>(`/api/me/tokens/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export function getNav(): Promise<NavItem[]> {

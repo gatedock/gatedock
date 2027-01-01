@@ -924,106 +924,39 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		ownerType := r.URL.Query().Get("owner_type")
 		ownerID := r.URL.Query().Get("owner_id")
-		if s.iamAllows(id, iam.PermTokensRead) {
-			// Full token listing for auditors.
-		} else if ownerID == "" || ownerID == id.UserID {
-			if ownerID == "" && ownerType == "user" {
-				ownerID = id.UserID
+		if ownerID == "" {
+			if !s.iamAllows(id, iam.PermTokensRead) {
+				s.denyTokenIAM(w, r, "missing "+iam.PermTokensRead)
+				return
 			}
-			if ownerID != id.UserID {
-				if !s.requireIAM(w, r, iam.PermTokensRead) {
-					return
-				}
-			}
-		} else if !s.requireIAMAny(w, r, iam.PermTokensRead, iam.PermServiceAccountsManageTokens) {
+		} else if !s.canListPrincipalTokens(id, ownerType, ownerID) {
+			s.denyTokenIAM(w, r, "missing token list permission")
 			return
 		}
-		tokens, err := s.Store.ListTokens(r.Context(), store.TokenFilter{OwnerType: ownerType, OwnerID: ownerID})
+		tokens, err := s.Store.ListTokens(r.Context(), store.TokenFilter{
+			OwnerType: ownerType, OwnerID: ownerID, IncludeRevoked: true,
+		})
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		type t struct {
-			ID         string `json:"id"`
-			Name       string `json:"name"`
-			Prefix     string `json:"prefix"`
-			OwnerType  string `json:"owner_type"`
-			OwnerID    string `json:"owner_id"`
-			ExpiresAt  any    `json:"expires_at,omitempty"`
-			LastUsedAt any    `json:"last_used_at,omitempty"`
-			CreatedAt  any    `json:"created_at"`
-		}
-		out := []t{}
-		for _, x := range tokens {
-			out = append(out, t{x.ID, x.Name, x.Prefix, x.OwnerType, x.OwnerID, x.ExpiresAt, x.LastUsedAt, x.CreatedAt})
-		}
-		writeJSON(w, out)
+		writeJSON(w, tokenListJSON(tokens))
 	case http.MethodPost:
-		var body struct {
-			Name      string             `json:"name"`
-			OwnerType string             `json:"owner_type"`
-			OwnerID   string             `json:"owner_id"`
-			Scopes    []store.TokenScope `json:"scopes"`
-			ExpiresIn int                `json:"expires_in_days"`
-		}
+		var body tokenCreateBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "bad request", 400)
 			return
 		}
 		if body.OwnerType == "" {
-			body.OwnerType = "user"
+			body.OwnerType = store.PrincipalUser
 		}
 		if body.OwnerID == "" {
 			body.OwnerID = id.UserID
 		}
-		if iam.NormalizeOwnerType(body.OwnerType) == store.PrincipalService {
-			if !s.requireIAM(w, r, iam.PermServiceAccountsManageTokens) {
-				return
-			}
-		} else if !s.requireIAM(w, r, "/IAM/*") {
+		if !s.requireTokenCreate(w, r, body.OwnerType, body.OwnerID) {
 			return
 		}
-		raw, hash, prefix, err := iam.MintToken()
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		var scopesJSON string
-		if len(body.Scopes) > 0 {
-			paths := iam.ScopePaths(body.Scopes)
-			for _, p := range paths {
-				if err := iam.ValidateResolvedPath(p); err != nil {
-					http.Error(w, `{"error":"invalid token scope path"}`, 400)
-					return
-				}
-			}
-			b, _ := json.Marshal(paths)
-			scopesJSON = string(b)
-		}
-		tok := &store.APIToken{
-			ID: iam.NewTokenID(), Name: body.Name, TokenHash: hash, Prefix: prefix,
-			OwnerType: iam.NormalizeOwnerType(body.OwnerType), OwnerID: body.OwnerID, PrincipalID: body.OwnerID,
-			ScopesJSON: scopesJSON, CreatedAt: time.Now().UTC(), CreatedBy: id.UserID,
-		}
-		if body.ExpiresIn > 0 {
-			exp := time.Now().UTC().Add(time.Duration(body.ExpiresIn) * 24 * time.Hour)
-			tok.ExpiresAt = &exp
-		} else if body.OwnerType == "user" {
-			exp := time.Now().UTC().Add(90 * 24 * time.Hour)
-			tok.ExpiresAt = &exp
-		}
-		if err := s.Store.CreateToken(r.Context(), tok); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "token.create", "created token "+quotedAuditRef("token", tok.Name, tok.ID)+" for "+s.tokenOwnerAuditRef(r.Context(), tok), map[string]string{
-			"token_id": tok.ID, "name": tok.Name, "owner_type": tok.OwnerType, "owner_id": tok.OwnerID,
-		})
-		writeJSON(w, map[string]any{
-			"id": tok.ID, "name": tok.Name, "prefix": tok.Prefix, "token": raw,
-			"expires_at": tok.ExpiresAt, "warning": "Store this token now; it will not be shown again.",
-		})
+		s.mintOwnedToken(w, r, body.OwnerType, body.OwnerID, body)
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
@@ -1031,8 +964,10 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
 	tid := strings.TrimPrefix(r.URL.Path, "/api/tokens/")
+	tid = strings.Trim(tid, "/")
 	if r.Method == http.MethodDelete {
-		if !s.requireIAM(w, r, iam.PermTokensRevoke) {
+		if !s.iamAllows(auth.FromContext(r.Context()), iam.PermTokensRevoke) {
+			s.denyTokenIAM(w, r, "missing "+iam.PermTokensRevoke)
 			return
 		}
 		tok, err := s.Store.GetToken(r.Context(), tid)
@@ -1040,16 +975,7 @@ func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", 404)
 			return
 		}
-		if err := s.Store.RevokeToken(r.Context(), tid); err != nil {
-			http.Error(w, "not found", 404)
-			return
-		}
-		s.Sessions.InvalidateToken(tid)
-		s.reloadPolicy(r.Context())
-		s.auditIAM(r, "token.revoke", "revoked "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
-			"token_id": tok.ID, "name": tok.Name,
-		})
-		writeJSON(w, map[string]string{"status": "revoked"})
+		s.revokeOwnedToken(w, r, tok)
 		return
 	}
 	http.Error(w, "method not allowed", 405)
