@@ -403,15 +403,15 @@ test.describe("IAM Principals", () => {
       await expect(saCard.getByText("Never used")).toBeVisible();
       await expect(saCard.locator(".gd-token-card-principal")).toHaveCount(0);
       await expect(saCard.locator(".gd-token-card-scopes")).toHaveCount(0);
-      await expect(saCard.getByRole("button", { name: "Revoke" })).toBeVisible();
-      await expect(saCard.getByRole("button", { name: `Delete ${tokenName}` })).toHaveCount(0);
-      await saCard.getByRole("button", { name: "Revoke" }).click();
+      await expect(saCard.getByRole("button", { name: "Revoke token" })).toBeVisible();
+      await expect(saCard.getByRole("button", { name: "Delete token" })).toBeVisible();
+      await saCard.getByRole("button", { name: "Revoke token" }).click();
       await expect(saCard.getByText("Revoked")).toBeVisible();
       page.once("dialog", (d) => {
         expect(d.message()).toBe("Delete this token? It cannot be recovered.");
         void d.accept();
       });
-      await saCard.getByRole("button", { name: `Delete ${tokenName}` }).click();
+      await saCard.getByRole("button", { name: "Delete token" }).click();
       await expect(tokens.locator(".gd-token-card").filter({ hasText: tokenName })).toHaveCount(0);
     } finally {
       await page.request.delete(`/apps/iam/api/service-accounts/${encodeURIComponent(sa.id)}`);
@@ -456,13 +456,13 @@ test.describe("IAM Principals", () => {
       await page.getByLabel("Principal type").selectOption("service_account");
       await page.getByLabel("Search tokens").fill(saName);
       await expect(card.getByText(tokenName, { exact: true })).toBeVisible();
-      await card.getByRole("button", { name: "Revoke" }).click();
+      await card.getByRole("button", { name: "Revoke token" }).click();
       await expect(card.getByText("Revoked")).toBeVisible();
       page.once("dialog", (d) => {
         expect(d.message()).toBe("Delete this token? It cannot be recovered.");
         void d.accept();
       });
-      await card.getByRole("button", { name: `Delete ${tokenName}` }).click();
+      await card.getByRole("button", { name: "Delete token" }).click();
       await expect(page.locator(".gd-token-card").filter({ hasText: tokenName })).toHaveCount(0);
     } finally {
       await page.request.delete(`/apps/iam/api/service-accounts/${encodeURIComponent(sa.id)}`);
@@ -508,7 +508,7 @@ test.describe("IAM Principals", () => {
     await expect(appCard.getByText("Never used")).toBeVisible();
     await expect(appCard.locator(".gd-token-card-principal")).toHaveCount(0);
     await expect(appCard.locator(".gd-token-card-scopes")).toHaveCount(0);
-    await expect(appCard.getByRole("button", { name: "Revoke" })).toBeVisible();
-    await expect(appCard.getByRole("button", { name: `Delete ${tokenName}` })).toHaveCount(0);
+    await expect(appCard.getByRole("button", { name: "Revoke token" })).toBeVisible();
+    await expect(appCard.getByRole("button", { name: "Delete token" })).toBeVisible();
   });
 });

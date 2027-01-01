@@ -106,6 +106,7 @@ func TestBuiltInIAMPermissionsCoverIssueList(t *testing.T) {
 	want := []string{
 		PermDirectoryRead, PermUsersCreate, PermUsersEdit, PermUsersDisable, PermUsersDelete,
 		PermUsersModifyGroups, PermUsersModifyRoles, PermUsersResetPassword,
+		PermUsersTokensView, PermUsersTokensRevoke, PermUsersTokensEditScopes, PermUsersTokensDelete,
 		PermGroupsCreate, PermGroupsEdit, PermGroupsDelete, PermGroupsModifyMembers, PermGroupsModifyRoles,
 		PermRolesCreate, PermRolesEdit, PermRolesDelete, PermRolesModifyMembers, PermGrantsPrefix,
 		PermServiceAccountsCreate, PermServiceAccountsEdit, PermServiceAccountsDelete, PermServiceAccountsManageTokens,

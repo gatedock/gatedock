@@ -23,6 +23,10 @@ Opening IAM Admin still requires a `/Routes/iam` grant that covers the Page and 
 | `/IAM/Users/ModifyGroups` | Add or remove a user's group memberships |
 | `/IAM/Users/ModifyRoles` | Assign or unassign a user's roles |
 | `/IAM/Users/ResetPassword` | Reset a password on a local account only |
+| `/IAM/Users/Tokens/View` | List another user's personal access tokens |
+| `/IAM/Users/Tokens/Revoke` | Revoke another user's personal access token |
+| `/IAM/Users/Tokens/EditScopes` | Change another user's personal access token scopes |
+| `/IAM/Users/Tokens/Delete` | Delete another user's personal access token |
 
 ### Groups
 
@@ -59,7 +63,7 @@ Opening IAM Admin still requires a `/Routes/iam` grant that covers the Page and 
 | `/IAM/ServiceAccounts/Delete` | Delete a service account |
 | `/IAM/ServiceAccounts/ManageTokens` | Create tokens for a service account |
 | `/IAM/Tokens/Read` | Read-only list of all tokens |
-| `/IAM/Tokens/Revoke` | Revoke a token |
+| `/IAM/Tokens/Revoke` | Revoke a token, and delete a token |
 | `/IAM/Tokens/CreateSelf` | Create a personal access token for yourself |
 | `/IAM/Tokens/Create` | Create a token for another user or an App principal |
 

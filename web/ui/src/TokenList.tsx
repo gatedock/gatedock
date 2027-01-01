@@ -1,10 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import { Ban, Pencil, Plus, Trash2 } from "lucide-react";
 import { tokenStatus } from "./formatRelativeTime";
 import { IconButton } from "./IconButton";
 import { ensureGridStyles } from "./styles";
-import { TokenButton } from "./TokenButton";
-import { TokenDeleteButton } from "./TokenDeleteButton";
 import { TokenListCard } from "./TokenListCard";
 import type { TokenScopeInput } from "./tokenScopes";
 
@@ -28,6 +26,8 @@ export type TokenListProps = {
   tokens: readonly TokenListItem[];
   busy?: boolean;
   canAct?: boolean;
+  canRevoke?: boolean;
+  canDelete?: boolean;
   showPrincipal?: boolean;
   showScopes?: boolean;
   principalType?: (token: TokenListItem) => string;
@@ -46,11 +46,13 @@ function isUserPAT(token: TokenListItem): boolean {
   return !token.owner_type || token.owner_type === "user";
 }
 
-/** Shared token card list with Revoke, then Delete. */
+/** Shared token card list with Edit scopes, Revoke, and Delete icon buttons. */
 export function TokenList({
   tokens,
   busy = false,
   canAct = true,
+  canRevoke,
+  canDelete,
   showPrincipal = false,
   showScopes = false,
   principalType,
@@ -93,41 +95,46 @@ export function TokenList({
               scopes={showScopes && userPAT ? token.scopes : undefined}
               scopesUpdatedAt={showScopes && userPAT ? token.scopes_updated_at : undefined}
               actions={
-                canAct ? (
-                  active ? (
-                    <>
-                      {onEditScopes && userPAT ? (
-                        <TokenButton
-                          disabled={busy}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEditScopes(token);
-                          }}
-                        >
-                          Edit scopes
-                        </TokenButton>
-                      ) : null}
-                      <TokenButton
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void onRevoke(token.id);
-                        }}
-                      >
-                        Revoke
-                      </TokenButton>
-                    </>
-                  ) : (
-                    <TokenDeleteButton
-                      name={token.name}
+                <>
+                  {active && onEditScopes && userPAT ? (
+                    <IconButton
+                      label="Edit scopes"
                       disabled={busy}
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditScopes(token);
+                      }}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                    </IconButton>
+                  ) : null}
+                  {active && (canRevoke ?? canAct) ? (
+                    <IconButton
+                      label="Revoke token"
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onRevoke(token.id);
+                      }}
+                    >
+                      <Ban size={16} aria-hidden="true" />
+                    </IconButton>
+                  ) : null}
+                  {(canDelete ?? canAct) ? (
+                    <IconButton
+                      label="Delete token"
+                      className="gd-token-delete-icon"
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
                         if (!window.confirm("Delete this token? It cannot be recovered.")) return;
                         void onDelete(token.id);
                       }}
-                    />
-                  )
-                ) : null
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </IconButton>
+                  ) : null}
+                </>
               }
             />
           );

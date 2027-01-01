@@ -264,9 +264,7 @@ func (s *Server) revokeOwnedToken(w http.ResponseWriter, r *http.Request, tok *s
 	}
 	s.Sessions.InvalidateToken(tok.ID)
 	s.reloadPolicy(r.Context())
-	s.auditIAM(r, "token.revoke", "revoked "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
-		"token_id": tok.ID, "name": tok.Name,
-	})
+	s.auditIAM(r, "token.revoke", "revoked "+quotedAuditRef("token", tok.Name, tok.ID), s.tokenAuditDetail(r, tok, nil))
 	writeJSON(w, map[string]string{"status": "revoked"})
 }
 
@@ -277,9 +275,7 @@ func (s *Server) deleteOwnedToken(w http.ResponseWriter, r *http.Request, tok *s
 	}
 	s.Sessions.InvalidateToken(tok.ID)
 	s.reloadPolicy(r.Context())
-	s.auditIAM(r, "token.delete", "deleted "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
-		"token_id": tok.ID, "name": tok.Name,
-	})
+	s.auditIAM(r, "token.delete", "deleted "+quotedAuditRef("token", tok.Name, tok.ID), s.tokenAuditDetail(r, tok, nil))
 	writeJSON(w, map[string]string{"status": "deleted"})
 }
 
@@ -298,6 +294,10 @@ type tokenScopesBody struct {
 }
 
 func (s *Server) updateOwnedTokenScopes(w http.ResponseWriter, r *http.Request, tok *store.APIToken) {
+	s.updateOwnedTokenScopesFor(w, r, tok, nil)
+}
+
+func (s *Server) updateOwnedTokenScopesFor(w http.ResponseWriter, r *http.Request, tok *store.APIToken, target *store.User) {
 	id := auth.FromContext(r.Context())
 	if id == nil {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
@@ -340,8 +340,12 @@ func (s *Server) updateOwnedTokenScopes(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		// Keep an already-present scope even if the owner no longer covers it.
-		// Reject only a newly added scope the caller's live grants do not cover.
-		if !already[p] && !s.ownerAllowsScope(id.UserID, p) {
+		// Reject only a newly added scope the token owner's live grants do not cover.
+		ownerID := tok.OwnerID
+		if ownerID == "" {
+			ownerID = tok.PrincipalID
+		}
+		if !already[p] && !s.ownerAllowsScope(ownerID, p) {
 			s.denyTokenIAM(w, r, "token scope exceeds owner permissions:"+p)
 			return
 		}
@@ -362,9 +366,14 @@ func (s *Server) updateOwnedTokenScopes(w http.ResponseWriter, r *http.Request, 
 	s.reloadPolicy(r.Context())
 	oldJSON, _ := json.Marshal(oldPaths)
 	newJSON, _ := json.Marshal(paths)
-	s.auditIAM(r, "token.scopes_update", "updated scopes on "+quotedAuditRef("token", tok.Name, tok.ID), map[string]string{
-		"token_id": tok.ID, "name": tok.Name, "old_scopes": string(oldJSON), "new_scopes": string(newJSON),
-	})
+	detail := s.tokenAuditDetail(r, tok, target)
+	detail["old_scopes"] = string(oldJSON)
+	detail["new_scopes"] = string(newJSON)
+	note := "updated scopes on " + quotedAuditRef("token", tok.Name, tok.ID)
+	if target != nil {
+		note += " for " + userAuditRef(target)
+	}
+	s.auditIAM(r, "token.scopes_update", note, detail)
 	scopesJSONOut := ""
 	if len(paths) > 0 {
 		b, _ := json.Marshal(paths)
@@ -389,6 +398,11 @@ func (s *Server) handleMeScopeOptions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	paths, effective := s.scopeOptionsForOwner(r, id.UserID)
+	writeJSON(w, map[string]any{"permissions": paths, "effective": effective})
+}
+
+func (s *Server) scopeOptionsForOwner(r *http.Request, ownerID string) ([]string, []string) {
 	snap := s.snapshot()
 	seen := map[string]bool{}
 	var paths []string
@@ -397,7 +411,7 @@ func (s *Server) handleMeScopeOptions(w http.ResponseWriter, r *http.Request) {
 		if path == "" || seen[path] {
 			return
 		}
-		if snap == nil || !snap.Allows(id.UserID, path) {
+		if snap == nil || !snap.Allows(ownerID, path) {
 			return
 		}
 		seen[path] = true
@@ -408,7 +422,7 @@ func (s *Server) handleMeScopeOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	effective := []string{}
 	if snap != nil {
-		for _, g := range snap.EffectiveGrants(id.UserID) {
+		for _, g := range snap.EffectiveGrants(ownerID) {
 			if g.Path == "" {
 				continue
 			}
@@ -419,5 +433,32 @@ func (s *Server) handleMeScopeOptions(w http.ResponseWriter, r *http.Request) {
 	if paths == nil {
 		paths = []string{}
 	}
-	writeJSON(w, map[string]any{"permissions": paths, "effective": effective})
+	return paths, effective
+}
+
+func (s *Server) tokenAuditDetail(r *http.Request, tok *store.APIToken, target *store.User) map[string]string {
+	ownerType := tok.OwnerType
+	if ownerType == "" {
+		ownerType = store.PrincipalUser
+	}
+	ownerID := tok.OwnerID
+	if ownerID == "" {
+		ownerID = tok.PrincipalID
+	}
+	detail := map[string]string{
+		"token_id":   tok.ID,
+		"name":       tok.Name,
+		"prefix":     tok.Prefix,
+		"owner_type": ownerType,
+		"owner_id":   ownerID,
+	}
+	if id := auth.FromContext(r.Context()); id != nil {
+		detail["actor_user_id"] = id.UserID
+		detail["actor_username"] = id.Username
+	}
+	if target != nil {
+		detail["target_user_id"] = target.ID
+		detail["target_username"] = target.Username
+	}
+	return detail
 }

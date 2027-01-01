@@ -113,6 +113,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 	userID := parts[0]
 	if len(parts) > 1 {
 		switch parts[1] {
+		case "tokens":
+			s.handleAdminUserTokens(w, r, userID, parts[2:])
+			return
 		case "password":
 			s.handleAdminUserPassword(w, r, userID)
 			return

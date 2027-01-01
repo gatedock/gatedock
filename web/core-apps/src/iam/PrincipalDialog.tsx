@@ -22,6 +22,7 @@ import {
 } from "./principals";
 import { canManageGroupMembers, type IAMAccess } from "./access";
 import { PrincipalTokensSection } from "./PrincipalTokensSection";
+import { UserTokensSection } from "./UserTokensSection";
 
 type MembershipRow = {
   key: string;
@@ -738,6 +739,10 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
 
           {principal.type === "service_account" || principal.type === "app" ? (
             <PrincipalTokensSection principal={principal} access={access} />
+          ) : null}
+
+          {principal.type === "user" ? (
+            <UserTokensSection principal={principal} access={access} anchor={anchor} />
           ) : null}
 
           {showMemberOf ? (

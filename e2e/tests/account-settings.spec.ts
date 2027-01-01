@@ -83,8 +83,8 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.locator(".gd-token-card-principal")).toHaveCount(0);
     await expect(card.locator(".gd-token-card-scope").filter({ hasText: scopePath })).toBeVisible();
     await expect(card.getByRole("button", { name: "Edit scopes" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Revoke" })).toBeVisible();
-    await expect(card.getByRole("button", { name: `Delete ${name}` })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Revoke token" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Delete token" })).toBeVisible();
 
     await card.getByRole("button", { name: "Edit scopes" }).click();
     const editDialog = page.getByRole("dialog", { name: "Manage scopes" });
@@ -100,15 +100,15 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.locator(".gd-token-card-scope").filter({ hasText: extraScope })).toBeVisible();
     await expect(card.getByText(/Scopes changed /)).toBeVisible();
 
-    await card.getByRole("button", { name: "Revoke" }).click();
+    await card.getByRole("button", { name: "Revoke token" }).click();
     await expect(card.getByText("Revoked")).toBeVisible();
-    await expect(card.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Revoke token" })).toHaveCount(0);
 
     page.once("dialog", (d) => {
       expect(d.message()).toBe("Delete this token? It cannot be recovered.");
       void d.accept();
     });
-    await card.getByRole("button", { name: `Delete ${name}` }).click();
+    await card.getByRole("button", { name: "Delete token" }).click();
     await expect(dialog.locator(".gd-token-card").filter({ hasText: name })).toHaveCount(0);
   });
 

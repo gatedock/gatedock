@@ -16,8 +16,8 @@ describe("TokenList", () => {
     render(<TokenList tokens={[active]} onRevoke={vi.fn()} onDelete={vi.fn()} />);
 
     expect(screen.getByText("ci")).toHaveClass("gd-token-card-name");
-    expect(screen.getByRole("button", { name: "Revoke" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete ci" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revoke token" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete token" })).toHaveAttribute("title", "Delete token");
   });
 
   it("asks the same delete confirmation before calling onDelete", async () => {
@@ -32,12 +32,13 @@ describe("TokenList", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Delete ci" }));
+    expect(screen.queryByRole("button", { name: "Revoke token" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete token" }));
     expect(confirm).toHaveBeenCalledWith("Delete this token? It cannot be recovered.");
     expect(onDelete).not.toHaveBeenCalled();
 
     confirm.mockReturnValue(true);
-    await user.click(screen.getByRole("button", { name: "Delete ci" }));
+    await user.click(screen.getByRole("button", { name: "Delete token" }));
     expect(onDelete).toHaveBeenCalledWith("tok_1");
     confirm.mockRestore();
   });
@@ -62,6 +63,17 @@ describe("TokenList", () => {
       />,
     );
     expect(screen.queryByText("/IAM/Tokens/CreateSelf")).not.toBeInTheDocument();
+  });
+
+  it("deletes an active token after the same confirmation", async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<TokenList tokens={[active]} onRevoke={vi.fn()} onDelete={onDelete} />);
+    await user.click(screen.getByRole("button", { name: "Delete token" }));
+    expect(confirm).toHaveBeenCalledWith("Delete this token? It cannot be recovered.");
+    expect(onDelete).toHaveBeenCalledWith("tok_1");
+    confirm.mockRestore();
   });
 
   it("shows Edit scopes only for an active user PAT when asked", async () => {

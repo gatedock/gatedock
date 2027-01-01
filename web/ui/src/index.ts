@@ -9,8 +9,6 @@ export { TokenShownOnce } from "./TokenShownOnce";
 export type { TokenShownOnceProps } from "./TokenShownOnce";
 export { TokenListCard } from "./TokenListCard";
 export type { TokenListCardProps } from "./TokenListCard";
-export { TokenDeleteButton } from "./TokenDeleteButton";
-export type { TokenDeleteButtonProps } from "./TokenDeleteButton";
 export { TokenButton } from "./TokenButton";
 export type { TokenButtonProps } from "./TokenButton";
 export { TokenCreateForm, expiresInDays } from "./TokenCreateForm";
