@@ -76,6 +76,18 @@ func TestNormalizePrincipalNameLength(t *testing.T) {
 	}
 }
 
+func TestNormalizeCustomRoleName(t *testing.T) {
+	got, err := NormalizeCustomRoleName("  helpdesk-tier-1  ")
+	if err != nil || got != "helpdesk-tier-1" {
+		t.Fatalf("got %q %v", got, err)
+	}
+	for _, name := range []string{"Helpdesk", "helpdesk:ops", "helpdesk..ops", "helpdesk.", strings.Repeat("a", 64)} {
+		if _, err := NormalizeCustomRoleName(name); err == nil {
+			t.Fatalf("expected reject %q", name)
+		}
+	}
+}
+
 func TestCustomRoleUsesAppPrefix(t *testing.T) {
 	if _, ok := CustomRoleUsesAppPrefix("helpdesk", []string{"voip"}); ok {
 		t.Fatal("plain name")

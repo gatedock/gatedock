@@ -17,6 +17,12 @@ test("appFormErrors rejects a relative Metadata URL", () => {
   assert.equal(errors.metadataURL, "Metadata URL must be an absolute http or https URL.");
 });
 
+test("appFormErrors rejects invalid and reserved App IDs", () => {
+  assert.equal(appFormErrors({ id: "Wiki", baseURL: "https://app.example.com", metadataURL: "" }).id, "Must be lowercase");
+  assert.equal(appFormErrors({ id: "wiki:east", baseURL: "https://app.example.com", metadataURL: "" }).id, "Can't contain a colon");
+  assert.equal(appFormErrors({ id: "iam", baseURL: "https://app.example.com", metadataURL: "" }).id, "Reserved App ID");
+});
+
 test("appFormValid accepts an empty or absolute Metadata URL", () => {
   assert.equal(
     appFormValid({

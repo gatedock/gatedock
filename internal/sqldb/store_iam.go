@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gatedock/gatedock/internal/iam"
+	"github.com/gatedock/gatedock/internal/slug"
 	"github.com/gatedock/gatedock/internal/store"
 	"github.com/jmoiron/sqlx"
 )
@@ -600,7 +601,7 @@ func (s *DB) CreateRole(ctx context.Context, r *store.Role) error {
 	if r.AppID != "" || r.ManagedBy != "" {
 		return store.ImmutableRoleError{AppID: firstNonEmpty(r.ManagedBy, r.AppID), Action: "create"}
 	}
-	name, err := iam.NormalizePrincipalName(r.Name)
+	name, err := iam.NormalizeCustomRoleName(r.Name)
 	if err != nil {
 		return err
 	}
@@ -710,7 +711,7 @@ func (s *DB) UpdateRole(ctx context.Context, r *store.Role) error {
 		name = existing.Name
 	}
 	if name != existing.Name {
-		normalized, err := iam.NormalizePrincipalName(name)
+		normalized, err := iam.NormalizeCustomRoleName(name)
 		if err != nil {
 			return err
 		}
@@ -1310,22 +1311,20 @@ func (s *DB) SyncAppRoles(ctx context.Context, appID string, roles []store.AppPr
 	}
 	wanted := map[string]store.AppProvidedRole{}
 	for _, r := range roles {
-		slug := strings.TrimSpace(r.Slug)
-		if slug == "" || strings.TrimSpace(r.Name) == "" {
+		roleID := strings.TrimSpace(r.Slug)
+		if roleID == "" || strings.TrimSpace(r.Name) == "" {
 			return false, fmt.Errorf("app-provided role requires slug and name")
 		}
-		normalizedSlug, err := iam.NormalizePrincipalName(slug)
-		if err != nil {
-			return false, fmt.Errorf("app-provided role slug %q: %w", slug, err)
+		if err := slug.Validate(roleID); err != nil {
+			return false, fmt.Errorf("app-provided role id %q %s", roleID, err.Error())
 		}
 		normalizedName, err := iam.NormalizePrincipalName(r.Name)
 		if err != nil {
 			return false, fmt.Errorf("app-provided role name %q: %w", r.Name, err)
 		}
-		slug = normalizedSlug
 		r.Name = normalizedName
-		if _, dup := wanted[slug]; dup {
-			return false, fmt.Errorf("duplicate app-provided role slug %q", slug)
+		if _, dup := wanted[roleID]; dup {
+			return false, fmt.Errorf("duplicate app-provided role slug %q", roleID)
 		}
 		perms := make([]string, 0, len(r.Permissions))
 		seenPerm := map[string]bool{}
@@ -1340,9 +1339,9 @@ func (s *DB) SyncAppRoles(ctx context.Context, appID string, roles []store.AppPr
 			seenPerm[p] = true
 			perms = append(perms, p)
 		}
-		r.Slug = slug
+		r.Slug = roleID
 		r.Permissions = perms
-		wanted[slug] = r
+		wanted[roleID] = r
 	}
 
 	changed := false

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"strings"
+
+	"github.com/gatedock/gatedock/internal/slug"
 )
 
 // Metadata is a parsed metadata.json document.
@@ -48,6 +50,11 @@ func ParseMetadata(data []byte) (*Metadata, error) {
 	}
 	if strings.TrimSpace(raw.Name) == "" {
 		return nil, errInvalid("missing required field name")
+	}
+	if id := strings.TrimSpace(raw.ID); id != "" {
+		if err := slug.Validate(id); err != nil {
+			return nil, errInvalidf("id %q %s", id, err.Error())
+		}
 	}
 
 	mode := strings.TrimSpace(raw.DefaultUIMode)
@@ -356,6 +363,9 @@ func validateRoles(roles []AppRole) error {
 	for i, r := range roles {
 		if strings.TrimSpace(r.RoleID) == "" || strings.TrimSpace(r.Name) == "" {
 			return errInvalidf("roles[%d] requires roleId and name", i)
+		}
+		if err := slug.Validate(strings.TrimSpace(r.RoleID)); err != nil {
+			return errInvalidf("roles[%d] roleId %q %s", i, r.RoleID, err.Error())
 		}
 		if r.Permissions == nil {
 			return errInvalidf("roles[%d] requires permissions", i)

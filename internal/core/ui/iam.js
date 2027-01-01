@@ -337,8 +337,31 @@ function TextInput(props) {
 function Select(props) {
   return /* @__PURE__ */ jsx("select", { ...props });
 }
-const MAX_PRINCIPAL_NAME_LEN = 512;
+const MAX_SLUG_LEN = 63;
+const SLUG_PATTERN = /^[a-z][a-z0-9]*([.-][a-z0-9]+)*$/;
 const RESERVED_APP_IDS = ["iam", "inventory", "audit", "apidocs", "system", "console", "auth", "mcp"];
+const SLUG_ERROR = {
+  tooLong: "Must be 63 characters or fewer",
+  colon: "Can't contain a colon",
+  uppercase: "Must be lowercase",
+  start: "Must start with a letter",
+  edge: "Can't start or end with a dot or dash",
+  doubled: "Can't contain consecutive dots or dashes",
+  slug: "Must be a lowercase slug"
+};
+function validateSlug(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_SLUG_LEN) return SLUG_ERROR.tooLong;
+  if (trimmed.includes(":")) return SLUG_ERROR.colon;
+  if (/[A-Z]/.test(trimmed)) return SLUG_ERROR.uppercase;
+  if (!/^[a-z]/.test(trimmed)) return SLUG_ERROR.start;
+  if (/^[.-]|[.-]$/.test(trimmed)) return SLUG_ERROR.edge;
+  if (/[.-]{2}/.test(trimmed)) return SLUG_ERROR.doubled;
+  if (!SLUG_PATTERN.test(trimmed)) return SLUG_ERROR.slug;
+  return null;
+}
+const MAX_PRINCIPAL_NAME_LEN = 512;
 const RESERVED_ROLE_NAMES = /* @__PURE__ */ new Set([
   "anonymous",
   "authenticated",
@@ -372,18 +395,22 @@ function reservedAppPrefix(name, appIds) {
 function validatePrincipalName(value, options = {}) {
   const trimmed = value.trim();
   if (!trimmed) return null;
+  const kind = options.kind ?? "principal";
+  if (kind === "custom-role") {
+    const slugError = validateSlug(trimmed);
+    if (slugError) return slugError;
+    if (RESERVED_ROLE_NAMES.has(trimmed.toLowerCase())) return NAME_ERROR.reserved;
+    if (reservedAppPrefix(trimmed, options.appIds ?? [])) return NAME_ERROR.reservedPrefix;
+    return null;
+  }
   const normalized = trimmed.normalize("NFC");
   if ([...normalized].length > MAX_PRINCIPAL_NAME_LEN) return NAME_ERROR.tooLong;
   for (const ch of normalized) {
     const cp = ch.codePointAt(0);
     if (cp === void 0 || !isAllowedCodePoint(cp)) return NAME_ERROR.control;
   }
-  const kind = options.kind ?? "principal";
-  if (kind === "custom-role" || kind === "role-label") {
+  if (kind === "role-label") {
     if (RESERVED_ROLE_NAMES.has(normalized.toLowerCase())) return NAME_ERROR.reserved;
-  }
-  if (kind === "custom-role" && reservedAppPrefix(normalized, options.appIds ?? [])) {
-    return NAME_ERROR.reservedPrefix;
   }
   return null;
 }
@@ -392,6 +419,10 @@ function nameErrorFromServer(message, kind = "principal") {
   const lower = text.toLowerCase();
   if (lower.includes("control or invisible")) return NAME_ERROR.control;
   if (lower.includes("at most 512") || lower.includes("512 characters")) return NAME_ERROR.tooLong;
+  if (lower.includes("63 characters")) return "Must be 63 characters or fewer";
+  if (lower.includes("colon")) return "Can't contain a colon";
+  if (lower.includes("must be lowercase") && !lower.includes("slug")) return "Must be lowercase";
+  if (lower.includes("lowercase slug") || lower.includes("role name must")) return "Must be a lowercase slug";
   if (lower.includes("reserved") && (lower.includes("prefix") || lower.includes("<app-id>"))) {
     return NAME_ERROR.reservedPrefix;
   }
@@ -408,7 +439,7 @@ function nameErrorFromServer(message, kind = "principal") {
 }
 function isNameServerError(message) {
   const lower = message.toLowerCase();
-  return lower.includes("name") || lower.includes("label") || lower.includes("control or invisible") || lower.includes("512") || lower.includes("reserved") || lower.includes("already used") || lower.includes("already exists");
+  return lower.includes("name") || lower.includes("label") || lower.includes("control or invisible") || lower.includes("512") || lower.includes("reserved") || lower.includes("already used") || lower.includes("already exists") || lower.includes("slug") || lower.includes("colon") || lower.includes("63");
 }
 function serverErrorTargetsLabel(message) {
   return /^role label:/i.test(message.trim());

@@ -57,16 +57,20 @@ test("rejects control and invisible characters", () => {
   }
 });
 
-test("custom roles reject reserved names and app prefixes", () => {
-  assert.equal(validatePrincipalName("Anonymous", { kind: "custom-role" }), NAME_ERROR.reserved);
+test("custom roles reject reserved names and non-slug names", () => {
+  assert.equal(validatePrincipalName("anonymous", { kind: "custom-role" }), NAME_ERROR.reserved);
   assert.equal(validatePrincipalName("authenticated", { kind: "custom-role" }), NAME_ERROR.reserved);
-  assert.equal(validatePrincipalName("Global Administrator", { kind: "custom-role" }), NAME_ERROR.reserved);
+  assert.equal(validatePrincipalName("global-admin", { kind: "custom-role" }), NAME_ERROR.reserved);
+  assert.equal(validatePrincipalName("Anonymous", { kind: "custom-role" }), "Must be lowercase");
+  assert.equal(validatePrincipalName("Helpdesk Tier 1", { kind: "custom-role" }), "Must be lowercase");
   assert.equal(validatePrincipalName("global-admin", { kind: "role-label" }), NAME_ERROR.reserved);
-  assert.equal(validatePrincipalName("iam:ops", { kind: "custom-role" }), NAME_ERROR.reservedPrefix);
-  assert.equal(validatePrincipalName("VOIP:admin", { kind: "custom-role", appIds: ["voip"] }), NAME_ERROR.reservedPrefix);
-  assert.equal(validatePrincipalName("other:admin", { kind: "custom-role", appIds: ["voip"] }), null);
+  assert.equal(validatePrincipalName("iam:ops", { kind: "custom-role" }), "Can't contain a colon");
+  assert.equal(validatePrincipalName("VOIP:admin", { kind: "custom-role", appIds: ["voip"] }), "Can't contain a colon");
+  assert.equal(validatePrincipalName("other:admin", { kind: "custom-role", appIds: ["voip"] }), "Can't contain a colon");
+  assert.equal(validatePrincipalName("helpdesk-tier-1", { kind: "custom-role" }), null);
   assert.equal(validatePrincipalName("Anonymous", { kind: "principal" }), null);
   assert.equal(validatePrincipalName("iam:ops", { kind: "role-label" }), null);
+  assert.equal(validatePrincipalName(`Ops "quoted"`, { kind: "role-label" }), null);
 });
 
 test("maps server errors onto the same short field messages", () => {

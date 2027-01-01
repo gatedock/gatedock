@@ -1,8 +1,10 @@
+import { RESERVED_APP_IDS, validateSlug } from "../slug.ts";
+
 /** Maximum IAM principal name or label length, in Unicode characters. */
 export const MAX_PRINCIPAL_NAME_LEN = 512;
 
 /** GateDock-owned ids whose `<id>:` prefix is reserved for app-provided or built-in roles. */
-export const RESERVED_APP_IDS = ["iam", "inventory", "audit", "apidocs", "system", "console", "auth", "mcp"] as const;
+export { RESERVED_APP_IDS };
 
 const RESERVED_ROLE_NAMES = new Set([
   "anonymous",
@@ -53,18 +55,22 @@ function reservedAppPrefix(name: string, appIds: string[]): boolean {
 export function validatePrincipalName(value: string, options: ValidatePrincipalNameOptions = {}): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
+  const kind = options.kind ?? "principal";
+  if (kind === "custom-role") {
+    const slugError = validateSlug(trimmed);
+    if (slugError) return slugError;
+    if (RESERVED_ROLE_NAMES.has(trimmed.toLowerCase())) return NAME_ERROR.reserved;
+    if (reservedAppPrefix(trimmed, options.appIds ?? [])) return NAME_ERROR.reservedPrefix;
+    return null;
+  }
   const normalized = trimmed.normalize("NFC");
   if ([...normalized].length > MAX_PRINCIPAL_NAME_LEN) return NAME_ERROR.tooLong;
   for (const ch of normalized) {
     const cp = ch.codePointAt(0);
     if (cp === undefined || !isAllowedCodePoint(cp)) return NAME_ERROR.control;
   }
-  const kind = options.kind ?? "principal";
-  if (kind === "custom-role" || kind === "role-label") {
+  if (kind === "role-label") {
     if (RESERVED_ROLE_NAMES.has(normalized.toLowerCase())) return NAME_ERROR.reserved;
-  }
-  if (kind === "custom-role" && reservedAppPrefix(normalized, options.appIds ?? [])) {
-    return NAME_ERROR.reservedPrefix;
   }
   return null;
 }
@@ -75,6 +81,10 @@ export function nameErrorFromServer(message: string, kind: PrincipalNameKind = "
   const lower = text.toLowerCase();
   if (lower.includes("control or invisible")) return NAME_ERROR.control;
   if (lower.includes("at most 512") || lower.includes("512 characters")) return NAME_ERROR.tooLong;
+  if (lower.includes("63 characters")) return "Must be 63 characters or fewer";
+  if (lower.includes("colon")) return "Can't contain a colon";
+  if (lower.includes("must be lowercase") && !lower.includes("slug")) return "Must be lowercase";
+  if (lower.includes("lowercase slug") || lower.includes("role name must")) return "Must be a lowercase slug";
   if (lower.includes("reserved") && (lower.includes("prefix") || lower.includes("<app-id>"))) {
     return NAME_ERROR.reservedPrefix;
   }
@@ -100,7 +110,10 @@ export function isNameServerError(message: string): boolean {
     lower.includes("512") ||
     lower.includes("reserved") ||
     lower.includes("already used") ||
-    lower.includes("already exists")
+    lower.includes("already exists") ||
+    lower.includes("slug") ||
+    lower.includes("colon") ||
+    lower.includes("63")
   );
 }
 

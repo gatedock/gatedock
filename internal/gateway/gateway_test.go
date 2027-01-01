@@ -462,7 +462,7 @@ func TestRBACInheritance(t *testing.T) {
 	g := &store.Group{ID: iam.NewID(), Name: "NetOps"}
 	_ = st.CreateGroup(ctx, g)
 	_ = st.AddUserToGroup(ctx, u.ID, g.ID)
-	role := &store.Role{ID: iam.NewID(), Name: "Net_Viewer", Label: "Network Viewer"}
+	role := &store.Role{ID: iam.NewID(), Name: "net-viewer", Label: "Network Viewer"}
 	_ = st.CreateRole(ctx, role)
 	_ = st.AssignRole(ctx, store.PrincipalGroup, g.ID, role.ID)
 	_ = st.CreateGrant(ctx, &store.Grant{

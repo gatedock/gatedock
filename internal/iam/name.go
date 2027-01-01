@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gatedock/gatedock/internal/slug"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -27,7 +28,19 @@ func (e InvalidNameError) Error() string {
 // ReservedAppIDs are GateDock-owned instance ids whose "<id>:" prefix is
 // reserved for app-provided or built-in roles.
 func ReservedAppIDs() []string {
-	return []string{"iam", "inventory", "audit", "apidocs", "system", "console", "auth", "mcp"}
+	return slug.ReservedAppIDs()
+}
+
+// NormalizeCustomRoleName trims and validates a custom role Name as a machine slug.
+func NormalizeCustomRoleName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", InvalidNameError{Msg: "name is required"}
+	}
+	if err := slug.Validate(name); err != nil {
+		return "", InvalidNameError{Msg: "role name " + err.Error()}
+	}
+	return name, nil
 }
 
 // NormalizePrincipalName trims, NFC-normalizes, and validates a group or role name.

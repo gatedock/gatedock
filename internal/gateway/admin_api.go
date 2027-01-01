@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/gatedock/gatedock/internal/discovery"
 	"github.com/gatedock/gatedock/internal/iam"
 	"github.com/gatedock/gatedock/internal/navlabel"
+	"github.com/gatedock/gatedock/internal/slug"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
@@ -1053,7 +1055,11 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			Enabled          *bool  `json:"enabled"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" || body.BaseURL == "" {
-			http.Error(w, "id and base_url required", 400)
+			http.Error(w, `{"error":"id and base_url required"}`, 400)
+			return
+		}
+		if err := slug.ValidateAppID(body.ID); err != nil {
+			http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusBadRequest)
 			return
 		}
 		if _, err := discovery.ResolveMetadataURL(body.BaseURL, body.MetadataURL); err != nil {
@@ -1074,7 +1080,18 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			NavLabelOverride: override,
 			CategoryOverride: body.CategoryOverride, Enabled: enabled, Healthy: true,
 		}
+		if existing, err := s.Store.GetDockedApp(r.Context(), a.ID); err == nil && existing != nil {
+			http.Error(w, `{"error":"`+jsonEscape(fmt.Sprintf("Docked App %q is already registered", a.ID))+`"}`, http.StatusConflict)
+			return
+		} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+			http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, 500)
+			return
+		}
 		if err := s.Store.CreateDockedApp(r.Context(), a); err != nil {
+			if _, getErr := s.Store.GetDockedApp(r.Context(), a.ID); getErr == nil {
+				http.Error(w, `{"error":"`+jsonEscape(fmt.Sprintf("Docked App %q is already registered", a.ID))+`"}`, http.StatusConflict)
+				return
+			}
 			http.Error(w, err.Error(), 500)
 			return
 		}
@@ -1117,7 +1134,11 @@ func (s *Server) handleAdminAppPreview(w http.ResponseWriter, r *http.Request) {
 		Enabled     *bool  `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.ID) == "" {
-		http.Error(w, "id required", 400)
+		http.Error(w, `{"error":"id required"}`, 400)
+		return
+	}
+	if err := slug.ValidateAppID(strings.TrimSpace(body.ID)); err != nil {
+		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusBadRequest)
 		return
 	}
 	enabled := true

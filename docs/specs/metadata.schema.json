@@ -6,7 +6,7 @@
   "required": ["name"],
   "additionalProperties": true,
   "properties": {
-    "id": { "type": "string" },
+    "id": { "$ref": "#/$defs/slug" },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string" },
     "defaultUIMode": { "enum": ["mounted", "server-rendered", "api-only"] },
@@ -16,12 +16,12 @@
       "description": "Capability types this Docked App provides. Any number of Docked Apps may provide the same type. Docking or enabling an additional provider succeeds and returns warnings that name the overlapping types and existing providers. Choosing among providers for Gateway-routed capabilities is left to #148 and #155.",
       "items": {
         "oneOf": [
-          { "type": "string" },
+          { "$ref": "#/$defs/slug" },
           {
             "type": "object",
             "required": ["type"],
             "properties": {
-              "type": { "type": "string" },
+              "type": { "$ref": "#/$defs/slug" },
               "metadata": true
             }
           }
@@ -33,12 +33,12 @@
       "description": "Hard dependencies on capability types. A require is met when at least one enabled, healthy provider of that type exists.",
       "items": {
         "oneOf": [
-          { "type": "string" },
+          { "$ref": "#/$defs/slug" },
           {
             "type": "object",
             "required": ["capability"],
             "properties": {
-              "capability": { "type": "string" },
+              "capability": { "$ref": "#/$defs/slug" },
               "reason": { "type": "string" }
             }
           }
@@ -125,6 +125,13 @@
     "mcp_url": { "type": "string" }
   },
   "$defs": {
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z][a-z0-9]*([.-][a-z0-9]+)*$",
+      "description": "Machine identifier: lowercase letters, digits, dots, and dashes; must start with a letter; no leading, trailing, or doubled separators. Colon is reserved as the namespace separator."
+    },
     "navItem": {
       "type": "object",
       "required": ["category", "label"],
@@ -151,7 +158,7 @@
       "type": "object",
       "required": ["roleId", "name", "permissions"],
       "properties": {
-        "roleId": { "type": "string" },
+        "roleId": { "$ref": "#/$defs/slug" },
         "name": { "type": "string" },
         "description": { "type": "string" },
         "permissions": {

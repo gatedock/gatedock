@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"unicode"
+
+	"github.com/gatedock/gatedock/internal/slug"
 )
 
 // Capability is one provided capability type plus optional free-form metadata.
@@ -126,23 +127,8 @@ func validateCapabilityType(typ string) error {
 	if typ == "" {
 		return errInvalid("capability type is required")
 	}
-	if len(typ) > 64 {
-		return errInvalidf("capability type %q is longer than 64 characters", typ)
-	}
-	for i, r := range typ {
-		if i == 0 {
-			if r < 'a' || r > 'z' {
-				return errInvalidf("capability type %q must start with a lowercase letter", typ)
-			}
-			continue
-		}
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
-			continue
-		}
-		if unicode.IsUpper(r) {
-			return errInvalidf("capability type %q must be lowercase", typ)
-		}
-		return errInvalidf("capability type %q must be a lowercase slug such as object-store", typ)
+	if err := slug.Validate(typ); err != nil {
+		return errInvalidf("capability type %q %s", typ, err.Error())
 	}
 	return nil
 }

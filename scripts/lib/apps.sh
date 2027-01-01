@@ -8,17 +8,16 @@ GATEDOCK_CLI_APPS="${GATEDOCK_CLI_APPS:-}"
 # Core Docked App instance ids reserved by GateDock.
 _gatedock_reserved_app_id() {
   case "$1" in
-    iam|inventory|audit|apidocs) return 0 ;;
+    iam|inventory|audit|apidocs|system|console|auth|mcp) return 0 ;;
     *) return 1 ;;
   esac
 }
 
-# True when $1 is a GateDock instance id: lowercase slug, starts with a letter,
-# no "__" (MCP public tool names split on the first "__").
+# True when $1 is a GateDock instance id: shared slug rule, 63 characters max.
 valid_app_id() {
   local id="$1"
-  [[ "$id" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
-  [[ "$id" != *"__"* ]] || return 1
+  [[ ${#id} -le 63 ]] || return 1
+  [[ "$id" =~ ^[a-z][a-z0-9]*([.-][a-z0-9]+)*$ ]] || return 1
   if _gatedock_reserved_app_id "$id"; then
     return 1
   fi
@@ -53,7 +52,7 @@ parse_app_flag() {
     return 1
   fi
   if ! valid_app_id "$id"; then
-    echo "error: invalid Docked App id '${id}' (use a lowercase slug such as sandbox or rc-east; reserved: iam, inventory, audit, apidocs)" >&2
+    echo "error: invalid Docked App id '${id}' (use a lowercase slug such as sandbox or rc-east; reserved: iam, inventory, audit, apidocs, system, console, auth, mcp)" >&2
     return 1
   fi
   if ! valid_app_base_url "$url"; then
