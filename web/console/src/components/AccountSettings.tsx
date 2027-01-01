@@ -34,6 +34,19 @@ function formatWhen(value?: string | null): string {
   return date.toLocaleString();
 }
 
+function formatExpires(value?: string | null): string {
+  if (!value) return "Never";
+  return formatWhen(value);
+}
+
+type ExpiryChoice = "1" | "7" | "30" | "365" | "never" | "custom";
+
+function expiresInDays(choice: ExpiryChoice, customDays: number): number | null {
+  if (choice === "never") return null;
+  if (choice === "custom") return customDays;
+  return Number(choice);
+}
+
 function errorText(err: unknown): string {
   const raw = err instanceof Error ? err.message : "Request failed";
   try {
@@ -52,7 +65,8 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [expiresIn, setExpiresIn] = useState(90);
+  const [expiryChoice, setExpiryChoice] = useState<ExpiryChoice>("30");
+  const [customDays, setCustomDays] = useState(30);
   const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
   const [shownOnce, setShownOnce] = useState<string | null>(null);
   const canCreate = Boolean(me.tokens_create_self);
@@ -87,12 +101,14 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
         name: name.trim(),
         description: description.trim(),
         scopes: selectedScopes.map((path) => ({ path })),
-        expires_in_days: expiresIn,
+        expires_in_days: expiresInDays(expiryChoice, customDays),
       });
       setShownOnce(minted.token);
       setCreating(false);
       setName("");
       setDescription("");
+      setExpiryChoice("30");
+      setCustomDays(30);
       setSelectedScopes([]);
       await load();
     } catch (e: unknown) {
@@ -203,15 +219,30 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
                 <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={512} />
               </label>
               <label>
-                Expires in days
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={expiresIn}
-                  onChange={(e) => setExpiresIn(Number(e.target.value) || 90)}
-                />
+                Expires in
+                <select value={expiryChoice} onChange={(e) => setExpiryChoice(e.target.value as ExpiryChoice)}>
+                  <option value="1">1 day</option>
+                  <option value="7">7 days</option>
+                  <option value="30">30 days</option>
+                  <option value="365">365 days</option>
+                  <option value="never">Never</option>
+                  <option value="custom">Custom…</option>
+                </select>
               </label>
+              {expiryChoice === "custom" ? (
+                <label>
+                  Custom expiry days
+                  <input
+                    type="number"
+                    min={1}
+                    value={customDays}
+                    onChange={(e) => setCustomDays(Number(e.target.value) || 1)}
+                  />
+                </label>
+              ) : null}
+              {expiryChoice === "never" ? (
+                <p className="account-settings-readonly">This token never expires. Revoke it when it's no longer needed.</p>
+              ) : null}
               <fieldset>
                 <legend>Scopes</legend>
                 <p className="account-settings-readonly">
@@ -243,7 +274,11 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
                 <button type="button" className="account-btn" disabled={busy} onClick={() => setCreating(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="account-btn primary" disabled={busy || !name.trim()}>
+                <button
+                  type="submit"
+                  className="account-btn primary"
+                  disabled={busy || !name.trim() || (expiryChoice === "custom" && customDays < 1)}
+                >
                   Create
                 </button>
               </div>
@@ -277,7 +312,7 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
                           <code>{token.prefix}</code>
                         </td>
                         <td>{formatWhen(token.created_at)}</td>
-                        <td>{formatWhen(token.expires_at)}</td>
+                        <td>{formatExpires(token.expires_at)}</td>
                         <td>{revoked ? "Revoked" : "Active"}</td>
                         <td className="account-token-actions">
                           {!revoked ? (

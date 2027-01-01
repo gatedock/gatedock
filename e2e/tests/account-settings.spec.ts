@@ -16,12 +16,19 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(dialog.getByRole("heading", { name: "Personal access tokens" })).toBeVisible();
 
     await dialog.getByRole("button", { name: "Create token" }).click();
+    await expect(dialog.getByLabel("Expires in")).toHaveValue("30");
+    await dialog.getByLabel("Expires in").selectOption("custom");
+    await expect(dialog.getByLabel("Custom expiry days")).toBeVisible();
+    await dialog.getByLabel("Custom expiry days").fill("14");
+    await dialog.getByLabel("Expires in").selectOption("never");
+    await expect(dialog.getByText("This token never expires. Revoke it when it's no longer needed.")).toBeVisible();
     await dialog.getByLabel("Name").fill(name);
     await dialog.getByLabel("Description").fill("e2e account settings token");
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await expect(dialog.getByText("Token (shown once):")).toBeVisible();
     await expect(dialog.getByRole("cell", { name, exact: true })).toBeVisible();
     await expect(dialog.getByText("e2e account settings token")).toBeVisible();
+    await expect(dialog.getByRole("row", { name: new RegExp(name) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
 
     const row = dialog.getByRole("row", { name: new RegExp(name) });
     await row.getByRole("button", { name: "Revoke" }).click();

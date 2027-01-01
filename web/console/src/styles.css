@@ -417,7 +417,8 @@ a.nav-page-link {
 
 .account-token-form input[type="text"],
 .account-token-form input[type="number"],
-.account-token-form input:not([type]) {
+.account-token-form input:not([type]),
+.account-token-form select {
   padding: 6px 8px;
   border: 1px solid var(--gd-content-border);
   border-radius: 6px;

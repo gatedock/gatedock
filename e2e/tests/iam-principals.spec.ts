@@ -377,12 +377,19 @@ test.describe("IAM Principals", () => {
       await expect(tokens.getByText("This token always has the same permissions as this service account.")).toBeVisible();
       await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
       await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
+      await expect(tokens.getByLabel("Expires in")).toHaveValue("30");
+      await tokens.getByLabel("Expires in").selectOption("custom");
+      await expect(tokens.getByLabel("Custom expiry days")).toBeVisible();
+      await tokens.getByLabel("Custom expiry days").fill("14");
+      await tokens.getByLabel("Expires in").selectOption("never");
+      await expect(tokens.getByText("This token never expires. Revoke it when it's no longer needed.")).toBeVisible();
       const tokenName = `sa-tok-${runId}`;
       await tokens.getByLabel("Name").fill(tokenName);
       await tokens.getByLabel("Description").fill("e2e service account token");
       await tokens.getByRole("button", { name: "Create token" }).click();
       await expect(tokens.getByText("Token (shown once):")).toBeVisible();
       await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
+      await expect(tokens.getByRole("row", { name: new RegExp(tokenName) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
     } finally {
       await page.request.delete(`/apps/iam/api/service-accounts/${encodeURIComponent(sa.id)}`);
     }
@@ -401,11 +408,18 @@ test.describe("IAM Principals", () => {
     await expect(tokens.getByText("This token always has the same permissions as this app.")).toBeVisible();
     await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
     await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
+    await expect(tokens.getByLabel("Expires in")).toHaveValue("30");
+    await tokens.getByLabel("Expires in").selectOption("custom");
+    await expect(tokens.getByLabel("Custom expiry days")).toBeVisible();
+    await tokens.getByLabel("Custom expiry days").fill("14");
+    await tokens.getByLabel("Expires in").selectOption("never");
+    await expect(tokens.getByText("This token never expires. Revoke it when it's no longer needed.")).toBeVisible();
     const tokenName = `app-tok-${runId}`;
     await tokens.getByLabel("Name").fill(tokenName);
     await tokens.getByLabel("Description").fill("e2e app token");
     await tokens.getByRole("button", { name: "Create token" }).click();
     await expect(tokens.getByText("Token (shown once):")).toBeVisible();
     await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
+    await expect(tokens.getByRole("row", { name: new RegExp(tokenName) }).getByRole("cell", { name: "Never", exact: true })).toBeVisible();
   });
 });

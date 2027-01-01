@@ -23,7 +23,7 @@ type tokenCreateBody struct {
 	OwnerType   string             `json:"owner_type"`
 	OwnerID     string             `json:"owner_id"`
 	Scopes      []store.TokenScope `json:"scopes"`
-	ExpiresIn   int                `json:"expires_in_days"`
+	ExpiresIn   *int               `json:"expires_in_days"`
 }
 
 func tokenListJSON(tokens []store.APIToken) []map[string]any {
@@ -174,11 +174,12 @@ func (s *Server) mintOwnedToken(w http.ResponseWriter, r *http.Request, ownerTyp
 		OwnerType: ownerType, OwnerID: ownerID, PrincipalID: ownerID,
 		ScopesJSON: scopesJSON, CreatedAt: time.Now().UTC(), CreatedBy: id.UserID,
 	}
-	if body.ExpiresIn > 0 {
-		exp := time.Now().UTC().Add(time.Duration(body.ExpiresIn) * 24 * time.Hour)
-		tok.ExpiresAt = &exp
-	} else if ownerType == store.PrincipalUser {
-		exp := time.Now().UTC().Add(90 * 24 * time.Hour)
+	if body.ExpiresIn != nil {
+		if *body.ExpiresIn < 1 {
+			http.Error(w, `{"error":"expires_in_days must be at least 1, or null for never"}`, http.StatusBadRequest)
+			return
+		}
+		exp := time.Now().UTC().Add(time.Duration(*body.ExpiresIn) * 24 * time.Hour)
 		tok.ExpiresAt = &exp
 	}
 	if err := s.Store.CreateToken(r.Context(), tok); err != nil {
@@ -186,8 +187,12 @@ func (s *Server) mintOwnedToken(w http.ResponseWriter, r *http.Request, ownerTyp
 		return
 	}
 	s.reloadPolicy(r.Context())
+	expiresAudit := "never"
+	if tok.ExpiresAt != nil {
+		expiresAudit = tok.ExpiresAt.UTC().Format(time.RFC3339)
+	}
 	s.auditIAM(r, "token.create", "created token "+quotedAuditRef("token", tok.Name, tok.ID)+" for "+s.tokenOwnerAuditRef(r.Context(), tok), map[string]string{
-		"token_id": tok.ID, "name": tok.Name, "owner_type": tok.OwnerType, "owner_id": tok.OwnerID,
+		"token_id": tok.ID, "name": tok.Name, "owner_type": tok.OwnerType, "owner_id": tok.OwnerID, "expires_at": expiresAudit,
 	})
 	writeJSON(w, map[string]any{
 		"id": tok.ID, "name": tok.Name, "description": tok.Description, "prefix": tok.Prefix, "token": raw,

@@ -270,7 +270,7 @@ export function createMyToken(body: {
   name: string;
   description: string;
   scopes?: { path: string }[];
-  expires_in_days?: number;
+  expires_in_days?: number | null;
 }): Promise<MintedPersonalToken> {
   return request<MintedPersonalToken>("/api/me/tokens", {
     method: "POST",

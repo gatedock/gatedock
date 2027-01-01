@@ -54,7 +54,7 @@ export function TokensTab({ access }: TokensTabProps) {
             { id: "description", header: "Description", value: (t) => t.description || "" },
             { id: "prefix", header: "Prefix", value: "prefix" },
             { id: "created", header: "Created", value: "created_at" },
-            { id: "expires", header: "Expires", value: (t) => t.expires_at || "" },
+            { id: "expires", header: "Expires", value: (t) => t.expires_at || "Never" },
             { id: "last_used", header: "Last used", value: (t) => t.last_used_at || "" },
             {
               id: "status",

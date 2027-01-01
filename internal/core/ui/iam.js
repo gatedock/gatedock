@@ -975,11 +975,18 @@ function ManageGrantsDialog({ principals, access, anchor, onClose, onChanged }) 
     }
   );
 }
+function expiresInDays(choice, customDays) {
+  if (choice === "never") return null;
+  if (choice === "custom") return customDays;
+  return Number(choice);
+}
 function TokenCreateForm({ principalType, busy, onCancel, onCreate }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [expiresIn, setExpiresIn] = useState(90);
+  const [expiryChoice, setExpiryChoice] = useState("30");
+  const [customDays, setCustomDays] = useState(30);
   const helper = principalType === "app" ? "This token always has the same permissions as this app." : "This token always has the same permissions as this service account.";
+  const customInvalid = expiryChoice === "custom" && customDays < 1;
   return /* @__PURE__ */ jsxs(
     "form",
     {
@@ -989,26 +996,34 @@ function TokenCreateForm({ principalType, busy, onCancel, onCreate }) {
         void onCreate({
           name: name.trim(),
           description: description.trim(),
-          expires_in_days: expiresIn
+          expires_in_days: expiresInDays(expiryChoice, customDays)
         });
       },
       children: [
         /* @__PURE__ */ jsx(Field, { label: "Name", hint: "The name is set at creation and cannot be changed later.", children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value), required: true, maxLength: 128 }) }),
         /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value), maxLength: 512 }) }),
-        /* @__PURE__ */ jsx(Field, { label: "Expires in days", children: /* @__PURE__ */ jsx(
+        /* @__PURE__ */ jsx(Field, { label: "Expires in", children: /* @__PURE__ */ jsxs(Select, { value: expiryChoice, onChange: (e) => setExpiryChoice(e.target.value), children: [
+          /* @__PURE__ */ jsx("option", { value: "1", children: "1 day" }),
+          /* @__PURE__ */ jsx("option", { value: "7", children: "7 days" }),
+          /* @__PURE__ */ jsx("option", { value: "30", children: "30 days" }),
+          /* @__PURE__ */ jsx("option", { value: "365", children: "365 days" }),
+          /* @__PURE__ */ jsx("option", { value: "never", children: "Never" }),
+          /* @__PURE__ */ jsx("option", { value: "custom", children: "Custom…" })
+        ] }) }),
+        expiryChoice === "custom" ? /* @__PURE__ */ jsx(Field, { label: "Custom expiry days", children: /* @__PURE__ */ jsx(
           TextInput,
           {
             type: "number",
             min: 1,
-            max: 365,
-            value: expiresIn,
-            onChange: (e) => setExpiresIn(Number(e.target.value) || 90)
+            value: customDays,
+            onChange: (e) => setCustomDays(Number(e.target.value) || 1)
           }
-        ) }),
+        ) }) : null,
+        expiryChoice === "never" ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This token never expires. Revoke it when it's no longer needed." }) : null,
         /* @__PURE__ */ jsx("p", { className: "gd-muted", children: helper }),
         /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
           /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: onCancel, children: "Cancel" }),
-          /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !name.trim(), type: "submit", children: "Create token" })
+          /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !name.trim() || customInvalid, type: "submit", children: "Create token" })
         ] })
       ]
     }
@@ -1120,7 +1135,7 @@ function PrincipalTokensSection({ principal, access }) {
         /* @__PURE__ */ jsx("td", { children: token.description || "—" }),
         /* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx("code", { children: token.prefix }) }),
         /* @__PURE__ */ jsx("td", { children: token.created_at }),
-        /* @__PURE__ */ jsx("td", { children: token.expires_at || "—" }),
+        /* @__PURE__ */ jsx("td", { children: token.expires_at || "Never" }),
         /* @__PURE__ */ jsx("td", { children: token.revoked_at ? "Revoked" : "Active" }),
         /* @__PURE__ */ jsx("td", { children: access.permissions.tokens_revoke && !token.revoked_at ? /* @__PURE__ */ jsx(
           Button,
@@ -2110,7 +2125,7 @@ function TokensTab({ access }) {
           { id: "description", header: "Description", value: (t) => t.description || "" },
           { id: "prefix", header: "Prefix", value: "prefix" },
           { id: "created", header: "Created", value: "created_at" },
-          { id: "expires", header: "Expires", value: (t) => t.expires_at || "" },
+          { id: "expires", header: "Expires", value: (t) => t.expires_at || "Never" },
           { id: "last_used", header: "Last used", value: (t) => t.last_used_at || "" },
           {
             id: "status",

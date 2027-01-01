@@ -10,7 +10,15 @@ Account Settings shows the signed-in user's avatar (initials) and name. The name
 
 The **Personal access tokens** section lists that user's tokens, including revoked ones. Users can always revoke or delete their own tokens. The create button appears only when the user holds `/IAM/Tokens/CreateSelf` (or `/IAM/*` or `/*`).
 
-Create takes a name and a description. The name cannot be changed later. There is no rename API. Scopes are optional and limited to the user's own effective permissions. An unscoped personal access token uses the owner's current grants. A scoped token is the intersection of those grants and the token scopes, evaluated at request time.
+Create takes a name, a description, and an expiry. The name cannot be changed later. There is no rename API. Scopes are optional and limited to the user's own effective permissions. An unscoped personal access token uses the owner's current grants. A scoped token is the intersection of those grants and the token scopes, evaluated at request time.
+
+The create form's **Expires in** select offers 1 day, 7 days, 30 days, 365 days, Never, and Custom…. The default is 30 days. Custom… asks for **Custom expiry days** of at least 1. Never stores a NULL `expires_at`. Token lists show **Never** in the Expires column for those tokens.
+
+## Expiry
+
+`POST /api/me/tokens` and `POST /apps/iam/api/tokens` accept `expires_in_days`. Omit the field or pass `null` to create a token that never expires. A positive integer sets that many days from creation. Zero or a negative value is rejected with HTTP 400. There is no maximum lifetime cap.
+
+The Gateway stores a NULL `expires_at` for never-expiring tokens and treats NULL as never expiring. `token.create` audit detail records `expires_at` as the timestamp or `never`.
 
 ## Service account and app tokens
 
@@ -20,7 +28,7 @@ These tokens have no per-token scopes. They always carry exactly the principal's
 
 Creating a service account or app token with a non-empty `scopes` field is rejected with HTTP 400. Empty or omitted `scopes` is accepted. Existing rows that still store `scopes_json` are treated as inherit: stored scopes are ignored.
 
-The create form does not offer a scope picker. Helper text states that the token always has the same permissions as the service account or app.
+The create form does not offer a scope picker. Helper text states that the token always has the same permissions as the service account or app. The same **Expires in** select is used here, including Never.
 
 ## Revoke and delete
 

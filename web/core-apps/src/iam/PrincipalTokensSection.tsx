@@ -58,7 +58,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
     load().catch((e: unknown) => setError(errorText(e)));
   }, [principal.id, principal.type, canList]);
 
-  async function createToken(body: { name: string; description: string; expires_in_days: number }) {
+  async function createToken(body: { name: string; description: string; expires_in_days: number | null }) {
     setBusy(true);
     setError(null);
     try {
@@ -144,7 +144,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
                     <code>{token.prefix}</code>
                   </td>
                   <td>{token.created_at}</td>
-                  <td>{token.expires_at || "—"}</td>
+                  <td>{token.expires_at || "Never"}</td>
                   <td>{token.revoked_at ? "Revoked" : "Active"}</td>
                   <td>
                     {access.permissions.tokens_revoke && !token.revoked_at ? (
