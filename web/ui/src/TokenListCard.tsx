@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { formatExactTimestamp, formatTokenMetaLine, tokenStatus } from "./relativeTime";
+import { formatExactTimestamp, formatTokenMetaLine, tokenStatus } from "./formatRelativeTime";
 import { ensureGridStyles } from "./styles";
 
 export type TokenListCardProps = {

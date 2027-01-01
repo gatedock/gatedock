@@ -5,11 +5,11 @@ import {
   formatRelativeTime,
   formatTokenMetaLine,
   tokenStatus,
-} from "./relativeTime";
+} from "./formatRelativeTime";
 
 const NOW = new Date("2027-01-31T14:10:53.000Z");
 
-describe("relativeTime", () => {
+describe("formatRelativeTime", () => {
   it("formats just now, past days, and future months", () => {
     expect(formatRelativeTime(NOW, NOW)).toBe("just now");
     expect(formatRelativeTime(new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000), NOW)).toBe("30 days ago");

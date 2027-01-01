@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { formatExactTimestamp, formatRelativeTime } from "./relativeTime";
+import { formatExactTimestamp, formatRelativeTime } from "./formatRelativeTime";
 import { ensureGridStyles } from "./styles";
 
 export type RelativeTimeProps = {

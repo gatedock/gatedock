@@ -19,7 +19,7 @@ export {
   formatRelativeTime,
   formatTokenMetaLine,
   tokenStatus,
-} from "./relativeTime";
+} from "./formatRelativeTime";
 export { buildCsv, cellCsvValue } from "./csv";
 export {
   defaultLayout,
