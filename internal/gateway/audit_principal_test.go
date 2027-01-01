@@ -52,7 +52,7 @@ func TestServiceAccountPATRecordsPrincipalName(t *testing.T) {
 	}
 
 	tokRR := doJSON(t, h, http.MethodPost, "/apps/iam/api/tokens", admin,
-		`{"name":"billing-pat","owner_type":"service_account","owner_id":"`+sa.ID+`","scopes":[{"path":"/Routes/sa-audit/*"}]}`)
+		`{"name":"billing-pat","owner_type":"service_account","owner_id":"`+sa.ID+`"}`)
 	if tokRR.Code != 200 {
 		t.Fatalf("mint token: %d %s", tokRR.Code, tokRR.Body.String())
 	}

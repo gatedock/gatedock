@@ -86,7 +86,7 @@ func TestTokenCreateServiceAccountAndApp(t *testing.T) {
 	reloadPolicy(t, srv)
 	saCookie := loginAs(t, h, "sa-token-mgr", "sa-token-mgr-pw")
 	if rr := doJSON(t, h, http.MethodPost, "/apps/iam/api/tokens", saCookie,
-		`{"name":"sa-pat","owner_type":"service_account","owner_id":"`+sa.ID+`","scopes":[{"path":"/Routes/calc-api/*"}]}`); rr.Code != 200 {
+		`{"name":"sa-pat","owner_type":"service_account","owner_id":"`+sa.ID+`"}`); rr.Code != 200 {
 		t.Fatalf("ManageTokens mint: %d %s", rr.Code, rr.Body.String())
 	}
 

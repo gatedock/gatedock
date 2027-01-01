@@ -1,31 +1,22 @@
-import { useMemo, useState } from "react";
-import type { EffectiveGrant } from "../types";
+import { useState } from "react";
 import { Button } from "../shared/Button";
 import { Field, TextInput } from "../shared/Field";
 
 type TokenCreateFormProps = {
-  grants: EffectiveGrant[];
+  principalType: "service_account" | "app";
   busy: boolean;
   onCancel: () => void;
-  onCreate: (body: { name: string; description: string; scopes: { path: string }[]; expires_in_days: number }) => Promise<void>;
+  onCreate: (body: { name: string; description: string; expires_in_days: number }) => Promise<void>;
 };
 
-export function TokenCreateForm({ grants, busy, onCancel, onCreate }: TokenCreateFormProps) {
+export function TokenCreateForm({ principalType, busy, onCancel, onCreate }: TokenCreateFormProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [expiresIn, setExpiresIn] = useState(90);
-  const [selected, setSelected] = useState<string[]>([]);
-
-  const paths = useMemo(() => {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const grant of grants) {
-      if (!grant.path || seen.has(grant.path)) continue;
-      seen.add(grant.path);
-      out.push(grant.path);
-    }
-    return out.sort((a, b) => a.localeCompare(b));
-  }, [grants]);
+  const helper =
+    principalType === "app"
+      ? "This token always has the same permissions as this app."
+      : "This token always has the same permissions as this service account.";
 
   return (
     <form
@@ -35,7 +26,6 @@ export function TokenCreateForm({ grants, busy, onCancel, onCreate }: TokenCreat
         void onCreate({
           name: name.trim(),
           description: description.trim(),
-          scopes: selected.map((path) => ({ path })),
           expires_in_days: expiresIn,
         });
       }}
@@ -55,26 +45,7 @@ export function TokenCreateForm({ grants, busy, onCancel, onCreate }: TokenCreat
           onChange={(e) => setExpiresIn(Number(e.target.value) || 90)}
         />
       </Field>
-      <fieldset>
-        <legend>Scopes</legend>
-        <p className="gd-muted">Scopes cannot exceed this principal&apos;s effective permissions.</p>
-        {paths.length === 0 ? (
-          <p className="gd-muted">This principal has no effective permissions to scope.</p>
-        ) : (
-          paths.map((path) => (
-            <label key={path} className="gd-scope-item">
-              <input
-                type="checkbox"
-                checked={selected.includes(path)}
-                onChange={(e) => {
-                  setSelected((prev) => (e.target.checked ? [...prev, path] : prev.filter((item) => item !== path)));
-                }}
-              />
-              <code>{path}</code>
-            </label>
-          ))
-        )}
-      </fieldset>
+      <p className="gd-muted">{helper}</p>
       <div className="gd-add-row">
         <Button disabled={busy} onClick={onCancel}>
           Cancel

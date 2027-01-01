@@ -143,7 +143,12 @@ func (s *Server) mintOwnedToken(w http.ResponseWriter, r *http.Request, ownerTyp
 	}
 
 	var scopesJSON string
-	if len(body.Scopes) > 0 {
+	if ownerType == store.PrincipalService || ownerType == store.PrincipalApp {
+		if len(iam.ScopePaths(body.Scopes)) > 0 {
+			http.Error(w, `{"error":"service account and app tokens inherit principal permissions and do not accept scopes"}`, http.StatusBadRequest)
+			return
+		}
+	} else if len(body.Scopes) > 0 {
 		paths := iam.ScopePaths(body.Scopes)
 		for _, p := range paths {
 			if err := iam.ValidateResolvedPath(p); err != nil {

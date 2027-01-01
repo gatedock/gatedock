@@ -65,7 +65,7 @@ Opening IAM Admin still requires a `/Routes/iam` grant that covers the Page and 
 
 `/IAM/*` and `/*` cover every token verb. `/IAM/Tokens/CreateSelf` is **not** granted by default. An operator can grant it to the built-in Authenticated role so every signed-in user can mint a personal access token. Signed-in users can always list, revoke, and delete their own tokens at `/api/me/tokens`, even without CreateSelf. Creating a token for another user or an App principal requires `/IAM/Tokens/Create`. Service account tokens stay under `/IAM/ServiceAccounts/ManageTokens`.
 
-A token name is set at creation and cannot be renamed. Token scopes cannot exceed the owner principal's effective permissions. The Gateway rejects a wider scope at create time and still intersects scopes with owner grants at request time.
+A token name is set at creation and cannot be renamed. Personal access token scopes cannot exceed the owner user's effective permissions. The Gateway rejects a wider scope at create time and still intersects scopes with owner grants at request time. Service account and app tokens have no scopes: they always use the principal's current effective permissions, evaluated live at request time. Creating those tokens with a non-empty `scopes` field is rejected with HTTP 400.
 
 ### System
 

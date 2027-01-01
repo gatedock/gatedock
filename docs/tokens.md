@@ -1,19 +1,31 @@
-# Personal access tokens
+# Tokens
 
-Signed-in users manage their own personal access tokens from **Account Settings** in the Web Console user menu. The Gateway stores tokens hashed and shows the raw value once at creation. Token values are never written to logs or audit notes.
+GateDock stores tokens hashed and shows the raw value once at creation. Token values are never written to logs or audit notes.
 
-## Account Settings
+## Personal access tokens
+
+Signed-in users manage their own personal access tokens from **Account Settings** in the Web Console user menu.
 
 Account Settings shows the signed-in user's avatar (initials) and name. The name is read-only.
 
 The **Personal access tokens** section lists that user's tokens, including revoked ones. Users can always revoke or delete their own tokens. The create button appears only when the user holds `/IAM/Tokens/CreateSelf` (or `/IAM/*` or `/*`).
 
-Create takes a name and a description. The name cannot be changed later. There is no rename API. Scopes are limited to the user's own effective permissions.
+Create takes a name and a description. The name cannot be changed later. There is no rename API. Scopes are optional and limited to the user's own effective permissions. An unscoped personal access token uses the owner's current grants. A scoped token is the intersection of those grants and the token scopes, evaluated at request time.
+
+## Service account and app tokens
+
+IAM Admin **Service Account** and **App** principal edit dialogs have a **Tokens** section to list, create, and revoke tokens for that principal.
+
+These tokens have no per-token scopes. They always carry exactly the principal's current effective permissions. The Gateway evaluates those grants live through the PolicySnapshot at request time, so adding or removing a grant takes effect immediately without reissuing the token.
+
+Creating a service account or app token with a non-empty `scopes` field is rejected with HTTP 400. Empty or omitted `scopes` is accepted. Existing rows that still store `scopes_json` are treated as inherit: stored scopes are ignored.
+
+The create form does not offer a scope picker. Helper text states that the token always has the same permissions as the service account or app.
 
 ## Revoke and delete
 
 - **Revoke** marks the token unusable and keeps the row, including `revoked_at`. Audit action: `token.revoke`.
-- **Delete** removes the token row. A deleted token cannot be listed or restored. Audit action: `token.delete`.
+- **Delete** removes the token row. A deleted token cannot be listed or restored. Audit action: `token.delete`. Personal access tokens can be deleted by their owner. IAM Admin revoke uses `/IAM/Tokens/Revoke`.
 
 IAM Admin **All tokens** can revoke with `/IAM/Tokens/Revoke`. It never creates tokens.
 

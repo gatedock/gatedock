@@ -356,4 +356,56 @@ test.describe("IAM Principals", () => {
       await page.request.delete(`/apps/iam/api/groups/${encodeURIComponent(group.id)}`);
     }
   });
+
+  test("creates a service account token without a scope picker", async ({ page }) => {
+    const runId = uniqueRunId();
+    const saName = `prin-sa-tok-${runId}`;
+    const created = await page.request.post("/apps/iam/api/service-accounts", {
+      data: { name: saName, description: "token create flow" },
+    });
+    expect(created.status()).toBe(200);
+    const sa = (await created.json()) as { id: string };
+
+    try {
+      await openIamPrincipals(page);
+      await page.getByLabel("Filter Directory").fill(saName);
+      await page.getByRole("row", { name: new RegExp(saName) }).first().click();
+      const dialog = page.getByRole("dialog");
+      const tokens = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Tokens" }) });
+      await expect(tokens.getByRole("heading", { name: "Tokens" })).toBeVisible();
+      await tokens.getByRole("button", { name: "Create token" }).click();
+      await expect(tokens.getByText("This token always has the same permissions as this service account.")).toBeVisible();
+      await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
+      await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
+      const tokenName = `sa-tok-${runId}`;
+      await tokens.getByLabel("Name").fill(tokenName);
+      await tokens.getByLabel("Description").fill("e2e service account token");
+      await tokens.getByRole("button", { name: "Create token" }).click();
+      await expect(tokens.getByText("Token (shown once):")).toBeVisible();
+      await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
+    } finally {
+      await page.request.delete(`/apps/iam/api/service-accounts/${encodeURIComponent(sa.id)}`);
+    }
+  });
+
+  test("creates an app token without a scope picker", async ({ page }) => {
+    const runId = uniqueRunId();
+    await openIamPrincipals(page);
+    await page.getByLabel("Filter by type").selectOption("app");
+    await page.getByLabel("Filter Directory").fill("iam");
+    await page.getByRole("row", { name: /iam/ }).first().click();
+    const dialog = page.getByRole("dialog");
+    const tokens = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Tokens" }) });
+    await expect(tokens.getByRole("heading", { name: "Tokens" })).toBeVisible();
+    await tokens.getByRole("button", { name: "Create token" }).click();
+    await expect(tokens.getByText("This token always has the same permissions as this app.")).toBeVisible();
+    await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
+    await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
+    const tokenName = `app-tok-${runId}`;
+    await tokens.getByLabel("Name").fill(tokenName);
+    await tokens.getByLabel("Description").fill("e2e app token");
+    await tokens.getByRole("button", { name: "Create token" }).click();
+    await expect(tokens.getByText("Token (shown once):")).toBeVisible();
+    await expect(tokens.getByRole("cell", { name: tokenName, exact: true })).toBeVisible();
+  });
 });

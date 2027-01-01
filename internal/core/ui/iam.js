@@ -975,21 +975,11 @@ function ManageGrantsDialog({ principals, access, anchor, onClose, onChanged }) 
     }
   );
 }
-function TokenCreateForm({ grants, busy, onCancel, onCreate }) {
+function TokenCreateForm({ principalType, busy, onCancel, onCreate }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [expiresIn, setExpiresIn] = useState(90);
-  const [selected, setSelected] = useState([]);
-  const paths = useMemo(() => {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const grant of grants) {
-      if (!grant.path || seen.has(grant.path)) continue;
-      seen.add(grant.path);
-      out.push(grant.path);
-    }
-    return out.sort((a, b) => a.localeCompare(b));
-  }, [grants]);
+  const helper = principalType === "app" ? "This token always has the same permissions as this app." : "This token always has the same permissions as this service account.";
   return /* @__PURE__ */ jsxs(
     "form",
     {
@@ -999,7 +989,6 @@ function TokenCreateForm({ grants, busy, onCancel, onCreate }) {
         void onCreate({
           name: name.trim(),
           description: description.trim(),
-          scopes: selected.map((path) => ({ path })),
           expires_in_days: expiresIn
         });
       },
@@ -1016,23 +1005,7 @@ function TokenCreateForm({ grants, busy, onCancel, onCreate }) {
             onChange: (e) => setExpiresIn(Number(e.target.value) || 90)
           }
         ) }),
-        /* @__PURE__ */ jsxs("fieldset", { children: [
-          /* @__PURE__ */ jsx("legend", { children: "Scopes" }),
-          /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Scopes cannot exceed this principal's effective permissions." }),
-          paths.length === 0 ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This principal has no effective permissions to scope." }) : paths.map((path) => /* @__PURE__ */ jsxs("label", { className: "gd-scope-item", children: [
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                type: "checkbox",
-                checked: selected.includes(path),
-                onChange: (e) => {
-                  setSelected((prev) => e.target.checked ? [...prev, path] : prev.filter((item) => item !== path));
-                }
-              }
-            ),
-            /* @__PURE__ */ jsx("code", { children: path })
-          ] }, path))
-        ] }),
+        /* @__PURE__ */ jsx("p", { className: "gd-muted", children: helper }),
         /* @__PURE__ */ jsxs("div", { className: "gd-add-row", children: [
           /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: onCancel, children: "Cancel" }),
           /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !name.trim(), type: "submit", children: "Create token" })
@@ -1061,7 +1034,6 @@ function canListFor(principal, access) {
 }
 function PrincipalTokensSection({ principal, access }) {
   const [tokens, setTokens] = useState([]);
-  const [grants, setGrants] = useState([]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -1071,14 +1043,10 @@ function PrincipalTokensSection({ principal, access }) {
   const ownerType = principal.type === "app" ? "app" : "service_account";
   async function load() {
     if (!canList) return;
-    const [list, effective] = await Promise.all([
-      api(
-        `/apps/iam/api/tokens?owner_type=${encodeURIComponent(ownerType)}&owner_id=${encodeURIComponent(principal.id)}`
-      ),
-      api(`/apps/iam/api/grants?principal_id=${encodeURIComponent(principal.id)}&effective=1`)
-    ]);
+    const list = await api(
+      `/apps/iam/api/tokens?owner_type=${encodeURIComponent(ownerType)}&owner_id=${encodeURIComponent(principal.id)}`
+    );
     setTokens(list ?? []);
-    setGrants(effective ?? []);
   }
   useEffect(() => {
     setCreating(false);
@@ -1128,7 +1096,15 @@ function PrincipalTokensSection({ principal, access }) {
       /* @__PURE__ */ jsx("code", { children: shownOnce })
     ] }) : null,
     canCreate && !creating ? /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy, onClick: () => setCreating(true), children: "Create token" }) }) : null,
-    creating ? /* @__PURE__ */ jsx(TokenCreateForm, { grants, busy, onCancel: () => setCreating(false), onCreate: createToken }) : null,
+    creating ? /* @__PURE__ */ jsx(
+      TokenCreateForm,
+      {
+        principalType: ownerType,
+        busy,
+        onCancel: () => setCreating(false),
+        onCreate: createToken
+      }
+    ) : null,
     tokens.length === 0 ? /* @__PURE__ */ jsx(EmptyState, { children: "No tokens for this principal." }) : /* @__PURE__ */ jsx("div", { className: "gd-scroll-table", children: /* @__PURE__ */ jsxs("table", { className: "gd-table", children: [
       /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
         /* @__PURE__ */ jsx("th", { children: "Name" }),

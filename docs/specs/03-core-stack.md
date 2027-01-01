@@ -48,7 +48,7 @@ Why Go: GateDock's Gateway is infrastructure that operators self-host. A single 
 - GateDock **is the API gateway**: the same front door serves browsers, scripts, and app-to-app calls, with token auth, URL-level \`/Routes/...\` permissions, and central audit logging built in. After \`{app-id}\` expansion, those checks match resolved paths such as \`/Routes/rc-east/users\` (RFC 01 §2, RFC 02 §4).
 - Routes are mounted same-origin at \`/apps/<id>/\` for every Docked App's UI and API.
 - Strips inbound \`X-GateDock-*\` headers; injects plain identity headers plus the 60-second signed \`X-GateDock-Assertion\` (RFC 01 §7). Grant lists are not forwarded.
-- A Docked App calling another Docked App's API goes through \`/apps/<target>/api/...\` with its scoped service token and is audited like any other call, with an optional parent request id linking it to the originating user (RFC 01 §6).
+- A Docked App calling another Docked App's API goes through \`/apps/<target>/api/...\` with a token that inherits the calling principal's current grants and is audited like any other call, with an optional parent request id linking it to the originating user (RFC 01 §6).
 - Serves the IAM API that Docked Apps query for fine-grained checks on a single path string (RFC 01 §8). A Docked App may pass \`{app-id}\` in that path; GateDock expands it from the calling app's identity.
 
 ## Storage (locked in)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import type { EffectiveGrant, MintedToken, Principal, Token } from "../types";
+import type { MintedToken, Principal, Token } from "../types";
 import { Button } from "../shared/Button";
 import { EmptyState } from "../shared/EmptyState";
 import { TokenCreateForm } from "./TokenCreateForm";
@@ -35,7 +35,6 @@ function canListFor(principal: Principal, access: IAMAccess): boolean {
 
 export function PrincipalTokensSection({ principal, access }: PrincipalTokensSectionProps) {
   const [tokens, setTokens] = useState<Token[]>([]);
-  const [grants, setGrants] = useState<EffectiveGrant[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -46,14 +45,10 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
 
   async function load() {
     if (!canList) return;
-    const [list, effective] = await Promise.all([
-      api<Token[]>(
-        `/apps/iam/api/tokens?owner_type=${encodeURIComponent(ownerType)}&owner_id=${encodeURIComponent(principal.id)}`,
-      ),
-      api<EffectiveGrant[]>(`/apps/iam/api/grants?principal_id=${encodeURIComponent(principal.id)}&effective=1`),
-    ]);
+    const list = await api<Token[]>(
+      `/apps/iam/api/tokens?owner_type=${encodeURIComponent(ownerType)}&owner_id=${encodeURIComponent(principal.id)}`,
+    );
     setTokens(list ?? []);
-    setGrants(effective ?? []);
   }
 
   useEffect(() => {
@@ -63,12 +58,7 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
     load().catch((e: unknown) => setError(errorText(e)));
   }, [principal.id, principal.type, canList]);
 
-  async function createToken(body: {
-    name: string;
-    description: string;
-    scopes: { path: string }[];
-    expires_in_days: number;
-  }) {
+  async function createToken(body: { name: string; description: string; expires_in_days: number }) {
     setBusy(true);
     setError(null);
     try {
@@ -122,7 +112,12 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
         </div>
       ) : null}
       {creating ? (
-        <TokenCreateForm grants={grants} busy={busy} onCancel={() => setCreating(false)} onCreate={createToken} />
+        <TokenCreateForm
+          principalType={ownerType}
+          busy={busy}
+          onCancel={() => setCreating(false)}
+          onCreate={createToken}
+        />
       ) : null}
       {tokens.length === 0 ? (
         <EmptyState>No tokens for this principal.</EmptyState>
