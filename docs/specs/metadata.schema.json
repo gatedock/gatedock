@@ -13,7 +13,19 @@
     "defaultScriptModule": { "type": "string" },
     "provides": {
       "type": "array",
-      "items": { "type": "string" }
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "type": "string" },
+              "metadata": true
+            }
+          }
+        ]
+      }
     },
     "requires": {
       "type": "array",
@@ -22,10 +34,9 @@
           { "type": "string" },
           {
             "type": "object",
+            "required": ["capability"],
             "properties": {
               "capability": { "type": "string" },
-              "app": { "type": "string" },
-              "optional": { "type": "boolean" },
               "reason": { "type": "string" }
             }
           }

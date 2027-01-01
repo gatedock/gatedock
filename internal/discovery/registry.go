@@ -59,12 +59,65 @@ func (r *Registry) Remove(id string) {
 	r.mu.Lock()
 	delete(r.cache, id)
 	r.mu.Unlock()
+	r.recomputeDegraded()
 }
 
 func (r *Registry) putCache(snap AppSnapshot) {
 	r.mu.Lock()
 	r.cache[snap.ID] = snap
 	r.mu.Unlock()
+	r.recomputeDegraded()
+}
+
+func snapshotProvidesRequires(a store.DockedApp, doc *Document) ([]Capability, []Requirement) {
+	if doc != nil {
+		return doc.Provides, doc.Requires
+	}
+	var provides []Capability
+	var requires []Requirement
+	if strings.TrimSpace(a.ProvidesJSON) != "" {
+		_ = json.Unmarshal([]byte(a.ProvidesJSON), &provides)
+	}
+	if strings.TrimSpace(a.RequiresJSON) != "" {
+		_ = json.Unmarshal([]byte(a.RequiresJSON), &requires)
+	}
+	return provides, requires
+}
+
+// CapabilityStates returns the current inventory view used for providers and dependents.
+func (r *Registry) CapabilityStates() []AppCapabilityState {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]AppCapabilityState, 0, len(r.cache))
+	for _, snap := range r.cache {
+		provides, requires := snapshotProvidesRequires(store.DockedApp{}, snap.Doc)
+		out = append(out, AppCapabilityState{
+			ID: snap.ID, Enabled: snap.Enabled, Healthy: snap.Healthy,
+			Provides: provides, Requires: requires,
+		})
+	}
+	return out
+}
+
+func (r *Registry) recomputeDegraded() {
+	if r == nil {
+		return
+	}
+	states := r.CapabilityStates()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, snap := range r.cache {
+		degraded, _ := DegradedStatus(states, id)
+		snap.Degraded = degraded
+		r.cache[id] = snap
+	}
+}
+
+func (r *Registry) providerConflict(appID string, provides []Capability) error {
+	return EnabledProviderConflict(r.CapabilityStates(), appID, provides)
 }
 
 func snapshotFromApp(a store.DockedApp) AppSnapshot {
@@ -95,11 +148,12 @@ func (r *Registry) LoadFromStore(ctx context.Context) error {
 		return err
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.cache = map[string]AppSnapshot{}
 	for _, a := range apps {
 		r.cache[a.ID] = snapshotFromApp(a)
 	}
+	r.mu.Unlock()
+	r.recomputeDegraded()
 	return nil
 }
 
@@ -112,8 +166,23 @@ func (r *Registry) RefreshAll(ctx context.Context) {
 		return
 	}
 	seen := make(map[string]struct{}, len(apps))
+	byID := make(map[string]store.DockedApp, len(apps))
+	states := make([]AppCapabilityState, 0, len(apps))
 	for _, a := range apps {
 		seen[a.ID] = struct{}{}
+		byID[a.ID] = a
+		var doc *Document
+		if a.DiscoveryJSON != "" {
+			doc, _ = ParseDocument([]byte(a.DiscoveryJSON))
+		}
+		provides, requires := snapshotProvidesRequires(a, doc)
+		states = append(states, AppCapabilityState{
+			ID: a.ID, Enabled: a.Enabled, Healthy: a.Healthy,
+			Provides: provides, Requires: requires,
+		})
+	}
+	for _, id := range RefreshOrder(states) {
+		a := byID[id]
 		if !a.Enabled {
 			// Disabled Docked Apps stay in cache from the last stored document.
 			// Skip metadata and MCP fetches until the app is enabled again.
@@ -192,11 +261,14 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 	}
 	if a.Core {
 		// Core apps are served in-process; discovery JSON is already set.
-		r.mu.Lock()
 		snap := snapshotFromApp(*a)
 		snap.Healthy = true
-		r.cache[id] = snap
-		r.mu.Unlock()
+		if snap.Doc != nil {
+			if err := r.providerConflict(id, snap.Doc.Provides); err != nil {
+				return err
+			}
+		}
+		r.putCache(snap)
 		a.Healthy = true
 		a.HealthFailures = 0
 		a.HealthMessage = "ok"
@@ -258,6 +330,11 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		}
 	}
 
+	var conflict error
+	if doc != nil {
+		conflict = r.providerConflict(id, doc.Provides)
+	}
+
 	now := time.Now().UTC()
 	a.LastDiscoveryAt = &now
 	a.Healthy = true
@@ -284,18 +361,19 @@ func (r *Registry) RefreshOne(ctx context.Context, id string) error {
 		}
 	}
 
-	r.mu.Lock()
-	r.cache[id] = AppSnapshot{
+	r.putCache(AppSnapshot{
 		ID: a.ID, Enabled: a.Enabled, NavLabelOverride: a.NavLabelOverride,
 		CategoryOverride: a.CategoryOverride, Doc: doc, Permissions: perms,
 		OpenAPI: openAPI, MCPTools: mcpTools, Healthy: true,
-	}
-	r.mu.Unlock()
+	})
 
 	if err := r.Store.UpdateDockedApp(ctx, a); err != nil {
 		return err
 	}
-	return r.syncAppRoles(ctx, id, doc)
+	if err := r.syncAppRoles(ctx, id, doc); err != nil {
+		return err
+	}
+	return conflict
 }
 
 // HealthDownAfterFailures is the consecutive metadata-fetch failures required

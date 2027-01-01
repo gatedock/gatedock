@@ -115,53 +115,6 @@ func validateUIMode(mode string) error {
 	}
 }
 
-func parseProvides(raw json.RawMessage) ([]string, error) {
-	raw = bytesTrim(raw)
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-	var out []string
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, errInvalid("provides must be an array of capability strings")
-	}
-	return out, nil
-}
-
-func parseRequires(raw json.RawMessage) ([]Requirement, error) {
-	raw = bytesTrim(raw)
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-	var items []json.RawMessage
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, errInvalid("requires must be an array")
-	}
-	out := make([]Requirement, 0, len(items))
-	for i, item := range items {
-		item = bytesTrim(item)
-		if len(item) == 0 {
-			return nil, errInvalidf("requires[%d] is empty", i)
-		}
-		if item[0] == '"' {
-			var s string
-			if err := json.Unmarshal(item, &s); err != nil || strings.TrimSpace(s) == "" {
-				return nil, errInvalidf("requires[%d] must be a capability or App ID string", i)
-			}
-			out = append(out, Requirement{Capability: s})
-			continue
-		}
-		var req Requirement
-		if err := json.Unmarshal(item, &req); err != nil {
-			return nil, errInvalidf("requires[%d] must be a string or object", i)
-		}
-		if req.Capability == "" && req.App == "" {
-			return nil, errInvalidf("requires[%d] needs capability or app", i)
-		}
-		out = append(out, req)
-	}
-	return out, nil
-}
-
 func parsePackages(raw json.RawMessage) ([]Package, error) {
 	raw = bytesTrim(raw)
 	if len(raw) == 0 || string(raw) == "null" {

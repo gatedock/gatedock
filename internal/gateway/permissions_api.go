@@ -99,6 +99,10 @@ func (s *Server) appendIAMCatalogLeaves(r *http.Request, leaves []iam.Permission
 	for _, path := range iam.BuiltInIAMPermissions() {
 		add(path)
 	}
+	if !seen[PermMetadataRead] {
+		seen[PermMetadataRead] = true
+		leaves = append(leaves, iam.PermissionLeafInput{Path: PermMetadataRead, AppID: "gateway"})
+	}
 	base := append([]iam.PermissionLeafInput(nil), leaves...)
 	for _, leaf := range base {
 		if strings.HasPrefix(leaf.Path, iam.PermGrantsPrefix+"/") || leaf.Path == iam.PermGrantsPrefix {

@@ -1096,7 +1096,11 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		writeJSON(w, apps)
+		out := make([]inventoryApp, 0, len(apps))
+		for _, app := range apps {
+			out = append(out, s.enrichInventoryApp(app))
+		}
+		writeJSON(w, out)
 	case http.MethodPost:
 		var body struct {
 			ID               string `json:"id"`
@@ -1132,7 +1136,27 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		_ = s.Registry.RefreshOne(r.Context(), a.ID)
+		refreshErr := s.Registry.RefreshOne(r.Context(), a.ID)
+		if refreshErr != nil {
+			var conflict discovery.ProviderConflictError
+			if errors.As(refreshErr, &conflict) {
+				a.Enabled = false
+				_ = s.Store.UpdateDockedApp(r.Context(), a)
+				_ = s.Registry.RefreshOne(r.Context(), a.ID)
+				s.reloadPolicy(r.Context())
+				http.Error(w, `{"error":"`+jsonEscape(conflict.Error())+`"}`, http.StatusConflict)
+				return
+			}
+		}
+		if enabled && refreshErr == nil {
+			if msg := s.unmetHardRequireMessage(a.ID); msg != "" {
+				_ = s.Store.DeleteDockedApp(r.Context(), a.ID)
+				s.Registry.Remove(a.ID)
+				s.reloadPolicy(r.Context())
+				http.Error(w, `{"error":"`+jsonEscape(msg)+`"}`, http.StatusConflict)
+				return
+			}
+		}
 		s.reloadPolicy(r.Context())
 		s.auditInventory(r, "app.create", "registered Docked App "+quotedAuditRef("", a.ID, ""), map[string]string{"app": a.ID})
 		a2, _ := s.Store.GetDockedApp(r.Context(), a.ID)
@@ -1157,12 +1181,21 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.Registry.RefreshOne(r.Context(), appID); err != nil {
+			var conflict discovery.ProviderConflictError
+			if errors.As(err, &conflict) {
+				http.Error(w, `{"error":"`+jsonEscape(conflict.Error())+`"}`, http.StatusConflict)
+				return
+			}
 			http.Error(w, err.Error(), 502)
 			return
 		}
 		s.reloadPolicy(r.Context())
 		s.auditInventory(r, "app.refresh", "refreshed Docked App "+quotedAuditRef("", appID, ""), map[string]string{"app": appID})
 		a, _ = s.Store.GetDockedApp(r.Context(), appID)
+		if a != nil {
+			writeJSON(w, s.enrichInventoryApp(*a))
+			return
+		}
 		writeJSON(w, a)
 		return
 	}
@@ -1181,7 +1214,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", 404)
 			return
 		}
-		writeJSON(w, a)
+		writeJSON(w, s.enrichInventoryApp(*a))
 	case http.MethodPatch:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)
 		if err != nil {
@@ -1225,16 +1258,48 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			changed = append(changed, "category override")
 		}
 		if body.Enabled != nil {
+			if *body.Enabled && !a.Enabled {
+				if err := s.providerConflictIfEnabling(a.ID, true); err != nil {
+					http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusConflict)
+					return
+				}
+			}
 			a.Enabled = *body.Enabled
 		}
 		if err := s.Store.UpdateDockedApp(r.Context(), a); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		_ = s.Registry.RefreshOne(r.Context(), a.ID)
+		refreshErr := s.Registry.RefreshOne(r.Context(), a.ID)
+		if refreshErr != nil {
+			var conflict discovery.ProviderConflictError
+			if errors.As(refreshErr, &conflict) {
+				a.Enabled = false
+				_ = s.Store.UpdateDockedApp(r.Context(), a)
+				_ = s.Registry.RefreshOne(r.Context(), a.ID)
+				s.reloadPolicy(r.Context())
+				http.Error(w, `{"error":"`+jsonEscape(conflict.Error())+`"}`, http.StatusConflict)
+				return
+			}
+		}
+		enabling := body.Enabled != nil && *body.Enabled
+		if enabling && a.Enabled && refreshErr == nil {
+			if msg := s.unmetHardRequireMessage(a.ID); msg != "" {
+				a.Enabled = false
+				_ = s.Store.UpdateDockedApp(r.Context(), a)
+				_ = s.Registry.RefreshOne(r.Context(), a.ID)
+				s.reloadPolicy(r.Context())
+				http.Error(w, `{"error":"`+jsonEscape(msg)+`"}`, http.StatusConflict)
+				return
+			}
+		}
 		s.reloadPolicy(r.Context())
 		action, note := inventoryPatchAudit(a.ID, body.Enabled, changed)
 		s.auditInventory(r, action, note, map[string]string{"app": a.ID})
+		if stored, err := s.Store.GetDockedApp(r.Context(), a.ID); err == nil && stored != nil {
+			writeJSON(w, s.enrichInventoryApp(*stored))
+			return
+		}
 		writeJSON(w, a)
 	case http.MethodDelete:
 		a, err := s.Store.GetDockedApp(r.Context(), appID)

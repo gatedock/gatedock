@@ -36,7 +36,7 @@ func TestRefreshPersistsMetadataInventory(t *testing.T) {
 			"defaultUIMode":       "mounted",
 			"defaultScriptModule": "/ui/ipam.js",
 			"provides":            []string{"ipam.allocate"},
-			"requires":            []any{map[string]any{"capability": "dns.lookup", "optional": true}},
+			"requires":            []any{map[string]any{"capability": "dns-lookup", "reason": "Looks up names"}},
 			"packages":            map[string]string{"go": "1.23.0"},
 			"navigation": []map[string]any{
 				{"category": "Networking", "label": "IP Networks", "path": "/networks", "uiMode": "mounted"},

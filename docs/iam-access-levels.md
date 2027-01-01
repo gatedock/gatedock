@@ -69,6 +69,7 @@ Signed-in users still manage their own personal access tokens at `/api/me/tokens
 |---|---|
 | `/IAM/SigningKeys/Manage` | View and rotate Gateway assertion signing keys |
 | `/IAM/Audit/Read` | Read the Audit Log Viewer API |
+| `/Gateway/Metadata/Read` | Scan every enabled Docked App's metadata, including `provides`, `requires`, and capability metadata |
 
 These paths appear in the IAM Admin permission picker with the other built-in leaves. The picker also offers `/IAM/Grants/<path>` for each catalog path and `/IAM/Groups/<id>/ModifyMembers` for each group.
 

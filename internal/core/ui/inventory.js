@@ -419,7 +419,36 @@ function appFormValid(form) {
 }
 function healthLabel(app2) {
   if (app2.enabled === false) return "disabled";
-  return app2.healthy ? "healthy" : "down";
+  if (!app2.healthy) return "down";
+  if (app2.degraded) return "degraded";
+  return "healthy";
+}
+function capabilityType(entry) {
+  if (typeof entry === "string") return entry;
+  return (entry.type || entry.capability || "").trim();
+}
+function formatProvides(app2) {
+  const list = app2.provides ?? parseJSONList(app2.provides_json);
+  const types = list.map((entry) => capabilityType(entry)).filter(Boolean);
+  return types.length ? types.join(", ") : "—";
+}
+function formatRequires(app2) {
+  const list = app2.requires ?? parseJSONList(app2.requires_json);
+  const types = list.map((entry) => capabilityType(entry)).filter(Boolean);
+  return types.length ? types.join(", ") : "—";
+}
+function formatDependents(app2) {
+  const list = app2.dependents ?? [];
+  return list.length ? list.join(", ") : "—";
+}
+function parseJSONList(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 const DISABLED_REFRESH_TITLE = "Enable this Docked App to refresh";
 function appIsEnabled(app2) {
@@ -2784,7 +2813,7 @@ function HighlightedJSON({ source }) {
   ) });
 }
 function InventoryApp() {
-  var _a, _b;
+  var _a, _b, _c, _d;
   const rootRef = useRef(null);
   const addRef = useRef(null);
   const editRefs = useRef(/* @__PURE__ */ new Map());
@@ -2809,6 +2838,7 @@ function InventoryApp() {
   const [managedRoles, setManagedRoles] = useState([]);
   const [deleteGrants, setDeleteGrants] = useState(true);
   const [deleteError, setDeleteError] = useState(null);
+  const [disableWarn, setDisableWarn] = useState(null);
   const load = useCallback(async () => {
     const list = await api("/apps/inventory/api/apps");
     setApps(list ?? []);
@@ -2909,13 +2939,21 @@ function InventoryApp() {
       setBusy(false);
     }
   }
-  async function saveForm() {
+  async function saveForm(skipDisableWarn = false) {
+    var _a2;
     const errors = appFormErrors(form);
     if (!appFormValid(form)) {
       setFieldErrors(errors);
       setSaveFailed(true);
       if (errors.metadataURL) setAdvancedOpen(true);
       return;
+    }
+    if (!skipDisableWarn && editing && editing !== "new" && !form.enabled) {
+      const current = apps.find((app2) => app2.id === editing);
+      if (current && current.enabled !== false && (((_a2 = current.dependents) == null ? void 0 : _a2.length) ?? 0) > 0) {
+        setDisableWarn(current.dependents ?? []);
+        return;
+      }
     }
     setBusy(true);
     setFieldErrors({});
@@ -3104,12 +3142,27 @@ function InventoryApp() {
               id: "health",
               header: "Health",
               value: (a) => healthLabel(a),
-              filter: { type: "select", options: ["healthy", "down", "disabled"] },
+              filter: { type: "select", options: ["healthy", "degraded", "down", "disabled"] },
               cell: (a) => {
                 const label = healthLabel(a);
-                const tone = label === "disabled" ? "neutral" : label === "healthy" ? "success" : "danger";
-                return /* @__PURE__ */ jsx(Badge, { tone, children: label });
+                const tone = label === "disabled" ? "neutral" : label === "healthy" ? "success" : label === "degraded" ? "warning" : "danger";
+                return /* @__PURE__ */ jsx(Badge, { tone, children: /* @__PURE__ */ jsx("span", { title: a.degraded_reason || void 0, children: label }) });
               }
+            },
+            {
+              id: "provides",
+              header: "Provides",
+              value: (a) => formatProvides(a)
+            },
+            {
+              id: "requires",
+              header: "Requires",
+              value: (a) => formatRequires(a)
+            },
+            {
+              id: "dependents",
+              header: "Dependents",
+              value: (a) => formatDependents(a)
             },
             { id: "core", header: "Core", value: (a) => a.core ? "yes" : "no" },
             {
@@ -3236,7 +3289,11 @@ function InventoryApp() {
                 ]
               }
             ),
-            /* @__PURE__ */ jsx("span", { className: "gd-field-hint", children: "Disabled Docked Apps stay in the inventory and drop out of navigation." })
+            /* @__PURE__ */ jsx("span", { className: "gd-field-hint", children: "Disabled Docked Apps stay in the inventory and drop out of navigation." }),
+            editing && editing !== "new" && ((_b = apps.find((app2) => app2.id === editing)) == null ? void 0 : _b.degraded) ? /* @__PURE__ */ jsxs("p", { className: "gd-field-hint", role: "status", children: [
+              "Degraded: ",
+              (_c = apps.find((app2) => app2.id === editing)) == null ? void 0 : _c.degraded_reason
+            ] }) : null
           ] }),
           /* @__PURE__ */ jsxs(
             "details",
@@ -3306,6 +3363,37 @@ function InventoryApp() {
         ]
       }
     ),
+    /* @__PURE__ */ jsx(
+      Dialog,
+      {
+        open: disableWarn !== null,
+        title: editing ? `Disable ${editing}` : "Disable Docked App",
+        anchor,
+        returnFocus,
+        onClose: () => setDisableWarn(null),
+        footer: /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => setDisableWarn(null), children: "Cancel" }),
+          /* @__PURE__ */ jsx(
+            Button,
+            {
+              variant: "primary",
+              disabled: busy,
+              onClick: () => {
+                setDisableWarn(null);
+                void saveForm(true);
+              },
+              children: "Disable"
+            }
+          )
+        ] }),
+        children: /* @__PURE__ */ jsxs("p", { children: [
+          "Disabling this provider will degrade Docked Apps that hard-require its capabilities:",
+          " ",
+          (disableWarn ?? []).join(", "),
+          ". Those apps stay registered, and their routes return 503 until a provider is available again."
+        ] })
+      }
+    ),
     /* @__PURE__ */ jsxs(
       Dialog,
       {
@@ -3371,7 +3459,7 @@ function InventoryApp() {
           /* @__PURE__ */ jsxs("dl", { className: "gd-meta-facts", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("dt", { children: "Metadata URL" }),
-              /* @__PURE__ */ jsx("dd", { children: (metadata == null ? void 0 : metadata.metadata_url) || (((_b = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _b.core) ? "Built-In" : "—") })
+              /* @__PURE__ */ jsx("dd", { children: (metadata == null ? void 0 : metadata.metadata_url) || (((_d = apps.find((app2) => app2.id === viewId)) == null ? void 0 : _d.core) ? "Built-In" : "—") })
             ] }),
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("dt", { children: "Last fetched" }),

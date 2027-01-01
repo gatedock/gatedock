@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -214,6 +215,14 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		}
 		s.auditDeniedPath(r, requestID, parentID, id, appID, need, start)
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	if degraded, reason := s.degradedFor(appID); degraded {
+		s.auditRequest(r, requestID, parentID, id, appID, http.StatusServiceUnavailable, store.OutcomeError, reason, start)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "degraded", "reason": reason})
 		return
 	}
 

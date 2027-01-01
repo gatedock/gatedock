@@ -5,7 +5,7 @@ Status: **v0.7** · December 31, 2026 · v0.4 permission rules remain in force (
 ## Locked-in decisions in this RFC
 
 - **Many-to-many navigation (Dec 22):** each Docked App contributes any number of Pages, each with a category; several Docked Apps can contribute Pages under the same category; GateDock merges them into one sidebar and filters per user. See §3.
-- **App-to-app capabilities (Dec 21, refined Dec 27):** Docked Apps declare `provides` and `requires`. The Web Console surfaces missing or down requirements. See §5.
+- **App-to-app capabilities (Dec 21, refined Jan 1):** Docked Apps declare `provides` as canonical capability types and `requires` as hard dependencies on those types. The Gateway looks up providers by type, scans metadata with `/Gateway/Metadata/Read`, blocks a new dock or enable when a hard require is unmet, and marks already-docked dependents degraded when a provider later goes missing, disabled, or unhealthy. See §5.
 - **App-provided roles (Dec 21–22, refined Dec 27):** Docked Apps may advertise bundled roles through the top-level `roles` key as inline JSON. GateDock live-syncs them as immutable app-managed roles scoped to `<app-id>`. See §2.6 and §6.
 - **Multi-instance Docked Apps (Dec 22):** the same app can be docked more than once; GateDock owns each install's App ID. Optional `nav_label_override` and `category_override` on registration resolve menu collisions. See §1, §3.
 - **Nested sidebar (Dec 30):** `Category → Page`, with optional sub-menus declared by the `menu` navigation path. Docked Apps own their internal tabs, sub-views, and modals. See §3.
@@ -197,8 +197,8 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | `version` | no | Docked App version, shown in admin |
 | `defaultUIMode` | no | `mounted`, `server-rendered`, or `api-only`. Defaults to `server-rendered`. A navigation Page may override this with its own `uiMode` |
 | `defaultScriptModule` | mounted Pages | Default ESM module URL for mounted Pages. A Page may override this with its own `scriptModule`. A relative URL resolves under `/apps/<id>/` |
-| `provides` | no | Capabilities this Docked App offers to others (see §5) |
-| `requires` | no | Capabilities or Docked App instances this one depends on (see §5) |
+| `provides` | no | Canonical capability types this Docked App offers, each with optional free-form JSON metadata (see §5) |
+| `requires` | no | Hard capability-type dependencies. Optional requires are not declared (see §5) |
 | `packages` | no | Runtime and library inventory (see below) |
 | `tags` | no | Default navigation tags for every entry. Lowercase slugs such as `ops`. An entry's own `tags` overrides this list |
 | `navigation` | no | Inline Page array/object. Omitted key defaults to `[]` with no extra HTTP probe |
@@ -258,7 +258,7 @@ Example: an IPAM Docked App manifest, showing the full advanced form. `self` is 
   "version": "1.2.0",
   "defaultUIMode": "mounted",
   "defaultScriptModule": "/ui/ipam.js",
-  "provides": ["ipam.allocate", "ipam.lookup"],
+  "provides": ["ipam-allocate", "ipam-lookup"],
   "requires": [],
   "packages": {
     "go": "1.23.0"
@@ -285,7 +285,7 @@ Example: an F5 Docked App that uses `server-rendered` as its default UI Mode, an
   "name": "F5 Load Balancers",
   "version": "0.9.0",
   "defaultUIMode": "server-rendered",
-  "provides": ["f5.load-balancers"],
+  "provides": ["f5-load-balancers"],
   "requires": [],
   "packages": [
     { "name": "php", "version": "8.3.12" }
@@ -307,9 +307,9 @@ Example: a VM deployment Docked App that requires IPAM.
   "version": "0.3.0",
   "defaultUIMode": "mounted",
   "defaultScriptModule": "/ui/vmdeploy.js",
-  "provides": ["compute.vms"],
+  "provides": ["compute-vms"],
   "requires": [
-    { "capability": "ipam.allocate", "optional": false, "reason": "Allocates an IP address for each new VM" }
+    { "capability": "ipam-allocate", "reason": "Allocates an IP address for each new VM" }
   ],
   "navigation": [
     { "category": "Networking", "label": "Home", "path": "/" }
@@ -328,7 +328,7 @@ Example: a phones Docked App docked twice as `rc-east` and `rc-west`. The app ne
   "version": "1.0.0",
   "defaultUIMode": "mounted",
   "defaultScriptModule": "/ui/phones.js",
-  "provides": ["phones.directory"],
+  "provides": ["phones-directory"],
   "requires": [],
   "navigation": [
     { "category": "Networking", "label": "Home", "path": "/" }
@@ -534,7 +534,7 @@ The metadata fetch **is** the health check. Each poll fetches the Metadata URL.
 - Success: HTTP `2xx`, or `304 Not Modified` after `If-None-Match`. The app is **healthy**. A `304` reuses the cached metadata.
 - Failure: timeout, connection error, non-success status, or invalid metadata. GateDock counts consecutive failures.
 - Anti-flap: one failed fetch leaves a previously healthy app **healthy**. Two consecutive failed fetches mark the app **down**. The first success recovers to **healthy**.
-- Disabled apps are not polled. Health states are exactly `healthy`, `down`, and `disabled`.
+- Disabled apps are not polled. Health states are exactly `healthy`, `down`, and `disabled`. App Inventory may also show **degraded** when an otherwise healthy app has an unmet hard require.
 
 **Dynamic metadata is recommended.** The metadata endpoint should be generated by the app and run its own checks (database, upstreams), returning a non-2xx status when unhealthy. A static `metadata.json` served by a separate web server stays healthy even if the app behind it is dead.
 
@@ -547,7 +547,7 @@ A leftover `health` field in older metadata is ignored. GateDock does not probe 
 - `/apps/<id>/...` and API or script traffic for a down app is still proxied. GateDock does not return 503 because of health; the backend returns its own error if it is actually down.
 - MCP tools for a down app stay hidden.
 - App Inventory flags the down Docked App in the Health column.
-- App Inventory also flags every Docked App whose `requires` names that app or a capability only that app currently provides.
+- App Inventory marks every Docked App that hard-requires a capability whose enabled provider is missing, disabled, or down as **degraded**, with a clear reason. Degraded `/apps/<id>/...` routes return 503 until the dependency recovers.
 
 ### 2.5 Optional `openapi`
 
@@ -648,12 +648,16 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 
 ## 5. App-to-app capabilities (locked in)
 
-- A Docked App may list `provides` (capabilities it offers) and `requires` (capabilities or App IDs it needs).
-- `requires` entries may be a capability string, an App ID, or an object with `capability` or `app`, optional `optional` (default false), and optional `reason`.
-- GateDock matches each requirement against the inventory: an App ID must be installed; a capability must be provided by at least one installed Docked App. It then checks that provider's health.
-- The Web Console's Docked Apps admin view flags a Docked App whose required provider is **not installed** or **down**.
-- Requirements are informational for operators: they don't install anything automatically and don't grant permissions. User-initiated backend calls use delegated OBO tokens; background workflows use scoped service account tokens (RFC 01 §6).
-- A Docked App whose requirement is missing can still be added (shown as a warning), so Docked Apps can be added in any order.
+- A Docked App lists `provides` as canonical capability types such as `object-store` or `user-context`. Discovery is by **type**, not App ID, so a provider can be swapped later.
+- Each `provides` entry is a type string or an object `{ "type": "object-store", "metadata": { ... } }`. Capability metadata is free-form JSON. The Gateway stores and returns it without interpreting it.
+- `requires` lists **hard** dependencies only. Each entry is a capability type string or `{ "capability": "object-store", "reason": "..." }`. Optional requires are not declared or tracked; a consumer looks up the registry at runtime and handles a missing provider itself.
+- At most one **enabled** provider per capability type. Enabling a second provider returns a clear error until the current provider is disabled.
+- An authenticated caller asks `GET /api/capabilities/<type>` for the enabled provider and that provider's capability metadata.
+- `GET /api/metadata` is the metadata scan endpoint. It requires `/Gateway/Metadata/Read` and returns every enabled Docked App's `provides`, `requires`, and capability metadata. `?type=` filters to apps that provide or require that type. `/Gateway/Metadata/Read` appears in the IAM permission picker.
+- **New dock or enable:** if a hard dependency is missing, disabled, or unhealthy, GateDock blocks the dock or enable and returns a clear error immediately.
+- **Already docked:** if a dependency later goes offline or is disabled, the dependent Docked App stays registered and is marked **degraded** with a clear reason in App Inventory. Its `/apps/<id>/...` routes return 503 until the dependency recovers. Recovery is automatic.
+- Startup and periodic refresh register and health-check providers before the apps that hard-require them. App Inventory shows each app's provides, requires, dependents, degraded state, and reason. Disabling a provider warns about apps that hard-require it.
+- Requirements do not install anything automatically and do not grant permissions. User-initiated backend calls use delegated OBO tokens; background workflows use scoped service account tokens (RFC 01 §6). Capability calls proxied through the Gateway are audited as usual. The Gateway remains the single audit writer.
 
 ## 6. App-provided roles (locked in)
 
