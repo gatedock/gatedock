@@ -23,6 +23,15 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(form.getByText("This token always has the same permissions as this app.")).toHaveCount(0);
     await expect(dialog.locator("table")).toHaveCount(0);
     await expect(form.locator(".gd-token-form-identity")).toBeVisible();
+    const identity = form.locator(".gd-token-form-identity");
+    const nameBox = await identity.locator(".gd-token-field").nth(0).boundingBox();
+    const descriptionBox = await identity.locator(".gd-token-field").nth(1).boundingBox();
+    expect(nameBox && descriptionBox).toBeTruthy();
+    const rowWidth = nameBox!.width + descriptionBox!.width;
+    expect(nameBox!.width / rowWidth).toBeGreaterThan(0.27);
+    expect(nameBox!.width / rowWidth).toBeLessThan(0.33);
+    expect(descriptionBox!.width / rowWidth).toBeGreaterThan(0.67);
+    expect(descriptionBox!.width / rowWidth).toBeLessThan(0.73);
     await expect(form.getByLabel("Name")).toBeVisible();
     await expect(form.getByLabel("Description")).toBeVisible();
     await expect(form.getByLabel("Expires in")).toHaveValue("30");

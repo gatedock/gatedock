@@ -843,7 +843,7 @@
 
 .gd-token-form-identity {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
   gap: 0.75rem;
   align-items: start;
 }
