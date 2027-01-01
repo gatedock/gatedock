@@ -1229,6 +1229,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 			Enabled          *bool   `json:"enabled"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		wasEnabled := a.Enabled
 		var changed []string
 		if body.BaseURL != nil {
 			a.BaseURL = *body.BaseURL
@@ -1282,7 +1283,7 @@ func (s *Server) handleAdminApp(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		enabling := body.Enabled != nil && *body.Enabled
+		enabling := body.Enabled != nil && *body.Enabled && !wasEnabled
 		if enabling && a.Enabled && refreshErr == nil {
 			if msg := s.unmetHardRequireMessage(a.ID); msg != "" {
 				a.Enabled = false

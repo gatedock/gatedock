@@ -547,7 +547,7 @@ A leftover `health` field in older metadata is ignored. GateDock does not probe 
 - `/apps/<id>/...` and API or script traffic for a down app is still proxied. GateDock does not return 503 because of health; the backend returns its own error if it is actually down.
 - MCP tools for a down app stay hidden.
 - App Inventory flags the down Docked App in the Health column.
-- App Inventory marks every Docked App that hard-requires a capability whose enabled provider is missing, disabled, or down as **degraded**, with a clear reason. Degraded `/apps/<id>/...` routes return 503 until the dependency recovers.
+- A new dock or enable is blocked when a hard require is missing, disabled, or unhealthy; the app is not registered or enabled. An already-docked app whose provider later goes missing, disabled, or down stays registered and is marked **degraded**, with a clear reason. Degraded `/apps/<id>/...` routes return 503 until the dependency recovers.
 
 ### 2.5 Optional `openapi`
 
@@ -654,7 +654,7 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 - At most one **enabled** provider per capability type. Enabling a second provider returns a clear error until the current provider is disabled.
 - An authenticated caller asks `GET /api/capabilities/<type>` for the enabled provider and that provider's capability metadata.
 - `GET /api/metadata` is the metadata scan endpoint. It requires `/Gateway/Metadata/Read` and returns every enabled Docked App's `provides`, `requires`, and capability metadata. `?type=` filters to apps that provide or require that type. `/Gateway/Metadata/Read` appears in the IAM permission picker.
-- **New dock or enable:** if a hard dependency is missing, disabled, or unhealthy, GateDock blocks the dock or enable and returns a clear error immediately.
+- **New dock or enable:** if a hard dependency is missing, disabled, or unhealthy, GateDock blocks the dock or enable and returns a clear error immediately. A blocked new dock is not registered. A blocked enable stays disabled.
 - **Already docked:** if a dependency later goes offline or is disabled, the dependent Docked App stays registered and is marked **degraded** with a clear reason in App Inventory. Its `/apps/<id>/...` routes return 503 until the dependency recovers. Recovery is automatic.
 - Startup and periodic refresh register and health-check providers before the apps that hard-require them. App Inventory shows each app's provides, requires, dependents, degraded state, and reason. Disabling a provider warns about apps that hard-require it.
 - Requirements do not install anything automatically and do not grant permissions. User-initiated backend calls use delegated OBO tokens; background workflows use scoped service account tokens (RFC 01 §6). Capability calls proxied through the Gateway are audited as usual. The Gateway remains the single audit writer.

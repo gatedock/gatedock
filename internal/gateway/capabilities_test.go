@@ -192,6 +192,93 @@ func TestDockAndEnableBlockedWhenHardRequireUnmet(t *testing.T) {
 	}
 }
 
+func TestDockAndEnableBlockedWhenProviderDisabledOrUnhealthy(t *testing.T) {
+	srv, _, _ := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	var mu sync.Mutex
+	storeDown := false
+	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		down := storeDown
+		mu.Unlock()
+		if r.URL.Path == "/.well-known/gatedock/metadata.json" {
+			if down {
+				http.Error(w, "down", http.StatusBadGateway)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": "Object Store", "provides": []string{"object-store"}})
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(store.Close)
+	files := metadataServer(t, map[string]any{"name": "Files", "requires": []string{"object-store"}})
+
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store","base_url":"`+store.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create store: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/store", admin, `{"enabled":false}`); rr.Code != 200 {
+		t.Fatalf("disable store: %d %s", rr.Code, rr.Body.String())
+	}
+
+	blockedDisabled := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"files","base_url":"`+files.URL+`"}`)
+	if blockedDisabled.Code != http.StatusConflict {
+		t.Fatalf("dock with disabled provider: %d %s", blockedDisabled.Code, blockedDisabled.Body.String())
+	}
+	if !strings.Contains(blockedDisabled.Body.String(), "disabled") {
+		t.Fatalf("disabled dock error=%s", blockedDisabled.Body.String())
+	}
+	list := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
+	if strings.Contains(list.Body.String(), `"id":"files"`) {
+		t.Fatalf("blocked dock stayed registered: %s", list.Body.String())
+	}
+
+	createdOff := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"files","base_url":"`+files.URL+`","enabled":false}`)
+	if createdOff.Code != 200 {
+		t.Fatalf("create disabled files: %d %s", createdOff.Code, createdOff.Body.String())
+	}
+	enableDisabled := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/files", admin, `{"enabled":true}`)
+	if enableDisabled.Code != http.StatusConflict {
+		t.Fatalf("enable with disabled provider: %d %s", enableDisabled.Code, enableDisabled.Body.String())
+	}
+	got := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps/files", admin, "")
+	var filesApp struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(got.Body.Bytes(), &filesApp); err != nil {
+		t.Fatal(err)
+	}
+	if filesApp.Enabled {
+		t.Fatal("enable with disabled provider left files enabled")
+	}
+
+	if rr := doJSON(t, h, http.MethodDelete, "/apps/inventory/api/apps/files", admin, ""); rr.Code != 200 {
+		t.Fatalf("delete files: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/store", admin, `{"enabled":true}`); rr.Code != 200 {
+		t.Fatalf("re-enable store: %d %s", rr.Code, rr.Body.String())
+	}
+	mu.Lock()
+	storeDown = true
+	mu.Unlock()
+	_ = srv.Registry.RefreshOne(context.Background(), "store")
+	_ = srv.Registry.RefreshOne(context.Background(), "store")
+
+	blockedDown := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"files","base_url":"`+files.URL+`"}`)
+	if blockedDown.Code != http.StatusConflict {
+		t.Fatalf("dock with unhealthy provider: %d %s", blockedDown.Code, blockedDown.Body.String())
+	}
+	if !strings.Contains(blockedDown.Body.String(), "unhealthy") {
+		t.Fatalf("unhealthy dock error=%s", blockedDown.Body.String())
+	}
+	list = doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
+	if strings.Contains(list.Body.String(), `"id":"files"`) {
+		t.Fatalf("blocked unhealthy dock stayed registered: %s", list.Body.String())
+	}
+}
+
 func TestDegradedRoutesReturn503AndRecover(t *testing.T) {
 	srv, _, st := setup(t)
 	h := srv.Handler()
@@ -281,6 +368,35 @@ func TestDegradedRoutesReturn503AndRecover(t *testing.T) {
 	recovered := doJSON(t, h, http.MethodGet, "/apps/files/", cookie, "")
 	if recovered.Code != 200 {
 		t.Fatalf("recovered files: %d %s", recovered.Code, recovered.Body.String())
+	}
+
+	stayEnabled := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/files", admin, `{"enabled":true}`)
+	if stayEnabled.Code != 200 {
+		t.Fatalf("already enabled files: %d %s", stayEnabled.Code, stayEnabled.Body.String())
+	}
+
+	if rr := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/store", admin, `{"enabled":false}`); rr.Code != 200 {
+		t.Fatalf("disable store: %d %s", rr.Code, rr.Body.String())
+	}
+	disabledProvider := doJSON(t, h, http.MethodGet, "/apps/files/", cookie, "")
+	if disabledProvider.Code != http.StatusServiceUnavailable {
+		t.Fatalf("files after provider disable: %d %s", disabledProvider.Code, disabledProvider.Body.String())
+	}
+	list = doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
+	if err := json.Unmarshal(list.Body.Bytes(), &apps); err != nil {
+		t.Fatal(err)
+	}
+	found = false
+	for _, app := range apps {
+		if app.ID == "files" {
+			found = true
+			if !app.Degraded || app.DegradedReason == "" {
+				t.Fatalf("files after disable inventory=%+v", app)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("already-docked files missing after provider disable")
 	}
 }
 
