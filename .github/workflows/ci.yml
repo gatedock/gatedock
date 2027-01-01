@@ -82,6 +82,7 @@ jobs:
   console:
     name: Console build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web/console
@@ -115,7 +116,7 @@ jobs:
           rm -rf web/ui/dist
           cd web/core-apps && npm ci
           cd ../..
-          node scripts/check-ui-dev-resolve.mjs
+          timeout 120s bash scripts/check-ui-dev-resolve.sh
 
   ui:
     name: UI package build and test
