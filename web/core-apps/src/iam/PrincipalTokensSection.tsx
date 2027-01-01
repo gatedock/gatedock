@@ -1,12 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  TokenButton,
-  TokenCreateForm,
-  TokenDeleteButton,
-  TokenListCard,
-  TokenShownOnce,
-  tokenStatus,
-} from "@gatedock/ui";
+import { TokenCreate, TokenList, type TokenCreateBody } from "@gatedock/ui";
 import { api } from "../api";
 import type { MintedToken, Principal, Token } from "../types";
 import { EmptyState } from "../shared/EmptyState";
@@ -43,8 +36,6 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
   const [tokens, setTokens] = useState<Token[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [shownOnce, setShownOnce] = useState<string | null>(null);
   const canList = canListFor(principal, access);
   const canCreate = canCreateFor(principal, access);
   const ownerType = principal.type === "app" ? "app" : "service_account";
@@ -58,31 +49,28 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
   }
 
   useEffect(() => {
-    setCreating(false);
-    setShownOnce(null);
     setError(null);
     load().catch((e: unknown) => setError(errorText(e)));
   }, [principal.id, principal.type, canList]);
 
-  async function createToken(body: { name: string; description: string; expires_in_days: number | null }) {
-    setBusy(true);
+  async function createToken(body: TokenCreateBody) {
     setError(null);
     try {
       const minted = await api<MintedToken>("/apps/iam/api/tokens", {
         method: "POST",
         body: JSON.stringify({
-          ...body,
+          name: body.name,
+          description: body.description,
+          expires_in_days: body.expires_in_days,
           owner_type: ownerType,
           owner_id: principal.id,
         }),
       });
-      setShownOnce(minted.token);
-      setCreating(false);
       await load();
+      return minted.token;
     } catch (e: unknown) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
+      throw e;
     }
   }
 
@@ -119,70 +107,15 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
     <section className="gd-stack">
       <h3>Tokens</h3>
       {error ? <p className="gd-muted">{error}</p> : null}
-      {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
-      {canCreate && !creating ? (
-        <div>
-          <TokenButton variant="primary" disabled={busy} onClick={() => setCreating(true)}>
-            Create token
-          </TokenButton>
-        </div>
-      ) : null}
-      {creating ? (
-        <TokenCreateForm
-          busy={busy}
-          helper={
-            ownerType === "app"
-              ? "This token always has the same permissions as this app."
-              : "This token always has the same permissions as this service account."
-          }
-          onCancel={() => setCreating(false)}
-          onCreate={createToken}
-        />
-      ) : null}
-      {tokens.length === 0 ? (
-        <EmptyState>No tokens for this principal.</EmptyState>
-      ) : (
-        <ul className="gd-token-list">
-          {tokens.map((token) => {
-            const active = tokenStatus(token) === "Active";
-            return (
-              <TokenListCard
-                key={token.id}
-                name={token.name}
-                description={token.description}
-                prefix={token.prefix}
-                createdAt={token.created_at}
-                expiresAt={token.expires_at}
-                lastUsedAt={token.last_used_at}
-                revokedAt={token.revoked_at}
-                actions={
-                  access.permissions.tokens_revoke ? (
-                    active ? (
-                      <TokenButton
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void revoke(token.id);
-                        }}
-                      >
-                        Revoke
-                      </TokenButton>
-                    ) : (
-                      <TokenDeleteButton
-                        name={token.name}
-                        disabled={busy}
-                        onClick={() => {
-                          void remove(token.id);
-                        }}
-                      />
-                    )
-                  ) : null
-                }
-              />
-            );
-          })}
-        </ul>
-      )}
+      <TokenCreate key={principal.id} kind={ownerType} canCreate={canCreate} onCreate={createToken} />
+      <TokenList
+        tokens={tokens}
+        busy={busy}
+        canAct={access.permissions.tokens_revoke}
+        empty={<EmptyState>No tokens for this principal.</EmptyState>}
+        onRevoke={(id) => void revoke(id)}
+        onDelete={(id) => void remove(id)}
+      />
     </section>
   );
 }

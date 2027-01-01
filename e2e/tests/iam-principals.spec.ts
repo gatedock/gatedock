@@ -374,6 +374,7 @@ test.describe("IAM Principals", () => {
       const tokens = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Tokens" }) });
       await expect(tokens.getByRole("heading", { name: "Tokens" })).toBeVisible();
       await tokens.getByRole("button", { name: "Create token" }).click();
+      await expect(tokens.locator(".gd-token-create")).toBeVisible();
       await expect(tokens.getByText("This token always has the same permissions as this service account.")).toBeVisible();
       await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
       await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
@@ -471,6 +472,7 @@ test.describe("IAM Principals", () => {
     const tokens = dialog.locator("section").filter({ has: page.getByRole("heading", { name: "Tokens" }) });
     await expect(tokens.getByRole("heading", { name: "Tokens" })).toBeVisible();
     await tokens.getByRole("button", { name: "Create token" }).click();
+    await expect(tokens.locator(".gd-token-create")).toBeVisible();
     await expect(tokens.getByText("This token always has the same permissions as this app.")).toBeVisible();
     await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
     await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);

@@ -11469,7 +11469,7 @@ function TokenCreateForm({
       ] })
     ] }),
     /* @__PURE__ */ jsxs("label", { className: "gd-token-field", children: [
-      "Expires in",
+      /* @__PURE__ */ jsx("span", { className: "gd-token-field-label", children: "Expires in" }),
       /* @__PURE__ */ jsxs("select", { value: expiryChoice, onChange: (e) => setExpiryChoice(e.target.value), children: [
         /* @__PURE__ */ jsx("option", { value: "1", children: "1 day" }),
         /* @__PURE__ */ jsx("option", { value: "7", children: "7 days" }),
@@ -11480,7 +11480,7 @@ function TokenCreateForm({
       ] })
     ] }),
     expiryChoice === "custom" ? /* @__PURE__ */ jsxs("label", { className: "gd-token-field", children: [
-      "Custom expiry days",
+      /* @__PURE__ */ jsx("span", { className: "gd-token-field-label", children: "Custom expiry days" }),
       /* @__PURE__ */ jsx(
         "input",
         {
@@ -11499,6 +11499,123 @@ function TokenCreateForm({
       /* @__PURE__ */ jsx(TokenButton, { variant: "primary", disabled: busy || !name.trim() || customInvalid, type: "submit", children: submitLabel })
     ] })
   ] });
+}
+function permissionNote(kind) {
+  if (kind === "service_account") return "This token always has the same permissions as this service account.";
+  if (kind === "app") return "This token always has the same permissions as this app.";
+  return null;
+}
+function TokenCreate({ kind, canCreate = true, scopeChoices = [], onCreate }) {
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [shownOnce, setShownOnce] = useState(null);
+  const [selectedScopes, setSelectedScopes] = useState([]);
+  const note = permissionNote(kind);
+  async function create(body) {
+    setBusy(true);
+    try {
+      const token = await onCreate({
+        ...body,
+        scopes: kind === "user" ? selectedScopes : []
+      });
+      setShownOnce(token);
+      setCreating(false);
+      setSelectedScopes([]);
+    } catch {
+    } finally {
+      setBusy(false);
+    }
+  }
+  return /* @__PURE__ */ jsxs("div", { className: "gd-token-create", children: [
+    shownOnce ? /* @__PURE__ */ jsx(TokenShownOnce, { token: shownOnce }) : null,
+    canCreate && !creating ? /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsx(TokenButton, { variant: "primary", disabled: busy, onClick: () => setCreating(true), children: "Create token" }) }) : null,
+    creating ? /* @__PURE__ */ jsx(
+      TokenCreateForm,
+      {
+        busy,
+        helper: note,
+        onCancel: () => {
+          setCreating(false);
+          setSelectedScopes([]);
+        },
+        onCreate: create,
+        children: kind === "user" ? /* @__PURE__ */ jsxs("fieldset", { className: "gd-token-scopes", children: [
+          /* @__PURE__ */ jsx("legend", { children: "Scopes" }),
+          /* @__PURE__ */ jsx("p", { className: "gd-token-form-note", children: "Scopes cannot exceed your current permissions. Leave all unchecked for an unscoped token that still intersects your grants at request time." }),
+          scopeChoices.length === 0 ? /* @__PURE__ */ jsx("p", { className: "gd-token-form-note", children: "You have no effective permissions to scope." }) : /* @__PURE__ */ jsx("div", { className: "gd-token-scope-list", children: scopeChoices.map((path) => /* @__PURE__ */ jsxs("label", { className: "gd-token-scope-item", children: [
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "checkbox",
+                checked: selectedScopes.includes(path),
+                onChange: (e) => {
+                  setSelectedScopes(
+                    (prev) => e.target.checked ? [...prev, path] : prev.filter((item) => item !== path)
+                  );
+                }
+              }
+            ),
+            /* @__PURE__ */ jsx("code", { children: path })
+          ] }, path)) })
+        ] }) : null
+      }
+    ) : null
+  ] });
+}
+function TokenList({
+  tokens,
+  busy = false,
+  canAct = true,
+  showPrincipal = false,
+  principalType,
+  empty,
+  onRevoke,
+  onDelete
+}) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    ensureGridStyles(ref.current);
+  }, []);
+  if (tokens.length === 0) return empty ?? null;
+  return /* @__PURE__ */ jsx("ul", { ref, className: "gd-token-list", children: tokens.map((token) => {
+    const active = tokenStatus(token) === "Active";
+    return /* @__PURE__ */ jsx(
+      TokenListCard,
+      {
+        name: token.name,
+        description: token.description,
+        prefix: token.prefix,
+        createdAt: token.created_at,
+        expiresAt: token.expires_at,
+        lastUsedAt: token.last_used_at,
+        revokedAt: token.revoked_at,
+        showPrincipal,
+        principalType: principalType ? principalType(token) : token.owner_type,
+        principalName: token.owner_name || token.owner_id,
+        actions: canAct ? active ? /* @__PURE__ */ jsx(
+          TokenButton,
+          {
+            disabled: busy,
+            onClick: (e) => {
+              e.stopPropagation();
+              void onRevoke(token.id);
+            },
+            children: "Revoke"
+          }
+        ) : /* @__PURE__ */ jsx(
+          TokenDeleteButton,
+          {
+            name: token.name,
+            disabled: busy,
+            onClick: () => {
+              void onDelete(token.id);
+            }
+          }
+        ) : null
+      },
+      token.id
+    );
+  }) });
 }
 function RelativeTime({ value, empty = "" }) {
   const ref = useRef(null);
@@ -11520,8 +11637,10 @@ export {
   IconButton,
   RelativeTime,
   TokenButton,
+  TokenCreate,
   TokenCreateForm,
   TokenDeleteButton,
+  TokenList,
   TokenListCard,
   TokenShownOnce,
   buildCsv,

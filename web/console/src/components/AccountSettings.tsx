@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { KeyRound, X } from "lucide-react";
-import {
-  TokenButton,
-  TokenCreateForm,
-  TokenDeleteButton,
-  TokenListCard,
-  TokenShownOnce,
-  tokenStatus,
-} from "@gatedock/ui";
+import { TokenCreate, TokenList, type TokenCreateBody } from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
@@ -50,9 +43,6 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
   const [tokens, setTokens] = useState<PersonalToken[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
-  const [shownOnce, setShownOnce] = useState<string | null>(null);
   const canCreate = Boolean(me.tokens_create_self);
   const effective = me.effective ?? [];
 
@@ -76,23 +66,21 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
     return out.sort((a, b) => a.localeCompare(b));
   }, [effective]);
 
-  async function createToken(body: { name: string; description: string; expires_in_days: number | null }) {
-    if (!canCreate) return;
-    setBusy(true);
+  async function createToken(body: TokenCreateBody) {
+    if (!canCreate) throw new Error("Creating a personal access token requires /IAM/Tokens/CreateSelf.");
     setError(null);
     try {
       const minted = await createMyToken({
-        ...body,
-        scopes: selectedScopes.map((path) => ({ path })),
+        name: body.name,
+        description: body.description,
+        expires_in_days: body.expires_in_days,
+        scopes: body.scopes.map((path) => ({ path })),
       });
-      setShownOnce(minted.token);
-      setCreating(false);
-      setSelectedScopes([]);
       await load();
+      return minted.token;
     } catch (e: unknown) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
+      throw e;
     }
   }
 
@@ -175,85 +163,15 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
             </p>
           ) : null}
 
-          {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
+          <TokenCreate kind="user" canCreate={canCreate} scopeChoices={scopeChoices} onCreate={createToken} />
 
-          {canCreate && !creating ? (
-            <div>
-              <TokenButton variant="primary" disabled={busy} onClick={() => setCreating(true)}>
-                Create token
-              </TokenButton>
-            </div>
-          ) : null}
-
-          {creating ? (
-            <TokenCreateForm
-              busy={busy}
-              onCancel={() => {
-                setCreating(false);
-                setSelectedScopes([]);
-              }}
-              onCreate={createToken}
-            >
-              <fieldset className="gd-token-scopes">
-                <legend>Scopes</legend>
-                <p className="gd-token-form-note">
-                  Scopes cannot exceed your current permissions. Leave all unchecked for an unscoped token that still
-                  intersects your grants at request time.
-                </p>
-                {scopeChoices.length === 0 ? (
-                  <p className="gd-token-form-note">You have no effective permissions to scope.</p>
-                ) : (
-                  <div className="gd-token-scope-list">
-                    {scopeChoices.map((path) => (
-                      <label key={path} className="gd-token-scope-item">
-                        <input
-                          type="checkbox"
-                          checked={selectedScopes.includes(path)}
-                          onChange={(e) => {
-                            setSelectedScopes((prev) =>
-                              e.target.checked ? [...prev, path] : prev.filter((item) => item !== path),
-                            );
-                          }}
-                        />
-                        <code>{path}</code>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </fieldset>
-            </TokenCreateForm>
-          ) : null}
-
-          {tokens.length === 0 ? (
-            <p className="account-settings-readonly">No personal access tokens yet.</p>
-          ) : (
-            <ul className="gd-token-list">
-              {tokens.map((token) => {
-                const active = tokenStatus(token) === "Active";
-                return (
-                  <TokenListCard
-                    key={token.id}
-                    name={token.name}
-                    description={token.description}
-                    prefix={token.prefix}
-                    createdAt={token.created_at}
-                    expiresAt={token.expires_at}
-                    lastUsedAt={token.last_used_at}
-                    revokedAt={token.revoked_at}
-                    actions={
-                      active ? (
-                        <TokenButton disabled={busy} onClick={() => void revoke(token.id)}>
-                          Revoke
-                        </TokenButton>
-                      ) : (
-                        <TokenDeleteButton name={token.name} disabled={busy} onClick={() => void remove(token.id)} />
-                      )
-                    }
-                  />
-                );
-              })}
-            </ul>
-          )}
+          <TokenList
+            tokens={tokens}
+            busy={busy}
+            empty={<p className="account-settings-readonly">No personal access tokens yet.</p>}
+            onRevoke={(id) => void revoke(id)}
+            onDelete={(id) => void remove(id)}
+          />
         </section>
       </div>
     </div>

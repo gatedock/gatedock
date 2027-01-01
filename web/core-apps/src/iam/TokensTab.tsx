@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { TokenButton, TokenDeleteButton, TokenListCard, tokenStatus } from "@gatedock/ui";
+import { TokenList } from "@gatedock/ui";
 import { api } from "../api";
 import type { Token } from "../types";
 import { EmptyState } from "../shared/EmptyState";
@@ -121,37 +121,15 @@ export function TokensTab({ access }: TokensTabProps) {
       ) : filtered.length === 0 ? (
         <EmptyState>No matching tokens.</EmptyState>
       ) : (
-        <ul className="gd-token-list">
-          {filtered.map((token) => {
-            const active = tokenStatus(token) === "Active";
-            return (
-              <TokenListCard
-                key={token.id}
-                name={token.name}
-                description={token.description}
-                prefix={token.prefix}
-                createdAt={token.created_at}
-                expiresAt={token.expires_at}
-                lastUsedAt={token.last_used_at}
-                revokedAt={token.revoked_at}
-                showPrincipal
-                principalType={typeLabel(token.owner_type || "")}
-                principalName={token.owner_name || token.owner_id}
-                actions={
-                  access.permissions.tokens_revoke ? (
-                    active ? (
-                      <TokenButton disabled={busy} onClick={() => void revoke(token.id)}>
-                        Revoke
-                      </TokenButton>
-                    ) : (
-                      <TokenDeleteButton name={token.name} disabled={busy} onClick={() => void remove(token.id)} />
-                    )
-                  ) : null
-                }
-              />
-            );
-          })}
-        </ul>
+        <TokenList
+          tokens={filtered}
+          busy={busy}
+          canAct={access.permissions.tokens_revoke}
+          showPrincipal
+          principalType={(token) => typeLabel(token.owner_type || "")}
+          onRevoke={(id) => void revoke(id)}
+          onDelete={(id) => void remove(id)}
+        />
       )}
     </div>
   );

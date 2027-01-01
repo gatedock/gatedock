@@ -73,7 +73,7 @@ export function TokenCreateForm({
         </div>
       </div>
       <label className="gd-token-field">
-        Expires in
+        <span className="gd-token-field-label">Expires in</span>
         <select value={expiryChoice} onChange={(e) => setExpiryChoice(e.target.value as TokenExpiryChoice)}>
           <option value="1">1 day</option>
           <option value="7">7 days</option>
@@ -85,7 +85,7 @@ export function TokenCreateForm({
       </label>
       {expiryChoice === "custom" ? (
         <label className="gd-token-field">
-          Custom expiry days
+          <span className="gd-token-field-label">Custom expiry days</span>
           <input
             type="number"
             min={1}

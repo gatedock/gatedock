@@ -93,5 +93,6 @@ start_vite web/core-apps "$CORE_PORT" "$LOG_DIR/core.log"
 poll_ok "http://127.0.0.1:${CORE_PORT}/src/iam/entry.tsx" "Core Docked Apps IAM entry" "$LOG_DIR/core.log"
 # The IAM entry loads IamApp; TokensTab is the module that imports @gatedock/ui.
 poll_ok "http://127.0.0.1:${CORE_PORT}/src/iam/TokensTab.tsx" "Core Docked Apps IAM tokens" "$LOG_DIR/core.log" source
+poll_ok "http://127.0.0.1:${CORE_PORT}/src/iam/PrincipalTokensSection.tsx" "Core Docked Apps principal tokens" "$LOG_DIR/core.log" source
 
 echo "Console and Core Docked Apps Vite resolve @gatedock/ui from source without web/ui/dist."

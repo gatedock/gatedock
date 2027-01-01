@@ -16,8 +16,11 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(dialog.getByRole("heading", { name: "Personal access tokens" })).toBeVisible();
 
     await dialog.getByRole("button", { name: "Create token" }).click();
+    await expect(dialog.locator(".gd-token-create")).toBeVisible();
     const form = dialog.locator(".gd-token-form");
     await expect(form).toBeVisible();
+    await expect(form.getByText("This token always has the same permissions as this service account.")).toHaveCount(0);
+    await expect(form.getByText("This token always has the same permissions as this app.")).toHaveCount(0);
     await expect(dialog.locator("table")).toHaveCount(0);
     await expect(form.locator(".gd-token-form-identity")).toBeVisible();
     await expect(form.getByLabel("Name")).toBeVisible();

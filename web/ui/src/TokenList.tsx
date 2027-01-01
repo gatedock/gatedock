@@ -1,0 +1,96 @@
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { tokenStatus } from "./formatRelativeTime";
+import { ensureGridStyles } from "./styles";
+import { TokenButton } from "./TokenButton";
+import { TokenDeleteButton } from "./TokenDeleteButton";
+import { TokenListCard } from "./TokenListCard";
+
+export type TokenListItem = {
+  id: string;
+  name: string;
+  description?: string;
+  prefix: string;
+  created_at: string;
+  expires_at?: string | null;
+  last_used_at?: string | null;
+  revoked_at?: string | null;
+  owner_type?: string;
+  owner_name?: string;
+  owner_id?: string;
+};
+
+export type TokenListProps = {
+  tokens: readonly TokenListItem[];
+  busy?: boolean;
+  canAct?: boolean;
+  showPrincipal?: boolean;
+  principalType?: (token: TokenListItem) => string;
+  empty?: ReactNode;
+  onRevoke: (id: string) => void | Promise<void>;
+  onDelete: (id: string) => void | Promise<void>;
+};
+
+/** Shared token card list with Revoke, then Delete. */
+export function TokenList({
+  tokens,
+  busy = false,
+  canAct = true,
+  showPrincipal = false,
+  principalType,
+  empty,
+  onRevoke,
+  onDelete,
+}: TokenListProps) {
+  const ref = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    ensureGridStyles(ref.current);
+  }, []);
+
+  if (tokens.length === 0) return empty ?? null;
+
+  return (
+    <ul ref={ref} className="gd-token-list">
+      {tokens.map((token) => {
+        const active = tokenStatus(token) === "Active";
+        return (
+          <TokenListCard
+            key={token.id}
+            name={token.name}
+            description={token.description}
+            prefix={token.prefix}
+            createdAt={token.created_at}
+            expiresAt={token.expires_at}
+            lastUsedAt={token.last_used_at}
+            revokedAt={token.revoked_at}
+            showPrincipal={showPrincipal}
+            principalType={principalType ? principalType(token) : token.owner_type}
+            principalName={token.owner_name || token.owner_id}
+            actions={
+              canAct ? (
+                active ? (
+                  <TokenButton
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onRevoke(token.id);
+                    }}
+                  >
+                    Revoke
+                  </TokenButton>
+                ) : (
+                  <TokenDeleteButton
+                    name={token.name}
+                    disabled={busy}
+                    onClick={() => {
+                      void onDelete(token.id);
+                    }}
+                  />
+                )
+              ) : null
+            }
+          />
+        );
+      })}
+    </ul>
+  );
+}
