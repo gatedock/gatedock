@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { TokenButton } from "./TokenButton";
 import { ensureGridStyles } from "./styles";
 
@@ -29,6 +29,8 @@ export function TokenCreateForm({
   onCreate,
 }: TokenCreateFormProps) {
   const ref = useRef<HTMLFormElement>(null);
+  const nameId = useId();
+  const descriptionId = useId();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [expiryChoice, setExpiryChoice] = useState<TokenExpiryChoice>("30");
@@ -50,17 +52,26 @@ export function TokenCreateForm({
 
   return (
     <form ref={ref} className="gd-token-form" onSubmit={submit}>
-      <div className="gd-token-field">
-        <label>
-          Name
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={128} />
-        </label>
-        <span className="gd-token-field-hint">The name is set at creation and cannot be changed later.</span>
+      <div className="gd-token-form-identity">
+        <div className="gd-token-field">
+          <label className="gd-token-field-label" htmlFor={nameId}>
+            Name
+          </label>
+          <input id={nameId} value={name} onChange={(e) => setName(e.target.value)} required maxLength={128} />
+          <span className="gd-token-field-hint">The name is set at creation and cannot be changed later.</span>
+        </div>
+        <div className="gd-token-field">
+          <label className="gd-token-field-label" htmlFor={descriptionId}>
+            Description
+          </label>
+          <input
+            id={descriptionId}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={512}
+          />
+        </div>
       </div>
-      <label className="gd-token-field">
-        Description
-        <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={512} />
-      </label>
       <label className="gd-token-field">
         Expires in
         <select value={expiryChoice} onChange={(e) => setExpiryChoice(e.target.value as TokenExpiryChoice)}>

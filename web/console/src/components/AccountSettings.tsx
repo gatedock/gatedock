@@ -162,11 +162,6 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
             <h3>
               <KeyRound size={16} aria-hidden /> Personal access tokens
             </h3>
-            {canCreate && !creating ? (
-              <TokenButton variant="primary" disabled={busy} onClick={() => setCreating(true)}>
-                Create token
-              </TokenButton>
-            ) : null}
             {!canCreate ? (
               <p className="account-settings-readonly">
                 Creating a personal access token requires /IAM/Tokens/CreateSelf.
@@ -181,6 +176,14 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
           ) : null}
 
           {shownOnce ? <TokenShownOnce token={shownOnce} /> : null}
+
+          {canCreate && !creating ? (
+            <div>
+              <TokenButton variant="primary" disabled={busy} onClick={() => setCreating(true)}>
+                Create token
+              </TokenButton>
+            </div>
+          ) : null}
 
           {creating ? (
             <TokenCreateForm

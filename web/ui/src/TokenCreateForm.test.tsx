@@ -28,7 +28,13 @@ describe("TokenCreateForm", () => {
     const onCreate = vi.fn();
     render(<TokenCreateForm busy={false} onCancel={() => undefined} onCreate={onCreate} />);
 
-    await user.type(screen.getByLabelText("Name"), "ci");
+    const name = screen.getByLabelText("Name");
+    const description = screen.getByLabelText("Description");
+    expect(name.closest(".gd-token-form-identity")).toBe(description.closest(".gd-token-form-identity"));
+    expect(screen.getByText("Name")).toHaveClass("gd-token-field-label");
+    expect(screen.getByText("Description")).toHaveClass("gd-token-field-label");
+
+    await user.type(name, "ci");
     await user.selectOptions(screen.getByLabelText("Expires in"), "never");
     await user.click(screen.getByRole("button", { name: "Create token" }));
 

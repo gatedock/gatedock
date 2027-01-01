@@ -377,6 +377,7 @@ test.describe("IAM Principals", () => {
       await expect(tokens.getByText("This token always has the same permissions as this service account.")).toBeVisible();
       await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
       await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
+      await expect(tokens.locator(".gd-token-form-identity")).toBeVisible();
       await expect(tokens.getByLabel("Expires in")).toHaveValue("30");
       await tokens.getByLabel("Expires in").selectOption("custom");
       await expect(tokens.getByLabel("Custom expiry days")).toBeVisible();
@@ -473,6 +474,7 @@ test.describe("IAM Principals", () => {
     await expect(tokens.getByText("This token always has the same permissions as this app.")).toBeVisible();
     await expect(tokens.getByText("Scopes cannot exceed this principal's effective permissions.")).toHaveCount(0);
     await expect(tokens.getByText("Scopes", { exact: true })).toHaveCount(0);
+    await expect(tokens.locator(".gd-token-form-identity")).toBeVisible();
     await expect(tokens.getByLabel("Expires in")).toHaveValue("30");
     await tokens.getByLabel("Expires in").selectOption("custom");
     await expect(tokens.getByLabel("Custom expiry days")).toBeVisible();

@@ -19,6 +19,9 @@ test.describe("Account Settings personal access tokens", () => {
     const form = dialog.locator(".gd-token-form");
     await expect(form).toBeVisible();
     await expect(dialog.locator("table")).toHaveCount(0);
+    await expect(form.locator(".gd-token-form-identity")).toBeVisible();
+    await expect(form.getByLabel("Name")).toBeVisible();
+    await expect(form.getByLabel("Description")).toBeVisible();
     await expect(form.getByLabel("Expires in")).toHaveValue("30");
     await expect(form.getByRole("option", { name: "1 day" })).toHaveCount(1);
     await expect(form.getByRole("option", { name: "7 days" })).toHaveCount(1);
