@@ -16,10 +16,15 @@ import {
   principalInfoChanged,
   principalInfoSnapshot,
   typeLabel,
-  CUSTOM_ROLE_NAME_RULES,
-  PRINCIPAL_NAME_RULES,
   type PrincipalInfoFields,
 } from "./principals";
+import {
+  isNameServerError,
+  nameErrorFromServer,
+  serverErrorTargetsLabel,
+  validatePrincipalName,
+  type PrincipalNameKind,
+} from "./nameRules";
 import { canManageGroupMembers, type IAMAccess } from "./access";
 import { PrincipalTokensSection } from "./PrincipalTokensSection";
 import { UserTokensSection } from "./UserTokensSection";
@@ -53,6 +58,8 @@ function errorText(err: unknown): string {
 
 export function PrincipalDialog({ principal, principals, access, anchor, onClose, onChanged }: PrincipalDialogProps) {
   const [error, setError] = useState<string | null>(null);
+  const [nameServerError, setNameServerError] = useState<string | null>(null);
+  const [labelServerError, setLabelServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -123,6 +130,8 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
     setMemberOfFilter("");
     setMemberOfChoice("");
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     void reload(principal);
   }, [principal]);
 
@@ -263,10 +272,27 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
     `${m.kind} ${m.label}`.toLowerCase().includes(memberOfFilter.trim().toLowerCase()),
   );
 
+  const appIds = principals.filter((row) => row.type === "app").map((row) => row.id);
+  const nameKind: PrincipalNameKind =
+    principal?.type === "role" ? "custom-role" : "principal";
+  const nameClientError =
+    principal && (principal.type === "group" || principal.type === "role" || principal.type === "service_account") && !readOnlyInfo
+      ? validatePrincipalName(name, { kind: nameKind, appIds })
+      : null;
+  const labelClientError =
+    principal?.type === "role" && !readOnlyInfo && label.trim()
+      ? validatePrincipalName(label, { kind: "role-label" })
+      : null;
+  const nameFieldError = nameClientError || nameServerError;
+  const labelFieldError = labelClientError || labelServerError;
+  const namesValid = !nameClientError && !labelClientError;
+
   async function saveInfo() {
-    if (!principal || readOnlyInfo || !canEditInfo) return;
+    if (!principal || readOnlyInfo || !canEditInfo || !namesValid) return;
     setBusy(true);
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     try {
       if (principal.type === "user") {
         const body: { email?: string; display_name?: string; enabled?: boolean } = {};
@@ -298,7 +324,17 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
       setLoadedInfo({ email, displayName, enabled, name, label, description });
       onChanged();
     } catch (e: unknown) {
-      setError(errorText(e));
+      const message = errorText(e);
+      if (isNameServerError(message)) {
+        const mapped = nameErrorFromServer(
+          message,
+          serverErrorTargetsLabel(message) ? "role-label" : nameKind,
+        );
+        if (serverErrorTargetsLabel(message)) setLabelServerError(mapped);
+        else setNameServerError(mapped);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -538,7 +574,7 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
           ) : null}
           <Button onClick={onClose}>Close</Button>
           {!readOnlyInfo && canEditInfo ? (
-            <Button variant="primary" disabled={busy || !infoDirty} onClick={() => void saveInfo()}>
+            <Button variant="primary" disabled={busy || !infoDirty || !namesValid} onClick={() => void saveInfo()}>
               Save
             </Button>
           ) : null}
@@ -596,8 +632,15 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
             ) : null}
             {principal.type === "group" ? (
               <>
-                <Field label="Name" hint={PRINCIPAL_NAME_RULES}>
-                  <TextInput value={name} disabled={!access.permissions.groups_edit} onChange={(e) => setName(e.target.value)} />
+                <Field label="Name" error={nameFieldError ?? undefined}>
+                  <TextInput
+                    value={name}
+                    disabled={!access.permissions.groups_edit}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setNameServerError(null);
+                    }}
+                  />
                 </Field>
                 <Field label="Description">
                   <TextInput value={description} disabled={!access.permissions.groups_edit} onChange={(e) => setDescription(e.target.value)} />
@@ -626,11 +669,25 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
                 {anonymous ? (
                   <p className="gd-muted">Warning: grants or inherited roles on Anonymous are public to signed-out visitors.</p>
                 ) : null}
-                <Field label="Name" hint={managed || builtIn ? undefined : CUSTOM_ROLE_NAME_RULES}>
-                  <TextInput value={name} disabled={readOnlyInfo || builtIn} onChange={(e) => setName(e.target.value)} />
+                <Field label="Name" error={managed || builtIn ? undefined : nameFieldError ?? undefined}>
+                  <TextInput
+                    value={name}
+                    disabled={readOnlyInfo || builtIn}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setNameServerError(null);
+                    }}
+                  />
                 </Field>
-                <Field label="Label" hint={managed || builtIn ? undefined : PRINCIPAL_NAME_RULES}>
-                  <TextInput value={label} disabled={readOnlyInfo || builtIn} onChange={(e) => setLabel(e.target.value)} />
+                <Field label="Label" error={managed || builtIn ? undefined : labelFieldError ?? undefined}>
+                  <TextInput
+                    value={label}
+                    disabled={readOnlyInfo || builtIn}
+                    onChange={(e) => {
+                      setLabel(e.target.value);
+                      setLabelServerError(null);
+                    }}
+                  />
                 </Field>
                 <Field label="Description">
                   <TextInput
@@ -643,8 +700,15 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
             ) : null}
             {principal.type === "service_account" ? (
               <>
-                <Field label="Name">
-                  <TextInput value={name} disabled={!access.permissions.service_accounts_edit} onChange={(e) => setName(e.target.value)} />
+                <Field label="Name" error={nameFieldError ?? undefined}>
+                  <TextInput
+                    value={name}
+                    disabled={!access.permissions.service_accounts_edit}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setNameServerError(null);
+                    }}
+                  />
                 </Field>
                 <Field label="Description">
                   <TextInput value={description} disabled={!access.permissions.service_accounts_edit} onChange={(e) => setDescription(e.target.value)} />
