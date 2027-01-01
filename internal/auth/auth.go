@@ -237,7 +237,7 @@ func (m *SessionManager) resolveToken(r *http.Request, raw string) (*Identity, e
 	if m.principalDisabled(tok.PrincipalID) {
 		return nil, store.ErrNotFound
 	}
-	if m.Cache.shouldTouch("tok:"+tok.ID, 30*time.Second) {
+	if m.Cache.shouldTouch("tok:"+tok.ID, time.Minute) {
 		go func(id string) {
 			_ = m.Store.TouchToken(context.Background(), id, time.Now().UTC())
 		}(tok.ID)
@@ -247,10 +247,6 @@ func (m *SessionManager) resolveToken(r *http.Request, raw string) (*Identity, e
 }
 
 func (m *SessionManager) identityFromToken(tok store.APIToken) (*Identity, error) {
-	scopes, err := iam.ParseScopesJSON(tok.ScopesJSON)
-	if err != nil {
-		return nil, err
-	}
 	ownerType := iam.NormalizeOwnerType(tok.OwnerType)
 	principalID := tok.PrincipalID
 	if principalID == "" {
@@ -260,7 +256,16 @@ func (m *SessionManager) identityFromToken(tok store.APIToken) (*Identity, error
 		return nil, store.ErrNotFound
 	}
 	owner := m.grantsFor(principalID)
-	grants := iam.IntersectScopes(owner, scopes)
+	var scopes []store.TokenScope
+	grants := owner
+	if ownerType != store.PrincipalService && ownerType != store.PrincipalApp {
+		parsed, err := iam.ParseScopesJSON(tok.ScopesJSON)
+		if err != nil {
+			return nil, err
+		}
+		scopes = parsed
+		grants = iam.IntersectScopes(owner, scopes)
+	}
 	id := &Identity{
 		UserID: principalID, TokenID: tok.ID, Grants: grants, Scopes: scopes,
 		PrincipalType: ownerType,

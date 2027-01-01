@@ -113,6 +113,9 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 	userID := parts[0]
 	if len(parts) > 1 {
 		switch parts[1] {
+		case "tokens":
+			s.handleAdminUserTokens(w, r, userID, parts[2:])
+			return
 		case "password":
 			s.handleAdminUserPassword(w, r, userID)
 			return
@@ -940,7 +943,7 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		writeJSON(w, tokenListJSON(tokens))
+		writeJSON(w, s.tokenListJSON(tokens, s.tokenOwnerNames(r)))
 	case http.MethodPost:
 		var body tokenCreateBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -963,22 +966,35 @@ func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminToken(w http.ResponseWriter, r *http.Request) {
-	tid := strings.TrimPrefix(r.URL.Path, "/api/tokens/")
-	tid = strings.Trim(tid, "/")
-	if r.Method == http.MethodDelete {
-		if !s.iamAllows(auth.FromContext(r.Context()), iam.PermTokensRevoke) {
-			s.denyTokenIAM(w, r, "missing "+iam.PermTokensRevoke)
-			return
-		}
-		tok, err := s.Store.GetToken(r.Context(), tid)
-		if err != nil || tok == nil {
-			http.Error(w, "not found", 404)
-			return
-		}
-		s.revokeOwnedToken(w, r, tok)
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/tokens/"), "/")
+	if rest == "" {
+		http.NotFound(w, r)
 		return
 	}
-	http.Error(w, "method not allowed", 405)
+	parts := strings.Split(rest, "/")
+	tid := parts[0]
+	if r.Method != http.MethodDelete {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	if !s.iamAllows(auth.FromContext(r.Context()), iam.PermTokensRevoke) {
+		s.denyTokenIAM(w, r, "missing "+iam.PermTokensRevoke)
+		return
+	}
+	tok, err := s.Store.GetToken(r.Context(), tid)
+	if err != nil || tok == nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "delete" {
+		s.deleteOwnedToken(w, r, tok)
+		return
+	}
+	if len(parts) != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	s.revokeOwnedToken(w, r, tok)
 }
 
 func (s *Server) handleServiceAccounts(w http.ResponseWriter, r *http.Request) {

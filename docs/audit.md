@@ -35,7 +35,7 @@ Successful mutations emit **one** `event_type=iam` row with a human-readable `au
 | `role.inherit` / `role.uninherit` | `iam` | role inherited / removed inheritance |
 | `grant.create` / `grant.delete` | `iam` | granted / revoked permission path |
 | `service_account.create` / `service_account.update` | `iam` | created / updated / disabled / enabled service account |
-| `token.create` / `token.revoke` / `token.delete` | `iam` | created / revoked / deleted token (id and name only). Revoke keeps the token row and marks it unusable. Delete removes the row. Token values are never logged. |
+| `token.create` / `token.revoke` / `token.delete` / `token.scopes_update` / `token.list` | `iam` | created / revoked / deleted token, updated a personal access token's scopes, or listed another user's tokens. Revoke and delete detail stores the token id, name, prefix, owner, and actor. `token.scopes_update` records the old and new scopes. An admin action on another user's token also records the target user. Revoke keeps the token row and marks it unusable. Delete removes the row, including an active token. Token values are never logged. |
 | `app.create` / `app.delete` | `inventory` | registered / removed Docked App. Delete also writes `grant.delete` for each removed `/Routes/<app-id>/` grant, and `role.delete` / `grant.delete` / `role.unassign` / `role.uninherit` for app-managed roles removed with the app |
 | `app.refresh` | `inventory` | refreshed Docked App |
 | `app.enable` / `app.disable` | `inventory` | enabled / disabled Docked App |

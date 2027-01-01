@@ -7,6 +7,10 @@ export type IAMAccessPermissions = {
   users_modify_groups: boolean;
   users_modify_roles: boolean;
   users_reset_password: boolean;
+  users_tokens_view: boolean;
+  users_tokens_revoke: boolean;
+  users_tokens_edit_scopes: boolean;
+  users_tokens_delete: boolean;
   groups_create: boolean;
   groups_edit: boolean;
   groups_delete: boolean;

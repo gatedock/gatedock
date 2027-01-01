@@ -389,14 +389,6 @@ a.nav-page-link {
   margin-top: 18px;
 }
 
-.account-settings-tokens-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
 .account-settings-tokens h3 {
   display: flex;
   align-items: center;
@@ -407,98 +399,6 @@ a.nav-page-link {
 
 .account-settings-error {
   color: #b91c1c;
-}
-
-.account-token-once {
-  margin: 12px 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #ecfeff;
-  border: 1px solid #a5f3fc;
-}
-
-.account-token-form {
-  display: grid;
-  gap: 10px;
-  margin: 12px 0 16px;
-  padding: 12px;
-  border: 1px solid var(--gd-content-border);
-  border-radius: 8px;
-}
-
-.account-token-form label,
-.account-token-form legend {
-  display: grid;
-  gap: 4px;
-  font-size: 0.8125rem;
-}
-
-.account-token-form input[type="text"],
-.account-token-form input[type="number"],
-.account-token-form input:not([type]) {
-  padding: 6px 8px;
-  border: 1px solid var(--gd-content-border);
-  border-radius: 6px;
-}
-
-.account-scope-list {
-  display: grid;
-  gap: 4px;
-  max-height: 180px;
-  overflow: auto;
-}
-
-.account-scope-item {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-}
-
-.account-token-form-actions,
-.account-token-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.account-btn {
-  border: 1px solid var(--gd-content-border);
-  background: #fff;
-  border-radius: 6px;
-  padding: 6px 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.account-btn.primary {
-  background: var(--gd-accent);
-  border-color: var(--gd-accent);
-  color: #fff;
-}
-
-.account-btn.danger {
-  color: #b91c1c;
-}
-
-.account-token-table-wrap {
-  overflow-x: auto;
-  margin-top: 12px;
-}
-
-.account-token-table {
-  width: 100%;
-  min-width: 640px;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-}
-
-.account-token-table th,
-.account-token-table td {
-  text-align: left;
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--gd-content-border);
-  vertical-align: top;
 }
 
 /* Sidebar slot reserves layout width; flyout overlays content when collapsed. */

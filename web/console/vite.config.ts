@@ -32,6 +32,7 @@ const REACT_EXTERNALS = [
   "react-dom/client",
   "react/jsx-runtime",
   "react/jsx-dev-runtime",
+  "@gatedock/ui",
 ];
 
 const IMPORT_MAP = {
@@ -100,15 +101,30 @@ function reactSingleton(): Plugin {
   };
 }
 
+/** Dev resolves @gatedock/ui from source so a fresh clone does not need web/ui/dist. */
+const uiSource = resolve(__dirname, "../ui/src/index.ts");
+
 export default defineConfig(({ command }) => {
   const isServe = command === "serve";
 
   return {
     plugins: [react(), reactSingleton()],
     base: "/",
+    resolve: isServe
+      ? {
+          conditions: ["development", "source", "module", "browser", "import"],
+          alias: {
+            "@gatedock/ui": uiSource,
+          },
+          dedupe: ["react", "react-dom"],
+        }
+      : undefined,
     server: {
       port: 5173,
       strictPort: true,
+      fs: {
+        allow: [resolve(__dirname, "..")],
+      },
       proxy: Object.fromEntries(
         PROXY_PATHS.map((path) => [
           path,

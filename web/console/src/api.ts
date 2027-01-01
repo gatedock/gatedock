@@ -9,12 +9,18 @@ export type Me = {
   effective?: string[];
 };
 
+export type PersonalTokenScope = {
+  path: string;
+  covered?: boolean;
+};
+
 export type PersonalToken = {
   id: string;
   name: string;
   description?: string;
   prefix: string;
-  scopes?: string[];
+  scopes?: PersonalTokenScope[];
+  scopes_updated_at?: string | null;
   expires_at?: string | null;
   last_used_at?: string | null;
   created_at: string;
@@ -270,7 +276,7 @@ export function createMyToken(body: {
   name: string;
   description: string;
   scopes?: { path: string }[];
-  expires_in_days?: number;
+  expires_in_days?: number | null;
 }): Promise<MintedPersonalToken> {
   return request<MintedPersonalToken>("/api/me/tokens", {
     method: "POST",
@@ -288,6 +294,20 @@ export function deleteMyToken(id: string): Promise<{ status: string }> {
   return request<{ status: string }>(`/api/me/tokens/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export function updateMyTokenScopes(id: string, scopes: string[]): Promise<PersonalToken> {
+  return request<PersonalToken>(`/api/me/tokens/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ scopes: scopes.map((path) => ({ path })) }),
+  });
+}
+
+export function listMyScopeOptions(): Promise<{ permissions: string[]; effective: string[] }> {
+  return request<{ permissions: string[]; effective: string[] }>("/api/me/scope-options").then((res) => ({
+    permissions: res?.permissions ?? [],
+    effective: res?.effective ?? [],
+  }));
 }
 
 export function getNav(): Promise<NavItem[]> {

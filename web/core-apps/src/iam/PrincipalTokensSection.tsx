@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
+import { TokenCreate, TokenList, type TokenCreateBody } from "@gatedock/ui";
 import { api } from "../api";
-import type { EffectiveGrant, MintedToken, Principal, Token } from "../types";
-import { Button } from "../shared/Button";
+import type { MintedToken, Principal, Token } from "../types";
 import { EmptyState } from "../shared/EmptyState";
-import { TokenCreateForm } from "./TokenCreateForm";
 import type { IAMAccess } from "./access";
 
 type PrincipalTokensSectionProps = {
@@ -35,58 +34,45 @@ function canListFor(principal: Principal, access: IAMAccess): boolean {
 
 export function PrincipalTokensSection({ principal, access }: PrincipalTokensSectionProps) {
   const [tokens, setTokens] = useState<Token[]>([]);
-  const [grants, setGrants] = useState<EffectiveGrant[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [shownOnce, setShownOnce] = useState<string | null>(null);
   const canList = canListFor(principal, access);
   const canCreate = canCreateFor(principal, access);
   const ownerType = principal.type === "app" ? "app" : "service_account";
 
   async function load() {
     if (!canList) return;
-    const [list, effective] = await Promise.all([
-      api<Token[]>(
-        `/apps/iam/api/tokens?owner_type=${encodeURIComponent(ownerType)}&owner_id=${encodeURIComponent(principal.id)}`,
-      ),
-      api<EffectiveGrant[]>(`/apps/iam/api/grants?principal_id=${encodeURIComponent(principal.id)}&effective=1`),
-    ]);
+    const list = await api<Token[]>(
+      `/apps/iam/api/tokens?owner_type=${encodeURIComponent(ownerType)}&owner_id=${encodeURIComponent(principal.id)}`,
+    );
     setTokens(list ?? []);
-    setGrants(effective ?? []);
   }
 
   useEffect(() => {
-    setCreating(false);
-    setShownOnce(null);
     setError(null);
+    setCreating(false);
     load().catch((e: unknown) => setError(errorText(e)));
   }, [principal.id, principal.type, canList]);
 
-  async function createToken(body: {
-    name: string;
-    description: string;
-    scopes: { path: string }[];
-    expires_in_days: number;
-  }) {
-    setBusy(true);
+  async function createToken(body: TokenCreateBody) {
     setError(null);
     try {
       const minted = await api<MintedToken>("/apps/iam/api/tokens", {
         method: "POST",
         body: JSON.stringify({
-          ...body,
+          name: body.name,
+          description: body.description,
+          expires_in_days: body.expires_in_days,
           owner_type: ownerType,
           owner_id: principal.id,
         }),
       });
-      setShownOnce(minted.token);
-      setCreating(false);
       await load();
+      return minted.token;
     } catch (e: unknown) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
+      throw e;
     }
   }
 
@@ -103,73 +89,44 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
     }
   }
 
+  async function remove(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/apps/iam/api/tokens/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
+      await load();
+    } catch (e: unknown) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!canList && !canCreate) return null;
 
   return (
     <section className="gd-stack">
-      <h3>Tokens</h3>
       {error ? <p className="gd-muted">{error}</p> : null}
-      {shownOnce ? (
-        <p>
-          Token (shown once): <code>{shownOnce}</code>
-        </p>
-      ) : null}
-      {canCreate && !creating ? (
-        <div>
-          <Button variant="primary" disabled={busy} onClick={() => setCreating(true)}>
-            Create token
-          </Button>
-        </div>
-      ) : null}
-      {creating ? (
-        <TokenCreateForm grants={grants} busy={busy} onCancel={() => setCreating(false)} onCreate={createToken} />
-      ) : null}
-      {tokens.length === 0 ? (
-        <EmptyState>No tokens for this principal.</EmptyState>
-      ) : (
-        <div className="gd-scroll-table">
-          <table className="gd-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Prefix</th>
-                <th>Created</th>
-                <th>Expires</th>
-                <th>Status</th>
-                <th> </th>
-              </tr>
-            </thead>
-            <tbody>
-              {tokens.map((token) => (
-                <tr key={token.id}>
-                  <td>{token.name}</td>
-                  <td>{token.description || "—"}</td>
-                  <td>
-                    <code>{token.prefix}</code>
-                  </td>
-                  <td>{token.created_at}</td>
-                  <td>{token.expires_at || "—"}</td>
-                  <td>{token.revoked_at ? "Revoked" : "Active"}</td>
-                  <td>
-                    {access.permissions.tokens_revoke && !token.revoked_at ? (
-                      <Button
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void revoke(token.id);
-                        }}
-                      >
-                        Revoke
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <TokenList
+        tokens={tokens}
+        busy={busy}
+        canAct={access.permissions.tokens_revoke}
+        heading="Tokens"
+        canCreate={canCreate && !creating}
+        onCreate={() => setCreating(true)}
+        createPanel={
+          <TokenCreate
+            key={principal.id}
+            kind={ownerType}
+            creating={creating}
+            onCreatingChange={setCreating}
+            onCreate={createToken}
+          />
+        }
+        empty={<EmptyState>No tokens for this principal.</EmptyState>}
+        onRevoke={(id) => void revoke(id)}
+        onDelete={(id) => void remove(id)}
+      />
     </section>
   );
 }

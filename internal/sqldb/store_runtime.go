@@ -95,21 +95,21 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 func (s *DB) GetTokenByHash(ctx context.Context, hash string) (*store.APIToken, error) {
 	return s.scanToken(s.queryRow(ctx, `
-SELECT t.id, t.name, t.description, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
+SELECT t.id, t.name, t.description, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.scopes_updated_at, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
 FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE t.token_hash=?`, hash))
 }
 
 func (s *DB) GetToken(ctx context.Context, id string) (*store.APIToken, error) {
 	return s.scanToken(s.queryRow(ctx, `
-SELECT t.id, t.name, t.description, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
+SELECT t.id, t.name, t.description, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.scopes_updated_at, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
 FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE t.id=?`, id))
 }
 
 func (s *DB) scanToken(row *sql.Row) (*store.APIToken, error) {
 	var t store.APIToken
-	var exp, rev, used, scopes, createdBy, description sql.NullString
+	var exp, rev, used, scopes, scopesUpdated, createdBy, description sql.NullString
 	var created string
-	err := row.Scan(&t.ID, &t.Name, &description, &t.TokenHash, &t.Prefix, &t.PrincipalID, &scopes, &exp, &rev, &used, &created, &createdBy, &t.OwnerType)
+	err := row.Scan(&t.ID, &t.Name, &description, &t.TokenHash, &t.Prefix, &t.PrincipalID, &scopes, &scopesUpdated, &exp, &rev, &used, &created, &createdBy, &t.OwnerType)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
@@ -120,6 +120,7 @@ func (s *DB) scanToken(row *sql.Row) (*store.APIToken, error) {
 	t.Description = deref(description)
 	t.ScopesJSON = deref(scopes)
 	t.CreatedBy = deref(createdBy)
+	t.ScopesUpdatedAt = parseTimePtr(scopesUpdated)
 	t.ExpiresAt = parseTimePtr(exp)
 	t.RevokedAt = parseTimePtr(rev)
 	t.LastUsedAt = parseTimePtr(used)
@@ -128,7 +129,7 @@ func (s *DB) scanToken(row *sql.Row) (*store.APIToken, error) {
 }
 
 func (s *DB) ListTokens(ctx context.Context, filter store.TokenFilter) ([]store.APIToken, error) {
-	q := `SELECT t.id, t.name, t.description, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
+	q := `SELECT t.id, t.name, t.description, t.token_hash, t.token_prefix, t.principal_id, t.scopes_json, t.scopes_updated_at, t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.created_by, p.type
 FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE 1=1`
 	var args []any
 	if filter.OwnerType != "" {
@@ -151,15 +152,16 @@ FROM api_tokens t JOIN principals p ON p.id = t.principal_id WHERE 1=1`
 	var out []store.APIToken
 	for rows.Next() {
 		var t store.APIToken
-		var exp, rev, used, scopes, createdBy, description sql.NullString
+		var exp, rev, used, scopes, scopesUpdated, createdBy, description sql.NullString
 		var created string
-		if err := rows.Scan(&t.ID, &t.Name, &description, &t.TokenHash, &t.Prefix, &t.PrincipalID, &scopes, &exp, &rev, &used, &created, &createdBy, &t.OwnerType); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &description, &t.TokenHash, &t.Prefix, &t.PrincipalID, &scopes, &scopesUpdated, &exp, &rev, &used, &created, &createdBy, &t.OwnerType); err != nil {
 			return nil, err
 		}
 		t.OwnerID = t.PrincipalID
 		t.Description = deref(description)
 		t.ScopesJSON = deref(scopes)
 		t.CreatedBy = deref(createdBy)
+		t.ScopesUpdatedAt = parseTimePtr(scopesUpdated)
 		t.ExpiresAt = parseTimePtr(exp)
 		t.RevokedAt = parseTimePtr(rev)
 		t.LastUsedAt = parseTimePtr(used)
@@ -200,6 +202,24 @@ func (s *DB) DeleteToken(ctx context.Context, id string) error {
 func (s *DB) TouchToken(ctx context.Context, id string, lastUsed time.Time) error {
 	_, err := s.exec(ctx, `UPDATE api_tokens SET last_used_at=? WHERE id=?`, fmtTime(lastUsed), id)
 	return err
+}
+
+func (s *DB) UpdateTokenScopes(ctx context.Context, id, scopesJSON string, updatedAt time.Time) error {
+	var scopes any
+	if strings.TrimSpace(scopesJSON) != "" && scopesJSON != "null" {
+		scopes = scopesJSON
+	}
+	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
+		res, err := s.txExec(ctx, tx, `UPDATE api_tokens SET scopes_json=?, scopes_updated_at=? WHERE id=? AND revoked_at IS NULL`, scopes, fmtTime(updatedAt), id)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			return store.ErrNotFound
+		}
+		return nil
+	})
 }
 
 // --- Docked Apps ---

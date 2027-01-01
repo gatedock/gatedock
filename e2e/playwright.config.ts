@@ -20,6 +20,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "off",
     ignoreHTTPSErrors: true,
+    permissions: ["clipboard-read", "clipboard-write"],
   },
   projects: [
     {

@@ -82,6 +82,7 @@ jobs:
   console:
     name: Console build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web/console
@@ -92,7 +93,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: web/console/package-lock.json
+          cache-dependency-path: |
+            web/ui/package-lock.json
+            web/console/package-lock.json
+
+      - name: Build UI package
+        working-directory: web/ui
+        run: npm ci && npm run build
 
       - name: Install
         run: npm ci
@@ -102,6 +109,14 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Resolve @gatedock/ui in Vite dev without a prebuild
+        working-directory: .
+        run: |
+          rm -rf web/ui/dist
+          cd web/core-apps && npm ci
+          cd ../..
+          timeout 120s bash scripts/check-ui-dev-resolve.sh
 
   ui:
     name: UI package build and test

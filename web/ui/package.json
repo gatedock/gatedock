@@ -10,6 +10,8 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "source": "./src/index.ts",
       "import": "./dist/gatedock-ui.js"
     },
     "./styles.css": "./src/styles.css"
@@ -34,7 +36,8 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@tanstack/react-table": "^8.21.3",
-    "@tanstack/react-virtual": "^3.13.12"
+    "@tanstack/react-virtual": "^3.13.12",
+    "lucide-react": "^0.511.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

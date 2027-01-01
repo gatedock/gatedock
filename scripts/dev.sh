@@ -153,6 +153,9 @@ ensure_console_embed() {
 }
 
 start_console_vite() {
+  # Console Vite resolves @gatedock/ui from web/ui/src. Install that package's
+  # dependencies even when web/ui/dist has not been built.
+  ensure_npm web/ui
   ensure_npm web/console
   log "Console Vite on http://localhost:${CONSOLE_PORT} (proxy → $BACKEND)"
   (

@@ -169,7 +169,8 @@ export type Token = {
   prefix: string;
   owner_type?: string;
   owner_id?: string;
-  scopes?: string[];
+  owner_name?: string;
+  scopes?: { path: string; covered?: boolean }[];
   created_at: string;
   expires_at?: string | null;
   last_used_at?: string | null;

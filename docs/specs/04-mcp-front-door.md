@@ -110,7 +110,7 @@ Public tool name:
 Examples: `ipam__allocate_address`, `rc-east__list_extensions`, `calc-api__add`.
 
 - **GateDock owns `instance_id`** at registration (RFC 02 §1). The Docked App's local MCP tool name stays stable inside the app; only the Gateway-facing name is prefixed.
-- `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) inline `openapi`, applies the prefix, then **drops tools the caller cannot invoke** under effective grants ∩ token scope.
+- `tools/list` merges tools from every healthy, enabled Docked App that advertised `mcp_url` or (fallback) inline `openapi`, applies the prefix, then **drops tools the caller cannot invoke** under the caller's effective grants (personal access tokens also intersect token scope).
 - `tools/call` rejects unknown names, wrong prefix, disabled or down apps, and unauthorized tools with a JSON-RPC error; unauthorized also yields the same audit `outcome: deny` pattern as `/apps/…`.
 - Double-underscore is deliberate: App IDs are slugs without `__`, so splitting on the first `__` is unambiguous.
 
@@ -126,7 +126,7 @@ Reuse GateDock's existing credential model (RFC 01 §1; `internal/auth`):
 | Automation | Service token, same bearer format |
 | Browser session cookie | **Not** accepted on `/mcp` in v1 — agents and scripts use tokens; keeps CSRF/Origin rules simpler |
 
-Effective grants remain **owner grants ∩ token scope**. Revoking the token or disabling the user cuts off `/mcp` immediately (opaque DB-backed tokens, not JWTs at the front door).
+Personal access tokens remain **owner grants ∩ token scope**. Service account and app tokens inherit the principal's current effective permissions. Revoking the token or disabling the principal cuts off `/mcp` immediately (opaque DB-backed tokens, not JWTs at the front door).
 
 This already satisfies the MCP transport rule that HTTP MCP servers SHOULD authenticate and that clients send `Authorization: Bearer …` on every request. GateDock does **not** need to stand up a full OAuth authorization server to be useful.
 
@@ -147,7 +147,7 @@ Same split as the rest of GateDock (RFC 01 §7–§8):
 | Check | Where |
 |---|---|
 | Token valid | Gateway (`internal/auth`) |
-| Tool visible in `tools/list` | Gateway filters by resolved `/Routes/...` grants (and token scope) |
+| Tool visible in `tools/list` | Gateway filters by resolved `/Routes/...` grants (personal access tokens also apply token scope) |
 | Tool allowed in `tools/call` | Gateway enforces that tool's resolved `requires` via `iam.MatchAnyRoutes` / equivalent |
 | Fine-grained / row-level | Docked App via IAM API |
 | Nav / Console visibility | Unchanged; MCP does not drive the sidebar |

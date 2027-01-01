@@ -10,13 +10,17 @@ import (
 const (
 	PermDirectoryRead = "/IAM/Directory/Read"
 
-	PermUsersCreate        = "/IAM/Users/Create"
-	PermUsersEdit          = "/IAM/Users/Edit"
-	PermUsersDisable       = "/IAM/Users/Disable"
-	PermUsersDelete        = "/IAM/Users/Delete"
-	PermUsersModifyGroups  = "/IAM/Users/ModifyGroups"
-	PermUsersModifyRoles   = "/IAM/Users/ModifyRoles"
-	PermUsersResetPassword = "/IAM/Users/ResetPassword"
+	PermUsersCreate           = "/IAM/Users/Create"
+	PermUsersEdit             = "/IAM/Users/Edit"
+	PermUsersDisable          = "/IAM/Users/Disable"
+	PermUsersDelete           = "/IAM/Users/Delete"
+	PermUsersModifyGroups     = "/IAM/Users/ModifyGroups"
+	PermUsersModifyRoles      = "/IAM/Users/ModifyRoles"
+	PermUsersResetPassword    = "/IAM/Users/ResetPassword"
+	PermUsersTokensView       = "/IAM/Users/Tokens/View"
+	PermUsersTokensRevoke     = "/IAM/Users/Tokens/Revoke"
+	PermUsersTokensEditScopes = "/IAM/Users/Tokens/EditScopes"
+	PermUsersTokensDelete     = "/IAM/Users/Tokens/Delete"
 
 	PermGroupsCreate        = "/IAM/Groups/Create"
 	PermGroupsEdit          = "/IAM/Groups/Edit"
@@ -51,6 +55,7 @@ func BuiltInIAMPermissions() []string {
 		PermDirectoryRead,
 		PermUsersCreate, PermUsersEdit, PermUsersDisable, PermUsersDelete,
 		PermUsersModifyGroups, PermUsersModifyRoles, PermUsersResetPassword,
+		PermUsersTokensView, PermUsersTokensRevoke, PermUsersTokensEditScopes, PermUsersTokensDelete,
 		PermGroupsCreate, PermGroupsEdit, PermGroupsDelete,
 		PermGroupsModifyMembers, PermGroupsModifyRoles,
 		PermRolesCreate, PermRolesEdit, PermRolesDelete, PermRolesModifyMembers,

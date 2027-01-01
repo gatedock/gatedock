@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import { KeyRound, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { KeyRound, X } from "lucide-react";
+import {
+  ManageGrantsDialog,
+  TokenCreate,
+  TokenList,
+  tokenScopePaths,
+  uncoveredScopePaths,
+  type TokenCreateBody,
+  type TokenListItem,
+} from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
+  listMyScopeOptions,
   listMyTokens,
   revokeMyToken,
+  updateMyTokenScopes,
   type Me,
   type PersonalToken,
 } from "../api";
@@ -27,13 +38,6 @@ function initialsOf(me: Me): string {
     .toUpperCase();
 }
 
-function formatWhen(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
-}
-
 function errorText(err: unknown): string {
   const raw = err instanceof Error ? err.message : "Request failed";
   try {
@@ -46,15 +50,13 @@ function errorText(err: unknown): string {
 }
 
 export function AccountSettings({ me, onClose }: AccountSettingsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [tokens, setTokens] = useState<PersonalToken[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scopeChoices, setScopeChoices] = useState<string[]>([]);
+  const [editing, setEditing] = useState<PersonalToken | null>(null);
   const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [expiresIn, setExpiresIn] = useState(90);
-  const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
-  const [shownOnce, setShownOnce] = useState<string | null>(null);
   const canCreate = Boolean(me.tokens_create_self);
   const effective = me.effective ?? [];
 
@@ -65,9 +67,12 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
 
   useEffect(() => {
     load().catch((e: unknown) => setError(errorText(e)));
+    listMyScopeOptions()
+      .then((res) => setScopeChoices(res.permissions))
+      .catch(() => setScopeChoices([]));
   }, []);
 
-  const scopeChoices = useMemo(() => {
+  const liveGrants = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const path of effective) {
@@ -75,30 +80,24 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
       seen.add(path);
       out.push(path);
     }
-    return out.sort((a, b) => a.localeCompare(b));
+    return out;
   }, [effective]);
 
-  async function createToken() {
-    if (!canCreate) return;
-    setBusy(true);
+  async function createToken(body: TokenCreateBody) {
+    if (!canCreate) throw new Error("Creating a personal access token requires /IAM/Tokens/CreateSelf.");
     setError(null);
     try {
       const minted = await createMyToken({
-        name: name.trim(),
-        description: description.trim(),
-        scopes: selectedScopes.map((path) => ({ path })),
-        expires_in_days: expiresIn,
+        name: body.name,
+        description: body.description,
+        expires_in_days: body.expires_in_days,
+        scopes: body.scopes.map((path) => ({ path })),
       });
-      setShownOnce(minted.token);
-      setCreating(false);
-      setName("");
-      setDescription("");
-      setSelectedScopes([]);
       await load();
+      return minted.token;
     } catch (e: unknown) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
+      throw e;
     }
   }
 
@@ -116,7 +115,6 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Delete this token? It cannot be recovered.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -129,9 +127,27 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
     }
   }
 
+  async function saveScopes(next: string[]) {
+    if (!editing) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await updateMyTokenScopes(editing.id, next);
+      const list = await listMyTokens();
+      setTokens(list);
+      setEditing((current) => (current ? list.find((row) => row.id === current.id) ?? null : current));
+    } catch (e: unknown) {
+      setError(errorText(e));
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="account-settings-backdrop" role="presentation" onClick={onClose}>
       <div
+        ref={rootRef}
         className="account-settings"
         role="dialog"
         aria-modal="true"
@@ -164,151 +180,62 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
         </section>
 
         <section className="account-settings-tokens">
-          <div className="account-settings-tokens-head">
-            <h3>
-              <KeyRound size={16} aria-hidden /> Personal access tokens
-            </h3>
-            {canCreate ? (
-              <button type="button" className="account-btn primary" disabled={busy} onClick={() => setCreating(true)}>
-                Create token
-              </button>
-            ) : (
-              <p className="account-settings-readonly">
-                Creating a personal access token requires /IAM/Tokens/CreateSelf.
-              </p>
-            )}
-          </div>
-
-          {error ? (
-            <p className="account-settings-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          {shownOnce ? (
-            <div className="account-token-once" role="status">
-              <strong>Token (shown once):</strong> <code>{shownOnce}</code>
-              <p>Store this token now. It will not be shown again.</p>
-            </div>
-          ) : null}
-
-          {creating ? (
-            <form
-              className="account-token-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void createToken();
-              }}
-            >
-              <label>
-                Name
-                <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={128} />
-              </label>
-              <label>
-                Description
-                <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={512} />
-              </label>
-              <label>
-                Expires in days
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={expiresIn}
-                  onChange={(e) => setExpiresIn(Number(e.target.value) || 90)}
-                />
-              </label>
-              <fieldset>
-                <legend>Scopes</legend>
-                <p className="account-settings-readonly">
-                  Scopes cannot exceed your current permissions. Leave all unchecked for an unscoped token that still
-                  intersects your grants at request time.
-                </p>
-                {scopeChoices.length === 0 ? (
-                  <p className="account-settings-readonly">You have no effective permissions to scope.</p>
-                ) : (
-                  <div className="account-scope-list">
-                    {scopeChoices.map((path) => (
-                      <label key={path} className="account-scope-item">
-                        <input
-                          type="checkbox"
-                          checked={selectedScopes.includes(path)}
-                          onChange={(e) => {
-                            setSelectedScopes((prev) =>
-                              e.target.checked ? [...prev, path] : prev.filter((item) => item !== path),
-                            );
-                          }}
-                        />
-                        <code>{path}</code>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </fieldset>
-              <div className="account-token-form-actions">
-                <button type="button" className="account-btn" disabled={busy} onClick={() => setCreating(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="account-btn primary" disabled={busy || !name.trim()}>
-                  Create
-                </button>
-              </div>
-            </form>
-          ) : null}
-
-          {tokens.length === 0 ? (
-            <p className="account-settings-readonly">No personal access tokens yet.</p>
-          ) : (
-            <div className="account-token-table-wrap">
-              <table className="account-token-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Description</th>
-                    <th>Prefix</th>
-                    <th>Created</th>
-                    <th>Expires</th>
-                    <th>Status</th>
-                    <th> </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tokens.map((token) => {
-                    const revoked = Boolean(token.revoked_at);
-                    return (
-                      <tr key={token.id}>
-                        <td>{token.name}</td>
-                        <td>{token.description || "—"}</td>
-                        <td>
-                          <code>{token.prefix}</code>
-                        </td>
-                        <td>{formatWhen(token.created_at)}</td>
-                        <td>{formatWhen(token.expires_at)}</td>
-                        <td>{revoked ? "Revoked" : "Active"}</td>
-                        <td className="account-token-actions">
-                          {!revoked ? (
-                            <button type="button" className="account-btn" disabled={busy} onClick={() => void revoke(token.id)}>
-                              Revoke
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="account-btn danger"
-                            disabled={busy}
-                            aria-label={`Delete ${token.name}`}
-                            onClick={() => void remove(token.id)}
-                          >
-                            <Trash2 size={14} aria-hidden /> Delete
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <TokenList
+            tokens={tokens}
+            busy={busy}
+            showScopes
+            heading={
+              <>
+                <KeyRound size={16} aria-hidden /> Personal access tokens
+              </>
+            }
+            headerNote={
+              <>
+                {!canCreate ? (
+                  <p className="account-settings-readonly">
+                    Creating a personal access token requires /IAM/Tokens/CreateSelf.
+                  </p>
+                ) : null}
+                {error ? (
+                  <p className="account-settings-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </>
+            }
+            canCreate={canCreate && !creating}
+            onCreate={() => setCreating(true)}
+            createPanel={
+              <TokenCreate
+                kind="user"
+                creating={creating}
+                onCreatingChange={setCreating}
+                scopeChoices={scopeChoices}
+                effectiveGrants={liveGrants}
+                onCreate={createToken}
+              />
+            }
+            empty={<p className="account-settings-readonly">No personal access tokens yet.</p>}
+            onRevoke={(id) => void revoke(id)}
+            onDelete={(id) => void remove(id)}
+            onEditScopes={(token: TokenListItem) => {
+              const match = tokens.find((row) => row.id === token.id);
+              if (match) setEditing(match);
+            }}
+          />
         </section>
+        <ManageGrantsDialog
+          mode="scopes"
+          scopesOpen={Boolean(editing)}
+          scopeSubject={editing?.name}
+          scopes={tokenScopePaths(editing?.scopes)}
+          uncoveredScopes={uncoveredScopePaths(editing?.scopes)}
+          scopeOptions={scopeChoices}
+          effectiveGrants={liveGrants}
+          anchor={rootRef.current}
+          onClose={() => setEditing(null)}
+          onScopesChange={saveScopes}
+        />
       </div>
     </div>
   );
