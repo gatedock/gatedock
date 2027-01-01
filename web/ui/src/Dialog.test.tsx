@@ -50,6 +50,10 @@ describe("Dialog", () => {
     await user.click(screen.getByRole("button", { name: "Open" }));
     const dialog = await screen.findByRole("dialog", { name: "Example" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(close).toHaveAttribute("title", "Close");
+    expect(close).toHaveClass("gd-dialog-close");
+    expect(close).toHaveTextContent("");
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save — see error above");
     expect(screen.getByLabelText("Name")).toHaveFocus();
     await user.keyboard("{Escape}");

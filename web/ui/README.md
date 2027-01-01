@@ -1,6 +1,6 @@
 # @gatedock/ui
 
-Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill. `IconButton` is a square icon button whose `label` is both the accessible name and the tooltip.
+Shared Web Console UI components. `DataGrid` is a headless TanStack Table + Virtual grid styled with the Console's plain CSS. `Badge` is the shared status pill. `IconButton` is a square icon button whose `label` is both the accessible name and the tooltip. Dialog headers use an icon-only Close control with the Lucide `X` mark, `aria-label="Close"`, and a Close tooltip.
 
 Row actions use `IconButton` with [Lucide](https://lucide.dev/icons/) icons. Import each icon by name from `lucide-react` so the bundle keeps only the icons it uses. React stays on the Console import map; Lucide must use that same React copy.
 

@@ -455,6 +455,38 @@
   gap: 0.75rem;
 }
 
+/* Beat Docked App `.gd-btn` padding so the 32px icon close stays square. */
+.gd-dialog-close,
+.gd-grid-dialog-header .gd-btn.gd-dialog-close {
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.gd-dialog-close:hover:not(:disabled),
+.gd-grid-dialog-header .gd-btn.gd-dialog-close:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: transparent;
+  color: #0f172a;
+}
+
+.gd-dialog-close:focus-visible,
+.gd-grid-dialog-header .gd-btn.gd-dialog-close:focus-visible {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 1px;
+}
+
 .gd-grid-dialog h2 {
   margin: 0;
   font-size: 0.95rem;

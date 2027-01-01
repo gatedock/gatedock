@@ -60,4 +60,16 @@ func TestLoginURL(t *testing.T) {
 	if got := loginReasonMessage("<script>alert(1)</script>"); got != "" {
 		t.Fatalf("injection mapped to %q", got)
 	}
+	if got := loginReasonMessage("expired"); got != "Your session expired." {
+		t.Fatalf("expired message=%q", got)
+	}
+	if got := loginContinueMessage(true, true); got != "Sign in to continue where you left off." {
+		t.Fatalf("local continue=%q", got)
+	}
+	if got := loginContinueMessage(false, true); got != "Sign in with your organization's account to continue." {
+		t.Fatalf("sso continue=%q", got)
+	}
+	if got := loginContinueMessage(false, false); got != "" {
+		t.Fatalf("no-auth continue=%q", got)
+	}
 }
