@@ -1044,7 +1044,6 @@ function PrincipalTokensSection({ principal, access }) {
     }
   }
   async function remove(id) {
-    if (!window.confirm("Delete this token? It cannot be recovered.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -2067,7 +2066,6 @@ function TokensTab({ access }) {
     }
   }
   async function remove(id) {
-    if (!window.confirm("Delete this token? It cannot be recovered.")) return;
     setBusy(true);
     setError(null);
     try {

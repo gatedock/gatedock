@@ -406,7 +406,10 @@ test.describe("IAM Principals", () => {
       await expect(saCard.getByRole("button", { name: `Delete ${tokenName}` })).toHaveCount(0);
       await saCard.getByRole("button", { name: "Revoke" }).click();
       await expect(saCard.getByText("Revoked")).toBeVisible();
-      page.once("dialog", (d) => d.accept());
+      page.once("dialog", (d) => {
+        expect(d.message()).toBe("Delete this token? It cannot be recovered.");
+        void d.accept();
+      });
       await saCard.getByRole("button", { name: `Delete ${tokenName}` }).click();
       await expect(tokens.locator(".gd-token-card").filter({ hasText: tokenName })).toHaveCount(0);
     } finally {
@@ -454,7 +457,10 @@ test.describe("IAM Principals", () => {
       await expect(card.getByText(tokenName, { exact: true })).toBeVisible();
       await card.getByRole("button", { name: "Revoke" }).click();
       await expect(card.getByText("Revoked")).toBeVisible();
-      page.once("dialog", (d) => d.accept());
+      page.once("dialog", (d) => {
+        expect(d.message()).toBe("Delete this token? It cannot be recovered.");
+        void d.accept();
+      });
       await card.getByRole("button", { name: `Delete ${tokenName}` }).click();
       await expect(page.locator(".gd-token-card").filter({ hasText: tokenName })).toHaveCount(0);
     } finally {

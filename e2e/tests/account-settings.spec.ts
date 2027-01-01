@@ -67,7 +67,10 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.getByText("Revoked")).toBeVisible();
     await expect(card.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 
-    page.once("dialog", (d) => d.accept());
+    page.once("dialog", (d) => {
+      expect(d.message()).toBe("Delete this token? It cannot be recovered.");
+      void d.accept();
+    });
     await card.getByRole("button", { name: `Delete ${name}` }).click();
     await expect(dialog.locator(".gd-token-card").filter({ hasText: name })).toHaveCount(0);
   });

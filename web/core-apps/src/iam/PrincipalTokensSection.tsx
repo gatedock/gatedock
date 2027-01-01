@@ -88,7 +88,6 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Delete this token? It cannot be recovered.")) return;
     setBusy(true);
     setError(null);
     try {

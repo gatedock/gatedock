@@ -77,7 +77,6 @@ export function TokensTab({ access }: TokensTabProps) {
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Delete this token? It cannot be recovered.")) return;
     setBusy(true);
     setError(null);
     try {

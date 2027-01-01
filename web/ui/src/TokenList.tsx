@@ -82,6 +82,7 @@ export function TokenList({
                     name={token.name}
                     disabled={busy}
                     onClick={() => {
+                      if (!window.confirm("Delete this token? It cannot be recovered.")) return;
                       void onDelete(token.id);
                     }}
                   />
