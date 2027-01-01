@@ -91,6 +91,7 @@ export type DockedApp = {
   provides?: Array<string | CapabilityProvide>;
   requires?: Array<string | CapabilityRequire>;
   dependents?: string[];
+  last_provider_dependents?: string[];
   degraded?: boolean;
   degraded_reason?: string;
 };

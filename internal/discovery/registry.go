@@ -19,8 +19,11 @@ type Registry struct {
 	Client *Client
 	// AfterRefresh is called after a successful discovery refresh and role sync.
 	AfterRefresh func()
-	mu           sync.RWMutex
-	cache        map[string]AppSnapshot
+	// ExclusiveTypes are capability types that allow only one enabled provider.
+	// The Gateway sets this list; Docked Apps cannot opt into it.
+	ExclusiveTypes map[string]bool
+	mu             sync.RWMutex
+	cache          map[string]AppSnapshot
 }
 
 // NewRegistry creates an empty registry.
@@ -117,7 +120,7 @@ func (r *Registry) recomputeDegraded() {
 }
 
 func (r *Registry) providerConflict(appID string, provides []Capability) error {
-	return EnabledProviderConflict(r.CapabilityStates(), appID, provides)
+	return EnabledProviderConflict(r.CapabilityStates(), appID, provides, r.ExclusiveTypes)
 }
 
 func snapshotFromApp(a store.DockedApp) AppSnapshot {

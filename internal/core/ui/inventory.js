@@ -2950,8 +2950,8 @@ function InventoryApp() {
     }
     if (!skipDisableWarn && editing && editing !== "new" && !form.enabled) {
       const current = apps.find((app2) => app2.id === editing);
-      if (current && current.enabled !== false && (((_a2 = current.dependents) == null ? void 0 : _a2.length) ?? 0) > 0) {
-        setDisableWarn(current.dependents ?? []);
+      if (current && current.enabled !== false && (((_a2 = current.last_provider_dependents) == null ? void 0 : _a2.length) ?? 0) > 0) {
+        setDisableWarn(current.last_provider_dependents ?? []);
         return;
       }
     }

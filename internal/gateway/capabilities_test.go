@@ -39,16 +39,17 @@ func TestCapabilityLookupAndMetadataScanPermission(t *testing.T) {
 		t.Fatalf("lookup: %d %s", lookup.Code, lookup.Body.String())
 	}
 	var found struct {
-		Type     string `json:"type"`
-		Provider struct {
+		Type      string `json:"type"`
+		Providers []struct {
 			ID       string         `json:"id"`
+			Healthy  bool           `json:"healthy"`
 			Metadata map[string]any `json:"metadata"`
-		} `json:"provider"`
+		} `json:"providers"`
 	}
 	if err := json.Unmarshal(lookup.Body.Bytes(), &found); err != nil {
 		t.Fatal(err)
 	}
-	if found.Provider.ID != "store" || found.Provider.Metadata["region"] != "east" {
+	if len(found.Providers) != 1 || found.Providers[0].ID != "store" || !found.Providers[0].Healthy || found.Providers[0].Metadata["region"] != "east" {
 		t.Fatalf("lookup body=%s", lookup.Body.String())
 	}
 
@@ -96,14 +97,16 @@ func TestCapabilityLookupAndMetadataScanPermission(t *testing.T) {
 	}
 }
 
-func TestOneEnabledProviderAndDependents(t *testing.T) {
+func TestMultipleProvidersLookupDependentsAndExclusiveType(t *testing.T) {
 	srv, _, _ := setup(t)
 	h := srv.Handler()
 	admin := login(t, h)
 
-	a := metadataServer(t, map[string]any{"name": "Store A", "provides": []string{"object-store"}})
-	b := metadataServer(t, map[string]any{"name": "Store B", "provides": []string{"object-store"}})
+	a := metadataServer(t, map[string]any{"name": "Store A", "provides": []any{map[string]any{"type": "object-store", "metadata": map[string]any{"region": "east"}}}})
+	b := metadataServer(t, map[string]any{"name": "Store B", "provides": []any{map[string]any{"type": "object-store", "metadata": map[string]any{"region": "west"}}}})
 	files := metadataServer(t, map[string]any{"name": "Files", "requires": []string{"object-store"}})
+	ctxA := metadataServer(t, map[string]any{"name": "Context A", "provides": []string{"user-context"}})
+	ctxB := metadataServer(t, map[string]any{"name": "Context B", "provides": []string{"user-context"}})
 
 	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-a","base_url":"`+a.URL+`"}`); rr.Code != 200 {
 		t.Fatalf("create a: %d %s", rr.Code, rr.Body.String())
@@ -111,9 +114,30 @@ func TestOneEnabledProviderAndDependents(t *testing.T) {
 	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"files","base_url":"`+files.URL+`"}`); rr.Code != 200 {
 		t.Fatalf("create files: %d %s", rr.Code, rr.Body.String())
 	}
-	conflict := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-b","base_url":"`+b.URL+`"}`)
-	if conflict.Code != http.StatusConflict {
-		t.Fatalf("second provider: %d %s", conflict.Code, conflict.Body.String())
+	second := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-b","base_url":"`+b.URL+`"}`)
+	if second.Code != 200 {
+		t.Fatalf("second shared provider: %d %s", second.Code, second.Body.String())
+	}
+
+	lookup := doJSON(t, h, http.MethodGet, "/api/capabilities/object-store", admin, "")
+	if lookup.Code != 200 {
+		t.Fatalf("lookup: %d %s", lookup.Code, lookup.Body.String())
+	}
+	var found struct {
+		Providers []struct {
+			ID       string         `json:"id"`
+			Healthy  bool           `json:"healthy"`
+			Metadata map[string]any `json:"metadata"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(lookup.Body.Bytes(), &found); err != nil {
+		t.Fatal(err)
+	}
+	if len(found.Providers) != 2 || found.Providers[0].ID != "store-a" || found.Providers[1].ID != "store-b" {
+		t.Fatalf("lookup body=%s", lookup.Body.String())
+	}
+	if found.Providers[0].Metadata["region"] != "east" || found.Providers[1].Metadata["region"] != "west" || !found.Providers[0].Healthy || !found.Providers[1].Healthy {
+		t.Fatalf("lookup metadata=%s", lookup.Body.String())
 	}
 
 	list := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
@@ -121,27 +145,48 @@ func TestOneEnabledProviderAndDependents(t *testing.T) {
 		t.Fatalf("list: %d %s", list.Code, list.Body.String())
 	}
 	var apps []struct {
-		ID         string   `json:"id"`
-		Dependents []string `json:"dependents"`
-		Enabled    bool     `json:"enabled"`
+		ID                     string   `json:"id"`
+		Dependents             []string `json:"dependents"`
+		LastProviderDependents []string `json:"last_provider_dependents"`
+		Enabled                bool     `json:"enabled"`
 	}
 	if err := json.Unmarshal(list.Body.Bytes(), &apps); err != nil {
 		t.Fatal(err)
 	}
-	found := false
+	seen := map[string]bool{}
 	for _, app := range apps {
-		if app.ID == "store-a" {
-			found = true
+		if app.ID == "store-a" || app.ID == "store-b" {
+			seen[app.ID] = true
 			if len(app.Dependents) != 1 || app.Dependents[0] != "files" {
-				t.Fatalf("dependents=%v", app.Dependents)
+				t.Fatalf("%s dependents=%v", app.ID, app.Dependents)
+			}
+			if len(app.LastProviderDependents) != 0 {
+				t.Fatalf("%s should not be the last healthy provider: %v", app.ID, app.LastProviderDependents)
 			}
 		}
-		if app.ID == "store-b" && app.Enabled {
-			t.Fatal("conflicting provider stayed enabled")
-		}
 	}
-	if !found {
-		t.Fatal("store-a missing from inventory")
+	if !seen["store-a"] || !seen["store-b"] {
+		t.Fatal("both providers missing from inventory")
+	}
+
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"context-a","base_url":"`+ctxA.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create context a: %d %s", rr.Code, rr.Body.String())
+	}
+	conflict := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"context-b","base_url":"`+ctxB.URL+`"}`)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("second exclusive provider: %d %s", conflict.Code, conflict.Body.String())
+	}
+	if !strings.Contains(conflict.Body.String(), "user-context") {
+		t.Fatalf("exclusive conflict error=%s", conflict.Body.String())
+	}
+	list = doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
+	if err := json.Unmarshal(list.Body.Bytes(), &apps); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range apps {
+		if app.ID == "context-b" && app.Enabled {
+			t.Fatal("conflicting exclusive provider stayed enabled")
+		}
 	}
 }
 
@@ -227,7 +272,7 @@ func TestDockAndEnableBlockedWhenProviderDisabledOrUnhealthy(t *testing.T) {
 	if blockedDisabled.Code != http.StatusConflict {
 		t.Fatalf("dock with disabled provider: %d %s", blockedDisabled.Code, blockedDisabled.Body.String())
 	}
-	if !strings.Contains(blockedDisabled.Body.String(), "disabled") {
+	if !strings.Contains(blockedDisabled.Body.String(), "no enabled provider") {
 		t.Fatalf("disabled dock error=%s", blockedDisabled.Body.String())
 	}
 	list := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
@@ -270,12 +315,105 @@ func TestDockAndEnableBlockedWhenProviderDisabledOrUnhealthy(t *testing.T) {
 	if blockedDown.Code != http.StatusConflict {
 		t.Fatalf("dock with unhealthy provider: %d %s", blockedDown.Code, blockedDown.Body.String())
 	}
-	if !strings.Contains(blockedDown.Body.String(), "unhealthy") {
+	if !strings.Contains(blockedDown.Body.String(), "no healthy provider") {
 		t.Fatalf("unhealthy dock error=%s", blockedDown.Body.String())
 	}
 	list = doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
 	if strings.Contains(list.Body.String(), `"id":"files"`) {
 		t.Fatalf("blocked unhealthy dock stayed registered: %s", list.Body.String())
+	}
+}
+
+func TestDependentStaysUpWhileAnotherHealthyProviderRemains(t *testing.T) {
+	srv, _, st := setup(t)
+	h := srv.Handler()
+	admin := login(t, h)
+
+	var mu sync.Mutex
+	aDown, bDown := false, false
+	store := func(name string, down *bool) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			isDown := *down
+			mu.Unlock()
+			if r.URL.Path == "/.well-known/gatedock/metadata.json" {
+				if isDown {
+					http.Error(w, "down", http.StatusBadGateway)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "provides": []string{"object-store"}})
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+	}
+	a := store("Store A", &aDown)
+	b := store("Store B", &bDown)
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	files := metadataServer(t, map[string]any{
+		"name":          "Files",
+		"defaultUIMode": "api-only",
+		"requires":      []string{"object-store"},
+		"permissions":   []string{"/Routes/{app-id}"},
+	})
+
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-a","base_url":"`+a.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create a: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"store-b","base_url":"`+b.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create b: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", admin, `{"id":"files","base_url":"`+files.URL+`"}`); rr.Code != 200 {
+		t.Fatalf("create files: %d %s", rr.Code, rr.Body.String())
+	}
+
+	user := seedLocalUser(t, st, "files-multi", "files-multi-pw")
+	grantPaths(t, st, user.ID, "/Routes/files/*")
+	reloadPolicy(t, srv)
+	cookie := loginAs(t, h, "files-multi", "files-multi-pw")
+
+	mu.Lock()
+	aDown = true
+	mu.Unlock()
+	_ = srv.Registry.RefreshOne(context.Background(), "store-a")
+	_ = srv.Registry.RefreshOne(context.Background(), "store-a")
+	stillUp := doJSON(t, h, http.MethodGet, "/apps/files/", cookie, "")
+	if stillUp.Code != 200 {
+		t.Fatalf("files while store-b remains: %d %s", stillUp.Code, stillUp.Body.String())
+	}
+
+	if rr := doJSON(t, h, http.MethodPatch, "/apps/inventory/api/apps/store-b", admin, `{"enabled":false}`); rr.Code != 200 {
+		t.Fatalf("disable store-b: %d %s", rr.Code, rr.Body.String())
+	}
+	degraded := doJSON(t, h, http.MethodGet, "/apps/files/", cookie, "")
+	if degraded.Code != http.StatusServiceUnavailable {
+		t.Fatalf("files after last provider gone: %d %s", degraded.Code, degraded.Body.String())
+	}
+
+	mu.Lock()
+	aDown = false
+	mu.Unlock()
+	if err := srv.Registry.RefreshOne(context.Background(), "store-a"); err != nil {
+		t.Fatal(err)
+	}
+	recovered := doJSON(t, h, http.MethodGet, "/apps/files/", cookie, "")
+	if recovered.Code != 200 {
+		t.Fatalf("files after store-a recovered: %d %s", recovered.Code, recovered.Body.String())
+	}
+
+	list := doJSON(t, h, http.MethodGet, "/apps/inventory/api/apps", admin, "")
+	var apps []struct {
+		ID                     string   `json:"id"`
+		LastProviderDependents []string `json:"last_provider_dependents"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &apps); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range apps {
+		if app.ID == "store-a" && (len(app.LastProviderDependents) != 1 || app.LastProviderDependents[0] != "files") {
+			t.Fatalf("store-a last provider dependents=%v", app.LastProviderDependents)
+		}
 	}
 }
 

@@ -263,7 +263,7 @@ This section follows the Trust Model above.
 - **Non-user workflows use service account tokens.** Background jobs, scheduled tasks, and system automations use a service account created for that workflow, granted only what the workflow needs (e.g. `/Routes/ipam/Subnets/allocate`). Effective grants = service account grants ∩ token scope.
 - **Same RBAC and central audit log** as browser and script traffic.
 - **Originating-user correlation:** user-initiated chains pass the incoming `X-GateDock-Request-ID`. The Gateway records it as `parent_request_id` and sets `on_behalf_of` so the audit log links the chain (user → VM app → IPAM app).
-- Capabilities are declared in App Discovery (`provides` / `requires`, RFC 02 §5). Apps look up providers by type. A new dock or enable is blocked when a hard require is missing, disabled, or unhealthy; the app is not registered or enabled. An already-docked app whose provider later goes down is marked degraded and returns 503 on its routes until the provider recovers.
+- Capabilities are declared in App Discovery (`provides` / `requires`, RFC 02 §5). Apps look up every enabled provider of a type. A hard require is met when at least one enabled, healthy provider exists. A new dock or enable is blocked when no such provider remains; the app is not registered or enabled. An already-docked app is marked degraded and returns 503 on its routes only when no enabled, healthy provider of a required type remains, and it recovers when any provider of that type comes back.
 
 ## 7. Last-mile identity: Gateway → Docked App
 

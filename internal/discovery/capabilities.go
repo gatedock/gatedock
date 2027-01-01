@@ -193,7 +193,8 @@ type AppCapabilityState struct {
 	Requires []Requirement
 }
 
-// ProviderConflictError is returned when enabling a second provider for a type.
+// ProviderConflictError is returned when enabling a second provider for a
+// Gateway-fronted capability type that allows only one enabled provider.
 type ProviderConflictError struct {
 	Type     string
 	Existing string
@@ -205,15 +206,18 @@ func (e ProviderConflictError) Error() string {
 }
 
 // EnabledProviderConflict reports whether appID providing types would collide
-// with another enabled Docked App.
-func EnabledProviderConflict(apps []AppCapabilityState, appID string, provides []Capability) error {
+// with another enabled Docked App for a type in exclusive.
+func EnabledProviderConflict(apps []AppCapabilityState, appID string, provides []Capability, exclusive map[string]bool) error {
+	if len(exclusive) == 0 {
+		return nil
+	}
 	enabled := map[string]string{}
 	for _, app := range apps {
 		if !app.Enabled || app.ID == appID {
 			continue
 		}
 		for _, c := range app.Provides {
-			if c.Type == "" {
+			if c.Type == "" || !exclusive[c.Type] {
 				continue
 			}
 			if _, ok := enabled[c.Type]; !ok {
@@ -222,6 +226,9 @@ func EnabledProviderConflict(apps []AppCapabilityState, appID string, provides [
 		}
 	}
 	for _, c := range provides {
+		if !exclusive[c.Type] {
+			continue
+		}
 		if other, ok := enabled[c.Type]; ok {
 			return ProviderConflictError{Type: c.Type, Existing: other, AppID: appID}
 		}
@@ -229,38 +236,92 @@ func EnabledProviderConflict(apps []AppCapabilityState, appID string, provides [
 	return nil
 }
 
-// LookupProvider returns the enabled provider of typ, if any.
-func LookupProvider(apps []AppCapabilityState, typ string) (AppCapabilityState, Capability, bool) {
+// ProviderMatch is one enabled provider of a capability type.
+type ProviderMatch struct {
+	App AppCapabilityState
+	Cap Capability
+}
+
+// LookupProviders returns every enabled provider of typ, sorted by App ID.
+func LookupProviders(apps []AppCapabilityState, typ string) []ProviderMatch {
+	var out []ProviderMatch
 	for _, app := range apps {
 		if !app.Enabled {
 			continue
 		}
 		if cap, ok := providesType(app.Provides, typ); ok {
-			return app, cap, true
+			out = append(out, ProviderMatch{App: app, Cap: cap})
 		}
 	}
-	return AppCapabilityState{}, Capability{}, false
+	sort.Slice(out, func(i, j int) bool { return out[i].App.ID < out[j].App.ID })
+	return out
 }
 
-// DependentsOf returns App IDs that hard-require a capability provided by appID.
+// DependentsOf returns App IDs that hard-require a capability type provided by appID.
+// Every provider of a type shares the same dependents for that type.
 func DependentsOf(apps []AppCapabilityState, appID string) []string {
-	var provided []string
+	return dependentsForTypes(apps, appID, providedTypes(apps, appID), false)
+}
+
+// LastProviderDependents returns dependents that would lose their last enabled,
+// healthy provider if appID were disabled. Empty when appID is not that last provider.
+func LastProviderDependents(apps []AppCapabilityState, appID string) []string {
+	var self AppCapabilityState
+	found := false
 	for _, app := range apps {
 		if app.ID == appID {
-			provided = CapabilityTypes(app.Provides)
+			self = app
+			found = true
 			break
 		}
 	}
-	if len(provided) == 0 {
+	if !found || !self.Enabled || !self.Healthy {
+		return nil
+	}
+	var lastTypes []string
+	for _, typ := range CapabilityTypes(self.Provides) {
+		if !hasOtherHealthyProvider(apps, appID, typ) {
+			lastTypes = append(lastTypes, typ)
+		}
+	}
+	return dependentsForTypes(apps, appID, lastTypes, true)
+}
+
+func providedTypes(apps []AppCapabilityState, appID string) []string {
+	for _, app := range apps {
+		if app.ID == appID {
+			return CapabilityTypes(app.Provides)
+		}
+	}
+	return nil
+}
+
+func hasOtherHealthyProvider(apps []AppCapabilityState, appID, typ string) bool {
+	for _, app := range apps {
+		if app.ID == appID || !app.Enabled || !app.Healthy {
+			continue
+		}
+		if _, ok := providesType(app.Provides, typ); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func dependentsForTypes(apps []AppCapabilityState, appID string, types []string, enabledOnly bool) []string {
+	if len(types) == 0 {
 		return nil
 	}
 	want := map[string]bool{}
-	for _, typ := range provided {
+	for _, typ := range types {
 		want[typ] = true
 	}
 	var out []string
 	for _, app := range apps {
 		if app.ID == appID {
+			continue
+		}
+		if enabledOnly && !app.Enabled {
 			continue
 		}
 		for _, req := range app.Requires {
@@ -274,14 +335,22 @@ func DependentsOf(apps []AppCapabilityState, appID string) []string {
 	return out
 }
 
+func hasHealthyProvider(providers []AppCapabilityState) bool {
+	for _, p := range providers {
+		if p.Enabled && p.Healthy {
+			return true
+		}
+	}
+	return false
+}
+
 // DegradedStatus reports whether an enabled app is degraded and why.
+// A hard require is met when at least one enabled, healthy provider exists.
 func DegradedStatus(apps []AppCapabilityState, appID string) (bool, string) {
 	var self AppCapabilityState
 	found := false
-	byID := map[string]AppCapabilityState{}
 	providers := map[string][]AppCapabilityState{}
 	for _, app := range apps {
-		byID[app.ID] = app
 		if app.ID == appID {
 			self = app
 			found = true
@@ -300,25 +369,29 @@ func DegradedStatus(apps []AppCapabilityState, appID string) (bool, string) {
 			continue
 		}
 		cands := providers[typ]
-		var enabled *AppCapabilityState
-		var disabled []string
-		for i := range cands {
-			p := cands[i]
+		if hasHealthyProvider(cands) {
+			continue
+		}
+		var enabled, disabled, unhealthy []string
+		for _, p := range cands {
 			if p.Enabled {
-				cp := p
-				enabled = &cp
-				break
+				enabled = append(enabled, p.ID)
+				if !p.Healthy {
+					unhealthy = append(unhealthy, p.ID)
+				}
+			} else {
+				disabled = append(disabled, p.ID)
 			}
-			disabled = append(disabled, p.ID)
 		}
 		switch {
-		case enabled == nil && len(disabled) == 0:
+		case len(cands) == 0:
 			reasons = append(reasons, fmt.Sprintf("required capability %q is missing", typ))
-		case enabled == nil:
+		case len(enabled) == 0:
 			sort.Strings(disabled)
-			reasons = append(reasons, fmt.Sprintf("required capability %q provider %q is disabled", typ, disabled[0]))
-		case !enabled.Healthy:
-			reasons = append(reasons, fmt.Sprintf("required capability %q provider %q is unhealthy", typ, enabled.ID))
+			reasons = append(reasons, fmt.Sprintf("required capability %q has no enabled provider", typ))
+		default:
+			sort.Strings(unhealthy)
+			reasons = append(reasons, fmt.Sprintf("required capability %q has no healthy provider", typ))
 		}
 	}
 	if len(reasons) == 0 {
@@ -331,7 +404,7 @@ func DegradedStatus(apps []AppCapabilityState, appID string) (bool, string) {
 func RefreshOrder(apps []AppCapabilityState) []string {
 	ids := make([]string, 0, len(apps))
 	byID := map[string]AppCapabilityState{}
-	providerOf := map[string]string{}
+	providersOf := map[string][]string{}
 	for _, app := range apps {
 		ids = append(ids, app.ID)
 		byID[app.ID] = app
@@ -339,9 +412,7 @@ func RefreshOrder(apps []AppCapabilityState) []string {
 			continue
 		}
 		for _, c := range app.Provides {
-			if _, ok := providerOf[c.Type]; !ok {
-				providerOf[c.Type] = app.ID
-			}
+			providersOf[c.Type] = append(providersOf[c.Type], app.ID)
 		}
 	}
 	sort.Strings(ids)
@@ -352,12 +423,13 @@ func RefreshOrder(apps []AppCapabilityState) []string {
 	}
 	for _, app := range apps {
 		for _, req := range app.Requires {
-			provider := providerOf[req.Capability]
-			if provider == "" || provider == app.ID {
-				continue
+			for _, provider := range providersOf[req.Capability] {
+				if provider == "" || provider == app.ID {
+					continue
+				}
+				edges[provider] = append(edges[provider], app.ID)
+				incoming[app.ID]++
 			}
-			edges[provider] = append(edges[provider], app.ID)
-			incoming[app.ID]++
 		}
 	}
 	var ready []string

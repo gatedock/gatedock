@@ -67,13 +67,17 @@ func TestLookupDependentsDegradedAndOrder(t *testing.T) {
 		{ID: "store", Enabled: true, Healthy: true, Provides: []Capability{{Type: "object-store", Metadata: json.RawMessage(`{"region":"east"}`)}}},
 		{ID: "photos", Enabled: true, Healthy: true, Requires: []Requirement{{Capability: "object-store"}}},
 	}
-	provider, cap, ok := LookupProvider(apps, "object-store")
-	if !ok || provider.ID != "store" || string(cap.Metadata) != `{"region":"east"}` {
-		t.Fatalf("lookup=%+v cap=%+v ok=%v", provider, cap, ok)
+	matches := LookupProviders(apps, "object-store")
+	if len(matches) != 1 || matches[0].App.ID != "store" || string(matches[0].Cap.Metadata) != `{"region":"east"}` {
+		t.Fatalf("lookup=%+v", matches)
 	}
 	deps := DependentsOf(apps, "store")
 	if len(deps) != 2 || deps[0] != "files" || deps[1] != "photos" {
 		t.Fatalf("dependents=%v", deps)
+	}
+	last := LastProviderDependents(apps, "store")
+	if len(last) != 2 || last[0] != "files" || last[1] != "photos" {
+		t.Fatalf("last provider dependents=%v", last)
 	}
 	if degraded, reason := DegradedStatus(apps, "files"); degraded {
 		t.Fatalf("unexpected degraded: %s", reason)
@@ -104,16 +108,70 @@ func TestLookupDependentsDegradedAndOrder(t *testing.T) {
 	}
 }
 
-func TestEnabledProviderConflict(t *testing.T) {
+func TestMultipleProvidersStayHealthyUntilLastHealthyProviderIsGone(t *testing.T) {
+	apps := []AppCapabilityState{
+		{ID: "files", Enabled: true, Healthy: true, Requires: []Requirement{{Capability: "object-store"}}},
+		{ID: "store-a", Enabled: true, Healthy: true, Provides: []Capability{{Type: "object-store"}}},
+		{ID: "store-b", Enabled: true, Healthy: false, Provides: []Capability{{Type: "object-store", Metadata: json.RawMessage(`{"region":"west"}`)}}},
+	}
+	matches := LookupProviders(apps, "object-store")
+	if len(matches) != 2 || matches[0].App.ID != "store-a" || matches[1].App.ID != "store-b" || matches[1].App.Healthy {
+		t.Fatalf("lookup=%+v", matches)
+	}
+	if deps := DependentsOf(apps, "store-b"); len(deps) != 1 || deps[0] != "files" {
+		t.Fatalf("dependents of second provider=%v", deps)
+	}
+	if last := LastProviderDependents(apps, "store-b"); len(last) != 0 {
+		t.Fatalf("unhealthy provider should not be last healthy provider: %v", last)
+	}
+	if last := LastProviderDependents(apps, "store-a"); len(last) != 1 || last[0] != "files" {
+		t.Fatalf("last healthy provider dependents=%v", last)
+	}
+	if degraded, reason := DegradedStatus(apps, "files"); degraded {
+		t.Fatalf("one healthy provider should satisfy require: %s", reason)
+	}
+	apps[1].Healthy = false
+	degraded, reason := DegradedStatus(apps, "files")
+	if !degraded || reason == "" {
+		t.Fatalf("expected degrade when no healthy provider remains, got %v %q", degraded, reason)
+	}
+	apps[2].Healthy = true
+	if degraded, reason := DegradedStatus(apps, "files"); degraded {
+		t.Fatalf("recovery when any provider returns: %s", reason)
+	}
+	order := RefreshOrder(apps)
+	filesAt, aAt, bAt := -1, -1, -1
+	for i, id := range order {
+		switch id {
+		case "files":
+			filesAt = i
+		case "store-a":
+			aAt = i
+		case "store-b":
+			bAt = i
+		}
+	}
+	if filesAt < 0 || aAt < 0 || bAt < 0 || aAt > filesAt || bAt > filesAt {
+		t.Fatalf("order=%v", order)
+	}
+}
+
+func TestEnabledProviderConflictOnlyForExclusiveTypes(t *testing.T) {
+	exclusive := map[string]bool{"user-context": true}
 	apps := []AppCapabilityState{
 		{ID: "store", Enabled: true, Provides: []Capability{{Type: "object-store"}}},
 		{ID: "store-b", Enabled: false, Provides: []Capability{{Type: "object-store"}}},
+		{ID: "context", Enabled: true, Provides: []Capability{{Type: "user-context"}}},
+		{ID: "context-b", Enabled: false, Provides: []Capability{{Type: "user-context"}}},
 	}
-	if err := EnabledProviderConflict(apps, "store-b", []Capability{{Type: "object-store"}}); err == nil {
-		t.Fatal("expected conflict")
+	if err := EnabledProviderConflict(apps, "store-b", []Capability{{Type: "object-store"}}, exclusive); err != nil {
+		t.Fatalf("shared type should allow a second provider: %v", err)
 	}
-	apps[0].Enabled = false
-	if err := EnabledProviderConflict(apps, "store-b", []Capability{{Type: "object-store"}}); err != nil {
+	if err := EnabledProviderConflict(apps, "context-b", []Capability{{Type: "user-context"}}, exclusive); err == nil {
+		t.Fatal("expected exclusive type conflict")
+	}
+	apps[2].Enabled = false
+	if err := EnabledProviderConflict(apps, "context-b", []Capability{{Type: "user-context"}}, exclusive); err != nil {
 		t.Fatal(err)
 	}
 }

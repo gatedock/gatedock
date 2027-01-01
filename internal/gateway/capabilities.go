@@ -13,13 +13,30 @@ import (
 // PermMetadataRead lets a caller scan enabled Docked App metadata.
 const PermMetadataRead = "/Gateway/Metadata/Read"
 
+// exclusiveCapabilityTypes are capability types the Gateway itself fronts with
+// fixed routes. Only one enabled provider is allowed for each. Docked Apps
+// cannot add types to this list. Seeded with user-context for issue #148.
+var exclusiveCapabilityTypes = map[string]bool{
+	"user-context": true,
+}
+
+// ExclusiveCapabilityTypes returns a copy of the Gateway-fronted exclusive types.
+func ExclusiveCapabilityTypes() map[string]bool {
+	out := make(map[string]bool, len(exclusiveCapabilityTypes))
+	for typ := range exclusiveCapabilityTypes {
+		out[typ] = true
+	}
+	return out
+}
+
 type inventoryApp struct {
 	store.DockedApp
-	Provides       []discovery.Capability  `json:"provides"`
-	Requires       []discovery.Requirement `json:"requires"`
-	Dependents     []string                `json:"dependents"`
-	Degraded       bool                    `json:"degraded"`
-	DegradedReason string                  `json:"degraded_reason,omitempty"`
+	Provides               []discovery.Capability  `json:"provides"`
+	Requires               []discovery.Requirement `json:"requires"`
+	Dependents             []string                `json:"dependents"`
+	LastProviderDependents []string                `json:"last_provider_dependents"`
+	Degraded               bool                    `json:"degraded"`
+	DegradedReason         string                  `json:"degraded_reason,omitempty"`
 }
 
 type metadataScanApp struct {
@@ -52,6 +69,10 @@ func (s *Server) enrichInventoryApp(a store.DockedApp) inventoryApp {
 	if deps == nil {
 		deps = []string{}
 	}
+	last := discovery.LastProviderDependents(states, a.ID)
+	if last == nil {
+		last = []string{}
+	}
 	if provides == nil {
 		provides = []discovery.Capability{}
 	}
@@ -59,12 +80,13 @@ func (s *Server) enrichInventoryApp(a store.DockedApp) inventoryApp {
 		requires = []discovery.Requirement{}
 	}
 	return inventoryApp{
-		DockedApp:      a,
-		Provides:       provides,
-		Requires:       requires,
-		Dependents:     deps,
-		Degraded:       degraded,
-		DegradedReason: reason,
+		DockedApp:              a,
+		Provides:               provides,
+		Requires:               requires,
+		Dependents:             deps,
+		LastProviderDependents: last,
+		Degraded:               degraded,
+		DegradedReason:         reason,
 	}
 }
 
@@ -96,25 +118,25 @@ func (s *Server) handleCapabilityLookup(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, `{"error":"capability type required"}`, http.StatusBadRequest)
 		return
 	}
-	app, cap, ok := discovery.LookupProvider(s.capabilityStates(), typ)
-	if !ok {
-		http.Error(w, `{"error":"no enabled provider"}`, http.StatusNotFound)
-		return
-	}
-	name := app.ID
-	if s.Registry != nil {
-		if snap, found := s.Registry.Get(app.ID); found && snap.Doc != nil && snap.Doc.Name != "" {
-			name = snap.Doc.Name
+	matches := discovery.LookupProviders(s.capabilityStates(), typ)
+	providers := make([]map[string]any, 0, len(matches))
+	for _, match := range matches {
+		name := match.App.ID
+		if s.Registry != nil {
+			if snap, found := s.Registry.Get(match.App.ID); found && snap.Doc != nil && snap.Doc.Name != "" {
+				name = snap.Doc.Name
+			}
 		}
+		providers = append(providers, map[string]any{
+			"id":       match.App.ID,
+			"name":     name,
+			"healthy":  match.App.Healthy,
+			"metadata": jsonRawOrNil(match.Cap.Metadata),
+		})
 	}
 	writeJSON(w, map[string]any{
-		"type": typ,
-		"provider": map[string]any{
-			"id":       app.ID,
-			"name":     name,
-			"healthy":  app.Healthy,
-			"metadata": jsonRawOrNil(cap.Metadata),
-		},
+		"type":      typ,
+		"providers": providers,
 	})
 }
 
@@ -192,7 +214,7 @@ func (s *Server) providerConflictIfEnabling(appID string, enabled bool) error {
 		return nil
 	}
 	provides, _ := providesRequiresFromApp(store.DockedApp{ID: appID}, s.Registry)
-	return discovery.EnabledProviderConflict(s.capabilityStates(), appID, provides)
+	return discovery.EnabledProviderConflict(s.capabilityStates(), appID, provides, exclusiveCapabilityTypes)
 }
 
 // unmetHardRequireMessage is the dock/enable error when a hard require is unmet.

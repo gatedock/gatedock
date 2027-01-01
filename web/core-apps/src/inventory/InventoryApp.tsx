@@ -239,8 +239,8 @@ export function InventoryApp() {
     }
     if (!skipDisableWarn && editing && editing !== "new" && !form.enabled) {
       const current = apps.find((app) => app.id === editing);
-      if (current && current.enabled !== false && (current.dependents?.length ?? 0) > 0) {
-        setDisableWarn(current.dependents ?? []);
+      if (current && current.enabled !== false && (current.last_provider_dependents?.length ?? 0) > 0) {
+        setDisableWarn(current.last_provider_dependents ?? []);
         return;
       }
     }
