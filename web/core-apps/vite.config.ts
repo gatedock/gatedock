@@ -76,9 +76,11 @@ export default defineConfig(({ command }) => {
       },
       server: mountedDevServer(coreAppsPort()),
       resolve: {
+        conditions: ["development", "source", "module", "browser", "import"],
         alias: {
           "@gatedock/ui": resolve(__dirname, "../ui/src/index.ts"),
         },
+        dedupe: ["react", "react-dom"],
       },
       optimizeDeps: {
         entries: APPS.map((app) => `src/${app}/entry.tsx`),

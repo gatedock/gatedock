@@ -13,6 +13,8 @@ import { Pencil } from "lucide-react";
 </IconButton>
 ```
 
+Dev servers resolve the `development` and `source` export conditions to `src/index.ts`, so Console Vite and Core Docked Apps Vite do not need a prebuilt `dist`. Production builds use `dist/gatedock-ui.js`.
+
 This package is **not** published to npm. The Gateway serves:
 
 - Runtime ESM: `/console/ui/v1/gatedock-ui.js` (`v1` is the compatibility line; breaking changes go to `v2`)

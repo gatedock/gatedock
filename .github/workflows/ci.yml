@@ -109,6 +109,14 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Resolve @gatedock/ui in Vite dev without a prebuild
+        working-directory: .
+        run: |
+          rm -rf web/ui/dist
+          cd web/core-apps && npm ci
+          cd ../..
+          node scripts/check-ui-dev-resolve.mjs
+
   ui:
     name: UI package build and test
     runs-on: ubuntu-latest

@@ -39,6 +39,8 @@ This starts:
 
 Open **[http://localhost:5173](http://localhost:5173)** and sign in with **`admin` / `admin`**.
 
+Console Vite and Core Docked Apps Vite resolve `@gatedock/ui` from `web/ui/src`. A fresh clone does not need `web/ui/dist` for `./scripts/dev.sh`. Production builds still use the built package.
+
 Optional Go auto-reload (Air, never required):
 
 ```bash
