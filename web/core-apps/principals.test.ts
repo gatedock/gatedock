@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  APP_PRINCIPAL_ADD_MESSAGE,
   canCreatePrincipal,
   catalogPaths,
   filterOptionLabels,
@@ -64,6 +65,7 @@ test("Add preselects the current type filter except All and App", () => {
   assert.equal(initialAddType("service_account"), "service_account");
   assert.equal(initialAddType("all"), "");
   assert.equal(initialAddType("app"), "");
+  assert.match(APP_PRINCIPAL_ADD_MESSAGE, /created automatically when the app is docked/);
 });
 
 test("principalStatusNote labels app-disabled principals", () => {

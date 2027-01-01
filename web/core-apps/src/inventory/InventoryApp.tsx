@@ -12,6 +12,7 @@ import { Panel } from "../shared/Panel";
 import { prettyJSON, tokenizeJSON } from "./highlightJSON";
 import { displayMetadataDocument } from "./rewriteCoreMetadata";
 import { appFormErrors, appFormValid, type AppFormErrors } from "./appForm";
+import { validateAppId } from "../slug.ts";
 import { formatDependents, formatProvides, formatRequires, healthLabel } from "./health";
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
@@ -606,7 +607,10 @@ export function InventoryApp() {
         {fieldErrors.form ? <ErrorState message={fieldErrors.form} /> : null}
         <fieldset className="gd-form-section">
           <legend>General</legend>
-          <Field label="App ID" error={fieldErrors.id}>
+          <Field
+            label="App ID"
+            error={fieldErrors.id || (!idLocked && form.id.trim() ? validateAppId(form.id) ?? undefined : undefined)}
+          >
             <TextInput
               value={form.id}
               disabled={idLocked}

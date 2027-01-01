@@ -89,6 +89,8 @@ test.describe("IAM Principals", () => {
     const add = page.getByRole("dialog", { name: "Add principal" });
     await expect(add.getByLabel("Principal type")).toHaveValue("");
     await expect(add.getByRole("option", { name: "App" })).toHaveCount(0);
+    await expect(add.getByText("Apps can't be added here.")).toHaveCount(0);
+    await expect(add.getByText("Apps are created in App Inventory.")).toHaveCount(0);
     await expect(add.getByRole("button", { name: "Create" })).toBeDisabled();
     await add.getByRole("button", { name: "Cancel" }).click();
 
@@ -98,10 +100,22 @@ test.describe("IAM Principals", () => {
     await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Username")).toBeVisible();
     await page.getByRole("dialog", { name: "Add principal" }).getByRole("button", { name: "Cancel" }).click();
 
-    await page.getByLabel("Filter by type").selectOption("app");
+    await page.getByLabel("Filter by type").selectOption("group");
     await page.getByRole("button", { name: "Add" }).click();
-    await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type")).toHaveValue("");
+    await expect(page.getByRole("dialog", { name: "Add principal" }).getByLabel("Principal type")).toHaveValue("group");
     await page.getByRole("dialog", { name: "Add principal" }).getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByLabel("Filter by type").selectOption("app");
+    await expect(page.getByRole("button", { name: "Add" })).toBeVisible();
+    await page.getByRole("button", { name: "Add" }).click();
+    const appAdd = page.getByRole("dialog", { name: "Add principal" });
+    await expect(
+      appAdd.getByText("Apps can't be added here. An app's principal is created automatically when the app is docked."),
+    ).toBeVisible();
+    await expect(appAdd.getByRole("link", { name: /App Inventory/ })).toHaveCount(0);
+    await expect(appAdd.getByRole("button", { name: /App Inventory/ })).toHaveCount(0);
+    await expect(appAdd.getByRole("button", { name: "Create" })).toHaveCount(0);
+    await appAdd.getByRole("button", { name: "Cancel" }).click();
     await page.getByLabel("Filter by type").selectOption("all");
 
     await page.getByRole("button", { name: "Add" }).click();

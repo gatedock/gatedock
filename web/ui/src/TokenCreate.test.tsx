@@ -1,7 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TokenCreate } from "./TokenCreate";
+
+/** FilterCombobox closes 120ms after blur; flush that timer before unmount. */
+async function flushComboboxBlur() {
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+}
 
 describe("TokenCreate", () => {
   it("shows the scopes selector for a user PAT and the shown-once panel after create", async () => {
@@ -26,8 +31,13 @@ describe("TokenCreate", () => {
     expect(await screen.findByRole("option", { name: "/IAM/Tokens/CreateSelf" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "/Routes/iam/*" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: "/IAM/Tokens/CreateSelf" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("option", { name: "/IAM/Tokens/CreateSelf" })).not.toBeInTheDocument();
+    });
+    await flushComboboxBlur();
     await user.click(screen.getByRole("button", { name: "Add" }));
     await user.click(dialog.querySelector(".gd-grid-dialog-action-buttons button") as HTMLElement);
+    await flushComboboxBlur();
     await user.type(screen.getByLabelText("Name"), "laptop");
     await user.click(screen.getByRole("button", { name: "Create token" }));
 

@@ -5,8 +5,15 @@ import type { Principal } from "../types";
 import { Button } from "../shared/Button";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, Select, TextInput } from "../shared/Field";
-import { ADDABLE_TYPES, CUSTOM_ROLE_NAME_RULES, PRINCIPAL_NAME_RULES, canCreatePrincipal, initialAddType } from "./principals";
+import { ADDABLE_TYPES, APP_PRINCIPAL_ADD_MESSAGE, canCreatePrincipal, initialAddType } from "./principals";
 import type { IAMAccess } from "./access";
+import {
+  isNameServerError,
+  nameErrorFromServer,
+  serverErrorTargetsLabel,
+  validatePrincipalName,
+  type PrincipalNameKind,
+} from "./nameRules";
 
 type AddableType = (typeof ADDABLE_TYPES)[number]["value"];
 
@@ -14,6 +21,7 @@ type AddPrincipalDialogProps = {
   open: boolean;
   initialFilter?: string;
   access: IAMAccess;
+  appIds?: string[];
   anchor: HTMLElement | null;
   onClose: () => void;
   onCreated: (created: Principal) => void;
@@ -30,7 +38,20 @@ function errorText(err: unknown): string {
   return raw;
 }
 
-export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClose, onCreated }: AddPrincipalDialogProps) {
+function nameKind(type: string): PrincipalNameKind {
+  if (type === "role") return "custom-role";
+  return "principal";
+}
+
+export function AddPrincipalDialog({
+  open,
+  initialFilter = "all",
+  access,
+  appIds = [],
+  anchor,
+  onClose,
+  onCreated,
+}: AddPrincipalDialogProps) {
   const addableTypes = ADDABLE_TYPES.filter((opt) => {
     if (opt.value === "user") return access.permissions.users_create;
     if (opt.value === "group") return access.permissions.groups_create;
@@ -38,6 +59,7 @@ export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor
     if (opt.value === "service_account") return access.permissions.service_accounts_create;
     return false;
   });
+  const addingApp = initialFilter === "app";
   const [type, setType] = useState<AddableType | "">("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -47,6 +69,8 @@ export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [nameServerError, setNameServerError] = useState<string | null>(null);
+  const [labelServerError, setLabelServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   function allowedType(filter: string): AddableType | "" {
@@ -66,12 +90,17 @@ export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor
     setLabel("");
     setDescription("");
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     setBusy(false);
   }
 
   useEffect(() => {
     if (!open) return;
     setType(allowedType(initialFilter));
+    setNameServerError(null);
+    setLabelServerError(null);
+    setError(null);
   }, [open, initialFilter]);
 
   function close() {
@@ -79,12 +108,26 @@ export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor
     onClose();
   }
 
-  const canCreate = canCreatePrincipal(type, { username, password, name });
+  const kind = nameKind(type);
+  const nameClientError =
+    type === "group" || type === "role" || type === "service_account"
+      ? validatePrincipalName(name, { kind, appIds })
+      : null;
+  const labelClientError = type === "role" && label.trim() ? validatePrincipalName(label, { kind: "role-label" }) : null;
+  const nameFieldError = nameClientError || nameServerError;
+  const labelFieldError = labelClientError || labelServerError;
+  const canCreate =
+    !addingApp &&
+    canCreatePrincipal(type, { username, password, name }) &&
+    !nameClientError &&
+    !labelClientError;
 
   async function create() {
     if (!type || !canCreate) return;
     setBusy(true);
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     try {
       if (type === "user") {
         const created = await api<{ id: string; username: string; display_name: string; email: string }>(
@@ -156,7 +199,14 @@ export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor
       }
       reset();
     } catch (e: unknown) {
-      setError(errorText(e));
+      const message = errorText(e);
+      if (type !== "user" && isNameServerError(message)) {
+        const mapped = nameErrorFromServer(message, serverErrorTargetsLabel(message) ? "role-label" : kind);
+        if (serverErrorTargetsLabel(message)) setLabelServerError(mapped);
+        else setNameServerError(mapped);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -173,67 +223,101 @@ export function AddPrincipalDialog({ open, initialFilter = "all", access, anchor
           <Button disabled={busy} onClick={close}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !canCreate} onClick={() => void create()}>
-            Create
-          </Button>
+          {addingApp ? null : (
+            <Button variant="primary" disabled={busy || !canCreate} onClick={() => void create()}>
+              Create
+            </Button>
+          )}
         </>
       }
     >
       {error ? <ErrorState message={error} /> : null}
-      <Field label="Type">
-        <Select
-          aria-label="Principal type"
-          value={type}
-          onChange={(e) => setType(e.target.value as AddableType | "")}
-        >
-          <option value="">Select a type…</option>
-          {addableTypes.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      {type === "user" ? (
+      {addingApp ? (
+        <p className="gd-muted">{APP_PRINCIPAL_ADD_MESSAGE}</p>
+      ) : (
         <>
-          <Field label="Username">
-            <TextInput value={username} onChange={(e) => setUsername(e.target.value)} />
+          <Field label="Type">
+            <Select
+              aria-label="Principal type"
+              value={type}
+              onChange={(e) => {
+                setType(e.target.value as AddableType | "");
+                setName("");
+                setLabel("");
+                setNameServerError(null);
+                setLabelServerError(null);
+                setError(null);
+              }}
+            >
+              <option value="">Select a type…</option>
+              {addableTypes.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
           </Field>
-          <Field label="Email">
-            <TextInput value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
-          <Field label="Display name">
-            <TextInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-          </Field>
-          <Field label="Password">
-            <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
+          {type === "user" ? (
+            <>
+              <Field label="Username">
+                <TextInput value={username} onChange={(e) => setUsername(e.target.value)} />
+              </Field>
+              <Field label="Email">
+                <TextInput value={email} onChange={(e) => setEmail(e.target.value)} />
+              </Field>
+              <Field label="Display name">
+                <TextInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+              </Field>
+              <Field label="Password">
+                <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+            </>
+          ) : null}
+          {type === "group" || type === "service_account" ? (
+            <>
+              <Field label="Name" error={nameFieldError ?? undefined}>
+                <TextInput
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameServerError(null);
+                  }}
+                />
+              </Field>
+              <Field label="Description">
+                <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
+              </Field>
+            </>
+          ) : null}
+          {type === "role" ? (
+            <>
+              <Field label="Name" error={nameFieldError ?? undefined}>
+                <TextInput
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameServerError(null);
+                  }}
+                  placeholder="helpdesk-tier-1"
+                />
+              </Field>
+              <Field label="Label" error={labelFieldError ?? undefined}>
+                <TextInput
+                  value={label}
+                  onChange={(e) => {
+                    setLabel(e.target.value);
+                    setLabelServerError(null);
+                  }}
+                  placeholder="Helpdesk Tier 1"
+                />
+              </Field>
+              <Field label="Description">
+                <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
+              </Field>
+            </>
+          ) : null}
         </>
-      ) : null}
-      {type === "group" || type === "service_account" ? (
-        <>
-          <Field label="Name" hint={type === "group" ? PRINCIPAL_NAME_RULES : undefined}>
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label="Description">
-            <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
-        </>
-      ) : null}
-      {type === "role" ? (
-        <>
-          <Field label="Name" hint={CUSTOM_ROLE_NAME_RULES}>
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="helpdesk-tier-1" />
-          </Field>
-          <Field label="Label" hint={PRINCIPAL_NAME_RULES}>
-            <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Helpdesk Tier 1" />
-          </Field>
-          <Field label="Description">
-            <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
-        </>
-      ) : null}
-      {!type ? <p className="gd-muted">Apps are created in App Inventory.</p> : null}
+      )}
     </Dialog>
   );
 }

@@ -1,3 +1,5 @@
+import { validateAppId } from "../slug.ts";
+
 export type AppFormValues = {
   id: string;
   baseURL: string;
@@ -14,6 +16,10 @@ export type AppFormErrors = {
 export function appFormErrors(form: AppFormValues): AppFormErrors {
   const errors: AppFormErrors = {};
   if (!form.id.trim()) errors.id = "App ID is required.";
+  else {
+    const idError = validateAppId(form.id);
+    if (idError) errors.id = idError;
+  }
   if (!form.baseURL.trim()) errors.baseURL = "Base URL is required.";
   const metadata = form.metadataURL.trim();
   if (metadata) {

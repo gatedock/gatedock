@@ -40,7 +40,7 @@ The protocol favors **sensible defaults** that can be overridden. A Docked App c
 2. In the Web Console, an admin opens **Docked Apps → Add**, enters:
    - the **Base URL** (for example `https://www.example.com/my_app`);
    - an optional **Metadata URL** (any same-origin URL, such as `https://legacy.example.edu/portal/gatedock-metadata.php`);
-   - the **App ID** — a unique slug chosen at registration (e.g. `rc-east`);
+   - the **App ID** — a unique slug chosen at registration (e.g. `rc-east`). App IDs match `^[a-z][a-z0-9]*([.-][a-z0-9]+)*$`, are at most 63 characters, and cannot be a reserved id (`iam`, `inventory`, `audit`, `apidocs`, `system`, `console`, `auth`, `mcp`). Colon is reserved as the namespace separator. A duplicate App ID returns HTTP 409;
    - optional **`nav_label_override`** (Nav Link Label Override). Empty leaves the metadata label unchanged. The value is a template: every `{label}` is replaced with the nav label from metadata, so `"RC East — {label}"` turns `Phones` into `RC East — Phones`. A template with no `{label}` replaces the label entirely. Basic HTML with inline styles is allowed, e.g. `{label}<sup style="color: red;">dev</sup>`;
    - optional **`category_override`** (e.g. force all its items under `"RingCentral (East)"`, or fix a `"Network"` vs. `"Networking"` mismatch).
 3. GateDock fetches the single metadata URL (§2), validates the document, applies defaults for omitted keys, shows a preview (name, default UI Mode, Pages, permissions, app-provided roles, `provides` / `requires`, packages), and the admin confirms.
@@ -193,7 +193,7 @@ An app that wants sidebar Pages publishes `navigation` inline. An app that wants
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | Display name in the Web Console |
-| `id` | no | Suggested slug only; GateDock assigns the App ID at registration |
+| `id` | no | Suggested slug only; GateDock assigns the App ID at registration. When present, the value must match the shared slug rule |
 | `version` | no | Docked App version, shown in admin |
 | `defaultUIMode` | no | `mounted`, `server-rendered`, or `api-only`. Defaults to `server-rendered`. A navigation Page may override this with its own `uiMode` |
 | `defaultScriptModule` | mounted Pages | Default ESM module URL for mounted Pages. A Page may override this with its own `scriptModule`. A relative URL resolves under `/apps/<id>/` |
@@ -562,7 +562,7 @@ Each role object:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `roleId` | yes | Stable role id unique within this Docked App, e.g. `admin`, `viewer`. GateDock scopes it as `<app-id>:<roleId>` |
+| `roleId` | yes | Stable role id unique within this Docked App, e.g. `admin`, `viewer`. Must match the shared slug rule. GateDock scopes it as `<app-id>:<roleId>` |
 | `name` | yes | Display name shown in IAM Admin, e.g. `VoIP Admin` |
 | `description` | no | Short human description of the job function |
 | `permissions` | yes | Array of single path strings. Same `{app-id}` sentinel rules as the `permissions` catalog: instance-scoped paths include `{app-id}`; org-wide domain paths omit it. Concrete leaves only; no wildcards |
@@ -640,7 +640,7 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 - Every Docked App is mounted under **`/apps/<id>/`** on the GateDock host, where `<id>` is the GateDock-owned App ID. Same origin for everything means one TLS cert, one session cookie, no CORS, predictable URLs for scripts and future OpenAPI docs, clean multi-instance isolation, and simple audit attribution.
 - `/apps/<id>/…` maps to the Docked App's own paths. Scripts and other Docked Apps use the same URLs with a bearer token.
 - Every path under `/apps/<app-id>/` proxies to the app's registered base URL after authorization. There is no advertised route table and no method-level matcher.
-- The registered base URL may include a path, for example `https://legacy.example.com/selfserv`. The Gateway joins that base path with the authorized `/apps/<id>/…` rest, so `/apps/my_app/foo/bar.jpg` is forwarded as `/selfserv/foo/bar.jpg`. A base path of `/` or empty behaves as an upstream root mount. Query strings are preserved. Authorization still uses `/Routes/<id>/<rest>`, and audit records the Gateway-visible `/apps/<id>/…` path.
+- The registered base URL may include a path, for example `https://legacy.example.com/selfserv`. The Gateway joins that base path with the authorized `/apps/<id>/…` rest, so `/apps/my-app/foo/bar.jpg` is forwarded as `/selfserv/foo/bar.jpg`. A base path of `/` or empty behaves as an upstream root mount. Query strings are preserved. Authorization still uses `/Routes/<id>/<rest>`, and audit records the Gateway-visible `/apps/<id>/…` path.
 - Same-host or relative `Location` responses have the base path stripped, then mapped onto `/apps/<id>/…`. A relative `Location` without a leading slash is resolved against the upstream request path. A same-host `Location` outside the base path keeps the previous mapping and is prefixed with `/apps/<id>` so the result stays a usable Gateway path. `Set-Cookie` `Path` values under the base path are rewritten to `/apps/<id>` plus the remainder; `Path=/` on an app with a base path is scoped to `/apps/<id>/`. A cookie `Domain` that names the upstream host is dropped.
 - GateDock is also the **API gateway**: token auth, URL-level permissions, and central audit logging are all in the same front door; no separate gateway is needed.
 - URL-level checks always use `/Routes/<app-id>/<canonical path>`. `/apps/billing/` requires `/Routes/billing`; `/apps/billing/api/add` requires `/Routes/billing/api/add`. `/Routes/billing/api/*` covers the API subtree. A missing grant returns 403. Denied requests record `missing_permission` and the required path.
@@ -648,7 +648,7 @@ A user with only `/Routes/f5/load-balancers` (the Load Balancers Page path) sees
 
 ## 5. App-to-app capabilities (locked in)
 
-- A Docked App lists `provides` as canonical capability types such as `object-store` or `user-context`. Discovery is by **type**, not App ID, so a provider can be swapped later.
+- A Docked App lists `provides` as canonical capability types such as `object-store` or `user-context`. Each type must match the shared slug rule (`^[a-z][a-z0-9]*([.-][a-z0-9]+)*$`, 63 characters max). Discovery is by **type**, not App ID, so a provider can be swapped later.
 - Each `provides` entry is a type string or an object `{ "type": "object-store", "metadata": { ... } }`. Capability metadata is free-form JSON. The Gateway stores and returns it without interpreting it.
 - `requires` lists **hard** dependencies only. Each entry is a capability type string or `{ "capability": "object-store", "reason": "..." }`. Optional requires are not declared or tracked; a consumer looks up the registry at runtime and handles a missing provider itself.
 - Any number of Docked Apps may provide the same capability type, including types the Gateway itself routes. Choosing among those providers is left to #148 and #155. Docking or enabling an app that provides a type another enabled app already provides succeeds. The Gateway API returns a `warnings` list naming each overlapping type and the existing providers. App Inventory asks for confirmation first; Cancel docks or enables nothing.
@@ -690,7 +690,7 @@ Example: IPAM inline `roles`.
 ]
 ```
 
-After ingestion for instance `ipam`, those roles are `ipam:admin` and `ipam:viewer`. A custom role `Helpdesk Tier 1` can inherit `ipam:viewer` together with `voip:viewer` and `audit:viewer` (RFC 01 §3).
+After ingestion for instance `ipam`, those roles are `ipam:admin` and `ipam:viewer`. A custom role `helpdesk-tier-1` can inherit `ipam:viewer` together with `voip:viewer` and `audit:viewer` (RFC 01 §3).
 
 ## 7. "Lightly adapted, not rewritten" — the `server-rendered` contract
 

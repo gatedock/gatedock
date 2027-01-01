@@ -397,9 +397,47 @@ function rewriteValue(value) {
   }
   return value;
 }
+const MAX_SLUG_LEN = 63;
+const SLUG_PATTERN = /^[a-z][a-z0-9]*([.-][a-z0-9]+)*$/;
+const RESERVED_APP_IDS = ["iam", "inventory", "audit", "apidocs", "system", "console", "auth", "mcp"];
+const SLUG_ERROR = {
+  tooLong: "Must be 63 characters or fewer",
+  colon: "Can't contain a colon",
+  uppercase: "Must be lowercase",
+  start: "Must start with a letter",
+  edge: "Can't start or end with a dot or dash",
+  doubled: "Can't contain consecutive dots or dashes",
+  slug: "Must be a lowercase slug",
+  reserved: "Reserved App ID"
+};
+function validateSlug(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_SLUG_LEN) return SLUG_ERROR.tooLong;
+  if (trimmed.includes(":")) return SLUG_ERROR.colon;
+  if (/[A-Z]/.test(trimmed)) return SLUG_ERROR.uppercase;
+  if (!/^[a-z]/.test(trimmed)) return SLUG_ERROR.start;
+  if (/^[.-]|[.-]$/.test(trimmed)) return SLUG_ERROR.edge;
+  if (/[.-]{2}/.test(trimmed)) return SLUG_ERROR.doubled;
+  if (!SLUG_PATTERN.test(trimmed)) return SLUG_ERROR.slug;
+  return null;
+}
+function isReservedAppId(id) {
+  return RESERVED_APP_IDS.includes(id.trim());
+}
+function validateAppId(value) {
+  const slugError = validateSlug(value);
+  if (slugError) return slugError;
+  if (value.trim() && isReservedAppId(value)) return SLUG_ERROR.reserved;
+  return null;
+}
 function appFormErrors(form) {
   const errors = {};
   if (!form.id.trim()) errors.id = "App ID is required.";
+  else {
+    const idError = validateAppId(form.id);
+    if (idError) errors.id = idError;
+  }
   if (!form.baseURL.trim()) errors.baseURL = "Base URL is required.";
   const metadata = form.metadataURL.trim();
   if (metadata) {
@@ -3293,15 +3331,22 @@ function InventoryApp() {
           fieldErrors.form ? /* @__PURE__ */ jsx(ErrorState, { message: fieldErrors.form }) : null,
           /* @__PURE__ */ jsxs("fieldset", { className: "gd-form-section", children: [
             /* @__PURE__ */ jsx("legend", { children: "General" }),
-            /* @__PURE__ */ jsx(Field, { label: "App ID", error: fieldErrors.id, children: /* @__PURE__ */ jsx(
-              TextInput,
+            /* @__PURE__ */ jsx(
+              Field,
               {
-                value: form.id,
-                disabled: idLocked,
-                onChange: (e) => patchForm({ id: e.target.value }),
-                onKeyDown: onFormKeyDown
+                label: "App ID",
+                error: fieldErrors.id || (!idLocked && form.id.trim() ? validateAppId(form.id) ?? void 0 : void 0),
+                children: /* @__PURE__ */ jsx(
+                  TextInput,
+                  {
+                    value: form.id,
+                    disabled: idLocked,
+                    onChange: (e) => patchForm({ id: e.target.value }),
+                    onKeyDown: onFormKeyDown
+                  }
+                )
               }
-            ) }),
+            ),
             /* @__PURE__ */ jsx(Field, { label: "Base URL", error: fieldErrors.baseURL, children: /* @__PURE__ */ jsx(
               TextInput,
               {

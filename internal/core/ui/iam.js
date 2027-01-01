@@ -77,8 +77,6 @@ const ADDABLE_TYPES = [
 const PRINCIPALS_VIEW_LABEL = "Directory";
 const PERMISSIONS_VIEW_LABEL = "Permissions";
 const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
-const PRINCIPAL_NAME_RULES = `1–512 characters. Letters, numbers, spaces, and printable symbols including \\ " ' < > & are allowed. Control and invisible Unicode characters are not. Names are unique per type, ignoring case.`;
-const CUSTOM_ROLE_NAME_RULES = PRINCIPAL_NAME_RULES + " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous, Authenticated, and Global Administrator.";
 const TYPE_FILTERS$1 = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -96,6 +94,7 @@ function initialAddType(filter) {
   }
   return "";
 }
+const APP_PRINCIPAL_ADD_MESSAGE = "Apps can't be added here. An app's principal is created automatically when the app is docked.";
 function principalHaystack(row) {
   return [row.type, typeLabel$1(row.type), row.name, row.display_name, row.email, row.description, principalEnabledLabel(row), row.slug, row.label, row.managed_by].filter(Boolean).join(" ").toLowerCase();
 }
@@ -338,6 +337,113 @@ function TextInput(props) {
 function Select(props) {
   return /* @__PURE__ */ jsx("select", { ...props });
 }
+const MAX_SLUG_LEN = 63;
+const SLUG_PATTERN = /^[a-z][a-z0-9]*([.-][a-z0-9]+)*$/;
+const RESERVED_APP_IDS = ["iam", "inventory", "audit", "apidocs", "system", "console", "auth", "mcp"];
+const SLUG_ERROR = {
+  tooLong: "Must be 63 characters or fewer",
+  colon: "Can't contain a colon",
+  uppercase: "Must be lowercase",
+  start: "Must start with a letter",
+  edge: "Can't start or end with a dot or dash",
+  doubled: "Can't contain consecutive dots or dashes",
+  slug: "Must be a lowercase slug"
+};
+function validateSlug(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_SLUG_LEN) return SLUG_ERROR.tooLong;
+  if (trimmed.includes(":")) return SLUG_ERROR.colon;
+  if (/[A-Z]/.test(trimmed)) return SLUG_ERROR.uppercase;
+  if (!/^[a-z]/.test(trimmed)) return SLUG_ERROR.start;
+  if (/^[.-]|[.-]$/.test(trimmed)) return SLUG_ERROR.edge;
+  if (/[.-]{2}/.test(trimmed)) return SLUG_ERROR.doubled;
+  if (!SLUG_PATTERN.test(trimmed)) return SLUG_ERROR.slug;
+  return null;
+}
+const MAX_PRINCIPAL_NAME_LEN = 512;
+const RESERVED_ROLE_NAMES = /* @__PURE__ */ new Set([
+  "anonymous",
+  "authenticated",
+  "global administrator",
+  "global-admin",
+  "system:anonymous",
+  "system:authenticated",
+  "system:global-admin"
+]);
+const NAME_ERROR = {
+  tooLong: "Must be 512 characters or fewer",
+  control: "Contains a control or invisible character",
+  reserved: "Reserved name",
+  reservedPrefix: "Can't start with a reserved app prefix"
+};
+function isAllowedCodePoint(cp) {
+  if (cp === 32) return true;
+  if (cp < 32 || cp >= 127 && cp <= 159) return false;
+  const ch = String.fromCodePoint(cp);
+  if (new RegExp("\\p{C}", "u").test(ch)) return false;
+  if (new RegExp("\\p{Zl}|\\p{Zp}", "u").test(ch)) return false;
+  return /[\p{L}\p{M}\p{N}\p{P}\p{S}]/u.test(ch);
+}
+function reservedAppPrefix(name, appIds) {
+  const colon = name.indexOf(":");
+  if (colon <= 0) return false;
+  const prefix = name.slice(0, colon);
+  const ids = [...RESERVED_APP_IDS, ...appIds];
+  return ids.some((id) => id.toLowerCase() === prefix.toLowerCase());
+}
+function validatePrincipalName(value, options = {}) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const kind = options.kind ?? "principal";
+  if (kind === "custom-role") {
+    const slugError = validateSlug(trimmed);
+    if (slugError) return slugError;
+    if (RESERVED_ROLE_NAMES.has(trimmed.toLowerCase())) return NAME_ERROR.reserved;
+    if (reservedAppPrefix(trimmed, options.appIds ?? [])) return NAME_ERROR.reservedPrefix;
+    return null;
+  }
+  const normalized = trimmed.normalize("NFC");
+  if ([...normalized].length > MAX_PRINCIPAL_NAME_LEN) return NAME_ERROR.tooLong;
+  for (const ch of normalized) {
+    const cp = ch.codePointAt(0);
+    if (cp === void 0 || !isAllowedCodePoint(cp)) return NAME_ERROR.control;
+  }
+  if (kind === "role-label") {
+    if (RESERVED_ROLE_NAMES.has(normalized.toLowerCase())) return NAME_ERROR.reserved;
+  }
+  return null;
+}
+function nameErrorFromServer(message, kind = "principal") {
+  const text = message.replace(/^role label:\s*/i, "").trim();
+  const lower = text.toLowerCase();
+  if (lower.includes("control or invisible")) return NAME_ERROR.control;
+  if (lower.includes("at most 512") || lower.includes("512 characters")) return NAME_ERROR.tooLong;
+  if (lower.includes("63 characters")) return "Must be 63 characters or fewer";
+  if (lower.includes("colon")) return "Can't contain a colon";
+  if (lower.includes("must be lowercase") && !lower.includes("slug")) return "Must be lowercase";
+  if (lower.includes("lowercase slug") || lower.includes("role name must")) return "Must be a lowercase slug";
+  if (lower.includes("reserved") && (lower.includes("prefix") || lower.includes("<app-id>"))) {
+    return NAME_ERROR.reservedPrefix;
+  }
+  if (lower.includes("reserved")) return NAME_ERROR.reserved;
+  if (lower.includes("already used") || lower.includes("already exists")) {
+    if (kind === "custom-role" || kind === "role-label" || lower.includes("role")) {
+      return "A role with this name already exists";
+    }
+    if (lower.includes("group")) return "A group with this name already exists";
+    if (lower.includes("service account")) return "A service account with this name already exists";
+    return text;
+  }
+  return text;
+}
+function isNameServerError(message) {
+  const lower = message.toLowerCase();
+  return lower.includes("name") || lower.includes("label") || lower.includes("control or invisible") || lower.includes("512") || lower.includes("reserved") || lower.includes("already used") || lower.includes("already exists") || lower.includes("slug") || lower.includes("colon") || lower.includes("63");
+}
+function serverErrorTargetsLabel(message) {
+  return /^role label:/i.test(message.trim());
+}
 function errorText$3(err) {
   const raw = err instanceof Error ? err.message : "Create failed";
   try {
@@ -347,7 +453,19 @@ function errorText$3(err) {
   }
   return raw;
 }
-function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClose, onCreated }) {
+function nameKind(type) {
+  if (type === "role") return "custom-role";
+  return "principal";
+}
+function AddPrincipalDialog({
+  open,
+  initialFilter = "all",
+  access,
+  appIds = [],
+  anchor,
+  onClose,
+  onCreated
+}) {
   const addableTypes = ADDABLE_TYPES.filter((opt) => {
     if (opt.value === "user") return access.permissions.users_create;
     if (opt.value === "group") return access.permissions.groups_create;
@@ -355,6 +473,7 @@ function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClo
     if (opt.value === "service_account") return access.permissions.service_accounts_create;
     return false;
   });
+  const addingApp = initialFilter === "app";
   const [type, setType] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -364,6 +483,8 @@ function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClo
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState(null);
+  const [nameServerError, setNameServerError] = useState(null);
+  const [labelServerError, setLabelServerError] = useState(null);
   const [busy, setBusy] = useState(false);
   function allowedType(filter) {
     var _a;
@@ -382,21 +503,33 @@ function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClo
     setLabel("");
     setDescription("");
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     setBusy(false);
   }
   useEffect(() => {
     if (!open) return;
     setType(allowedType(initialFilter));
+    setNameServerError(null);
+    setLabelServerError(null);
+    setError(null);
   }, [open, initialFilter]);
   function close() {
     reset();
     onClose();
   }
-  const canCreate = canCreatePrincipal(type, { username, password, name });
+  const kind = nameKind(type);
+  const nameClientError = type === "group" || type === "role" || type === "service_account" ? validatePrincipalName(name, { kind, appIds }) : null;
+  const labelClientError = type === "role" && label.trim() ? validatePrincipalName(label, { kind: "role-label" }) : null;
+  const nameFieldError = nameClientError || nameServerError;
+  const labelFieldError = labelClientError || labelServerError;
+  const canCreate = !addingApp && canCreatePrincipal(type, { username, password, name }) && !nameClientError && !labelClientError;
   async function create() {
     if (!type || !canCreate) return;
     setBusy(true);
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     try {
       if (type === "user") {
         const created = await api(
@@ -468,7 +601,14 @@ function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClo
       }
       reset();
     } catch (e) {
-      setError(errorText$3(e));
+      const message = errorText$3(e);
+      if (type !== "user" && isNameServerError(message)) {
+        const mapped = nameErrorFromServer(message, serverErrorTargetsLabel(message) ? "role-label" : kind);
+        if (serverErrorTargetsLabel(message)) setLabelServerError(mapped);
+        else setNameServerError(mapped);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -482,38 +622,75 @@ function AddPrincipalDialog({ open, initialFilter = "all", access, anchor, onClo
       onClose: close,
       footer: /* @__PURE__ */ jsxs(Fragment, { children: [
         /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: close, children: "Cancel" }),
-        /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !canCreate, onClick: () => void create(), children: "Create" })
+        addingApp ? null : /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !canCreate, onClick: () => void create(), children: "Create" })
       ] }),
       children: [
         error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
-        /* @__PURE__ */ jsx(Field, { label: "Type", children: /* @__PURE__ */ jsxs(
-          Select,
-          {
-            "aria-label": "Principal type",
-            value: type,
-            onChange: (e) => setType(e.target.value),
-            children: [
-              /* @__PURE__ */ jsx("option", { value: "", children: "Select a type…" }),
-              addableTypes.map((opt) => /* @__PURE__ */ jsx("option", { value: opt.value, children: opt.label }, opt.value))
-            ]
-          }
-        ) }),
-        type === "user" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-          /* @__PURE__ */ jsx(Field, { label: "Username", children: /* @__PURE__ */ jsx(TextInput, { value: username, onChange: (e) => setUsername(e.target.value) }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Email", children: /* @__PURE__ */ jsx(TextInput, { value: email, onChange: (e) => setEmail(e.target.value) }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(TextInput, { value: displayName, onChange: (e) => setDisplayName(e.target.value) }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Password", children: /* @__PURE__ */ jsx(TextInput, { type: "password", value: password, onChange: (e) => setPassword(e.target.value) }) })
-        ] }) : null,
-        type === "group" || type === "service_account" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-          /* @__PURE__ */ jsx(Field, { label: "Name", hint: type === "group" ? PRINCIPAL_NAME_RULES : void 0, children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value) }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
-        ] }) : null,
-        type === "role" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-          /* @__PURE__ */ jsx(Field, { label: "Name", hint: CUSTOM_ROLE_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: name, onChange: (e) => setName(e.target.value), placeholder: "helpdesk-tier-1" }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Label", hint: PRINCIPAL_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: label, onChange: (e) => setLabel(e.target.value), placeholder: "Helpdesk Tier 1" }) }),
-          /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
-        ] }) : null,
-        !type ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Apps are created in App Inventory." }) : null
+        addingApp ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: APP_PRINCIPAL_ADD_MESSAGE }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx(Field, { label: "Type", children: /* @__PURE__ */ jsxs(
+            Select,
+            {
+              "aria-label": "Principal type",
+              value: type,
+              onChange: (e) => {
+                setType(e.target.value);
+                setName("");
+                setLabel("");
+                setNameServerError(null);
+                setLabelServerError(null);
+                setError(null);
+              },
+              children: [
+                /* @__PURE__ */ jsx("option", { value: "", children: "Select a type…" }),
+                addableTypes.map((opt) => /* @__PURE__ */ jsx("option", { value: opt.value, children: opt.label }, opt.value))
+              ]
+            }
+          ) }),
+          type === "user" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsx(Field, { label: "Username", children: /* @__PURE__ */ jsx(TextInput, { value: username, onChange: (e) => setUsername(e.target.value) }) }),
+            /* @__PURE__ */ jsx(Field, { label: "Email", children: /* @__PURE__ */ jsx(TextInput, { value: email, onChange: (e) => setEmail(e.target.value) }) }),
+            /* @__PURE__ */ jsx(Field, { label: "Display name", children: /* @__PURE__ */ jsx(TextInput, { value: displayName, onChange: (e) => setDisplayName(e.target.value) }) }),
+            /* @__PURE__ */ jsx(Field, { label: "Password", children: /* @__PURE__ */ jsx(TextInput, { type: "password", value: password, onChange: (e) => setPassword(e.target.value) }) })
+          ] }) : null,
+          type === "group" || type === "service_account" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsx(Field, { label: "Name", error: nameFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: name,
+                onChange: (e) => {
+                  setName(e.target.value);
+                  setNameServerError(null);
+                }
+              }
+            ) }),
+            /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
+          ] }) : null,
+          type === "role" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsx(Field, { label: "Name", error: nameFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: name,
+                onChange: (e) => {
+                  setName(e.target.value);
+                  setNameServerError(null);
+                },
+                placeholder: "helpdesk-tier-1"
+              }
+            ) }),
+            /* @__PURE__ */ jsx(Field, { label: "Label", error: labelFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+              TextInput,
+              {
+                value: label,
+                onChange: (e) => {
+                  setLabel(e.target.value);
+                  setLabelServerError(null);
+                },
+                placeholder: "Helpdesk Tier 1"
+              }
+            ) }),
+            /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, onChange: (e) => setDescription(e.target.value) }) })
+          ] }) : null
+        ] })
       ]
     }
   );
@@ -842,6 +1019,8 @@ function errorText(err) {
 }
 function PrincipalDialog({ principal, principals, access, anchor, onClose, onChanged }) {
   const [error, setError] = useState(null);
+  const [nameServerError, setNameServerError] = useState(null);
+  const [labelServerError, setLabelServerError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -883,6 +1062,8 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
     setMemberOfFilter("");
     setMemberOfChoice("");
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     void reload(principal);
   }, [principal]);
   async function reload(row) {
@@ -1006,10 +1187,19 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
   const visibleMemberOf = memberOf.filter(
     (m) => `${m.kind} ${m.label}`.toLowerCase().includes(memberOfFilter.trim().toLowerCase())
   );
+  const appIds = principals.filter((row) => row.type === "app").map((row) => row.id);
+  const nameKind2 = (principal == null ? void 0 : principal.type) === "role" ? "custom-role" : "principal";
+  const nameClientError = principal && (principal.type === "group" || principal.type === "role" || principal.type === "service_account") && !readOnlyInfo ? validatePrincipalName(name, { kind: nameKind2, appIds }) : null;
+  const labelClientError = (principal == null ? void 0 : principal.type) === "role" && !readOnlyInfo && label.trim() ? validatePrincipalName(label, { kind: "role-label" }) : null;
+  const nameFieldError = nameClientError || nameServerError;
+  const labelFieldError = labelClientError || labelServerError;
+  const namesValid = !nameClientError && !labelClientError;
   async function saveInfo() {
-    if (!principal || readOnlyInfo || !canEditInfo) return;
+    if (!principal || readOnlyInfo || !canEditInfo || !namesValid) return;
     setBusy(true);
     setError(null);
+    setNameServerError(null);
+    setLabelServerError(null);
     try {
       if (principal.type === "user") {
         const body = {};
@@ -1041,7 +1231,17 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
       setLoadedInfo({ email, displayName, enabled, name, label, description });
       onChanged();
     } catch (e) {
-      setError(errorText(e));
+      const message = errorText(e);
+      if (isNameServerError(message)) {
+        const mapped = nameErrorFromServer(
+          message,
+          serverErrorTargetsLabel(message) ? "role-label" : nameKind2
+        );
+        if (serverErrorTargetsLabel(message)) setLabelServerError(mapped);
+        else setNameServerError(mapped);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -1256,7 +1456,7 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
         canDelete ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void deletePrincipal(), children: "Delete" }) : null,
         (principal == null ? void 0 : principal.type) === "user" && access.permissions.users_reset_password ? /* @__PURE__ */ jsx(Button, { disabled: busy, onClick: () => void resetPassword(), children: "Reset password" }) : null,
         /* @__PURE__ */ jsx(Button, { onClick: onClose, children: "Close" }),
-        !readOnlyInfo && canEditInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !infoDirty, onClick: () => void saveInfo(), children: "Save" }) : null
+        !readOnlyInfo && canEditInfo ? /* @__PURE__ */ jsx(Button, { variant: "primary", disabled: busy || !infoDirty || !namesValid, onClick: () => void saveInfo(), children: "Save" }) : null
       ] }),
       children: [
         error ? /* @__PURE__ */ jsx(ErrorState, { message: error }) : null,
@@ -1300,7 +1500,17 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
               )
             ] }) : null,
             principal.type === "group" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-              /* @__PURE__ */ jsx(Field, { label: "Name", hint: PRINCIPAL_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: !access.permissions.groups_edit, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Name", error: nameFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+                TextInput,
+                {
+                  value: name,
+                  disabled: !access.permissions.groups_edit,
+                  onChange: (e) => {
+                    setName(e.target.value);
+                    setNameServerError(null);
+                  }
+                }
+              ) }),
               /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, disabled: !access.permissions.groups_edit, onChange: (e) => setDescription(e.target.value) }) })
             ] }) : null,
             principal.type === "role" ? /* @__PURE__ */ jsxs(Fragment, { children: [
@@ -1313,8 +1523,28 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
               computedBuiltIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
               globalAdmin ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role holds /* and cannot be renamed, deleted, or have its grants edited. It can be assigned to users, groups, and service accounts. No role may inherit it." }) : null,
               anonymous ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
-              /* @__PURE__ */ jsx(Field, { label: "Name", hint: managed || builtIn ? void 0 : CUSTOM_ROLE_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: readOnlyInfo || builtIn, onChange: (e) => setName(e.target.value) }) }),
-              /* @__PURE__ */ jsx(Field, { label: "Label", hint: managed || builtIn ? void 0 : PRINCIPAL_NAME_RULES, children: /* @__PURE__ */ jsx(TextInput, { value: label, disabled: readOnlyInfo || builtIn, onChange: (e) => setLabel(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Name", error: managed || builtIn ? void 0 : nameFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+                TextInput,
+                {
+                  value: name,
+                  disabled: readOnlyInfo || builtIn,
+                  onChange: (e) => {
+                    setName(e.target.value);
+                    setNameServerError(null);
+                  }
+                }
+              ) }),
+              /* @__PURE__ */ jsx(Field, { label: "Label", error: managed || builtIn ? void 0 : labelFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+                TextInput,
+                {
+                  value: label,
+                  disabled: readOnlyInfo || builtIn,
+                  onChange: (e) => {
+                    setLabel(e.target.value);
+                    setLabelServerError(null);
+                  }
+                }
+              ) }),
               /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(
                 TextInput,
                 {
@@ -1325,7 +1555,17 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
               ) })
             ] }) : null,
             principal.type === "service_account" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-              /* @__PURE__ */ jsx(Field, { label: "Name", children: /* @__PURE__ */ jsx(TextInput, { value: name, disabled: !access.permissions.service_accounts_edit, onChange: (e) => setName(e.target.value) }) }),
+              /* @__PURE__ */ jsx(Field, { label: "Name", error: nameFieldError ?? void 0, children: /* @__PURE__ */ jsx(
+                TextInput,
+                {
+                  value: name,
+                  disabled: !access.permissions.service_accounts_edit,
+                  onChange: (e) => {
+                    setName(e.target.value);
+                    setNameServerError(null);
+                  }
+                }
+              ) }),
               /* @__PURE__ */ jsx(Field, { label: "Description", children: /* @__PURE__ */ jsx(TextInput, { value: description, disabled: !access.permissions.service_accounts_edit, onChange: (e) => setDescription(e.target.value) }) }),
               /* @__PURE__ */ jsxs(
                 "button",
@@ -1550,6 +1790,7 @@ function PrincipalsTab({ access }) {
         open: adding,
         initialFilter: type,
         access,
+        appIds: rows.filter((row) => row.type === "app").map((row) => row.id),
         anchor,
         onClose: () => setAdding(false),
         onCreated: (created) => {

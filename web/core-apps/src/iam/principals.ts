@@ -24,14 +24,6 @@ export const PERMISSIONS_VIEW_LABEL = "Permissions";
 /** Label of the assertion signing keys view button. */
 export const SIGNING_KEYS_VIEW_LABEL = "JWT Signing Keys";
 
-/** Inline rules shown on group and role name fields. */
-export const PRINCIPAL_NAME_RULES =
-  "1–512 characters. Letters, numbers, spaces, and printable symbols including \\ \" ' < > & are allowed. Control and invisible Unicode characters are not. Names are unique per type, ignoring case.";
-
-export const CUSTOM_ROLE_NAME_RULES =
-  PRINCIPAL_NAME_RULES +
-  " Custom roles cannot use a reserved <app-id>: prefix or the names Anonymous, Authenticated, and Global Administrator.";
-
 export const TYPE_FILTERS: { value: "all" | PrincipalType; label: string }[] = [
   { value: "all", label: "All" },
   { value: "user", label: "User" },
@@ -45,13 +37,16 @@ export function typeLabel(type: string): string {
   return PRINCIPAL_TYPE_LABEL[type] || type;
 }
 
-/** Type to pre-select in Add. All and App still ask the user to choose. */
+/** Type to pre-select in Add. All asks the user to choose. App cannot be added here. */
 export function initialAddType(filter: string): Exclude<PrincipalType, "app"> | "" {
   if (filter === "user" || filter === "group" || filter === "role" || filter === "service_account") {
     return filter;
   }
   return "";
 }
+
+export const APP_PRINCIPAL_ADD_MESSAGE =
+  "Apps can't be added here. An app's principal is created automatically when the app is docked.";
 
 export function principalHaystack(row: Principal): string {
   return [row.type, typeLabel(row.type), row.name, row.display_name, row.email, row.description, principalEnabledLabel(row), row.slug, row.label, row.managed_by]

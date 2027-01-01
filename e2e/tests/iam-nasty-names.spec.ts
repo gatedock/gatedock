@@ -65,7 +65,13 @@ test.describe("IAM nasty principal names", () => {
       await page.getByRole("button", { name: "Add", exact: true }).click();
       const add = page.getByRole("dialog", { name: "Add principal" });
       await add.getByLabel("Principal type").selectOption("group");
-      await expect(add.getByText(/512 characters/)).toBeVisible();
+      await expect(add.getByText(/512 characters/)).toHaveCount(0);
+      await expect(add.getByText(/Letters, numbers, spaces/)).toHaveCount(0);
+      await add.getByLabel("Name").fill("bad\u200bname");
+      await expect(add.getByText("Contains a control or invisible character")).toBeVisible();
+      await expect(add.getByRole("button", { name: "Create" })).toBeDisabled();
+      await add.getByLabel("Name").fill(groupName);
+      await expect(add.getByText("Contains a control or invisible character")).toHaveCount(0);
       await add.getByRole("button", { name: "Cancel" }).click();
 
       const downloadPromise = page.waitForEvent("download");

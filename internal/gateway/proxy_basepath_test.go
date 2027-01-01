@@ -59,12 +59,12 @@ func TestAppsProxyJoinsBasePath(t *testing.T) {
 	cap := &pathCapture{}
 	upstream := startBasePathUpstream(t, cap, nil)
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", cookie,
-		`{"id":"my_app","base_url":"`+upstream.URL+`/selfserv"}`)
+		`{"id":"my-app","base_url":"`+upstream.URL+`/selfserv"}`)
 	if create.Code != 200 {
 		t.Fatalf("create: %d %s", create.Code, create.Body.String())
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/apps/my_app/foo/bar.jpg?x=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/apps/my-app/foo/bar.jpg?x=1", nil)
 	req.AddCookie(cookie)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -79,13 +79,13 @@ func TestAppsProxyJoinsBasePath(t *testing.T) {
 		t.Fatalf("upstream query=%q", query)
 	}
 
-	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "my_app", Limit: 10})
+	events, err := st.ListAudit(context.Background(), store.AuditFilter{AppID: "my-app", Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, e := range events {
-		if e.Path == "/apps/my_app/foo/bar.jpg" {
+		if e.Path == "/apps/my-app/foo/bar.jpg" {
 			found = true
 			break
 		}
@@ -121,7 +121,7 @@ func TestAppsProxyRewritesLocationAndCookie(t *testing.T) {
 		}
 	})
 	create := doJSON(t, h, http.MethodPost, "/apps/inventory/api/apps", cookie,
-		`{"id":"my_app","base_url":"`+upstream.URL+`/selfserv/"}`)
+		`{"id":"my-app","base_url":"`+upstream.URL+`/selfserv/"}`)
 	if create.Code != 200 {
 		t.Fatalf("create: %d %s", create.Code, create.Body.String())
 	}
@@ -134,45 +134,45 @@ func TestAppsProxyRewritesLocationAndCookie(t *testing.T) {
 		return rr
 	}
 
-	if loc := get("/apps/my_app/abs").Header().Get("Location"); loc != "/apps/my_app/done" {
+	if loc := get("/apps/my-app/abs").Header().Get("Location"); loc != "/apps/my-app/done" {
 		t.Fatalf("absolute Location=%q", loc)
 	}
-	if loc := get("/apps/my_app/rel").Header().Get("Location"); loc != "/apps/my_app/done" {
+	if loc := get("/apps/my-app/rel").Header().Get("Location"); loc != "/apps/my-app/done" {
 		t.Fatalf("relative-root Location=%q", loc)
 	}
-	if loc := get("/apps/my_app/dir/next").Header().Get("Location"); loc != "/apps/my_app/dir/done" {
+	if loc := get("/apps/my-app/dir/next").Header().Get("Location"); loc != "/apps/my-app/dir/done" {
 		t.Fatalf("relative Location=%q", loc)
 	}
-	if loc := get("/apps/my_app/ext").Header().Get("Location"); loc != "https://other.example/out" {
+	if loc := get("/apps/my-app/ext").Header().Get("Location"); loc != "https://other.example/out" {
 		t.Fatalf("other-host Location=%q", loc)
 	}
-	cookies := get("/apps/my_app/cookie").Result().Header.Values("Set-Cookie")
+	cookies := get("/apps/my-app/cookie").Result().Header.Values("Set-Cookie")
 	if len(cookies) != 2 {
 		t.Fatalf("cookies=%v", cookies)
 	}
-	if !strings.Contains(cookies[0], "Path=/apps/my_app/") || strings.Contains(strings.ToLower(cookies[0]), "domain=") {
+	if !strings.Contains(cookies[0], "Path=/apps/my-app/") || strings.Contains(strings.ToLower(cookies[0]), "domain=") {
 		t.Fatalf("base cookie=%q", cookies[0])
 	}
-	if !strings.Contains(cookies[1], "Path=/apps/my_app/") {
+	if !strings.Contains(cookies[1], "Path=/apps/my-app/") {
 		t.Fatalf("root cookie=%q", cookies[1])
 	}
 
 	user := seedLocalUser(t, st, "path-user", "pw")
 	if err := st.CreateGrant(context.Background(), &store.Grant{
-		ID: "g-base", PrincipalType: store.PrincipalUser, PrincipalID: user.ID, Path: "/Routes/my_app/foo",
+		ID: "g-base", PrincipalType: store.PrincipalUser, PrincipalID: user.ID, Path: "/Routes/my-app/foo",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	reloadPolicy(t, srv)
 	userCookie := loginAs(t, h, "path-user", "pw")
-	ok := httptest.NewRequest(http.MethodGet, "/apps/my_app/foo", nil)
+	ok := httptest.NewRequest(http.MethodGet, "/apps/my-app/foo", nil)
 	ok.AddCookie(userCookie)
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, ok)
 	if rr.Code != 200 {
 		t.Fatalf("grant on Gateway rest: %d %s", rr.Code, rr.Body.String())
 	}
-	denied := httptest.NewRequest(http.MethodGet, "/apps/my_app/secret", nil)
+	denied := httptest.NewRequest(http.MethodGet, "/apps/my-app/secret", nil)
 	denied.AddCookie(userCookie)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, denied)

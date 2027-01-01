@@ -9,6 +9,7 @@ import (
 
 	"github.com/gatedock/gatedock/internal/auth"
 	"github.com/gatedock/gatedock/internal/discovery"
+	"github.com/gatedock/gatedock/internal/slug"
 	"github.com/gatedock/gatedock/internal/store"
 )
 
@@ -102,6 +103,10 @@ func (s *Server) handleCapabilityLookup(w http.ResponseWriter, r *http.Request) 
 	typ = strings.Trim(typ, "/")
 	if typ == "" || strings.Contains(typ, "/") {
 		http.Error(w, `{"error":"capability type required"}`, http.StatusBadRequest)
+		return
+	}
+	if err := slug.Validate(typ); err != nil {
+		http.Error(w, `{"error":"capability type `+jsonEscape(typ)+` `+jsonEscape(err.Error())+`"}`, http.StatusBadRequest)
 		return
 	}
 	matches := discovery.LookupProviders(s.capabilityStates(), typ)

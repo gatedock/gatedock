@@ -44,24 +44,27 @@ func TestGroupAndRoleNameValidation(t *testing.T) {
 		t.Fatal("expected 512 limit")
 	}
 
-	if err := st.CreateRole(ctx, &store.Role{Name: `Ops "quoted" \ role`, Label: `Ops "quoted"`, CreatedAt: now}); err != nil {
-		t.Fatalf("special role: %v", err)
+	if err := st.CreateRole(ctx, &store.Role{Name: "ops-quoted", Label: `Ops "quoted"`, CreatedAt: now}); err != nil {
+		t.Fatalf("special role label: %v", err)
 	}
-	if err := st.CreateRole(ctx, &store.Role{Name: `ops "quoted" \ role`, Label: "Other", CreatedAt: now}); err == nil {
+	if err := st.CreateRole(ctx, &store.Role{Name: "ops-quoted", Label: "Other", CreatedAt: now}); err == nil {
 		t.Fatal("expected case-insensitive role uniqueness")
+	}
+	if err := st.CreateRole(ctx, &store.Role{Name: `Ops "quoted" \ role`, Label: "Nope", CreatedAt: now}); err == nil {
+		t.Fatal("expected custom role name slug rejection")
 	}
 
 	if err := st.CreateDockedApp(ctx, &store.DockedApp{ID: "voip", BaseURL: "http://127.0.0.1:9", Enabled: true, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.CreateRole(ctx, &store.Role{Name: "voip:admin", Label: "Nope", CreatedAt: now}); err == nil {
-		t.Fatal("expected app-id prefix rejection")
+		t.Fatal("expected colon rejection")
 	}
 	if err := st.CreateRole(ctx, &store.Role{Name: "iam:ops", Label: "Nope", CreatedAt: now}); err == nil {
 		t.Fatal("expected reserved iam prefix rejection")
 	}
-	if err := st.CreateRole(ctx, &store.Role{Name: "other:admin", Label: "Other Admin", CreatedAt: now}); err != nil {
-		t.Fatalf("unrelated colon prefix should be allowed: %v", err)
+	if err := st.CreateRole(ctx, &store.Role{Name: "other:admin", Label: "Other Admin", CreatedAt: now}); err == nil {
+		t.Fatal("expected colon rejection")
 	}
 }
 

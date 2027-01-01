@@ -120,7 +120,7 @@ Structure (locked in):
 |---|---|---|
 | Answers | *Who you are* | *What you can do* |
 | Contains | Users, and nested groups | Permissions (grants), and nested roles |
-| Examples | `Employee`, `IT-Admins`, `Helpdesk` | `voip:admin`, `Helpdesk Tier 1`, `ipam:viewer` |
+| Examples | `Employee`, `IT-Admins`, `Helpdesk` | `voip:admin`, `helpdesk-tier-1`, `ipam:viewer` |
 | Where created | Synced from the IdP (Shibboleth/LDAP) or created in GateDock's IAM UI | App-provided roles are live-synced from a Docked App; custom roles are created and edited in the IAM Admin UI |
 
 The chain is flexible: users, groups, roles, nested groups/roles, and direct grants at any level. Membership and inheritance are edges in the cycle-free `principal_members` DAG.
@@ -135,7 +135,7 @@ Users ──► Groups ──► Roles ──► Permissions
 ```
 
 - **Groups** mirror org/people structure, so onboarding and offboarding follow the IdP. Groups are custom names created in the UI (or synced), with users added to them. A group may contain another group (nesting). A group does not hold a permission catalog of its own beyond direct grants used as one-off exceptions.
-- **Name rules** for groups and roles: trim, NFC, 512 characters, printable characters including backslash and quotes, no control or bidi/format characters, case-insensitive uniqueness per type, and a reserved `<app-id>:` prefix for app-provided roles. See [iam-names.md](../iam-names.md).
+- **Name rules**: group names and role labels are free text (trim, NFC, 512 characters, printable characters including backslash and quotes, no control or bidi/format characters, case-insensitive uniqueness per type). Custom role **names** are machine slugs. See [iam-names.md](../iam-names.md).
 - **Roles** are reusable job-function bundles. GateDock stores every role in its DB. There are two kinds.
 
 ### App-provided (bundled) roles
@@ -155,7 +155,7 @@ A Docked App may declare bundled roles through the optional top-level `roles` ke
 
 IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom role is the place to compose job functions that span Docked Apps, and to adjust access without a code deploy.
 
-- A custom role **inherits** one or more app-provided roles, or other custom roles, through the existing `principal_members` DAG. Examples: `CustomRole → AppRole`, and `Helpdesk Tier 1 → [ipam:viewer, voip:viewer, audit:viewer]`.
+- A custom role **inherits** one or more app-provided roles, or other custom roles, through the existing `principal_members` DAG. Examples: `CustomRole → AppRole`, and `helpdesk-tier-1 → [ipam:viewer, voip:viewer, audit:viewer]`.
 - A custom role may also hold **additional direct permission grants**.
 - Because GateDock is allow-only, inheritance is **purely additive**. Inheriting `voip:admin` grants everything that role currently holds, plus any extra grants on the custom role.
 - Custom roles are assigned to users, groups, or service accounts the same way as app-provided roles.

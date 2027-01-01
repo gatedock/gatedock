@@ -160,6 +160,7 @@ export function PrincipalsTab({ access }: PrincipalsTabProps) {
         open={adding}
         initialFilter={type}
         access={access}
+        appIds={rows.filter((row) => row.type === "app").map((row) => row.id)}
         anchor={anchor}
         onClose={() => setAdding(false)}
         onCreated={(created) => {

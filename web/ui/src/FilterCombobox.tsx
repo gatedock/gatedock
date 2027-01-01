@@ -61,11 +61,21 @@ export function FilterCombobox({
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<ListBox | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const blurTimer = useRef<number | null>(null);
   const selected = options.find((opt) => opt.id === value);
 
   useEffect(() => {
     if (!value) setQuery("");
   }, [value]);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimer.current != null) {
+        window.clearTimeout(blurTimer.current);
+        blurTimer.current = null;
+      }
+    };
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -157,7 +167,11 @@ export function FilterCombobox({
             onChange("");
           }}
           onBlur={() => {
-            window.setTimeout(() => setOpen(false), 120);
+            if (blurTimer.current != null) window.clearTimeout(blurTimer.current);
+            blurTimer.current = window.setTimeout(() => {
+              blurTimer.current = null;
+              setOpen(false);
+            }, 120);
           }}
         />
       </label>
