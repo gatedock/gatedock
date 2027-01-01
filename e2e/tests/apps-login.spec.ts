@@ -7,7 +7,8 @@ test.describe("apps login redirect", () => {
     await expect(page).toHaveURL(/\/login\?return=/);
     expect(page.url()).toContain(encodeURIComponent("/apps/audit/"));
     expect(page.url()).not.toContain("reason=");
-    await expect(page.getByText("Your session expired. Sign in to continue where you left off.")).toHaveCount(0);
+    await expect(page.getByText("Your session expired.")).toHaveCount(0);
+    await expect(page.getByText("Sign in to continue where you left off.")).toHaveCount(0);
 
     await page.getByLabel("Username").fill(ADMIN.username);
     await page.getByLabel("Password").fill(ADMIN.password);
@@ -59,10 +60,14 @@ test.describe("apps login redirect", () => {
     expect(page.url()).toContain("reason=expired");
     expect(page.url()).toContain(encodeURIComponent("/apps/audit/"));
     const expired = page.getByRole("alert").filter({
-      hasText: "Your session expired. Sign in to continue where you left off.",
+      hasText: "Your session expired.",
     });
     await expect(expired).toBeVisible();
     await expect(expired).toHaveCSS("color", "rgb(185, 28, 28)");
+    await expect(expired).not.toContainText("Sign in to continue where you left off.");
+    const continueHint = page.getByText("Sign in to continue where you left off.");
+    await expect(continueHint).toBeVisible();
+    await expect(continueHint).toHaveCSS("color", "rgb(100, 116, 139)");
 
     await page.getByLabel("Username").fill(ADMIN.username);
     await page.getByLabel("Password").fill(ADMIN.password);
@@ -82,11 +87,8 @@ test.describe("apps login redirect", () => {
     ]);
     await page.goto("/");
     await expect(page).toHaveURL(/\/login\?reason=expired/);
-    await expect(
-      page.getByRole("alert").filter({
-        hasText: "Your session expired. Sign in to continue where you left off.",
-      }),
-    ).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Your session expired." })).toBeVisible();
+    await expect(page.getByText("Sign in to continue where you left off.")).toBeVisible();
   });
 
   test("Chrome DevTools probe does not steal the post-login return path", async ({ page }) => {
@@ -117,7 +119,8 @@ test.describe("apps login redirect", () => {
   test("unknown login reason text is not rendered", async ({ page }) => {
     await page.goto("/login?reason=%3Cscript%3Ealert(1)%3C%2Fscript%3E");
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-    await expect(page.getByText("Your session expired. Sign in to continue where you left off.")).toHaveCount(0);
+    await expect(page.getByText("Your session expired.")).toHaveCount(0);
+    await expect(page.getByText("Sign in to continue where you left off.")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText("alert(1)");
   });
 });

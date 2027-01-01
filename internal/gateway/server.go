@@ -357,6 +357,9 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data.OIDCEnabled = s.OIDC.Enabled()
 	data.ReturnPath = returnPathFromRequest(r)
 	data.ReasonMessage = loginReasonMessage(r.URL.Query().Get("reason"))
+	if data.ReasonMessage != "" {
+		data.ContinueMessage = loginContinueMessage(data.LocalEnabled, data.SAMLEnabled || data.OIDCEnabled)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := loginTmpl.Execute(w, data); err != nil {
 		log.Printf("login page: %v", err)
@@ -1024,19 +1027,20 @@ func (s *Server) startLoginStateCleanup(ctx context.Context) {
 }
 
 type loginPageData struct {
-	Title         string
-	OrgTitle      string
-	Subtitle      string
-	LogoURL       string
-	HeaderBG      string
-	Accent        string
-	FontFamily    string
-	CustomCSS     template.CSS
-	LocalEnabled  bool
-	SAMLEnabled   bool
-	OIDCEnabled   bool
-	ReturnPath    string
-	ReasonMessage string
+	Title           string
+	OrgTitle        string
+	Subtitle        string
+	LogoURL         string
+	HeaderBG        string
+	Accent          string
+	FontFamily      string
+	CustomCSS       template.CSS
+	LocalEnabled    bool
+	SAMLEnabled     bool
+	OIDCEnabled     bool
+	ReturnPath      string
+	ReasonMessage   string
+	ContinueMessage string
 }
 
 const authPageCSS = `
@@ -1059,9 +1063,11 @@ button:hover,.btn:hover{filter:brightness(.95)}
 .sso a:hover{border-color:var(--sky);color:var(--sky)}
 .divider{margin:1.25rem 0 .25rem;text-align:center;color:#94a3b8;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
 .err{color:#b91c1c;font-size:.875rem;min-height:1.25rem;margin-top:.5rem}
-.login-alert{display:flex;align-items:flex-start;gap:.5rem;width:100%;box-sizing:border-box;margin:0 0 1rem;padding:.65rem .75rem;border:1px solid #fecaca;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:.875rem;line-height:1.4}
+.login-alert{display:flex;align-items:flex-start;gap:.5rem;width:100%;box-sizing:border-box;margin:0;padding:.65rem .75rem;border:1px solid #fecaca;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:.875rem;line-height:1.4}
 .login-alert svg{flex:0 0 auto;width:1rem;height:1rem;margin-top:.15rem}
 .login-alert span{min-width:0;flex:1;text-wrap:balance;overflow-wrap:break-word}
+.login-hint{margin:.4rem 0 1rem;color:#64748b;font-size:.8rem;line-height:1.45;text-wrap:balance}
+.login-alert:not(:has(+ .login-hint)){margin-bottom:1rem}
 .msg h2{font-size:1.15rem;margin:0 0 .75rem;letter-spacing:-.02em;font-weight:650}
 .msg p{margin:0;font-size:.95rem;line-height:1.5;color:#475569}
 {{.CustomCSS}}
@@ -1085,7 +1091,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
       {{if .Subtitle}}<div class="subtitle">{{.Subtitle}}</div>{{end}}
     </div>
   </div>
-  {{if .ReasonMessage}}<div class="login-alert" role="alert"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>{{.ReasonMessage}}</span></div>{{end}}
+  {{if .ReasonMessage}}<div class="login-alert" role="alert"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>{{.ReasonMessage}}</span></div>{{if .ContinueMessage}}<p class="login-hint">{{.ContinueMessage}}</p>{{end}}{{end}}
   {{if or .SAMLEnabled .OIDCEnabled}}
   <div class="sso">
     {{if .SAMLEnabled}}<a href="/auth/saml/login{{if ne .ReturnPath "/"}}?return={{.ReturnPath | urlquery}}{{end}}">Sign in with SAML</a>{{end}}
