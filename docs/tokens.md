@@ -8,7 +8,7 @@ Signed-in users manage their own personal access tokens from **Account Settings*
 
 Account Settings shows the signed-in user's avatar (initials) and name. The name is read-only.
 
-The **Personal access tokens** section lists that user's tokens, including revoked ones. Users can always revoke or delete their own tokens. The create button appears only when the user holds `/IAM/Tokens/CreateSelf` (or `/IAM/*` or `/*`).
+The **Personal access tokens** section lists that user's tokens, including revoked ones. Users can always revoke or delete their own tokens. An active token shows **Revoke**. A revoked or expired token shows **Delete**. The create button appears only when the user holds `/IAM/Tokens/CreateSelf` (or `/IAM/*` or `/*`).
 
 Create takes a name, a description, and an expiry. The name cannot be changed later. There is no rename API. Scopes are optional and limited to the user's own effective permissions. An unscoped personal access token uses the owner's current grants. A scoped token is the intersection of those grants and the token scopes, evaluated at request time.
 
@@ -16,7 +16,7 @@ After create, Account Settings shows the raw token once in a highlighted panel. 
 
 The create form's **Expires in** select offers 1 day, 7 days, 30 days, 365 days, Never, and Custom…. The default is 30 days. Custom… asks for **Custom expiry days** of at least 1. Never stores a NULL `expires_at`. Token lists show **Never expires** for those tokens.
 
-Account Settings and the principal Tokens sections list tokens as compact two-row cards. The first row shows the name, description, prefix, status, and actions. The second row shows relative times such as **Created just now · Never expires**. Hover a relative time to see the exact local timestamp.
+Account Settings and the principal Tokens sections list tokens as compact two-row cards. The first row shows the name, description, prefix, status, and actions. The second row shows relative times such as **Created just now · Never expires · Never used**. Hover a relative time to see the exact local timestamp.
 
 ## Expiry
 
@@ -26,7 +26,7 @@ The Gateway stores a NULL `expires_at` for never-expiring tokens and treats NULL
 
 ## Service account and app tokens
 
-IAM Admin **Service Account** and **App** principal edit dialogs have a **Tokens** section to list, create, and revoke tokens for that principal.
+IAM Admin **Service Account** and **App** principal edit dialogs have a **Tokens** section to list, create, revoke, and delete tokens for that principal. Those cards do not repeat the principal name.
 
 These tokens have no per-token scopes. They always carry exactly the principal's current effective permissions. The Gateway evaluates those grants live through the PolicySnapshot at request time, so adding or removing a grant takes effect immediately without reissuing the token.
 
@@ -37,9 +37,11 @@ The create form does not offer a scope picker. Helper text states that the token
 ## Revoke and delete
 
 - **Revoke** marks the token unusable and keeps the row, including `revoked_at`. Audit action: `token.revoke`.
-- **Delete** removes the token row. A deleted token cannot be listed or restored. Audit action: `token.delete`. Personal access tokens can be deleted by their owner. IAM Admin revoke uses `/IAM/Tokens/Revoke`.
+- **Delete** removes the token row. A deleted token cannot be listed or restored. Audit action: `token.delete`. Personal access tokens can be deleted by their owner. IAM Admin revoke and delete use `/IAM/Tokens/Revoke`. Token cards show **Revoke** while the token is active, then **Delete** after it is revoked or expired.
 
-IAM Admin **All tokens** stays a table and can revoke with `/IAM/Tokens/Revoke`. It never creates tokens. Created, Expires, and Last used use the same relative times, with the exact local timestamp in the tooltip.
+The Gateway records `last_used_at` when a token authenticates, at most about once a minute per token.
+
+IAM Admin **All tokens** lists the same two-row cards, with the principal type and name on the first row. A **Principal type** select and a search box filter by principal name or token prefix. Filtering runs in the browser after the full list loads. The page never creates tokens.
 
 ## Permissions
 
@@ -49,7 +51,7 @@ IAM Admin **All tokens** stays a table and can revoke with `/IAM/Tokens/Revoke`.
 | `/IAM/Tokens/Create` | Create a token for another user or an App principal |
 | `/IAM/ServiceAccounts/ManageTokens` | Create tokens for a service account |
 | `/IAM/Tokens/Read` | List all tokens |
-| `/IAM/Tokens/Revoke` | Revoke a token |
+| `/IAM/Tokens/Revoke` | Revoke a token, and delete a revoked or expired token in IAM Admin |
 
 `/IAM/*` and `/*` cover every verb. `/IAM/Tokens/CreateSelf` is not granted by default. An operator can grant `/IAM/Tokens/CreateSelf` to the built-in Authenticated role if every signed-in user should mint personal access tokens.
 
@@ -57,5 +59,5 @@ Denied token writes emit `iam.denied`.
 
 ## IAM Admin
 
-- Service Account and App principal edit dialogs have a **Tokens** section to list, create, and revoke tokens for that principal.
-- **All tokens** is a read-only list across owners, with revoke when the caller holds `/IAM/Tokens/Revoke`.
+- Service Account and App principal edit dialogs have a **Tokens** section to list, create, revoke, and delete tokens for that principal.
+- **All tokens** lists every token as a card, with principal type and name, and can revoke or delete when the caller holds `/IAM/Tokens/Revoke`.

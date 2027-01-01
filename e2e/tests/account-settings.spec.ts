@@ -39,6 +39,9 @@ test.describe("Account Settings personal access tokens", () => {
     await expect(card.getByText("e2e account settings token")).toBeVisible();
     await expect(card.getByText("Never expires")).toBeVisible();
     await expect(card.getByText(/Created /)).toBeVisible();
+    await expect(card.getByText("Never used")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Revoke" })).toBeVisible();
+    await expect(card.getByRole("button", { name: `Delete ${name}` })).toHaveCount(0);
 
     await card.getByRole("button", { name: "Revoke" }).click();
     await expect(card.getByText("Revoked")).toBeVisible();

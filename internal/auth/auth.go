@@ -237,7 +237,7 @@ func (m *SessionManager) resolveToken(r *http.Request, raw string) (*Identity, e
 	if m.principalDisabled(tok.PrincipalID) {
 		return nil, store.ErrNotFound
 	}
-	if m.Cache.shouldTouch("tok:"+tok.ID, 30*time.Second) {
+	if m.Cache.shouldTouch("tok:"+tok.ID, time.Minute) {
 		go func(id string) {
 			_ = m.Store.TouchToken(context.Background(), id, time.Now().UTC())
 		}(tok.ID)

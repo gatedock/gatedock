@@ -32,6 +32,15 @@ describe("formatRelativeTime", () => {
         NOW,
       ),
     ).toBe("Created 30 days ago · Expires in 6 months · Last used 3 hours ago");
+    expect(
+      formatTokenMetaLine(
+        {
+          created_at: new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+          expires_at: null,
+        },
+        NOW,
+      ),
+    ).toBe("Created 30 days ago · Never expires · Never used");
     expect(tokenStatus({ expires_at: new Date(NOW.getTime() - 1000).toISOString() }, NOW)).toBe("Expired");
     expect(tokenStatus({ revoked_at: NOW.toISOString(), expires_at: null }, NOW)).toBe("Revoked");
   });

@@ -9,6 +9,8 @@ export { TokenShownOnce } from "./TokenShownOnce";
 export type { TokenShownOnceProps } from "./TokenShownOnce";
 export { TokenListCard } from "./TokenListCard";
 export type { TokenListCardProps } from "./TokenListCard";
+export { TokenDeleteButton } from "./TokenDeleteButton";
+export type { TokenDeleteButtonProps } from "./TokenDeleteButton";
 export { RelativeTime } from "./RelativeTime";
 export type { RelativeTimeProps } from "./RelativeTime";
 export {

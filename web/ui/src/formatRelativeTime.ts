@@ -71,8 +71,8 @@ export function formatExpiryPhrase(expiresAt?: string | null, now: Date = new Da
   return `Expires ${formatRelativeTime(date, now)}`;
 }
 
-export function formatLastUsedPhrase(lastUsedAt?: string | null, now: Date = new Date()): string | null {
-  if (!lastUsedAt) return null;
+export function formatLastUsedPhrase(lastUsedAt?: string | null, now: Date = new Date()): string {
+  if (!lastUsedAt) return "Never used";
   return `Last used ${formatRelativeTime(lastUsedAt, now)}`;
 }
 
@@ -84,8 +84,9 @@ export function formatTokenMetaLine(
   },
   now: Date = new Date(),
 ): string {
-  const parts = [formatCreatedPhrase(token.created_at, now), formatExpiryPhrase(token.expires_at, now)];
-  const lastUsed = formatLastUsedPhrase(token.last_used_at, now);
-  if (lastUsed) parts.push(lastUsed);
-  return parts.join(" · ");
+  return [
+    formatCreatedPhrase(token.created_at, now),
+    formatExpiryPhrase(token.expires_at, now),
+    formatLastUsedPhrase(token.last_used_at, now),
+  ].join(" · ");
 }

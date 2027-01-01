@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TokenListCard, TokenShownOnce } from "@gatedock/ui";
+import { TokenDeleteButton, TokenListCard, TokenShownOnce, tokenStatus } from "@gatedock/ui";
 import { api } from "../api";
 import type { MintedToken, Principal, Token } from "../types";
 import { Button } from "../shared/Button";
@@ -94,6 +94,20 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
     }
   }
 
+  async function remove(id: string) {
+    if (!window.confirm("Delete this token? It cannot be recovered.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/apps/iam/api/tokens/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
+      await load();
+    } catch (e: unknown) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!canList && !canCreate) return null;
 
   return (
@@ -120,31 +134,44 @@ export function PrincipalTokensSection({ principal, access }: PrincipalTokensSec
         <EmptyState>No tokens for this principal.</EmptyState>
       ) : (
         <ul className="gd-token-list">
-          {tokens.map((token) => (
-            <TokenListCard
-              key={token.id}
-              name={token.name}
-              description={token.description}
-              prefix={token.prefix}
-              createdAt={token.created_at}
-              expiresAt={token.expires_at}
-              lastUsedAt={token.last_used_at}
-              revokedAt={token.revoked_at}
-              actions={
-                access.permissions.tokens_revoke && !token.revoked_at ? (
-                  <Button
-                    disabled={busy}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void revoke(token.id);
-                    }}
-                  >
-                    Revoke
-                  </Button>
-                ) : null
-              }
-            />
-          ))}
+          {tokens.map((token) => {
+            const active = tokenStatus(token) === "Active";
+            return (
+              <TokenListCard
+                key={token.id}
+                name={token.name}
+                description={token.description}
+                prefix={token.prefix}
+                createdAt={token.created_at}
+                expiresAt={token.expires_at}
+                lastUsedAt={token.last_used_at}
+                revokedAt={token.revoked_at}
+                actions={
+                  access.permissions.tokens_revoke ? (
+                    active ? (
+                      <Button
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void revoke(token.id);
+                        }}
+                      >
+                        Revoke
+                      </Button>
+                    ) : (
+                      <TokenDeleteButton
+                        name={token.name}
+                        disabled={busy}
+                        onClick={() => {
+                          void remove(token.id);
+                        }}
+                      />
+                    )
+                  ) : null
+                }
+              />
+            );
+          })}
         </ul>
       )}
     </section>

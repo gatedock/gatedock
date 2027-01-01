@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { formatExactTimestamp, formatTokenMetaLine, tokenStatus } from "./formatRelativeTime";
+import {
+  formatCreatedPhrase,
+  formatExactTimestamp,
+  formatExpiryPhrase,
+  formatLastUsedPhrase,
+  tokenStatus,
+} from "./formatRelativeTime";
 import { ensureGridStyles } from "./styles";
 
 export type TokenListCardProps = {
@@ -10,10 +16,13 @@ export type TokenListCardProps = {
   expiresAt?: string | null;
   lastUsedAt?: string | null;
   revokedAt?: string | null;
+  showPrincipal?: boolean;
+  principalType?: string;
+  principalName?: string;
   actions?: ReactNode;
 };
 
-/** Compact two-row token card for dialog lists. */
+/** Compact two-row token card for dialog lists and the All tokens page. */
 export function TokenListCard({
   name,
   description,
@@ -22,6 +31,9 @@ export function TokenListCard({
   expiresAt,
   lastUsedAt,
   revokedAt,
+  showPrincipal = false,
+  principalType,
+  principalName,
   actions,
 }: TokenListCardProps) {
   const ref = useRef<HTMLLIElement>(null);
@@ -29,19 +41,19 @@ export function TokenListCard({
     ensureGridStyles(ref.current);
   }, []);
   const status = tokenStatus({ revoked_at: revokedAt, expires_at: expiresAt });
-  const meta = formatTokenMetaLine({
-    created_at: createdAt,
-    expires_at: expiresAt,
-    last_used_at: lastUsedAt,
-  });
   const createdTitle = formatExactTimestamp(createdAt);
   const expiresTitle = expiresAt ? formatExactTimestamp(expiresAt) : undefined;
   const lastUsedTitle = lastUsedAt ? formatExactTimestamp(lastUsedAt) : undefined;
-  const metaTitle = [createdTitle, expiresTitle, lastUsedTitle].filter(Boolean).join(" · ");
 
   return (
     <li ref={ref} className="gd-token-card">
       <div className="gd-token-card-main">
+        {showPrincipal && (principalType || principalName) ? (
+          <span className="gd-token-card-principal">
+            {principalType ? <span className="gd-token-card-principal-type">{principalType}</span> : null}
+            {principalName ? <span className="gd-token-card-principal-name">{principalName}</span> : null}
+          </span>
+        ) : null}
         <span className="gd-token-card-name">{name}</span>
         {description ? (
           <span className="gd-token-card-desc" title={description}>
@@ -52,8 +64,26 @@ export function TokenListCard({
         <span className={`gd-token-card-status gd-token-card-status-${status.toLowerCase()}`}>{status}</span>
         {actions ? <div className="gd-token-card-actions">{actions}</div> : null}
       </div>
-      <p className="gd-token-card-meta" title={metaTitle}>
-        {meta}
+      <p className="gd-token-card-meta">
+        <time dateTime={createdAt} title={createdTitle}>
+          {formatCreatedPhrase(createdAt)}
+        </time>
+        {" · "}
+        {expiresAt ? (
+          <time dateTime={expiresAt} title={expiresTitle}>
+            {formatExpiryPhrase(expiresAt)}
+          </time>
+        ) : (
+          <span>Never expires</span>
+        )}
+        {" · "}
+        {lastUsedAt ? (
+          <time dateTime={lastUsedAt} title={lastUsedTitle}>
+            {formatLastUsedPhrase(lastUsedAt)}
+          </time>
+        ) : (
+          <span>Never used</span>
+        )}
       </p>
     </li>
   );

@@ -451,10 +451,6 @@ a.nav-page-link {
   color: #fff;
 }
 
-.account-btn.danger {
-  color: #b91c1c;
-}
-
 /* Sidebar slot reserves layout width; flyout overlays content when collapsed. */
 .sidebar-slot {
   flex-shrink: 0;

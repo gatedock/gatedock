@@ -20,7 +20,27 @@ describe("TokenListCard", () => {
     expect(screen.getByText("deploy pipeline token")).toHaveAttribute("title", "deploy pipeline token");
     expect(screen.getByText("gd_abcd")).toHaveClass("gd-token-card-prefix");
     expect(screen.getByText("Active")).toBeInTheDocument();
-    expect(screen.getByText(/Created just now · Never expires/)).toBeInTheDocument();
+    expect(screen.getByText(/Created just now/)).toBeInTheDocument();
+    expect(screen.getByText("Never expires")).toBeInTheDocument();
+    expect(screen.getByText("Never used")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Revoke" })).toBeInTheDocument();
+    expect(screen.queryByText("User")).not.toBeInTheDocument();
+  });
+
+  it("shows the principal type and name when asked", () => {
+    render(
+      <ul>
+        <TokenListCard
+          name="ci-token"
+          prefix="gd_abcd"
+          createdAt={new Date().toISOString()}
+          showPrincipal
+          principalType="Service Account"
+          principalName="deploy-bot"
+        />
+      </ul>,
+    );
+    expect(screen.getByText("Service Account")).toHaveClass("gd-token-card-principal-type");
+    expect(screen.getByText("deploy-bot")).toHaveClass("gd-token-card-principal-name");
   });
 });

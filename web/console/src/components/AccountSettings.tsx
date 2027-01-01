@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { KeyRound, Trash2, X } from "lucide-react";
-import { TokenListCard, TokenShownOnce } from "@gatedock/ui";
+import { KeyRound, X } from "lucide-react";
+import { TokenDeleteButton, TokenListCard, TokenShownOnce, tokenStatus } from "@gatedock/ui";
 import {
   createMyToken,
   deleteMyToken,
@@ -274,7 +274,7 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
           ) : (
             <ul className="gd-token-list">
               {tokens.map((token) => {
-                const revoked = Boolean(token.revoked_at);
+                const active = tokenStatus(token) === "Active";
                 return (
                   <TokenListCard
                     key={token.id}
@@ -286,22 +286,13 @@ export function AccountSettings({ me, onClose }: AccountSettingsProps) {
                     lastUsedAt={token.last_used_at}
                     revokedAt={token.revoked_at}
                     actions={
-                      <>
-                        {!revoked ? (
-                          <button type="button" className="account-btn" disabled={busy} onClick={() => void revoke(token.id)}>
-                            Revoke
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="account-btn danger"
-                          disabled={busy}
-                          aria-label={`Delete ${token.name}`}
-                          onClick={() => void remove(token.id)}
-                        >
-                          <Trash2 size={14} aria-hidden /> Delete
+                      active ? (
+                        <button type="button" className="account-btn" disabled={busy} onClick={() => void revoke(token.id)}>
+                          Revoke
                         </button>
-                      </>
+                      ) : (
+                        <TokenDeleteButton name={token.name} disabled={busy} onClick={() => void remove(token.id)} />
+                      )
                     }
                   />
                 );

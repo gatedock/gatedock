@@ -631,6 +631,29 @@
   min-width: 0;
 }
 
+.gd-token-card-principal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gd-token-card-principal-type {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.gd-token-card-principal-name {
+  font-size: 0.8125rem;
+  color: #334155;
+}
+
 .gd-token-card-name {
   font-weight: 600;
   color: #0f172a;
@@ -679,6 +702,34 @@
   font-size: 0.75rem;
 }
 
+.gd-token-card-meta time {
+  color: inherit;
+}
+
+.gd-token-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #fecaca;
+  background: #fff;
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gd-token-delete:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.gd-token-delete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 @media (max-width: 640px) {
   .gd-token-card-desc {
     max-width: 100%;
@@ -688,5 +739,9 @@
   .gd-token-card-actions {
     margin-left: 0;
     width: 100%;
+  }
+
+  .gd-token-card-principal {
+    flex: 1 1 100%;
   }
 }

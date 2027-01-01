@@ -26,19 +26,39 @@ type tokenCreateBody struct {
 	ExpiresIn   *int               `json:"expires_in_days"`
 }
 
-func tokenListJSON(tokens []store.APIToken) []map[string]any {
+func tokenListJSON(tokens []store.APIToken, ownerNames map[string]string) []map[string]any {
 	out := make([]map[string]any, 0, len(tokens))
 	for _, x := range tokens {
 		scopes, _ := iam.ParseScopesJSON(x.ScopesJSON)
+		ownerName := ownerNames[x.OwnerID]
+		if ownerName == "" {
+			ownerName = ownerNames[x.PrincipalID]
+		}
 		out = append(out, map[string]any{
 			"id": x.ID, "name": x.Name, "description": x.Description, "prefix": x.Prefix,
-			"owner_type": x.OwnerType, "owner_id": x.OwnerID,
+			"owner_type": x.OwnerType, "owner_id": x.OwnerID, "owner_name": ownerName,
 			"scopes":     iam.ScopePaths(scopes),
 			"expires_at": x.ExpiresAt, "last_used_at": x.LastUsedAt, "created_at": x.CreatedAt,
 			"revoked_at": x.RevokedAt,
 		})
 	}
 	return out
+}
+
+func (s *Server) tokenOwnerNames(r *http.Request) map[string]string {
+	names := map[string]string{}
+	principals, err := s.Store.ListPrincipals(r.Context())
+	if err != nil {
+		return names
+	}
+	for _, p := range principals {
+		name := strings.TrimSpace(p.DisplayName)
+		if name == "" {
+			name = p.Slug
+		}
+		names[p.ID] = name
+	}
+	return names
 }
 
 func (s *Server) denyTokenIAM(w http.ResponseWriter, r *http.Request, reason string) {

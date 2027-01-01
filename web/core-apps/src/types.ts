@@ -169,6 +169,7 @@ export type Token = {
   prefix: string;
   owner_type?: string;
   owner_id?: string;
+  owner_name?: string;
   scopes?: string[];
   created_at: string;
   expires_at?: string | null;
