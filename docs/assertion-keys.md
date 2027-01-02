@@ -1,6 +1,6 @@
 # Assertion signing keys
 
-The Gateway signs every `X-GateDock-Assertion` with an Ed25519 key and publishes public keys at `/.well-known/jwks.json`. Assertions live about 60 seconds. Docked Apps choose the verification key by `kid`.
+The Gateway signs every `X-GateDock-Assertion` with an Ed25519 key and publishes public keys at `/.well-known/jwks.json`. Assertions live about 60 seconds. Docked Apps choose the verification key by `kid`. Claim names are listed in [RFC 01 §7](specs/01-auth-iam.md): JWT/OIDC names where one fits (`sub`, `preferred_username`, `email`, `name`, `iss`, `aud`, `exp`, `iat`, `jti`), and `gd_`-prefixed names for GateDock-specific claims (`gd_caller_type`, `gd_principal_type`, `gd_authenticated`, `gd_purpose`).
 
 ## JWKS
 

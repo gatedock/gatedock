@@ -138,7 +138,7 @@ When trusted proxies exist, honor forwarded headers only when the direct peer is
 
 ### Network-isolate Docked Apps
 
-The Gateway signs every App Discovery fetch with a short-lived `X-GateDock-Assertion`. Pair assertion checks with network isolation:
+The Gateway signs every App Discovery fetch with a short-lived `X-GateDock-Assertion` (`gd_caller_type=gateway`, `gd_purpose=discovery`). Pair assertion checks with network isolation:
 
 - Bind Docked Apps to localhost or a private address
 - Allow inbound traffic only from the Gateway

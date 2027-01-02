@@ -62,8 +62,12 @@ func (s *Server) injectIdentity(req *http.Request, id *auth.Identity, appID, req
 			baseURL = app.BaseURL
 		}
 	}
+	assertionUserID := userID
+	if !authenticated {
+		assertionUserID = ""
+	}
 	token, err := s.Signer.Sign(assertion.AppAudience(appID, baseURL), assertion.Claims{
-		UserID: userID, Username: username, Email: email,
+		UserID: assertionUserID, Username: username, Email: email,
 		Name: name, CallerType: id.CallerType, PrincipalType: id.PrincipalType,
 		Authenticated: authenticated, RequestID: requestID,
 	})

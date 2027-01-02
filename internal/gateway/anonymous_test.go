@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gatedock/gatedock/internal/assertion"
 	"github.com/gatedock/gatedock/internal/config"
 	"github.com/gatedock/gatedock/internal/core"
 	"github.com/gatedock/gatedock/internal/gateway"
@@ -215,6 +216,18 @@ func TestAnonymousDockedAppIndependentOfConsoleSetting(t *testing.T) {
 		}
 		if seen.Get("X-GateDock-User") != "anonymous" || seen.Get("X-GateDock-User-ID") != "anonymous" {
 			t.Fatalf("identity headers=%v", *seen)
+		}
+		jwksRR := httptest.NewRecorder()
+		h.ServeHTTP(jwksRR, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
+		claims, err := assertion.Verify(seen.Get("X-GateDock-Assertion"), jwksRR.Body.Bytes(), "demo")
+		if err != nil {
+			t.Fatalf("anonymous assertion: %v", err)
+		}
+		if claims.UserID != "" {
+			t.Fatalf("anonymous assertion sub=%q", claims.UserID)
+		}
+		if claims.CallerType != store.CallerAnonymous || claims.Authenticated {
+			t.Fatalf("anonymous assertion claims=%+v", claims)
 		}
 	}
 }
