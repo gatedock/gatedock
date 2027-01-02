@@ -297,6 +297,9 @@ func TestAssertionJWKS(t *testing.T) {
 	if claims.Username != "admin" {
 		t.Fatalf("%+v", claims)
 	}
+	if claims.UserID != "u1" {
+		t.Fatalf("sub/UserID=%q", claims.UserID)
+	}
 	if _, err := assertion.Verify(token, jwks, "other"); err == nil {
 		t.Fatal("expected aud mismatch")
 	}
@@ -365,6 +368,12 @@ func TestProxyHeaderStripAndInject(t *testing.T) {
 	}
 	if !assertion.AudienceContains(claims.Audience, assertion.NormalizeBaseURL(upstream.URL)) {
 		t.Fatalf("aud=%v want base URL %q", claims.Audience, assertion.NormalizeBaseURL(upstream.URL))
+	}
+	if claims.UserID == "" || claims.Username != "admin" || claims.CallerType != "user" {
+		t.Fatalf("user assertion claims=%+v", claims)
+	}
+	if claims.ID == "" || claims.ID != seen.Get("X-GateDock-Request-ID") {
+		t.Fatalf("jti=%q request id=%q", claims.ID, seen.Get("X-GateDock-Request-ID"))
 	}
 	if seen.Get("X-Request-Id") == "" || seen.Get("X-Request-Id") != seen.Get("X-GateDock-Request-ID") {
 		t.Fatalf("X-Request-Id=%q GateDock=%q", seen.Get("X-Request-Id"), seen.Get("X-GateDock-Request-ID"))

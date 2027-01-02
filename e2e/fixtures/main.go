@@ -141,10 +141,10 @@ func (f *fixture) verifyDiscovery(r *http.Request) error {
 		}
 	}
 	if claims.CallerType != assertion.CallerGateway {
-		return fmt.Errorf("caller_type")
+		return fmt.Errorf("gd_caller_type")
 	}
 	if claims.Purpose != assertion.PurposeDiscovery {
-		return fmt.Errorf("purpose")
+		return fmt.Errorf("gd_purpose")
 	}
 	return nil
 }

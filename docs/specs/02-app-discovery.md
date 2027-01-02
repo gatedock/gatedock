@@ -55,9 +55,12 @@ On every discovery request to the Docked App's own origin, the Gateway sends `X-
 
 - `iss`: the Gateway issuer URL
 - `aud`: an array of the app id and the normalized registered base URL, for example `["calc-react", "https://calc.internal:8091"]`
-- `caller_type`: `gateway` (no user claims)
-- `purpose`: `discovery`
+- `gd_caller_type`: `gateway` (no user claims, and `sub` is omitted)
+- `gd_purpose`: `discovery`
+- `gd_authenticated`: `false`
 - `exp`: about 60 seconds, plus `iat` and `jti`
+
+Claim names follow the JWT/OIDC rule in RFC 01 §7: standard names where one fits, `gd_` prefix for GateDock-specific claims.
 
 The assertion is sent only to the registered Docked App origin. Redirects that leave that origin are rejected.
 
@@ -74,7 +77,7 @@ A Docked App that checks the assertion should:
 3. Check that `iss` is in the trusted issuer list. Multiple Gateways are allowed.
 4. Check that `aud` contains the app's configured id **or** one of its configured URLs. The app picks which to check, so an app docked several times or to several Gateways can check its URL.
 5. Check `exp`.
-6. On discovery endpoints, require `caller_type == gateway`.
+6. On discovery endpoints, require `gd_caller_type == gateway` and `gd_purpose == discovery`.
 
 Suggested app config: `GATEDOCK_ISSUERS`, `GATEDOCK_JWKS_URL` (or a pinned key), and `GATEDOCK_APP_ID` and/or `GATEDOCK_AUDIENCES`.
 

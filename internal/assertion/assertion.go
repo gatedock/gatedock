@@ -23,21 +23,25 @@ import (
 const TTL = 60 * time.Second
 
 // Claims carried in X-GateDock-Assertion.
+// Wire names follow JWT/OIDC where a standard claim fits; GateDock-specific
+// claims use the gd_ prefix. Go field names stay as the in-process API.
+// RequestID is not a JWT claim: Sign copies it into jti.
 type Claims struct {
-	UserID        string `json:"uid"`
-	Username      string `json:"username"`
-	Email         string `json:"email"`
+	UserID        string `json:"sub,omitempty"`
+	Username      string `json:"preferred_username"`
+	Email         string `json:"email,omitempty"`
 	Name          string `json:"name"`
-	CallerType    string `json:"caller_type"`
-	PrincipalType string `json:"principal_type,omitempty"`
-	Authenticated bool   `json:"authenticated"`
-	RequestID     string `json:"request_id"`
-	Purpose       string `json:"purpose,omitempty"`
+	CallerType    string `json:"gd_caller_type"`
+	PrincipalType string `json:"gd_principal_type,omitempty"`
+	Authenticated bool   `json:"gd_authenticated"`
+	RequestID     string `json:"-"`
+	Purpose       string `json:"gd_purpose,omitempty"`
 	jwt.RegisteredClaims
 }
 
 const (
 	CallerGateway    = "gateway"
+	CallerAnonymous  = "anonymous"
 	PurposeDiscovery = "discovery"
 )
 
@@ -236,10 +240,24 @@ func (s *Signer) Sign(aud []string, c Claims) (string, error) {
 	now := time.Now().UTC()
 	jti := c.RequestID
 	if jti == "" {
+		jti = c.ID
+	}
+	if jti == "" {
 		jti = newJTI()
 	}
+	c.RequestID = jti
+	subject := strings.TrimSpace(c.UserID)
+	if subject == "" {
+		subject = strings.TrimSpace(c.Subject)
+	}
+	// Anonymous callers have no principal id; omit sub rather than emit a placeholder.
+	if c.CallerType == CallerAnonymous || subject == CallerAnonymous {
+		subject = ""
+	}
+	c.UserID = subject
 	c.RegisteredClaims = jwt.RegisteredClaims{
 		Issuer:    s.issuer,
+		Subject:   subject,
 		Audience:  aud,
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(TTL)),
@@ -253,7 +271,7 @@ func (s *Signer) Sign(aud []string, c Claims) (string, error) {
 }
 
 // SignDiscovery creates a Gateway discovery assertion for one Docked App.
-// It carries caller_type=gateway and purpose=discovery, with no user claims.
+// It carries gd_caller_type=gateway and gd_purpose=discovery, with no user claims.
 func (s *Signer) SignDiscovery(appID, baseURL string) (string, error) {
 	return s.Sign(AppAudience(appID, baseURL), Claims{
 		CallerType: CallerGateway,
@@ -363,6 +381,12 @@ func Verify(tokenString string, jwksJSON []byte, expectedAud string) (*Claims, e
 	}
 	if expectedAud != "" && !AudienceContains(claims.Audience, expectedAud) {
 		return nil, fmt.Errorf("audience does not contain %q", expectedAud)
+	}
+	if claims.UserID == "" {
+		claims.UserID = claims.Subject
+	}
+	if claims.RequestID == "" {
+		claims.RequestID = claims.ID
 	}
 	return claims, nil
 }

@@ -278,13 +278,70 @@ Docked Apps never see the browser cookie, the SAML/OIDC assertion, or the raw be
 | `X-GateDock-Caller-Type` | `user`, `pat`, `obo`, `service`, or `anonymous` | Everyone |
 | `X-GateDock-Authenticated` | `true` for a signed-in caller, `false` for anonymous | Everyone |
 | `X-GateDock-Request-ID` | Correlation id, also in the audit record | Everyone |
-| `X-GateDock-Assertion` | 60-second signed JWT (Ed25519) with the same claims, `aud` = `[App ID, normalized registered base URL]`; keys published at `/.well-known/jwks.json` (current, and during rotation next/previous, each with its own `kid`) | Modern / zero-trust apps |
+| `X-GateDock-Assertion` | 60-second signed JWT (Ed25519). `aud` = `[App ID, normalized registered base URL]`. Claim names follow JWT/OIDC where a standard claim fits; GateDock-specific claims use the `gd_` prefix. Keys published at `/.well-known/jwks.json` (current, and during rotation next/previous, each with its own `kid`) | Modern / zero-trust apps |
 | `X-GateDock-Embedded` | `1` when rendered inside the Web Console | Legacy apps dropping their chrome |
 
 - **Both forms are sent.** A legacy PHP app on a private network can read `$_SERVER['HTTP_X_GATEDOCK_USER']` in one line, no crypto library needed. A modern app, or one on a shared network, verifies `X-GateDock-Assertion` so headers can never be forged or replayed against a different app.
 - **No grants in headers.** GateDock does not forward grant lists on each request. That avoids header-size limits for power users with dozens of accounts or departments, and keeps the proxy simple.
 - **Trust requirement:** plain headers are only trustworthy if Docked Apps are reachable **only** through the Gateway. Legacy apps enforce that with an IP allowlist (only GateDock) or a private network. The signed assertion gives apps that verify it protection even if the network rule is bypassed. Gateway↔App mTLS is optional v0.2 hardening.
 - **OBO identity:** on a user-initiated app-to-app call, last-mile headers identify the originating user and set `X-GateDock-Caller-Type: obo`. The calling Docked App instance is recorded in the audit event.
+
+Assertion JWT claims (`X-GateDock-Assertion`):
+
+Use a registered JWT claim or an OIDC standard claim when one fits. Every GateDock-specific claim uses the `gd_` prefix so it cannot collide with a future standard claim. Pre-1.0, this is the only wire format: no aliases and no dual-emit of the former names (`uid`, `username`, `request_id`, `caller_type`, `principal_type`, `authenticated`, `purpose`).
+
+| Claim | Meaning |
+|---|---|
+| `iss` | Gateway issuer URL |
+| `aud` | App ID and normalized registered base URL |
+| `exp` / `iat` | About 60 seconds lifetime |
+| `jti` | Unique assertion id; also the Gateway request id for this hop (`X-GateDock-Request-ID`). There is no separate `request_id` claim. |
+| `sub` | Principal ID (`usr_…`, `sa_…`, or an app principal). Omitted for anonymous callers and for Gateway discovery assertions. |
+| `preferred_username` | Stable username (OIDC). Anonymous: `anonymous`. |
+| `email` | Email (OIDC). Omitted when empty, including anonymous callers. |
+| `name` | Display name (OIDC). Anonymous: `Anonymous`. |
+| `gd_caller_type` | How this request authenticated: `user`, `pat`, `obo`, `service`, `anonymous`, or `gateway` (discovery). |
+| `gd_principal_type` | IAM principal kind of `sub`: `user`, `service_account`, or `app`. Anonymous uses `anonymous`. Omitted on discovery assertions. |
+| `gd_authenticated` | `true` for a signed-in caller, `false` for anonymous and discovery. |
+| `gd_purpose` | Present on Gateway discovery assertions (`discovery`). Omitted on user assertions. |
+
+`gd_caller_type` and `gd_principal_type` answer different questions. `gd_principal_type` is who the principal is in IAM. `gd_caller_type` is how this hop authenticated. They often match (`user`/`user`), and they differ when they should: a personal access token has `gd_caller_type=pat` and `gd_principal_type=user`; a delegated app-to-app call has `gd_caller_type=obo` and `gd_principal_type=user`; a Gateway discovery fetch has `gd_caller_type=gateway` and no principal. Audit and SIEM JSON keep their own `caller_type` field; that schema is separate from the assertion JWT.
+
+Example user assertion payload:
+
+```json
+{
+  "sub": "usr_01hxyz",
+  "preferred_username": "admin",
+  "email": "admin@localhost",
+  "name": "Administrator",
+  "gd_caller_type": "user",
+  "gd_principal_type": "user",
+  "gd_authenticated": true,
+  "iss": "https://gatedock.example",
+  "aud": ["php-demo", "http://php-demo:8088"],
+  "exp": 1798862952,
+  "iat": 1798862892,
+  "jti": "d377reqidexample"
+}
+```
+
+Example anonymous assertion payload (`sub` and empty `email` omitted):
+
+```json
+{
+  "preferred_username": "anonymous",
+  "name": "Anonymous",
+  "gd_caller_type": "anonymous",
+  "gd_principal_type": "anonymous",
+  "gd_authenticated": false,
+  "iss": "https://gatedock.example",
+  "aud": ["php-demo", "http://php-demo:8088"],
+  "exp": 1798862952,
+  "iat": 1798862892,
+  "jti": "anonreqidexample"
+}
+```
 
 Legacy PHP identity check:
 
