@@ -30,6 +30,7 @@ test.describe("default Console allow_anonymous false", () => {
     await expect(page.getByRole("cell", { name: "system:anonymous" }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "system:authenticated" }).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "system:global-admin" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: "system:app-admin" }).first()).toBeVisible();
     await page.getByRole("row", { name: /system:anonymous/ }).click();
     await expect(page.getByText("cannot be renamed, deleted, assigned, or inherited by another role")).toBeVisible();
     await expect(page.getByText("grants or inherited roles on Anonymous are public")).toBeVisible();

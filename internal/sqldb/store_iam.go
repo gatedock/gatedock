@@ -994,13 +994,13 @@ func (s *DB) rejectBuiltInEdge(ctx context.Context, subjectID, inheritsFromID st
 	if subErr != nil && subErr != store.ErrNotFound {
 		return subErr
 	}
-	if target != nil && iam.IsGlobalAdminPrincipal(*target) && subject != nil && subject.Type == store.PrincipalRole {
+	if target != nil && iam.IsAssignableBuiltInPrincipal(*target) && subject != nil && subject.Type == store.PrincipalRole {
 		return store.BuiltInRoleError{Name: firstNonEmpty(target.DisplayName, target.Slug), Action: "inherit"}
 	}
 	if subject == nil || !iam.IsBuiltInPrincipal(*subject) {
 		return nil
 	}
-	if iam.IsGlobalAdminPrincipal(*subject) {
+	if iam.IsAssignableBuiltInPrincipal(*subject) {
 		return store.BuiltInRoleError{Name: firstNonEmpty(subject.DisplayName, subject.Slug), Action: "edit inheritance of"}
 	}
 	if target == nil {
@@ -1026,7 +1026,7 @@ func (s *DB) rejectIfBuiltIn(ctx context.Context, principalID, action string) er
 	return nil
 }
 
-func (s *DB) rejectGlobalAdminGrant(ctx context.Context, principalID, action string) error {
+func (s *DB) rejectImmutableBuiltInGrant(ctx context.Context, principalID, action string) error {
 	p, err := s.GetPrincipal(ctx, principalID)
 	if err == store.ErrNotFound {
 		return nil
@@ -1034,7 +1034,7 @@ func (s *DB) rejectGlobalAdminGrant(ctx context.Context, principalID, action str
 	if err != nil {
 		return err
 	}
-	if iam.IsGlobalAdminPrincipal(*p) {
+	if iam.IsImmutableGrantPrincipal(*p) {
 		return store.BuiltInRoleError{Name: firstNonEmpty(p.DisplayName, p.Slug), Action: action}
 	}
 	return nil
@@ -1095,7 +1095,7 @@ func (s *DB) CreateGrant(ctx context.Context, g *store.Grant) error {
 	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "add grants to"); err != nil {
 		return err
 	}
-	if err := s.rejectGlobalAdminGrant(ctx, g.PrincipalID, "change grants on"); err != nil {
+	if err := s.rejectImmutableBuiltInGrant(ctx, g.PrincipalID, "change grants on"); err != nil {
 		return err
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {
@@ -1145,7 +1145,7 @@ func (s *DB) DeleteGrant(ctx context.Context, id string) error {
 	if err := s.rejectManagedGrantPrincipal(ctx, g.PrincipalID, "remove grants from"); err != nil {
 		return err
 	}
-	if err := s.rejectGlobalAdminGrant(ctx, g.PrincipalID, "change grants on"); err != nil {
+	if err := s.rejectImmutableBuiltInGrant(ctx, g.PrincipalID, "change grants on"); err != nil {
 		return err
 	}
 	return s.withPolicyTx(ctx, func(tx *sqlx.Tx) error {

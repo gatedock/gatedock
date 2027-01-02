@@ -43,7 +43,7 @@ func TestMigrateIdempotent(t *testing.T) {
 			builtIn++
 		}
 	}
-	if builtIn != 3 {
+	if builtIn != 4 {
 		t.Fatalf("built-in roles=%d", builtIn)
 	}
 }
@@ -71,7 +71,7 @@ func TestMigrateAppliesBaseSchema(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if len(versions) != 1 || versions[0] != "0001" {
+	if len(versions) != 2 || versions[0] != "0001" || versions[1] != "0002" {
 		t.Fatalf("schema_migrations=%v", versions)
 	}
 

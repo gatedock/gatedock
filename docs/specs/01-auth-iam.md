@@ -162,13 +162,22 @@ IAM Admins create and edit **custom roles** in GateDock's IAM Admin UI. A custom
 
 ### Built-in system roles
 
-GateDock always seeds three system roles: **Anonymous** (`system:anonymous`, id `rol_system_anonymous`), **Authenticated** (`system:authenticated`, id `rol_system_authenticated`), and **Global Administrator** (`system:global-admin`, id `rol_system_global_admin`). Anonymous and Authenticated are labelled built-in in IAM Admin, start with no grants, and cannot be renamed, deleted, or assigned. Membership is computed in PolicySnapshot and is never stored as `principal_edges`. Global Administrator holds `/*`, cannot be renamed, deleted, or have its grants edited, and can be assigned to users, groups, and service accounts. The bootstrap administrator receives Global Administrator. See [IAM access levels](../iam-access-levels.md).
+GateDock always seeds four system roles:
+
+| Role | ID | Slug | Grants |
+|---|---|---|---|
+| Anonymous | `rol_system_anonymous` | `system:anonymous` | Empty by default. Computed membership for signed-out requests. |
+| Authenticated | `rol_system_authenticated` | `system:authenticated` | Empty by default. Computed membership for every signed-in user and service account. |
+| Global Administrator | `rol_system_global_admin` | `system:global-admin` | `/*`. Assigned to the bootstrap administrator. |
+| App Administrator | `rol_system_app_admin` | `system:app-admin` | `/Routes/inventory/*`, `/Routes/iam/*`, `/IAM/Directory/Read`, `/IAM/Grants/Routes/*`, `/IAM/Groups/Create`, `/IAM/Groups/ModifyMembers`, `/IAM/Groups/ModifyRoles`, `/IAM/Users/ModifyGroups`, `/IAM/Users/ModifyRoles`. |
+
+Anonymous and Authenticated are labelled built-in in IAM Admin, start with no grants, and cannot be renamed, deleted, or assigned. Membership is computed in PolicySnapshot and is never stored as `principal_edges`. Global Administrator holds `/*`, cannot be renamed, deleted, or have its grants edited, and can be assigned to users, groups, and service accounts. App Administrator is seeded the same way: built-in, system-managed, immutable grants, assignable, and not inheritable. Its grants let a holder dock and manage apps in App Inventory and hand out Docked App access (`/Routes/<app>/...` grants and app roles such as `<app-id>:<roleId>`) directly or through groups they create, using the existing `CanDelegate` and `CanHandOutPrincipal` checks. App Administrator cannot create, edit, or delete roles, manage signing keys, create or delete users, reset passwords, administer tokens, grant `/IAM/*`, or assign Global Administrator. The bootstrap administrator receives Global Administrator. See [IAM access levels](../iam-access-levels.md).
 
 - **Anonymous** applies to requests with no session cookie and no Bearer token. Present but invalid credentials do not fall through to Anonymous.
 - **Authenticated** applies to every signed-in user and every service account.
 - Signed-in callers also receive Anonymous grants.
 - IAM Admins may grant or revoke permissions on either role, and may let either role **inherit** custom or app-provided roles. Those outgoing inheritance edges are stored like normal role inheritance. Effective grants then include the inherited roles' grants, using the existing cycle-safe walk.
-- No role may inherit Anonymous, Authenticated, or Global Administrator. That keeps computed assignment blocked and guarantees built-in roles cannot sit in a cycle. Global Administrator itself cannot inherit another role.
+- No role may inherit Anonymous, Authenticated, Global Administrator, or App Administrator. That keeps computed assignment blocked and guarantees built-in roles cannot sit in a cycle. Global Administrator and App Administrator themselves cannot inherit another role.
 - Explain / Explore describe direct built-in grants as `via built-in role Authenticated` or `via built-in role Anonymous`. When a built-in role inherits another role, the chain continues, for example `via built-in role Authenticated → role Helpdesk`.
 - Adding a grant or inheritance link on Anonymous makes those permissions public to signed-out visitors. IAM Admin warns and asks for confirmation before that write.
 
@@ -237,7 +246,7 @@ Permission administration is itself a Docked App inside the portal. **IAM Admin*
 
 Features:
 
-- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), built-in Anonymous and Authenticated roles (view, edit grants, and manage outgoing inheritance), the built-in Global Administrator role (view and assign), PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance. Anonymous and Authenticated cannot be renamed, deleted, or assigned, and no role may inherit them. Global Administrator cannot be renamed, deleted, or have its grants edited. Adding a grant or inheritance on Anonymous requires confirmation because those permissions become public.
+- Manage users, groups, custom roles, app-provided roles (view, assign, and inherit), built-in Anonymous and Authenticated roles (view, edit grants, and manage outgoing inheritance), the built-in Global Administrator role (view and assign), the built-in App Administrator role (view and assign), PATs, service accounts, OBO issuance policy, and Docked App service tokens. App-provided roles are shown as immutable and `managed_by` their Docked App instance. Anonymous and Authenticated cannot be renamed, deleted, or assigned, and no role may inherit them. Global Administrator and App Administrator cannot be renamed, deleted, or have their grants edited. Adding a grant or inheritance on Anonymous requires confirmation because those permissions become public.
 - Verb-level IAM permissions (`/IAM/Users/Create`, `/IAM/Directory/Read`, and the rest of the list in [IAM access levels](../iam-access-levels.md)) replace all-or-nothing IAM admin. `/IAM/*` and `/*` remain full access.
 - Map IdP groups to GateDock Groups and Roles.
 - Delegated administration: a grant like `/IAM/Grants/billing/*` lets a billing-app owner manage that app's grants without being a global admin.

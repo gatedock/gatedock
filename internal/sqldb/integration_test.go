@@ -46,7 +46,7 @@ func runExternalStoreSuite(t *testing.T, url string) {
 			builtIn++
 		}
 	}
-	if builtIn != 3 {
+	if builtIn != 4 {
 		t.Fatalf("built-in roles=%d", builtIn)
 	}
 	now := time.Now().UTC()

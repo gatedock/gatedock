@@ -61,9 +61,12 @@ test("custom roles reject reserved names and non-slug names", () => {
   assert.equal(validatePrincipalName("anonymous", { kind: "custom-role" }), NAME_ERROR.reserved);
   assert.equal(validatePrincipalName("authenticated", { kind: "custom-role" }), NAME_ERROR.reserved);
   assert.equal(validatePrincipalName("global-admin", { kind: "custom-role" }), NAME_ERROR.reserved);
+  assert.equal(validatePrincipalName("app-admin", { kind: "custom-role" }), NAME_ERROR.reserved);
   assert.equal(validatePrincipalName("Anonymous", { kind: "custom-role" }), "Must be lowercase");
   assert.equal(validatePrincipalName("Helpdesk Tier 1", { kind: "custom-role" }), "Must be lowercase");
   assert.equal(validatePrincipalName("global-admin", { kind: "role-label" }), NAME_ERROR.reserved);
+  assert.equal(validatePrincipalName("app-admin", { kind: "role-label" }), NAME_ERROR.reserved);
+  assert.equal(validatePrincipalName("App Administrator", { kind: "role-label" }), NAME_ERROR.reserved);
   assert.equal(validatePrincipalName("iam:ops", { kind: "custom-role" }), "Can't contain a colon");
   assert.equal(validatePrincipalName("VOIP:admin", { kind: "custom-role", appIds: ["voip"] }), "Can't contain a colon");
   assert.equal(validatePrincipalName("other:admin", { kind: "custom-role", appIds: ["voip"] }), "Can't contain a colon");

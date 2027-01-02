@@ -69,7 +69,7 @@ func TestIAMSchemaCascadeAndCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range grants {
-		if g.PrincipalID != iam.BuiltInGlobalAdminID {
+		if g.PrincipalID != iam.BuiltInGlobalAdminID && g.PrincipalID != iam.BuiltInAppAdminID {
 			t.Fatalf("grants survived role delete: %+v", grants)
 		}
 	}
@@ -130,11 +130,11 @@ func TestPrefixedIAMIDsOnCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(roles) != 3 {
+	if len(roles) != 4 {
 		t.Fatalf("roles=%d", len(roles))
 	}
 	builtIn := 0
-	var globalAdmin store.Role
+	var globalAdmin, appAdmin store.Role
 	for _, r := range roles {
 		if r.BuiltIn {
 			builtIn++
@@ -142,9 +142,12 @@ func TestPrefixedIAMIDsOnCreate(t *testing.T) {
 		if r.Slug == iam.BuiltInGlobalAdminSlug {
 			globalAdmin = r
 		}
+		if r.Slug == iam.BuiltInAppAdminSlug {
+			appAdmin = r
+		}
 	}
-	if builtIn != 3 || globalAdmin.ID != iam.BuiltInGlobalAdminID {
-		t.Fatalf("expected three built-in roles including Global Administrator: %+v", roles)
+	if builtIn != 4 || globalAdmin.ID != iam.BuiltInGlobalAdminID || appAdmin.ID != iam.BuiltInAppAdminID {
+		t.Fatalf("expected four built-in roles including Global Administrator and App Administrator: %+v", roles)
 	}
 
 	grants, err := st.ListAllGrants(ctx)

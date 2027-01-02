@@ -74,7 +74,7 @@ runs with `E2E_KEEP_IDPS=1`.
 - Logged-out `/apps/...` browser visits redirect to login and return to the original Page
 - Two browser tabs keep independent `/login?return=` destinations through local sign-in
 - Chrome DevTools `/.well-known/appspecific/com.chrome.devtools.json` probes stay 404 and do not replace the saved return path
-- Built-in Anonymous/Authenticated/Global Administrator roles, default signed-in Console, and
+- Built-in Anonymous/Authenticated/Global Administrator/App Administrator roles, default signed-in Console, and
   per-console `allow_anonymous` signed-out Console / Sign-in `return` query path
 - A second Web Console at `/ops` whose nav is scoped by the `ops` tag, including prefixed Page URLs and login return
 - A Web Console Default Docked App: top-level `/desk/other.php` shows chrome with the iframe, an absolute `/desk/...` image loads, a link inside the iframe stays in the frame, and reload keeps the URL

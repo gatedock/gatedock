@@ -101,6 +101,14 @@ function isGlobalAdminRole(row: { slug?: string; name?: string; id?: string }): 
   return row.slug === "system:global-admin" || row.name === "global-admin" || row.id === "rol_system_global_admin";
 }
 
+function isAppAdminRole(row: { slug?: string; name?: string; id?: string }): boolean {
+  return row.slug === "system:app-admin" || row.name === "app-admin" || row.id === "rol_system_app_admin";
+}
+
+function isImmutableGrantRole(row: { slug?: string; name?: string; id?: string }): boolean {
+  return isGlobalAdminRole(row) || isAppAdminRole(row);
+}
+
 function isManagedRole(row: { built_in?: boolean; managed_by?: string; type?: string }): boolean {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
@@ -198,7 +206,7 @@ export function ManageGrantsDialog({
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  const editable = principals.filter((row) => !isManagedRole(row) && !isGlobalAdminRole(row));
+  const editable = principals.filter((row) => !isManagedRole(row) && !isImmutableGrantRole(row));
 
   async function reloadGrants() {
     const catalogRes = await uiApi<{ permissions: AssignablePermission[] }>("/apps/iam/api/permissions");

@@ -14,7 +14,7 @@ A custom role Name is a slug:
 
 The same slug rule applies to Docked App IDs, app-provided `roleId` values, and capability types. See [RFC 02](specs/02-app-discovery.md).
 
-The built-in role slugs `anonymous`, `authenticated`, and `global-admin` stay reserved.
+The built-in role slugs `anonymous`, `authenticated`, `global-admin`, and `app-admin` stay reserved.
 
 ## Group names and role labels
 
@@ -26,7 +26,7 @@ One free-text validator applies to group names, service account names, and role 
 4. Control characters (including newlines and tabs) and Unicode bidi or format characters (zero-width, RTL override, and similar) are rejected. Invisible Unicode is not allowed.
 5. Every other printable character is allowed, including backslash, quotes, and symbols such as `' " < > & ; $ { }`. LDAP distinguished names with escaped commas and URNs are valid.
 6. Names are unique per principal type, compared case-insensitively.
-7. The built-in role labels `Anonymous`, `Authenticated`, and `Global Administrator` stay reserved. Custom role labels cannot use those names (or the matching `global-admin` slug).
+7. The built-in role labels `Anonymous`, `Authenticated`, `Global Administrator`, and `App Administrator` stay reserved. Custom role labels cannot use those names (or the matching `global-admin` and `app-admin` slugs).
 
 The IAM API returns `400` with a clear error when a name fails these rules. Server-side validation is authoritative.
 
