@@ -298,7 +298,7 @@ Use a registered JWT claim or an OIDC standard claim when one fits. Every GateDo
 | `jti` | Unique assertion id; also the Gateway request id for this hop (`X-GateDock-Request-ID`). There is no separate `request_id` claim. |
 | `sub` | Principal ID (`usr_…`, `sa_…`, or an app principal). Omitted for anonymous callers and for Gateway discovery assertions. |
 | `preferred_username` | Stable username (OIDC). Anonymous: `anonymous`. |
-| `email` | Email (OIDC). Empty when signed out. |
+| `email` | Email (OIDC). Omitted when empty, including anonymous callers. |
 | `name` | Display name (OIDC). Anonymous: `Anonymous`. |
 | `gd_caller_type` | How this request authenticated: `user`, `pat`, `obo`, `service`, `anonymous`, or `gateway` (discovery). |
 | `gd_principal_type` | IAM principal kind of `sub`: `user`, `service_account`, or `app`. Anonymous uses `anonymous`. Omitted on discovery assertions. |
@@ -306,6 +306,42 @@ Use a registered JWT claim or an OIDC standard claim when one fits. Every GateDo
 | `gd_purpose` | Present on Gateway discovery assertions (`discovery`). Omitted on user assertions. |
 
 `gd_caller_type` and `gd_principal_type` answer different questions. `gd_principal_type` is who the principal is in IAM. `gd_caller_type` is how this hop authenticated. They often match (`user`/`user`), and they differ when they should: a personal access token has `gd_caller_type=pat` and `gd_principal_type=user`; a delegated app-to-app call has `gd_caller_type=obo` and `gd_principal_type=user`; a Gateway discovery fetch has `gd_caller_type=gateway` and no principal. Audit and SIEM JSON keep their own `caller_type` field; that schema is separate from the assertion JWT.
+
+Example user assertion payload:
+
+```json
+{
+  "sub": "usr_01hxyz",
+  "preferred_username": "admin",
+  "email": "admin@localhost",
+  "name": "Administrator",
+  "gd_caller_type": "user",
+  "gd_principal_type": "user",
+  "gd_authenticated": true,
+  "iss": "https://gatedock.example",
+  "aud": ["php-demo", "http://php-demo:8088"],
+  "exp": 1798862952,
+  "iat": 1798862892,
+  "jti": "d377reqidexample"
+}
+```
+
+Example anonymous assertion payload (`sub` and empty `email` omitted):
+
+```json
+{
+  "preferred_username": "anonymous",
+  "name": "Anonymous",
+  "gd_caller_type": "anonymous",
+  "gd_principal_type": "anonymous",
+  "gd_authenticated": false,
+  "iss": "https://gatedock.example",
+  "aud": ["php-demo", "http://php-demo:8088"],
+  "exp": 1798862952,
+  "iat": 1798862892,
+  "jti": "anonreqidexample"
+}
+```
 
 Legacy PHP identity check:
 

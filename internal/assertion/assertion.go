@@ -29,7 +29,7 @@ const TTL = 60 * time.Second
 type Claims struct {
 	UserID        string `json:"sub,omitempty"`
 	Username      string `json:"preferred_username"`
-	Email         string `json:"email"`
+	Email         string `json:"email,omitempty"`
 	Name          string `json:"name"`
 	CallerType    string `json:"gd_caller_type"`
 	PrincipalType string `json:"gd_principal_type,omitempty"`

@@ -48,12 +48,15 @@ func TestAssertionClaimSet(t *testing.T) {
 	}
 	anonPayload := decodeJWTPayload(t, anonToken)
 	assertExactClaimKeys(t, anonPayload, []string{
-		"preferred_username", "email", "name",
+		"preferred_username", "name",
 		"gd_caller_type", "gd_principal_type", "gd_authenticated",
 		"iss", "aud", "exp", "iat", "jti",
 	})
 	if _, ok := anonPayload["sub"]; ok {
 		t.Fatalf("anonymous assertion must omit sub, got %v", anonPayload["sub"])
+	}
+	if _, ok := anonPayload["email"]; ok {
+		t.Fatalf("anonymous assertion must omit empty email, got %v", anonPayload["email"])
 	}
 
 	jwks, err := json.Marshal(s.JWKS())
