@@ -90,6 +90,22 @@ GateDock seeds a built-in, immutable system role `system:global-admin` (label **
 - No role may inherit Global Administrator, and Global Administrator cannot inherit another role.
 - Anonymous and Authenticated stay computed and unassignable.
 
+## App Administrator
+
+GateDock seeds a built-in, immutable system role `system:app-admin` (label **App Administrator**, id `rol_system_app_admin`) with this grant set:
+
+- `/Routes/inventory/*`
+- `/Routes/iam/*`
+- `/IAM/Directory/Read`
+- `/IAM/Grants/Routes/*`
+- `/IAM/Groups/Create`
+- `/IAM/Groups/ModifyMembers`
+- `/IAM/Groups/ModifyRoles`
+- `/IAM/Users/ModifyGroups`
+- `/IAM/Users/ModifyRoles`
+
+The holder can dock and manage apps, open IAM Admin, pick users and groups, create groups, attach Docked App roles, and grant `/Routes/...` paths. `CanDelegate` and `CanHandOutPrincipal` still block `/IAM/*`, Global Administrator, and any grant the role cannot hand out. The role cannot be renamed, deleted, or have its grants edited. It can be assigned to users, groups, and service accounts. No role may inherit it, and it cannot inherit another role.
+
 The bootstrap administrator is assigned Global Administrator. New installs no longer create a mutable custom role named `GateDock_Admin`. Existing databases keep any leftover `GateDock_Admin` custom role; startup assigns Global Administrator to the configured bootstrap username so that account keeps full access.
 
 ## Guardrails

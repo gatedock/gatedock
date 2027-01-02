@@ -115,6 +115,12 @@ function isComputedBuiltInRole(row) {
 function isGlobalAdminRole(row) {
   return row.slug === "system:global-admin" || row.name === "global-admin" || row.id === "rol_system_global_admin";
 }
+function isAppAdminRole(row) {
+  return row.slug === "system:app-admin" || row.name === "app-admin" || row.id === "rol_system_app_admin";
+}
+function isAssignableBuiltInRole(row) {
+  return isGlobalAdminRole(row) || isAppAdminRole(row);
+}
 function isManagedRole(row) {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }
@@ -367,9 +373,12 @@ const RESERVED_ROLE_NAMES = /* @__PURE__ */ new Set([
   "authenticated",
   "global administrator",
   "global-admin",
+  "app administrator",
+  "app-admin",
   "system:anonymous",
   "system:authenticated",
-  "system:global-admin"
+  "system:global-admin",
+  "system:app-admin"
 ]);
 const NAME_ERROR = {
   tooLong: "Must be 512 characters or fewer",
@@ -1039,13 +1048,15 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
   const computedBuiltIn = Boolean(principal && principal.type === "role" && isComputedBuiltInRole(principal));
   const globalAdmin = Boolean(principal && principal.type === "role" && isGlobalAdminRole(principal));
+  const appAdmin = Boolean(principal && principal.type === "role" && isAppAdminRole(principal));
+  const assignableBuiltIn = Boolean(principal && principal.type === "role" && isAssignableBuiltInRole(principal));
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
   const canToggleEnabled = (principal == null ? void 0 : principal.type) === "user" && access.permissions.users_disable || (principal == null ? void 0 : principal.type) === "service_account" && access.permissions.service_accounts_edit;
   const canEditInfo = (principal == null ? void 0 : principal.type) === "user" && (access.permissions.users_edit || canToggleEnabled) || (principal == null ? void 0 : principal.type) === "group" && access.permissions.groups_edit || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_edit && !managed && !builtIn || (principal == null ? void 0 : principal.type) === "service_account" && access.permissions.service_accounts_edit;
   const canDelete = (principal == null ? void 0 : principal.type) === "user" && access.permissions.users_delete && principal.id !== access.user_id || (principal == null ? void 0 : principal.type) === "group" && access.permissions.groups_delete || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_delete && !managed && !builtIn || (principal == null ? void 0 : principal.type) === "service_account" && access.permissions.service_accounts_delete;
   const canModifyMembers = (principal == null ? void 0 : principal.type) === "group" && canManageGroupMembers(access, principal.id) || (principal == null ? void 0 : principal.type) === "role" && (access.permissions.roles_modify_members || access.permissions.users_modify_roles || access.permissions.groups_modify_roles) && !managed && !computedBuiltIn;
-  const canModifyMemberOf = (principal == null ? void 0 : principal.type) === "user" && (access.permissions.users_modify_groups || access.permissions.users_modify_roles || access.permissions.groups_modify_members || access.permissions.roles_modify_members) || (principal == null ? void 0 : principal.type) === "group" && (access.permissions.groups_modify_roles || access.permissions.roles_modify_members) || (principal == null ? void 0 : principal.type) === "service_account" && (access.permissions.roles_modify_members || access.permissions.groups_modify_members || access.permissions.users_modify_groups) || (principal == null ? void 0 : principal.type) === "app" && access.permissions.roles_modify_members || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_modify_members && !managed && !globalAdmin;
+  const canModifyMemberOf = (principal == null ? void 0 : principal.type) === "user" && (access.permissions.users_modify_groups || access.permissions.users_modify_roles || access.permissions.groups_modify_members || access.permissions.roles_modify_members) || (principal == null ? void 0 : principal.type) === "group" && (access.permissions.groups_modify_roles || access.permissions.roles_modify_members) || (principal == null ? void 0 : principal.type) === "service_account" && (access.permissions.roles_modify_members || access.permissions.groups_modify_members || access.permissions.users_modify_groups) || (principal == null ? void 0 : principal.type) === "app" && access.permissions.roles_modify_members || (principal == null ? void 0 : principal.type) === "role" && access.permissions.roles_modify_members && !managed && !assignableBuiltIn;
   const showMembers = (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   const showMemberOf = (principal == null ? void 0 : principal.type) === "user" || (principal == null ? void 0 : principal.type) === "service_account" || (principal == null ? void 0 : principal.type) === "app" || (principal == null ? void 0 : principal.type) === "group" || (principal == null ? void 0 : principal.type) === "role";
   useEffect(() => {
@@ -1175,8 +1186,8 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
     const roles = principals.filter((p) => {
       if (p.type !== "role" || p.id === principal.id || taken.has(`role:${p.id}`)) return false;
       if (isComputedBuiltInRole(p)) return false;
-      if (principal.type === "role" && isGlobalAdminRole(p)) return false;
-      if (isBuiltInRole(p) && !isGlobalAdminRole(p)) return false;
+      if (principal.type === "role" && isAssignableBuiltInRole(p)) return false;
+      if (isBuiltInRole(p) && !isAssignableBuiltInRole(p)) return false;
       return true;
     }).map((p) => ({ id: `role:${p.id}`, label: `Role ${p.slug || p.display_name || p.name}` }));
     if (principal.type === "role") return roles;
@@ -1522,6 +1533,7 @@ function PrincipalDialog({ principal, principals, access, anchor, onClose, onCha
               principal.status_note ? /* @__PURE__ */ jsx(Badge, { tone: "warning", children: principal.status_note }) : null,
               computedBuiltIn ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role cannot be renamed, deleted, assigned, or inherited by another role. Membership is computed." }) : null,
               globalAdmin ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role holds /* and cannot be renamed, deleted, or have its grants edited. It can be assigned to users, groups, and service accounts. No role may inherit it." }) : null,
+              appAdmin ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "This built-in role docks and manages apps and hands out Docked App access. It cannot be renamed, deleted, or have its grants edited. It can be assigned to users, groups, and service accounts. No role may inherit it." }) : null,
               anonymous ? /* @__PURE__ */ jsx("p", { className: "gd-muted", children: "Warning: grants or inherited roles on Anonymous are public to signed-out visitors." }) : null,
               /* @__PURE__ */ jsx(Field, { label: "Name", error: managed || builtIn ? void 0 : nameFieldError ?? void 0, children: /* @__PURE__ */ jsx(
                 TextInput,

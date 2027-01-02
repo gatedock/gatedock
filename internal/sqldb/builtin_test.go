@@ -62,6 +62,26 @@ func runBuiltInRolesSuite(t *testing.T, st *DB) {
 	if len(adminGrants) != 1 || adminGrants[0].Path != "/*" {
 		t.Fatalf("global admin grants=%+v", adminGrants)
 	}
+	appAdminRole, ok := bySlug[iam.BuiltInAppAdminSlug]
+	if !ok || !appAdminRole.BuiltIn || appAdminRole.ID != iam.BuiltInAppAdminID || appAdminRole.Label != iam.BuiltInAppAdminLabel {
+		t.Fatalf("app admin role: %+v", appAdminRole)
+	}
+	appAdminGrants, err := st.ListPrincipalGrants(ctx, store.PrincipalRole, appAdminRole.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAppAdmin := map[string]bool{}
+	for _, path := range iam.BuiltInAppAdminGrants() {
+		wantAppAdmin[path] = true
+	}
+	if len(appAdminGrants) != len(wantAppAdmin) {
+		t.Fatalf("app admin grants=%+v", appAdminGrants)
+	}
+	for _, g := range appAdminGrants {
+		if !wantAppAdmin[g.Path] {
+			t.Fatalf("unexpected app admin grant %s", g.Path)
+		}
+	}
 
 	start, err := st.GetPolicyVersion(ctx)
 	if err != nil {
@@ -87,6 +107,9 @@ func runBuiltInRolesSuite(t *testing.T, st *DB) {
 	if err := st.CreateRole(ctx, &store.Role{Name: "anonymous", Label: "Custom"}); err == nil {
 		t.Fatal("expected reserved role name to fail")
 	}
+	if err := st.CreateRole(ctx, &store.Role{Name: "app-admin", Label: "Custom"}); err == nil {
+		t.Fatal("expected reserved app-admin role name to fail")
+	}
 
 	now := time.Now().UTC()
 	suffix := now.Format("150405.000000")
@@ -100,8 +123,14 @@ func runBuiltInRolesSuite(t *testing.T, st *DB) {
 	if err := st.AssignRole(ctx, store.PrincipalUser, u.ID, adminRole.ID); err != nil {
 		t.Fatalf("global admin assignment: %v", err)
 	}
+	if err := st.AssignRole(ctx, store.PrincipalUser, u.ID, appAdminRole.ID); err != nil {
+		t.Fatalf("app admin assignment: %v", err)
+	}
 	if err := st.CreateGrant(ctx, &store.Grant{ID: "grt_ga_" + suffix, PrincipalID: adminRole.ID, Path: "/IAM/*"}); err == nil {
 		t.Fatal("expected global admin grant edit to fail")
+	}
+	if err := st.CreateGrant(ctx, &store.Grant{ID: "grt_aa_" + suffix, PrincipalID: appAdminRole.ID, Path: "/IAM/*"}); err == nil {
+		t.Fatal("expected app admin grant edit to fail")
 	}
 	custom := &store.Role{ID: "rol_custom_builtin_" + suffix, Name: "helpdesk-" + suffix, Label: "Helpdesk " + suffix, CreatedAt: now}
 	if err := st.CreateRole(ctx, custom); err != nil {
@@ -111,6 +140,14 @@ func runBuiltInRolesSuite(t *testing.T, st *DB) {
 		SubjectID: custom.ID, InheritsFromID: auth.ID, Source: store.EdgeSourceManual,
 	}); err == nil {
 		t.Fatal("expected custom role inheritance of built-in to fail")
+	}
+	if err := st.CreatePrincipalEdge(ctx, &store.PrincipalEdge{
+		SubjectID: custom.ID, InheritsFromID: appAdminRole.ID, Source: store.EdgeSourceManual,
+	}); err == nil {
+		t.Fatal("expected custom role inheritance of App Administrator to fail")
+	}
+	if err := st.AddRoleNesting(ctx, appAdminRole.ID, custom.ID); err == nil {
+		t.Fatal("expected App Administrator inheritance of another role to fail")
 	}
 	if err := st.AddRoleNesting(ctx, auth.ID, anon.ID); err == nil {
 		t.Fatal("expected built-in inheritance of another built-in to fail")

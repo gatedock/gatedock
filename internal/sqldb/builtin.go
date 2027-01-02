@@ -8,9 +8,10 @@ import (
 	"github.com/gatedock/gatedock/internal/store"
 )
 
-// EnsureBuiltInRoles seeds Anonymous, Authenticated, and Global Administrator
-// if missing and repairs their immutable identity fields. Grants on Anonymous
-// and Authenticated are left unchanged. Global Administrator always holds /*.
+// EnsureBuiltInRoles seeds Anonymous, Authenticated, Global Administrator, and
+// App Administrator if missing and repairs their immutable identity fields.
+// Grants on Anonymous and Authenticated are left unchanged. Global
+// Administrator always holds /*. App Administrator always holds its fixed set.
 func (s *DB) EnsureBuiltInRoles(ctx context.Context) error {
 	changed := false
 	for _, spec := range iam.BuiltInRoles() {
@@ -26,7 +27,11 @@ func (s *DB) EnsureBuiltInRoles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !changed && !grantChanged {
+	appAdminChanged, err := s.ensureAppAdminGrants(ctx)
+	if err != nil {
+		return err
+	}
+	if !changed && !grantChanged && !appAdminChanged {
 		return nil
 	}
 	return s.bumpPolicy(ctx, s.sqlDB)
@@ -66,6 +71,49 @@ VALUES (?, ?, ?, NULL, NULL, NULL, ?)`,
 		return false, err
 	}
 	return true, nil
+}
+
+func (s *DB) ensureAppAdminGrants(ctx context.Context) (bool, error) {
+	role, err := s.GetRole(ctx, iam.BuiltInAppAdminID)
+	if err == store.ErrNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	grants, err := s.ListPrincipalGrants(ctx, store.PrincipalRole, role.ID)
+	if err != nil {
+		return false, err
+	}
+	want := map[string]bool{}
+	for _, path := range iam.BuiltInAppAdminGrants() {
+		want[path] = true
+	}
+	have := map[string]bool{}
+	changed := false
+	for _, g := range grants {
+		if want[g.Path] {
+			have[g.Path] = true
+			continue
+		}
+		if _, err := s.exec(ctx, `DELETE FROM grants WHERE id=?`, g.ID); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	for _, path := range iam.BuiltInAppAdminGrants() {
+		if have[path] {
+			continue
+		}
+		if _, err := s.exec(ctx, `
+INSERT INTO grants (id, principal_id, path, expires_at, created_by, note, created_at)
+VALUES (?, ?, ?, NULL, NULL, NULL, ?)`,
+			iam.NewGrantID(), role.ID, path, fmtTime(now())); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	return changed, nil
 }
 
 func (s *DB) ensureBuiltInRole(ctx context.Context, spec iam.BuiltInRole) (inserted, repaired bool, err error) {

@@ -102,6 +102,14 @@ export function isGlobalAdminRole(row: { slug?: string; name?: string; id?: stri
   return row.slug === "system:global-admin" || row.name === "global-admin" || row.id === "rol_system_global_admin";
 }
 
+export function isAppAdminRole(row: { slug?: string; name?: string; id?: string }): boolean {
+  return row.slug === "system:app-admin" || row.name === "app-admin" || row.id === "rol_system_app_admin";
+}
+
+export function isAssignableBuiltInRole(row: { slug?: string; name?: string; id?: string }): boolean {
+  return isGlobalAdminRole(row) || isAppAdminRole(row);
+}
+
 export function isManagedRole(row: { built_in?: boolean; managed_by?: string; type?: string }): boolean {
   return row.type === "role" && !isBuiltInRole(row) && Boolean(row.managed_by);
 }

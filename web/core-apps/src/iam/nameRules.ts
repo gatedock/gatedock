@@ -11,9 +11,12 @@ const RESERVED_ROLE_NAMES = new Set([
   "authenticated",
   "global administrator",
   "global-admin",
+  "app administrator",
+  "app-admin",
   "system:anonymous",
   "system:authenticated",
   "system:global-admin",
+  "system:app-admin",
 ]);
 
 export type PrincipalNameKind = "principal" | "custom-role" | "role-label";

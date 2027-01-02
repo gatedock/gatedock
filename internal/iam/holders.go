@@ -212,7 +212,9 @@ func reasonSummary(chain []ExplainHop, grantPath, requested string, kinds []stri
 
 func isBuiltInHop(h ExplainHop) bool {
 	return h.Slug == BuiltInAnonymousSlug || h.Slug == BuiltInAuthenticatedSlug || h.Slug == BuiltInGlobalAdminSlug ||
-		h.PrincipalID == BuiltInAnonymousID || h.PrincipalID == BuiltInAuthenticatedID || h.PrincipalID == BuiltInGlobalAdminID
+		h.Slug == BuiltInAppAdminSlug ||
+		h.PrincipalID == BuiltInAnonymousID || h.PrincipalID == BuiltInAuthenticatedID || h.PrincipalID == BuiltInGlobalAdminID ||
+		h.PrincipalID == BuiltInAppAdminID
 }
 
 func builtInHopLabel(h ExplainHop) string {
@@ -224,6 +226,9 @@ func builtInHopLabel(h ExplainHop) string {
 	}
 	if h.Slug == BuiltInGlobalAdminSlug || h.PrincipalID == BuiltInGlobalAdminID {
 		return BuiltInGlobalAdminLabel
+	}
+	if h.Slug == BuiltInAppAdminSlug || h.PrincipalID == BuiltInAppAdminID {
+		return BuiltInAppAdminLabel
 	}
 	return BuiltInAnonymousLabel
 }

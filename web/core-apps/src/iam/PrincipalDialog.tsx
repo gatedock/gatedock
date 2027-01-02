@@ -11,6 +11,8 @@ import { FilterCombobox } from "./FilterCombobox";
 import {
   isBuiltInRole,
   isComputedBuiltInRole,
+  isAppAdminRole,
+  isAssignableBuiltInRole,
   isGlobalAdminRole,
   isManagedRole,
   principalInfoChanged,
@@ -79,6 +81,8 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
   const builtIn = principal ? principal.type === "role" && isBuiltInRole(principal) : false;
   const computedBuiltIn = Boolean(principal && principal.type === "role" && isComputedBuiltInRole(principal));
   const globalAdmin = Boolean(principal && principal.type === "role" && isGlobalAdminRole(principal));
+  const appAdmin = Boolean(principal && principal.type === "role" && isAppAdminRole(principal));
+  const assignableBuiltIn = Boolean(principal && principal.type === "role" && isAssignableBuiltInRole(principal));
   const anonymous = Boolean(principal && (principal.slug === "system:anonymous" || principal.name === "anonymous"));
   const readOnlyInfo = !principal || principal.type === "app" || managed || builtIn;
   const canToggleEnabled =
@@ -107,7 +111,7 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
     (principal?.type === "group" && (access.permissions.groups_modify_roles || access.permissions.roles_modify_members)) ||
     (principal?.type === "service_account" && (access.permissions.roles_modify_members || access.permissions.groups_modify_members || access.permissions.users_modify_groups)) ||
     (principal?.type === "app" && access.permissions.roles_modify_members) ||
-    (principal?.type === "role" && access.permissions.roles_modify_members && !managed && !globalAdmin);
+    (principal?.type === "role" && access.permissions.roles_modify_members && !managed && !assignableBuiltIn);
   const showMembers = principal?.type === "group" || principal?.type === "role";
   const showMemberOf =
     principal?.type === "user" ||
@@ -255,8 +259,8 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
       .filter((p) => {
         if (p.type !== "role" || p.id === principal.id || taken.has(`role:${p.id}`)) return false;
         if (isComputedBuiltInRole(p)) return false;
-        if (principal.type === "role" && isGlobalAdminRole(p)) return false;
-        if (isBuiltInRole(p) && !isGlobalAdminRole(p)) return false;
+        if (principal.type === "role" && isAssignableBuiltInRole(p)) return false;
+        if (isBuiltInRole(p) && !isAssignableBuiltInRole(p)) return false;
         return true;
       })
       .map((p) => ({ id: `role:${p.id}`, label: `Role ${p.slug || p.display_name || p.name}` }));
@@ -664,6 +668,13 @@ export function PrincipalDialog({ principal, principals, access, anchor, onClose
                   <p className="gd-muted">
                     This built-in role holds /* and cannot be renamed, deleted, or have its grants edited.
                     It can be assigned to users, groups, and service accounts. No role may inherit it.
+                  </p>
+                ) : null}
+                {appAdmin ? (
+                  <p className="gd-muted">
+                    This built-in role docks and manages apps and hands out Docked App access. It cannot be
+                    renamed, deleted, or have its grants edited. It can be assigned to users, groups, and
+                    service accounts. No role may inherit it.
                   </p>
                 ) : null}
                 {anonymous ? (
