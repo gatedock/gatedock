@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { api, ApiError } from "../api";
-import type { DiscoveryDoc, DockedApp, ManagedRoleDelete } from "../types";
+import type { DockedApp, ManagedRoleDelete } from "../types";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid, Dialog, IconButton } from "@gatedock/ui";
-import { CircleAlert, Lightbulb, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { CircleAlert, Lightbulb, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextInput } from "../shared/Field";
@@ -17,6 +17,12 @@ import { formatDependents, formatProvides, formatRequires, healthLabel } from ".
 import { DISABLED_REFRESH_TITLE, appIsEnabled, refreshMetadataTitle } from "./refresh";
 import { applyNavLabelOverride, NAV_LABEL_MAX_LEN } from "../navLabel";
 import { alsoDeleteRoutesGrantsLabel, deleteAppQuery, managedRoleDeleteLabel } from "./deleteApp";
+import {
+  filterInventoryApps,
+  inventoryAppName,
+  inventoryAppUIMode,
+  inventoryAppVersion,
+} from "./filterApps";
 
 type MetadataView = {
   id: string;
@@ -42,14 +48,6 @@ const emptyForm: AppFormState = {
   navLabelOverride: "",
   enabled: true,
 };
-
-function parseDiscovery(raw: string): DiscoveryDoc {
-  try {
-    return JSON.parse(raw || "{}") as DiscoveryDoc;
-  } catch {
-    return {};
-  }
-}
 
 function defaultMetadataPlaceholder(baseURL: string): string {
   const base = baseURL.trim().replace(/\/+$/, "") || "<base URL>";
@@ -108,6 +106,8 @@ export function InventoryApp() {
   const [fieldErrors, setFieldErrors] = useState<AppFormErrors & { form?: string }>({});
   const [saveFailed, setSaveFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
   const [viewId, setViewId] = useState<string | null>(null);
   const [metadata, setMetadata] = useState<MetadataView | null>(null);
   const [metadataError, setMetadataError] = useState<string | null>(null);
@@ -216,6 +216,7 @@ export function InventoryApp() {
 
   async function refreshAll() {
     setBusy(true);
+    setRefreshing(true);
     try {
       for (const app of apps) {
         if (!appIsEnabled(app)) continue;
@@ -227,6 +228,7 @@ export function InventoryApp() {
       }
       await load();
     } finally {
+      setRefreshing(false);
       setBusy(false);
     }
   }
@@ -423,6 +425,7 @@ export function InventoryApp() {
     }
   }
 
+  const filteredApps = useMemo(() => filterInventoryApps(apps, query), [apps, query]);
   const viewingCore = apps.find((app) => app.id === viewId)?.core ?? false;
   const displayDocument =
     metadata?.document == null ? null : displayMetadataDocument(metadata.document, viewingCore);
@@ -447,12 +450,21 @@ export function InventoryApp() {
       <PageHeader title="Docked Apps" />
       <Panel>
         <div className="gd-toolbar">
-          <Button variant="primary" disabled={busy} onClick={() => void refreshAll()}>
-            Refresh Discovery
-          </Button>
-          <Button ref={addRef} disabled={busy} onClick={startAdd}>
-            Add Docked App
-          </Button>
+          <input
+            aria-label="Search Docked Apps"
+            placeholder="Search..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <div className="gd-toolbar-end gd-toolbar-actions">
+            <IconButton label="Refresh discovery" disabled={busy} onClick={() => void refreshAll()}>
+              <RefreshCw size={16} aria-hidden="true" className={refreshing ? "gd-spin" : undefined} />
+            </IconButton>
+            <Button ref={addRef} variant="primary" disabled={busy} onClick={startAdd}>
+              <Plus size={16} aria-hidden="true" />
+              Add Docked App
+            </Button>
+          </div>
         </div>
         {error ? <ErrorState message={error} /> : null}
         {apps.length === 0 && !error ? (
@@ -466,20 +478,17 @@ export function InventoryApp() {
               {
                 id: "name",
                 header: "Name",
-                value: (a) => parseDiscovery(a.discovery_json).name || a.id,
+                value: (a) => inventoryAppName(a),
               },
               {
                 id: "version",
                 header: "Version",
-                value: (a) => a.version || parseDiscovery(a.discovery_json).version || "—",
+                value: (a) => inventoryAppVersion(a),
               },
               {
                 id: "ui_mode",
                 header: "UI Mode",
-                value: (a) =>
-                  a.default_ui_mode ||
-                  parseDiscovery(a.discovery_json).defaultUIMode ||
-                  "—",
+                value: (a) => inventoryAppUIMode(a),
                 filter: { type: "select" },
               },
               {
@@ -567,7 +576,7 @@ export function InventoryApp() {
                 ),
               },
             ]}
-            rows={apps}
+            rows={filteredApps}
             rowKey={(a) => a.id}
           />
         )}

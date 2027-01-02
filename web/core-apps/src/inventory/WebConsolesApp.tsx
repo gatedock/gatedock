@@ -4,6 +4,7 @@ import { api, ApiError } from "../api";
 import { PageHeader } from "../shared/PageHeader";
 import { Button } from "../shared/Button";
 import { Badge, DataGrid } from "@gatedock/ui";
+import { Plus } from "lucide-react";
 import { EmptyState } from "../shared/EmptyState";
 import { ErrorState } from "../shared/ErrorState";
 import { Field, TextArea, TextInput } from "../shared/Field";
@@ -416,9 +417,12 @@ export function WebConsolesApp() {
       />
       <Panel>
         <div className="gd-toolbar">
-          <Button ref={addRef} variant="primary" disabled={busy} onClick={startCreate}>
-            Add Web Console
-          </Button>
+          <div className="gd-toolbar-end gd-toolbar-actions">
+            <Button ref={addRef} variant="primary" disabled={busy} onClick={startCreate}>
+              <Plus size={16} aria-hidden="true" />
+              Add Web Console
+            </Button>
+          </div>
         </div>
         {error ? <ErrorState message={error} /> : null}
         {rows.length === 0 && !error ? (
