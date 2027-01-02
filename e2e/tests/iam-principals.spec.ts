@@ -8,6 +8,7 @@ test.describe("IAM Principals", () => {
 
   test("filters by type and search, and lists apps", async ({ page }) => {
     await openIamPrincipals(page);
+    await expect(page.getByLabel("Filter Directory")).toHaveAttribute("placeholder", "Search...");
     await page.getByLabel("Filter Directory").fill("admin");
     await page.getByRole("row", { name: /admin/ }).first().click();
     const adminDialog = page.getByRole("dialog");

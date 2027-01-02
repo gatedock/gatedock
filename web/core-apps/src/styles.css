@@ -105,6 +105,24 @@
   gap: 0.3rem;
 }
 
+.gd-toolbar-actions .gd-btn.gd-icon-btn {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0;
+  justify-content: center;
+}
+
+.gd-spin {
+  animation: gd-spin 0.7s linear infinite;
+}
+
+@keyframes gd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .gd-selection-count {
   display: inline-flex;
   gap: 0.4rem;

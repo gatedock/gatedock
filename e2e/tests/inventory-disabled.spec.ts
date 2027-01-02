@@ -30,7 +30,7 @@ test.describe("Disabled Docked App refresh", () => {
       await expect(refreshMetadata).toBeDisabled();
       await expect(refreshMetadata).toHaveAttribute("title", "Enable this Docked App to refresh");
 
-      await page.getByRole("button", { name: "Refresh Discovery" }).click();
+      await page.getByRole("button", { name: "Refresh discovery" }).click();
       await expect(refreshMetadata).toBeDisabled();
 
       await row.getByRole("button", { name: "View metadata" }).click();

@@ -76,7 +76,7 @@ export function PrincipalsTab({ access }: PrincipalsTabProps) {
         </label>
         <input
           aria-label="Filter Directory"
-          placeholder="Filter Directory"
+          placeholder="Search..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
