@@ -198,3 +198,22 @@ CREATE TABLE IF NOT EXISTS web_consoles (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Built-in App Administrator. EnsureBuiltInRoles also seeds and repairs this role.
+INSERT OR IGNORE INTO principals (
+  id, type, slug, display_name, email, enabled, managed_by, description, last_login_at, created_at, updated_at
+) VALUES (
+  'rol_system_app_admin', 'role', 'system:app-admin', 'App Administrator', NULL, 1, 'system',
+  'Built-in immutable role that docks and manages apps in App Inventory and hands out access to Docked Apps. Cannot administer IAM beyond that.',
+  NULL, '2027-01-02T00:00:00Z', '2027-01-02T00:00:00Z'
+);
+INSERT OR IGNORE INTO grants (id, principal_id, path, expires_at, created_by, note, created_at) VALUES
+  ('grt_00000000000000000000000000000a01', 'rol_system_app_admin', '/Routes/inventory/*', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a02', 'rol_system_app_admin', '/Routes/iam/*', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a03', 'rol_system_app_admin', '/IAM/Directory/Read', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a04', 'rol_system_app_admin', '/IAM/Grants/Routes/*', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a05', 'rol_system_app_admin', '/IAM/Groups/Create', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a06', 'rol_system_app_admin', '/IAM/Groups/ModifyMembers', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a07', 'rol_system_app_admin', '/IAM/Groups/ModifyRoles', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a08', 'rol_system_app_admin', '/IAM/Users/ModifyGroups', NULL, NULL, NULL, '2027-01-02T00:00:00Z'),
+  ('grt_00000000000000000000000000000a09', 'rol_system_app_admin', '/IAM/Users/ModifyRoles', NULL, NULL, NULL, '2027-01-02T00:00:00Z');
